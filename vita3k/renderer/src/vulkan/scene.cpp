@@ -545,7 +545,7 @@ static void framebuffer_fetch_barrier(VKContext &context) {
 }
 
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
-    Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config) {
+    Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config, int32_t base_vertex) {
     const SceGxmFragmentProgram &gxm_fragment_program = *context.record.fragment_program.get(mem);
 
     void *indices_ptr = indices.get(mem);
@@ -763,6 +763,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                     vi = static_cast<const uint16_t *>(index_data)[v];
                 else if (index_data)
                     vi = static_cast<const uint32_t *>(index_data)[v];
+                vi += static_cast<uint32_t>(std::max(base_vertex, 0));
                 float x;
                 memcpy(&x, bytes + static_cast<size_t>(vi) * stride + a.offset, sizeof(x));
                 x0 = std::min(x0, x);
@@ -814,7 +815,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     if (!fan_indices.empty()) {
         context.index_stream_ring_buffer.allocate(context.prerender_cmd, static_cast<uint32_t>(fan_indices.size()), fan_indices.data());
         context.render_cmd.bindIndexBuffer(context.index_stream_ring_buffer.handle(), context.index_stream_ring_buffer.data_offset, index_type);
-        max_index = fan_max_index;
+        max_index = fan_max_index + static_cast<uint32_t>(std::max(base_vertex, 0));
     } else
 #endif
         if (use_memory_mapping) {
@@ -831,7 +832,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                     trapped_buffer->extra = *std::max_element(&data[0], &data[count]);
                 }
             }
-            max_index = trapped_buffer->extra;
+            // the vertices are fetched at index + base_vertex
+            max_index = trapped_buffer->extra + static_cast<uint32_t>(std::max(base_vertex, 0));
         }
 #ifdef __APPLE__
         if ((offset & 3) != 0) {
@@ -856,6 +858,20 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         }
     }
 
+#ifdef __APPLE__
+    // A base vertex (vitaGL) moves every fetch: the streams Metal makes us copy are measured from the indices
+    // when max_index is 0, and must then reach index + base_vertex too
+    if (base_vertex > 0 && max_index == 0 && indices_ptr && count) {
+        if (format == SCE_GXM_INDEX_FORMAT_U16) {
+            const uint16_t *data = static_cast<const uint16_t *>(indices_ptr);
+            max_index = *std::max_element(data, data + count);
+        } else {
+            const uint32_t *data = static_cast<const uint32_t *>(indices_ptr);
+            max_index = *std::max_element(data, data + count);
+        }
+        max_index += static_cast<uint32_t>(base_vertex);
+    }
+#endif
     // bind the vertex streams
     if (!draw_fits || !bind_vertex_streams(context, mem, instance_count, max_index, indices_ptr, count, format)) {
         context.vertex_uniform_storage_allocated = false;
@@ -874,16 +890,16 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         for (uint32_t instance = 0; instance < instance_count; ++instance) {
             for (size_t first = 0; first + vertices_per_primitive <= count; first += vertices_per_primitive) {
                 framebuffer_fetch_barrier(context);
-                context.render_cmd.drawIndexed(vertices_per_primitive, 1, static_cast<uint32_t>(first), 0, instance);
+                context.render_cmd.drawIndexed(vertices_per_primitive, 1, static_cast<uint32_t>(first), base_vertex, instance);
             }
         }
     } else {
-        context.render_cmd.drawIndexed(count, instance_count, 0, 0, 0);
+        context.render_cmd.drawIndexed(count, instance_count, 0, base_vertex, 0);
     }
     if (context.vertex_store_pipeline && count && instance_count) {
         // the same vertices again, this time with the vertex program's memory writes and nothing drawn
         context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.vertex_store_pipeline);
-        context.render_cmd.drawIndexed(count, instance_count, 0, 0, 0);
+        context.render_cmd.drawIndexed(count, instance_count, 0, base_vertex, 0);
         context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.current_pipeline);
         context.vertex_store_draws++;
     }
