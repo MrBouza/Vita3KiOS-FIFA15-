@@ -161,6 +161,8 @@ public:
     // Whether this texture is uploaded as PVRTC (support_pvrt): only PVRTC 1 (Metal has no PVRTC 2),
     // square power-of-two swizzled textures of at least 8 texels (what Metal accepts)
     bool native_pvrt(const SceGxmTexture &gxm_texture) const;
+    // ETC1/ETC2 support
+    bool support_etc = false;
     // other color format
     bool support_x8d24 = false;
     bool support_e5rgb9 = false;

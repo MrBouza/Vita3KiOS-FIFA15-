@@ -349,6 +349,10 @@ bool VKTextureCache::init(const bool hashless_texture_cache, const fs::path &tex
     const vk::FormatProperties astc_support = state.physical_device.getFormatProperties(vk::Format::eAstc4x4SrgbBlock);
     support_astc = static_cast<bool>(astc_support.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImage);
 
+    // check for ETC2 support (ETC1 is a subset of ETC2)
+    const vk::FormatProperties etc_support = state.physical_device.getFormatProperties(vk::Format::eEtc2R8G8B8UnormBlock);
+    support_etc = static_cast<bool>(etc_support.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImage);
+
     return true;
 }
 
@@ -386,6 +390,8 @@ static vk::Format linear_to_srgb(const vk::Format format) {
         return vk::Format::eBc3SrgbBlock;
     case vk::Format::eBc7UnormBlock:
         return vk::Format::eBc7SrgbBlock;
+    case vk::Format::eEtc2R8G8B8UnormBlock:
+        return vk::Format::eEtc2R8G8B8SrgbBlock;
     default: {
         LOG_WARN_ONCE("Trying to use gamma correction with non-compatible format {}", vk::to_string(format));
         return format;
@@ -443,6 +449,9 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
     if (gxm::is_bcn_format(base_format) && !support_dxt)
         // texture will be decompressed
         vk_format = bcn_to_rgba8(vk_format);
+    if (gxm::is_etc_format(base_format) && !support_etc)
+        // texture will be decompressed
+        vk_format = vk::Format::eR8G8B8A8Unorm;
     if (native_pvrt(gxm_texture)) {
         const bool two_bpp = base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP;
         if (gxm_texture.gamma_mode)
@@ -459,6 +468,9 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
         // using mips, the overall memory needed will be 4/3 of the base memory
         // round up to 3/2
         memory_needed += memory_needed / 2;
+    if (mip_count > 1 && vk::texelsPerBlock(vk_format) > 1)
+        // the smallest mips still take one whole block, which the estimate above does not cover for small textures
+        memory_needed += 2 * vk::blockSize(vk_format);
     if (is_cube)
         memory_needed *= 6;
     if (native_pvrt(gxm_texture))
@@ -605,7 +617,7 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
         cmd_buffer.copyBufferToImage(staging_buffer.buffer.buffer, image.image, vk::ImageLayout::eTransferDstOptimal, pvrtc_region);
         staging_buffer.used_so_far += align(gpu_size, 16);
         return;
-    } else if (gxm::is_bcn_format(base_format)) {
+    } else if (gxm::is_bcn_format(base_format) || (gxm::is_etc_format(base_format) && support_etc)) {
         upload_size = renderer::texture::get_compressed_size(base_format, pixels_per_stride, height);
         pixels_per_stride = align(pixels_per_stride, 4);
         buffer_height = align(buffer_height, 4);
