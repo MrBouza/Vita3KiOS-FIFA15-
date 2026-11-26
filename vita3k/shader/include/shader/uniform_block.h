@@ -42,6 +42,10 @@ struct RenderFragUniformBlock {
     float writing_mask = 0.0f;
     float use_raw_image = 0.0f;
     float res_multiplier = 1.0f;
+    // upscaled surfaces sampled with mipmaps (upstream 3cff09f9): the level that keeps the Vita's blur footprint,
+    // for the texture units in surface_mask
+    float surface_lod = 0.0f;
+    uint32_t surface_mask = 0;
 };
 
 enum FragUniformFieldId : uint32_t {
@@ -49,7 +53,9 @@ enum FragUniformFieldId : uint32_t {
     FRAG_UNIFORM_front_disabled,
     FRAG_UNIFORM_writing_mask,
     FRAG_UNIFORM_use_raw_image,
-    FRAG_UNIFORM_res_multiplier
+    FRAG_UNIFORM_res_multiplier,
+    FRAG_UNIFORM_surface_lod,
+    FRAG_UNIFORM_surface_mask
 };
 
 template <typename T>
