@@ -630,7 +630,7 @@ struct GameSettingsView: View {
         downloadingPatches = true
         Task.detached {
             var text: UnsafeMutablePointer<CChar>?
-            let ok = v3k_download_patches(&text)
+            _ = v3k_download_patches(&text)
             let summary = takeString(text)
             await MainActor.run {
                 downloadingPatches = false

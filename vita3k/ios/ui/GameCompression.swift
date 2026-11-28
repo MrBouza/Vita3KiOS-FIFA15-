@@ -36,7 +36,7 @@ final class GameCompressionModel: ObservableObject {
         let system = system
         DispatchQueue.global(qos: .userInitiated).async {
             var supported = true
-            var reason = ""
+            let reason = ""
             var compressed = false
             var more = true // something left to compress
             var size = ""

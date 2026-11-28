@@ -44,7 +44,7 @@ final class CloudSaves: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var lastSync: Date?
 
-    private static let bookmarkKey = "v3k.cloud.bookmark"
+    private nonisolated static let bookmarkKey = "v3k.cloud.bookmark"
     nonisolated static let queue = DispatchQueue(label: "hinoki.cloud-saves", qos: .utility)
     /// The game started last (its save is uploaded when the library comes back)
     private var playing: GameApp?

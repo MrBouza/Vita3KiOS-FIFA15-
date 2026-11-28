@@ -261,9 +261,10 @@ final class LibraryModel: ObservableObject {
             var added = v3k_n3ds_fetch_art()
             // what GameTDB didn't have: libretro's 3DS box art, then SteamGridDB (with a key)
             if await N3DSArt.fillMissing() { added = true }
+            let changed = added
             await MainActor.run {
                 self.fetchingArt = false
-                if added {
+                if changed {
                     VitaImageCache.forgetAll()
                     self.objectWillChange.send()
                 }
