@@ -315,7 +315,7 @@ static void log_metal_vertex_layout(const SceGxmVertexProgram &program, int stre
 // Returns false when a stream is too big for its ring: the draw must be skipped, as a cut stream
 // would make the vertex fetch read past the buffer (upstream ab107e3a)
 static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t instance_count, uint32_t max_index,
-    const void *index_data, size_t index_count, SceGxmIndexFormat index_format) {
+    const void *index_data, size_t index_count, SceGxmIndexFormat index_format, uint32_t base_index = 0) {
     GxmRecordState &state = context.record;
     const SceGxmVertexProgram &vertex_program = *state.vertex_program.get(mem);
     VertexProgram *vkvert = vertex_program.renderer_data.get();
@@ -416,6 +416,12 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
             } else {
                 const uint8_t *stream = state.vertex_streams[i].data.get(mem);
                 uint32_t stream_size = state.vertex_streams[i].size;
+                // indices rebased on base_index: per-vertex streams start at that vertex
+                if (base_index != 0 && !gxm::is_stream_instancing(static_cast<SceGxmIndexSource>(vertex_program.streams[i].indexSource))) {
+                    const uint32_t skip = static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(base_index) * vertex_program.streams[i].stride, stream_size));
+                    stream += skip;
+                    stream_size -= skip;
+                }
 #ifdef __APPLE__
                 std::vector<uint8_t> repacked;
                 if (metal_layout.repack) {
@@ -811,6 +817,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     uint32_t max_index = 0;
     // false when the indices or a vertex stream are too big for their ring, the draw is then skipped
     bool draw_fits = true;
+    // first vertex the copy path copies, the indices are rebased on it (0: not rebased)
+    uint32_t min_index = 0;
 #ifdef __APPLE__
     if (!fan_indices.empty()) {
         context.index_stream_ring_buffer.allocate(context.prerender_cmd, static_cast<uint32_t>(fan_indices.size()), fan_indices.data());
@@ -849,7 +857,42 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             LOG_ERROR("{} indices do not fit in the index ring, skipping the draw", count);
             draw_fits = false;
         } else if (count) {
-            if (context.index_stream_ring_buffer.allocate(context.prerender_cmd, index_buffer_size, indices_ptr, false)) {
+            // Copy only the vertex range the draw uses (upstream ab107e3a): the indices are rebased on the smallest
+            // one, so the vertex streams are copied from that vertex instead of vertex 0. A draw using a few
+            // vertices at the end of a large buffer otherwise copies the whole buffer every time. Not when the
+            // shader reads the index itself (INDEX semantic) or with instancing.
+            const bool index_used = context.record.vertex_program.get(mem)->program.get(mem)->program_flags & SCE_GXM_PROGRAM_FLAG_INDEX_USED;
+            if (instance_count == 1 && !index_used) {
+                min_index = UINT32_MAX;
+                if (format == SCE_GXM_INDEX_FORMAT_U16) {
+                    const uint16_t *data = static_cast<const uint16_t *>(indices_ptr);
+                    for (size_t i = 0; i < count; i++)
+                        min_index = std::min<uint32_t>(min_index, data[i]);
+                } else {
+                    const uint32_t *data = static_cast<const uint32_t *>(indices_ptr);
+                    for (size_t i = 0; i < count; i++)
+                        min_index = std::min<uint32_t>(min_index, data[i]);
+                }
+                if (min_index == UINT32_MAX)
+                    min_index = 0;
+            }
+            const void *upload = indices_ptr;
+            if (min_index != 0) {
+                context.rebased_indices.resize(index_buffer_size);
+                if (format == SCE_GXM_INDEX_FORMAT_U16) {
+                    const uint16_t *data = static_cast<const uint16_t *>(indices_ptr);
+                    uint16_t *out = reinterpret_cast<uint16_t *>(context.rebased_indices.data());
+                    for (size_t i = 0; i < count; i++)
+                        out[i] = static_cast<uint16_t>(data[i] - min_index);
+                } else {
+                    const uint32_t *data = static_cast<const uint32_t *>(indices_ptr);
+                    uint32_t *out = reinterpret_cast<uint32_t *>(context.rebased_indices.data());
+                    for (size_t i = 0; i < count; i++)
+                        out[i] = data[i] - min_index;
+                }
+                upload = context.rebased_indices.data();
+            }
+            if (context.index_stream_ring_buffer.allocate(context.prerender_cmd, index_buffer_size, upload, false)) {
                 context.render_cmd.bindIndexBuffer(context.index_stream_ring_buffer.handle(), context.index_stream_ring_buffer.data_offset, index_type);
             } else {
                 LOG_ERROR("The index ring is full of work not submitted yet, skipping the draw");
@@ -873,7 +916,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
 #endif
     // bind the vertex streams
-    if (!draw_fits || !bind_vertex_streams(context, mem, instance_count, max_index, indices_ptr, count, format)) {
+    if (!draw_fits || !bind_vertex_streams(context, mem, instance_count, max_index, indices_ptr, count, format, min_index)) {
         context.vertex_uniform_storage_allocated = false;
         context.fragment_uniform_storage_allocated = false;
         return;
