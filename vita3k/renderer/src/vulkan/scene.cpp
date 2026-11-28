@@ -391,8 +391,9 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     }
     log_metal_vertex_layout(vertex_program, max_stream_idx);
 #endif
-    // bit i is set when stream i was copied into the ring
+    // bit i is set when stream i was copied into the ring, or read from a mapping
     uint32_t uploaded = 0;
+    uint32_t mapped = 0;
     bool fits = true;
     for (int i = 0; i < max_stream_idx; i++) {
         if (state.vertex_streams[i].data) {
@@ -413,6 +414,7 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
 
                 context.vertex_stream_offsets[i] = offset;
                 context.vertex_stream_buffers[i] = buffer;
+                mapped |= 1u << i;
             } else {
                 const uint8_t *stream = state.vertex_streams[i].data.get(mem);
                 uint32_t stream_size = state.vertex_streams[i].size;
@@ -459,12 +461,11 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
 
     // A stream bound to the ring but not copied by this draw still needs a valid buffer: the ring may have been
     // replaced by a larger one (RingBuffer::grow) and the old one destroyed. Done once every stream is uploaded,
-    // as an upload may replace the ring. Copied streams keep the buffer their data went into.
-    if (!context.state.features.enable_memory_mapping) {
-        for (int i = 0; i < max_stream_idx; i++) {
-            if (!(uploaded & (1u << i)))
-                context.vertex_stream_buffers[i] = context.vertex_stream_ring_buffer.handle();
-        }
+    // as an upload may replace the ring. Copied streams keep the buffer their data went into. With memory
+    // mapping on too: on Apple a slot can hold the ring from an earlier draw's copied stream.
+    for (int i = 0; i < max_stream_idx; i++) {
+        if (!((uploaded | mapped) & (1u << i)))
+            context.vertex_stream_buffers[i] = context.vertex_stream_ring_buffer.handle();
     }
 
     context.render_cmd.bindVertexBuffers(0, max_stream_idx, context.vertex_stream_buffers, context.vertex_stream_offsets);
