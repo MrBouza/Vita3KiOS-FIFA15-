@@ -67,8 +67,6 @@ public:
     // How many frames already handed to the screen are still waiting to be shown (at least `frames`)
     bool screen_has_queued(uint32_t frames);
     vk::Extent2D extent;
-    // aspect ratio of the frame being presented, the surface cache can clamp the viewport it is sourced from
-    float frame_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
     uint32_t swapchain_size{};
     std::vector<vk::Image> swapchain_images;
     std::vector<vk::ImageView> swapchain_views;
