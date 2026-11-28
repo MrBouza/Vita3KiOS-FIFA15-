@@ -488,6 +488,11 @@ struct N3DSGameDetailsView: View {
                 }
                 Section {
                     NavigationLink {
+                        N3DSGameSettingsView(app: app)
+                    } label: {
+                        Label("Game settings", systemImage: "slider.horizontal.3")
+                    }
+                    NavigationLink {
                         N3DSSettingsView()
                     } label: {
                         Label("3DS settings", systemImage: "gearshape")
@@ -525,5 +530,97 @@ struct N3DSGameDetailsView: View {
                 }
             }
         }
+    }
+}
+
+/// One 3DS game's own settings (its page › Game settings): each one follows the 3DS settings unless the
+/// game has its own value, which the core takes at the game's next start
+struct N3DSGameSettingsView: View {
+    let app: GameApp
+    @State private var values: [String: String] = [:]
+    @State private var confirmReset = false
+
+    private struct Row {
+        let key: String
+        let title: LocalizedStringKey
+        let options: [(String, String)]
+    }
+
+    private var graphics: [Row] {
+        [
+            Row(key: "resolution_factor", title: "Internal resolution",
+                options: (1...5).map { (String($0), "\($0)× (\(400 * $0)×\(240 * $0))") }),
+            Row(key: "texture_filter", title: "Texture filter",
+                options: [("0", L("None")), ("1", "Anime4K"), ("2", "Bicubic"), ("3", "ScaleForce"), ("4", "xBRZ"), ("5", "MMPX")]),
+            Row(key: "async_shader_compilation", title: "Async shader compilation", options: onOff),
+            Row(key: "shaders_accurate_mul", title: "Accurate shader multiplication", options: onOff),
+            Row(key: "custom_textures", title: "Custom textures", options: onOff),
+        ]
+    }
+
+    private var system: [Row] {
+        [
+            Row(key: "is_new_3ds", title: "New 3DS", options: onOff),
+            Row(key: "region_value", title: "Region",
+                options: [("-1", L("Automatic")), ("0", L("Japan")), ("1", L("USA")), ("2", L("Europe")), ("3", L("Australia")),
+                          ("4", L("China")), ("5", L("Korea")), ("6", L("Taiwan"))]),
+            Row(key: "cpu_clock_percentage", title: "CPU clock",
+                options: [25, 50, 75, 100, 125, 150, 200].map { (String($0), "\($0)%") }),
+        ]
+    }
+
+    private var onOff: [(String, String)] { [("1", L("On")), ("0", L("Off"))] }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(graphics, id: \.key) { row in picker(row) }
+            } header: {
+                Text("Graphics")
+            }
+            Section {
+                ForEach(system, id: \.key) { row in picker(row) }
+            } header: {
+                Text("System")
+            } footer: {
+                Text("Settings left on “3DS settings” follow Settings › Nintendo 3DS. The game's own values apply from its next start.")
+            }
+            if !values.isEmpty {
+                Section {
+                    Button("Use the 3DS settings for everything", role: .destructive) { confirmReset = true }
+                }
+            }
+        }
+        .navigationTitle("Game settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: load)
+        .confirmationDialog("Remove this game's own settings?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                v3k_n3ds_reset_game_settings(app.titleId)
+                load()
+            }
+        }
+    }
+
+    private func picker(_ row: Row) -> some View {
+        let global = N3DSSettings.value(row.key)
+        let globalLabel = row.options.first { $0.0 == global }?.1 ?? global
+        return Picker(row.title, selection: Binding(get: { values[row.key] ?? "" }, set: { newValue in
+            v3k_n3ds_set_game_setting(app.titleId, row.key, newValue)
+            if newValue.isEmpty { values[row.key] = nil } else { values[row.key] = newValue }
+        })) {
+            Text(String(format: L("3DS settings (%@)"), globalLabel)).tag("")
+            ForEach(row.options, id: \.0) { option in
+                Text(option.1).tag(option.0)
+            }
+        }
+    }
+
+    private func load() {
+        var loaded: [String: String] = [:]
+        for key in N3DSSettings.perGameKeys {
+            if let own = N3DSSettings.gameValue(key, for: app.titleId) { loaded[key] = own }
+        }
+        values = loaded
     }
 }

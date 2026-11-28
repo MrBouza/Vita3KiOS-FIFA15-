@@ -46,6 +46,31 @@ enum N3DSSettings {
         v3k_n3ds_set_setting(key, value)
     }
 
+    /// The game being played (its own settings, Game settings on its page, go over the global ones)
+    static var currentGame: String? {
+        didSet {
+            gameOverrides = [:]
+            guard let id = currentGame else { return }
+            for key in perGameKeys {
+                if let own = gameValue(key, for: id) { gameOverrides[key] = own }
+            }
+        }
+    }
+    private static var gameOverrides: [String: String] = [:]
+
+    /// Settings a game can have of its own (applied by the core at that game's boot)
+    static let perGameKeys = ["resolution_factor", "texture_filter", "async_shader_compilation", "shaders_accurate_mul",
+                              "custom_textures", "is_new_3ds", "region_value", "cpu_clock_percentage"]
+
+    static func gameValue(_ key: String, for id: String) -> String? {
+        takeString(v3k_n3ds_game_setting(id, key))
+    }
+
+    /// The value in effect for the game being played
+    static func effective(_ key: String) -> String {
+        gameOverrides[key] ?? value(key)
+    }
+
     /// Every setting sent to the core (before a boot)
     static func sendAll() {
         for key in defaults.keys where key != "layout_option" { v3k_n3ds_set_setting(key, value(key)) }
@@ -998,7 +1023,7 @@ final class N3DSGameViewController: UIViewController {
     private func layoutControls(plan: ScreenPlan?) {
         let bounds = view.bounds, safe = view.safeAreaInsets
         let u = controlUnit
-        let newMode = N3DSSettings.value("is_new_3ds") == "1"
+        let newMode = N3DSSettings.effective("is_new_3ds") == "1"
         var circleFrame = CGRect.zero
         miniScreenButton.isHidden = true
 
@@ -1394,7 +1419,7 @@ final class N3DSGameViewController: UIViewController {
         case .circle: []
         case .dpad: [dpad]
         case .face: [N3DSKey.a, .b, .x, .y].compactMap { button($0) }
-        case .cstick: N3DSSettings.value("is_new_3ds") == "1" ? [cstick] : []
+        case .cstick: N3DSSettings.effective("is_new_3ds") == "1" ? [cstick] : []
         case .left: [N3DSKey.l, .zl].compactMap { button($0) }
         case .right: [N3DSKey.r, .zr].compactMap { button($0) }
         case .system: [N3DSKey.select, .home, .start].compactMap { button($0) }
@@ -1540,7 +1565,7 @@ final class N3DSGameViewController: UIViewController {
     private func setControlsHidden(_ hidden: Bool) {
         for view in overlay.subviews where view !== miniScreenButton {
             if view === cstick || view === button(.zl) || view === button(.zr) {
-                view.isHidden = hidden || N3DSSettings.value("is_new_3ds") != "1"
+                view.isHidden = hidden || N3DSSettings.effective("is_new_3ds") != "1"
             } else if view === button(.home) {
                 // HOME stays (faintly): the quick menu is always a tap away
                 view.isHidden = false
@@ -1691,14 +1716,15 @@ final class N3DSGameViewController: UIViewController {
         let hot = ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical
         // fast forward is the hottest thing a game can do: off once the phone is hot
         if hot && fastForward { toggleFastForward() }
-        let chosen = N3DSSettings.value("resolution_factor")
+        let chosen = N3DSSettings.effective("resolution_factor")
         if hot && !cooledDown && chosen != "1" {
             cooledDown = true
-            v3k_n3ds_set_setting("resolution_factor", "1")
+            // for this session only: the saved setting stays as chosen
+            v3k_n3ds_apply_setting("resolution_factor", "1")
             showToast(L("The phone is hot: lower resolution until it cools down"))
         } else if !hot && cooledDown && ProcessInfo.processInfo.thermalState == .nominal {
             cooledDown = false
-            v3k_n3ds_set_setting("resolution_factor", chosen)
+            v3k_n3ds_apply_setting("resolution_factor", chosen)
             showToast("Cooled down: resolution back to \(chosen)×")
         }
     }
@@ -1712,6 +1738,7 @@ final class N3DSGameViewController: UIViewController {
         guard !booted, !Self.layoutPreview else { return }
         booted = true
         startedAt = Date()
+        N3DSSettings.currentGame = app.titleId
         N3DSSettings.sendAll()
         // no JIT: the interpreter (slow, but it runs)
         v3k_n3ds_set_setting("use_cpu_jit", jit && N3DSSettings.value("use_cpu_jit") == "1" ? "1" : "0")
@@ -1907,6 +1934,7 @@ final class N3DSGameViewController: UIViewController {
         motion.stopDeviceMotionUpdates()
         UIApplication.shared.isIdleTimerDisabled = false
         v3k_n3ds_session_ended(app.titleId, Date().timeIntervalSince(startedAt))
+        N3DSSettings.currentGame = nil
         let end = onEnd
         let title = app.title
         dismiss(animated: true) {

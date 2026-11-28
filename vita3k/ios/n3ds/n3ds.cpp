@@ -39,6 +39,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <string_view>
 #include <mutex>
 #include <type_traits>
 #include <vector>
@@ -1090,6 +1091,67 @@ void v3k_n3ds_set_setting(const char *key, const char *value) {
         g_core.azh_set_setting(key, value);
 }
 
+void v3k_n3ds_apply_setting(const char *key, const char *value) {
+    if (key && value && g_core.handle)
+        g_core.azh_set_setting(key, value);
+}
+
+namespace {
+// A game's own settings live next to its library entry
+fs::path game_settings_file(const char *id) {
+    return library_dir() / id / "settings.txt";
+}
+
+bool valid_game_id(const char *id) {
+    if (!id || !*id)
+        return false;
+    const std::string_view name(id);
+    return name != "." && name != ".." && name.find('/') == std::string_view::npos && name.find('\\') == std::string_view::npos;
+}
+} // namespace
+
+char *v3k_n3ds_game_setting(const char *id, const char *key) {
+    if (!valid_game_id(id) || !key)
+        return nullptr;
+    std::lock_guard lock(g_mutex);
+    const Fields fields = read_fields(game_settings_file(id));
+    const auto found = fields.find(key);
+    return found == fields.end() ? nullptr : strdup(found->second.c_str());
+}
+
+void v3k_n3ds_set_game_setting(const char *id, const char *key, const char *value) {
+    if (!valid_game_id(id) || !key || !*key)
+        return;
+    std::lock_guard lock(g_mutex);
+    std::error_code ec;
+    if (!fs::is_directory(library_dir() / id, ec))
+        return;
+    Fields fields = read_fields(game_settings_file(id));
+    if (value && *value)
+        fields[key] = value;
+    else
+        fields.erase(key);
+    if (fields.empty())
+        fs::remove(game_settings_file(id), ec);
+    else
+        write_fields(game_settings_file(id), fields);
+}
+
+int v3k_n3ds_game_setting_count(const char *id) {
+    if (!valid_game_id(id))
+        return 0;
+    std::lock_guard lock(g_mutex);
+    return static_cast<int>(read_fields(game_settings_file(id)).size());
+}
+
+void v3k_n3ds_reset_game_settings(const char *id) {
+    if (!valid_game_id(id))
+        return;
+    std::lock_guard lock(g_mutex);
+    std::error_code ec;
+    fs::remove(game_settings_file(id), ec);
+}
+
 void v3k_n3ds_clear_shader_cache(void) {
     std::error_code ec;
     fs::remove_all(azahar_dir() / "shaders", ec);
@@ -1106,6 +1168,18 @@ bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, flo
     // Code caches Vita games left in their pool go back to the shared pool first
     flush_cpu_pool();
     apply_saved_settings();
+    // the game's own settings go over the global ones
+    if (valid_game_id(id)) {
+        Fields own;
+        {
+            std::lock_guard lock(g_mutex);
+            own = read_fields(game_settings_file(id));
+        }
+        for (const auto &[key, value] : own) {
+            g_core.azh_set_setting(key.c_str(), value.c_str());
+            LOG_INFO("3DS: game setting {} = {}", key, value);
+        }
+    }
     {
         std::lock_guard lock(g_mutex);
         Fields fields = read_fields(library_dir() / id / "info.txt");

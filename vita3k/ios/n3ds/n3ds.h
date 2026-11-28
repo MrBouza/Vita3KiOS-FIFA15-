@@ -56,7 +56,16 @@ bool v3k_n3ds_remove_keys(void);
 
 // Settings by Azahar's names (see azh_set_setting); remembered and sent before every boot
 void v3k_n3ds_set_setting(const char *key, const char *value);
+// Sent to the running core only (not remembered): a change for this session
+void v3k_n3ds_apply_setting(const char *key, const char *value);
 void v3k_n3ds_clear_shader_cache(void);
+// One game's own settings, over the global ones at its boot (same keys). NULL when the game has none for
+// key (free with v3k_free_string); value NULL or "" goes back to the global setting
+char *v3k_n3ds_game_setting(const char *id, const char *key);
+void v3k_n3ds_set_game_setting(const char *id, const char *key, const char *value);
+// Number of settings the game has of its own; v3k_n3ds_reset_game_settings removes them all
+int v3k_n3ds_game_setting_count(const char *id);
+void v3k_n3ds_reset_game_settings(const char *id);
 
 // Running a game (see hinoki_azahar.h for the events)
 typedef void (*v3k_n3ds_event_fn)(void *context, int kind, int a, int b, const char *text);
