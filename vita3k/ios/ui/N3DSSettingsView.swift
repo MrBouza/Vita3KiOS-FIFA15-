@@ -37,6 +37,7 @@ struct N3DSSettingsView: View {
     @AppStorage("n3ds.hideWithController") private var hideWithController = true
     @AppStorage("n3ds.haptics") private var haptics = true
     @AppStorage("n3ds.motion") private var motion = true
+    @AppStorage("n3ds.padByLabel") private var padByLabel = false
     @AppStorage("v3k.builtInPicker") private var preferBuiltInPicker = false
 
     var body: some View {
@@ -213,10 +214,14 @@ struct N3DSSettingsView: View {
                 Toggle("Hide touch controls with a controller", isOn: $hideWithController)
                 Toggle("Vibrate on touch", isOn: $haptics)
                 Toggle("Motion controls (gyroscope)", isOn: $motion)
+                Picker("Controller A B X Y", selection: $padByLabel) {
+                    Text("By position (like a 3DS)").tag(false)
+                    Text("By letter (A is A)").tag(true)
+                }
             } header: {
                 Text("Controls")
             } footer: {
-                Text("Comfort places the controls along your thumbs' reach, off the screen edges; Classic is the earlier layout. Each keeps its own moved controls. Touch the bottom screen directly. Near the button: a tap just beside a button still presses it. Floating Circle Pad: it starts where your thumb lands near it. Controllers: A, B, X and Y by position, triggers are ZL/ZR, the right stick click is fast forward, the guide button opens the menu.")
+                Text("Comfort places the controls along your thumbs' reach, off the screen edges; Classic is the earlier layout. Each keeps its own moved controls. Touch the bottom screen directly. Near the button: a tap just beside a button still presses it. Floating Circle Pad: it starts where your thumb lands near it. Controllers: A, B, X and Y by position (where they sit on a 3DS) or by letter, triggers are ZL/ZR, the right stick click is fast forward, the guide button opens the menu.")
             }
         }
         .navigationTitle("Nintendo 3DS")

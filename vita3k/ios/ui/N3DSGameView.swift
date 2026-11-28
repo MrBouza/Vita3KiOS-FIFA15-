@@ -156,6 +156,8 @@ enum N3DSSettings {
     static var hideControlsWithController: Bool { bool("n3ds.hideWithController", true) }
     static var haptics: Bool { bool("n3ds.haptics", true) }
     static var motionControls: Bool { bool("n3ds.motion", true) }
+    /// A controller's A presses the 3DS A (off: by position, the controller's bottom button is the 3DS B)
+    static var padByLabel: Bool { bool("n3ds.padByLabel", false) }
     /// On by default: the Circle Pad starts where the thumb lands near it
     static var floatingStick: Bool { bool("n3ds.floatingStick", true) }
     /// Lower the resolution while the phone is hot
@@ -1598,13 +1600,18 @@ final class N3DSGameViewController: UIViewController {
 
     // MARK: Input, every frame
 
+    /// read once per game start (a per-frame UserDefaults read costs for nothing)
+    private let padByLabel = N3DSSettings.padByLabel
+
     private func controllerState() -> (UInt32, CGPoint, CGPoint) {
         guard let pad = GCController.current?.extendedGamepad ?? GCController.controllers().first?.extendedGamepad else {
             return (0, .zero, .zero)
         }
         var mask: UInt32 = 0
-        let map: [(GCControllerButtonInput?, N3DSKey)] = [
-            (pad.buttonA, .b), (pad.buttonB, .a), (pad.buttonX, .y), (pad.buttonY, .x),
+        let faces: [(GCControllerButtonInput?, N3DSKey)] = padByLabel
+            ? [(pad.buttonA, .a), (pad.buttonB, .b), (pad.buttonX, .x), (pad.buttonY, .y)]
+            : [(pad.buttonA, .b), (pad.buttonB, .a), (pad.buttonX, .y), (pad.buttonY, .x)]
+        let map: [(GCControllerButtonInput?, N3DSKey)] = faces + [
             (pad.leftShoulder, .l), (pad.rightShoulder, .r), (pad.leftTrigger, .zl), (pad.rightTrigger, .zr),
             (pad.buttonMenu, .start), (pad.buttonOptions, .select), (pad.dpad.up, .up), (pad.dpad.down, .down),
             (pad.dpad.left, .left), (pad.dpad.right, .right),
