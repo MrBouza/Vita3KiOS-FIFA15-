@@ -126,7 +126,7 @@ struct GameSettingsView: View {
 
     private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 3, 4]
     private let anisotropy = [1, 2, 4, 8, 16]
-    private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "FSR"]
+    private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR"]
 
     var body: some View {
         NavigationStack {

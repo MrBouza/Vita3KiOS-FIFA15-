@@ -557,7 +557,7 @@ struct EmulationSections: View {
 
     private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 3, 4]
     private let anisotropy = [1, 2, 4, 8, 16]
-    private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "FSR"]
+    private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR"]
 
     var body: some View {
         Section {
@@ -583,7 +583,7 @@ struct EmulationSections: View {
             Picker(selection: binding(\.screenFilter) { model.setString("screen-filter", $0) }) {
                 ForEach(filters, id: \.self) { Text($0).tag($0) }
             } label: {
-                described("Screen filter", "How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost.")
+                described("Screen filter", "How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. SMAA: smooths jagged edges more cleanly than FXAA, a little more GPU work. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost.")
             }
             Picker(selection: binding(\.anisotropicFiltering) { model.setNumber("anisotropic-filtering", Double($0)) }) {
                 ForEach(anisotropy, id: \.self) { Text("\($0)×").tag($0) }
@@ -651,7 +651,7 @@ struct EmulationSections: View {
             Toggle(isOn: $keepCool) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Keep the phone cool")
-                    Text("Less heat and battery use, a bit less top speed. The game's background threads and shader compiling stay on the efficiency cores. At the first sign of warmth (or in Low Power Mode) it eases off more, before the phone gets hot: the renderer steps down and FSR, Bicubic or FXAA become Bilinear until it cools. Applies from the next game launch.")
+                    Text("Less heat and battery use, a bit less top speed. The game's background threads and shader compiling stay on the efficiency cores. At the first sign of warmth (or in Low Power Mode) it eases off more, before the phone gets hot: the renderer steps down and FSR, Bicubic, FXAA or SMAA become Bilinear until it cools. Applies from the next game launch.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

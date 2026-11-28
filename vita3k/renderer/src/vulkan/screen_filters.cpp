@@ -407,7 +407,7 @@ struct SMAAConstant {
 
 SMAAScreenFilter::~SMAAScreenFilter() {
     vk::Device device = screen.state.device;
-    device.waitIdle();
+    tolerate_device_lost("a GPU idle wait", [&] { device.waitIdle(); });
 
     destroy_targets();
 
@@ -728,7 +728,7 @@ void SMAAScreenFilter::ensure_targets(uint32_t width, uint32_t height) {
     // frames in flight still use the old targets and descriptor sets,
     // the source size only changes when the game switches resolution so we can afford to wait
     if (!edges_images.empty())
-        screen.state.device.waitIdle();
+        tolerate_device_lost("a GPU idle wait", [&] { screen.state.device.waitIdle(); });
 
     destroy_targets();
 
