@@ -325,7 +325,7 @@
 "Native compressed textures" = "原生压缩纹理";
 "The GPU reads the PS Vita's compressed (PVRTC) textures as they are, instead of a copy 8 to 16 times larger: less memory, less stutter when new areas load, less heat. Turn off if textures look wrong in a game. Applies from the next game launch." = "GPU 直接读取 PS Vita 的压缩（PVRTC）纹理，而不是大 8 到 16 倍的副本：更省内存，加载新区域时卡顿更少，发热更少。如果某游戏纹理显示异常请关闭。从下次启动游戏时生效。";
 "Keep the phone cool" = "保持手机凉爽";
-"Less heat and battery use, a bit less top speed. The game's background threads and shader compiling stay on the efficiency cores. At the first sign of warmth (or in Low Power Mode) it eases off more, before the phone gets hot: the renderer steps down and FSR, Bicubic or FXAA become Bilinear until it cools. Applies from the next game launch." = "更少发热和耗电，最高速度略低。游戏的后台线程和着色器编译留在能效核心上。一有发热迹象（或在低电量模式下）会进一步放缓，在手机变烫之前：渲染降一档，FSR、双三次或 FXAA 变为双线性，直到冷却。从下次启动游戏时生效。";
+"Less heat and battery use, a bit less top speed. The game's background threads and shader compiling stay on the efficiency cores. At the first sign of warmth (or in Low Power Mode) it eases off more, before the phone gets hot: the renderer steps down and FSR, Bicubic, FXAA or SMAA become Bilinear until it cools. Applies from the next game launch." = "更少发热和耗电，最高速度略低。游戏的后台线程和着色器编译留在能效核心上。一有发热迹象（或在低电量模式下）会进一步放缓，在手机变烫之前：渲染降一档，FSR、双三次、FXAA 或 SMAA 变为双线性，直到冷却。从下次启动游戏时生效。";
 "Performance" = "性能";
 "Game Mode and the fast CPU cores are used automatically." = "会自动使用游戏模式和 CPU 的高性能核心。";
 "Saves compiled shaders, so the next launch stutters less." = "保存已编译的着色器，下次启动卡顿更少。";
@@ -413,7 +413,7 @@
 "CPU optimisations" = "CPU 优化";
 "PS TV mode" = "PS TV 模式";
 "NGS audio" = "NGS 音频";
-"How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost." = "画面如何缩放到你的屏幕。最近邻：像素清晰。双线性：平滑。双三次：更平滑。FXAA：平滑锯齿边缘。FSR：AMD 超分辨率，比双线性更清晰，GPU 开销很小。";
+"How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. SMAA: smooths jagged edges more cleanly than FXAA, a little more GPU work. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost." = "画面如何缩放到你的屏幕。最近邻：像素清晰。双线性：平滑。双三次：更平滑。FXAA：平滑锯齿边缘。SMAA：比 FXAA 更干净地平滑锯齿边缘，GPU 开销稍多。FSR：AMD 超分辨率，比双线性更清晰，GPU 开销很小。";
 "Sharper floors and walls seen at an angle. Higher costs a little GPU." = "斜看时地面和墙壁更清晰。越高 GPU 开销越大一点。";
 "On: every frame waits for the screen (smoothest, no skipped frames). Off: the game never waits for the screen; a frame the screen can't take yet is skipped. Turn off for games that slow down or stutter with it on. Applies from the next game launch." = "开启：每一帧都等待屏幕（最流畅，不跳帧）。关闭：游戏从不等待屏幕；屏幕暂时无法接收的帧会被跳过。对开启后变慢或卡顿的游戏请关闭。从下次启动游戏时生效。";
 "Reuses textures instead of reloading them. Faster; turn off only if textures look wrong." = "复用纹理而不是重新加载。更快；仅在纹理显示异常时关闭。";
@@ -626,7 +626,7 @@
 "Comfort" = "舒适";
 "Classic" = "经典";
 "Report on GitHub" = "在 GitHub 上报告";
-"Comfort places the controls along your thumbs' reach, off the screen edges; Classic is the earlier layout. Each keeps its own moved controls. Touch the bottom screen directly. Near the button: a tap just beside a button still presses it. Floating Circle Pad: it starts where your thumb lands near it. Controllers: A, B, X and Y by position, triggers are ZL/ZR, the right stick click is fast forward, the guide button opens the menu." = "“舒适”把按键放在拇指容易够到的位置，远离屏幕边缘；“经典”是以前的布局。两者分别保存你移动过的按键。直接触摸下屏。按键附近：点在按键旁边也能按下它。浮动摇杆：在附近拇指落下的位置开始。手柄：A、B、X、Y 按位置对应，扳机是 ZL/ZR，按下右摇杆为快进，主页键打开菜单。";
+"Comfort places the controls along your thumbs' reach, off the screen edges; Classic is the earlier layout. Each keeps its own moved controls. Touch the bottom screen directly. Near the button: a tap just beside a button still presses it. Floating Circle Pad: it starts where your thumb lands near it. Controllers: A, B, X and Y by position (where they sit on a 3DS) or by letter, triggers are ZL/ZR, the right stick click is fast forward, the guide button opens the menu." = "“舒适”把按键放在拇指容易够到的位置，远离屏幕边缘；“经典”是以前的布局。两者分别保存你移动过的按键。直接触摸下屏。按键附近：点在按键旁边也能按下它。浮动摇杆：在附近拇指落下的位置开始。手柄：A、B、X、Y 按位置（3DS 上的位置）或按字母对应，扳机是 ZL/ZR，按下右摇杆为快进，主页键打开菜单。";
 "Report a problem bundles the logs, the last crash report, your device and settings into one file to post on the Discord. Report on GitHub opens an issue with your device and the end of the log filled in, and saves that file in Files › Hinoki › Reports to attach. Say which game and what went wrong." = "“报告问题”会把日志、最近一次崩溃报告、你的设备和设置打包成一个文件，方便发到 Discord。“在 GitHub 上报告”会打开一个已填好设备信息和日志末尾的 Issue，并把该文件保存到 文件 › Hinoki › Reports 以便附上。请说明是哪款游戏以及出了什么问题。";
 "What your games earned, game by game" = "你的游戏获得的奖杯，按游戏列出";
 "No JIT: playing in the interpreter, so slower. Turn JIT on for full speed." = "未开启 JIT：正在用解释器运行，所以较慢。开启 JIT 可全速运行。";
@@ -654,3 +654,14 @@
 "Nothing new has been drawn for 25 seconds. If it stays like this, quit, then Settings › About › Report on GitHub: the report says what the game was doing." = "25 秒内没有绘制任何新画面。如果一直这样，请退出，然后使用 设置 › 关于 › 在 GitHub 上报告：报告会说明游戏当时在做什么。";
 "Keep waiting" = "继续等待";
 "iOS didn't let Hinoki open the folder picker (%@). This happens with some ways of installing it, a developer certificate in particular. Installed with SideStore, AltStore or LiveContainer it works. Meanwhile your saves are in Files › On My iPhone › Hinoki, to copy by hand." = "iOS 没有让 Hinoki 打开文件夹选择器（%@）。某些安装方式会这样，尤其是开发者证书。用 SideStore、AltStore 或 LiveContainer 安装即可使用。在此之前，存档位于 文件 › 我的 iPhone › Hinoki，可手动复制。";
+
+/* 1.7.0 */
+"Game settings" = "游戏设置";
+"Controller A B X Y" = "手柄 A B X Y";
+"By position (like a 3DS)" = "按位置（与 3DS 相同）";
+"By letter (A is A)" = "按字母（A 就是 A）";
+"Settings left on “3DS settings” follow Settings › Nintendo 3DS. The game's own values apply from its next start." = "保持“3DS 设置”的项目跟随 设置 › Nintendo 3DS。游戏自己的值从下次启动起生效。";
+"Use the 3DS settings for everything" = "全部使用 3DS 设置";
+"3DS settings (%@)" = "3DS 设置（%@）";
+"Remove this game's own settings?" = "删除这个游戏自己的设置？";
+"CPU clock" = "CPU 频率";

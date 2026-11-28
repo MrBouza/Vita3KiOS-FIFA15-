@@ -324,7 +324,7 @@
 "Native compressed textures" = "ネイティブ圧縮テクスチャ";
 "The GPU reads the PS Vita's compressed (PVRTC) textures as they are, instead of a copy 8 to 16 times larger: less memory, less stutter when new areas load, less heat. Turn off if textures look wrong in a game. Applies from the next game launch." = "GPU が PS Vita の圧縮（PVRTC）テクスチャを、8〜16 倍大きなコピーではなくそのまま読みます：メモリが減り、新しいエリアの読み込み時のカクつきと発熱が減ります。ゲームでテクスチャがおかしい場合はオフにしてください。次回ゲーム起動時から反映されます。";
 "Keep the phone cool" = "本体を涼しく保つ";
-"Less heat and battery use, a bit less top speed. The game's background threads and shader compiling stay on the efficiency cores. At the first sign of warmth (or in Low Power Mode) it eases off more, before the phone gets hot: the renderer steps down and FSR, Bicubic or FXAA become Bilinear until it cools. Applies from the next game launch." = "発熱とバッテリー消費が減り、最高速度は少し下がります。ゲームのバックグラウンドスレッドとシェーダーのコンパイルは高効率コアで動きます。少しでも温まり始めると（または低電力モードでは）、本体が熱くなる前にさらに抑えます：レンダラーを1段下げ、FSR・バイキュービック・FXAA を冷えるまでバイリニアにします。次回ゲーム起動時から反映されます。";
+"Less heat and battery use, a bit less top speed. The game's background threads and shader compiling stay on the efficiency cores. At the first sign of warmth (or in Low Power Mode) it eases off more, before the phone gets hot: the renderer steps down and FSR, Bicubic, FXAA or SMAA become Bilinear until it cools. Applies from the next game launch." = "発熱とバッテリー消費が減り、最高速度は少し下がります。ゲームのバックグラウンドスレッドとシェーダーのコンパイルは高効率コアで動きます。少しでも温まり始めると（または低電力モードでは）、本体が熱くなる前にさらに抑えます：レンダラーを1段下げ、FSR・バイキュービック・FXAA・SMAA を冷えるまでバイリニアにします。次回ゲーム起動時から反映されます。";
 "Performance" = "パフォーマンス";
 "Game Mode and the fast CPU cores are used automatically." = "ゲームモードと CPU の高速コアは自動的に使われます。";
 "Saves compiled shaders, so the next launch stutters less." = "コンパイル済みシェーダーを保存し、次回起動時のカクつきを減らします。";
@@ -412,7 +412,7 @@
 "CPU optimisations" = "CPU 最適化";
 "PS TV mode" = "PS TV モード";
 "NGS audio" = "NGS オーディオ";
-"How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost." = "画面に合わせた映像の拡大方法。ニアレストネイバー：くっきりしたピクセル。バイリニア：なめらか。バイキュービック：よりなめらか。FXAA：ギザギザの縁をなめらかに。FSR：AMD のアップスケーリングで、わずかな GPU 負荷でバイリニアよりくっきり。";
+"How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. SMAA: smooths jagged edges more cleanly than FXAA, a little more GPU work. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost." = "画面に合わせた映像の拡大方法。ニアレストネイバー：くっきりしたピクセル。バイリニア：なめらか。バイキュービック：よりなめらか。FXAA：ギザギザの縁をなめらかに。SMAA：FXAA よりきれいにギザギザの縁をなめらかに（GPU 負荷は少し増えます）。FSR：AMD のアップスケーリングで、わずかな GPU 負荷でバイリニアよりくっきり。";
 "Sharper floors and walls seen at an angle. Higher costs a little GPU." = "斜めから見た床や壁がくっきりします。高くすると GPU 負荷が少し増えます。";
 "On: every frame waits for the screen (smoothest, no skipped frames). Off: the game never waits for the screen; a frame the screen can't take yet is skipped. Turn off for games that slow down or stutter with it on. Applies from the next game launch." = "オン：毎フレーム画面を待ちます（最もなめらかでフレーム飛ばしなし）。オフ：ゲームは画面を待たず、画面がまだ受け取れないフレームは飛ばされます。オンだと遅くなったりカクついたりするゲームではオフにしてください。次回ゲーム起動時から反映されます。";
 "Reuses textures instead of reloading them. Faster; turn off only if textures look wrong." = "テクスチャを読み直さずに再利用します。高速です。テクスチャがおかしいときだけオフにしてください。";
@@ -625,7 +625,7 @@
 "Comfort" = "快適";
 "Classic" = "クラシック";
 "Report on GitHub" = "GitHub で報告";
-"Comfort places the controls along your thumbs' reach, off the screen edges; Classic is the earlier layout. Each keeps its own moved controls. Touch the bottom screen directly. Near the button: a tap just beside a button still presses it. Floating Circle Pad: it starts where your thumb lands near it. Controllers: A, B, X and Y by position, triggers are ZL/ZR, the right stick click is fast forward, the guide button opens the menu." = "「快適」は操作ボタンを親指の届く範囲に、画面の端から離して配置します。「クラシック」は以前のレイアウトです。どちらも動かしたボタンの位置を個別に保存します。下画面は直接タッチしてください。ボタンの近く：ボタンのすぐ横をタップしても押せます。フローティングスライドパッド：近くに親指を置いた場所から始まります。コントローラー：A、B、X、Y は位置で対応、トリガーは ZL/ZR、右スティック押し込みで早送り、ガイドボタンでメニューが開きます。";
+"Comfort places the controls along your thumbs' reach, off the screen edges; Classic is the earlier layout. Each keeps its own moved controls. Touch the bottom screen directly. Near the button: a tap just beside a button still presses it. Floating Circle Pad: it starts where your thumb lands near it. Controllers: A, B, X and Y by position (where they sit on a 3DS) or by letter, triggers are ZL/ZR, the right stick click is fast forward, the guide button opens the menu." = "「快適」は操作ボタンを親指の届く範囲に、画面の端から離して配置します。「クラシック」は以前のレイアウトです。どちらも動かしたボタンの位置を個別に保存します。下画面は直接タッチしてください。ボタンの近く：ボタンのすぐ横をタップしても押せます。フローティングスライドパッド：近くに親指を置いた場所から始まります。コントローラー：A、B、X、Y は位置（3DS での配置）または文字で対応、トリガーは ZL/ZR、右スティック押し込みで早送り、ガイドボタンでメニューが開きます。";
 "Report a problem bundles the logs, the last crash report, your device and settings into one file to post on the Discord. Report on GitHub opens an issue with your device and the end of the log filled in, and saves that file in Files › Hinoki › Reports to attach. Say which game and what went wrong." = "「問題を報告」は、ログ、最後のクラッシュレポート、デバイスと設定を Discord に投稿できる1つのファイルにまとめます。「GitHub で報告」は、デバイス情報とログの末尾を入力済みにした Issue を開き、そのファイルを添付用に ファイル › Hinoki › Reports に保存します。どのゲームで何が起きたか書いてください。";
 "What your games earned, game by game" = "ゲームごとに獲得したもの";
 "No JIT: playing in the interpreter, so slower. Turn JIT on for full speed." = "JIT なし：インタープリターで動作中のため低速です。フルスピードにするには JIT をオンにしてください。";
@@ -653,3 +653,14 @@
 "Nothing new has been drawn for 25 seconds. If it stays like this, quit, then Settings › About › Report on GitHub: the report says what the game was doing." = "25 秒間、新しい画面が描画されていません。このままなら終了して、設定 › 情報 › GitHub で報告 を使ってください。ゲームが何をしていたかがレポートに含まれます。";
 "Keep waiting" = "待ち続ける";
 "iOS didn't let Hinoki open the folder picker (%@). This happens with some ways of installing it, a developer certificate in particular. Installed with SideStore, AltStore or LiveContainer it works. Meanwhile your saves are in Files › On My iPhone › Hinoki, to copy by hand." = "iOS が Hinoki にフォルダ選択を開かせませんでした（%@）。インストール方法によって起こり、特に開発者証明書の場合です。SideStore、AltStore、LiveContainer でインストールすれば動作します。それまではセーブデータが ファイル › このiPhone内 › Hinoki にあるので手動でコピーしてください。";
+
+/* 1.7.0 */
+"Game settings" = "ゲームの設定";
+"Controller A B X Y" = "コントローラーの A B X Y";
+"By position (like a 3DS)" = "位置で（3DS と同じ配置）";
+"By letter (A is A)" = "文字で（A は A）";
+"Settings left on “3DS settings” follow Settings › Nintendo 3DS. The game's own values apply from its next start." = "「3DS の設定」のままの項目は 設定 › ニンテンドー3DS に従います。ゲーム独自の値は次回の起動から反映されます。";
+"Use the 3DS settings for everything" = "すべて 3DS の設定を使う";
+"3DS settings (%@)" = "3DS の設定（%@）";
+"Remove this game's own settings?" = "このゲーム独自の設定を削除しますか？";
+"CPU clock" = "CPU クロック";
