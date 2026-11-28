@@ -1,0 +1,80 @@
+diff --git a/src/dynarmic/backend/arm64/a32_interface.cpp b/src/dynarmic/backend/arm64/a32_interface.cpp
+index 147e669e..70fa403e 100644
+--- a/src/dynarmic/backend/arm64/a32_interface.cpp
++++ b/src/dynarmic/backend/arm64/a32_interface.cpp
+@@ -26,7 +26,14 @@ struct Jit::Impl final {
+             : jit_interface(jit_interface)
+             , conf(conf)
+             , current_address_space(conf)
+-            , core(conf) {}
++            , core(conf) {
++        // Vita3K iOS: a full cache is wiped once the run stops (see AddressSpace::Emit)
++        current_address_space.request_deferred_clear = [this] {
++            std::unique_lock lock{invalidation_mutex};
++            invalidate_entire_cache = true;
++            HaltExecution(HaltReason::CacheInvalidation);
++        };
++    }
+ 
+     HaltReason Run() {
+         ASSERT(!jit_interface->is_executing);
+diff --git a/src/dynarmic/backend/arm64/address_space.cpp b/src/dynarmic/backend/arm64/address_space.cpp
+index e0ffa676..3c925985 100644
+--- a/src/dynarmic/backend/arm64/address_space.cpp
++++ b/src/dynarmic/backend/arm64/address_space.cpp
+@@ -90,6 +90,7 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
+ }
+ 
+ void AddressSpace::ClearCache() {
++    cache_clear_pending = false;
+     block_entries.clear();
+     reverse_block_entries.clear();
+     block_infos.clear();
+@@ -108,10 +109,22 @@ size_t AddressSpace::GetRemainingSize() {
+ }
+ 
+ EmittedBlockInfo AddressSpace::Emit(IR::Block block) {
+-    if (GetRemainingSize() < 1024 * 1024) {
+-        ClearCache();
+-        // Vita3K iOS: counted so a thread that keeps filling its cache can move to a bigger one
++    // Vita3K iOS: a cache wiped in the middle of a run leaves the return stack buffer (on the host stack
++    // of that run) pointing into code that is then overwritten. When there's still room, emit this block
++    // and have the run stop at the next block boundary instead: the cache is wiped between runs, when no
++    // return stack buffer is live (each run starts with a fresh one). Only a cache with no room at all
++    // is wiped at once.
++    if (GetRemainingSize() < 1024 * 1024 && !cache_clear_pending) {
++        // counted so a thread that keeps filling its cache can move to a bigger one
+         cache_full_clears++;
++        if (request_deferred_clear && GetRemainingSize() >= 256 * 1024) {
++            cache_clear_pending = true;
++            request_deferred_clear();
++        } else {
++            ClearCache();
++        }
++    } else if (GetRemainingSize() < 64 * 1024) {
++        ClearCache();
+     }
+ 
+     UnprotectCodeMemory();
+diff --git a/src/dynarmic/backend/arm64/address_space.h b/src/dynarmic/backend/arm64/address_space.h
+index eeddc493..b4452738 100644
+--- a/src/dynarmic/backend/arm64/address_space.h
++++ b/src/dynarmic/backend/arm64/address_space.h
+@@ -5,6 +5,7 @@
+ 
+ #pragma once
+ 
++#include <functional>
+ #include <map>
+ #include <optional>
+ 
+@@ -45,6 +46,9 @@ public:
+ 
+     // Vita3K iOS: times the cache filled up and was wiped to make room
+     std::uint64_t cache_full_clears = 0;
++    // Vita3K iOS: a full cache waiting to be wiped at the end of the current run (see Emit)
++    bool cache_clear_pending = false;
++    std::function<void()> request_deferred_clear;
+ 
+     void DumpDisassembly() const;
+ 

@@ -538,6 +538,8 @@ int main(int argc, char *argv[]) {
         setenv("V3K_CLIP_PLANES", v3k_game_fix_flag(title_id.c_str(), "clip-planes") == 0 ? "0" : "1", 1);
         // Accurate CPU, for games whose fix asks for it (game fixes list: accurate-cpu=on)
         set_ios_accurate_cpu(v3k_game_fix_flag(title_id.c_str(), "accurate-cpu") == 1);
+        // Return stack buffer, unless the game's fix turns it off (return-stack=off)
+        set_ios_return_stack(v3k_game_fix_flag(title_id.c_str(), "return-stack") != 0);
         // Read when the renderer starts: vertex attribute realignment for Metal (on unless a game's fix
         // says vertex-realign=off) and precise shader math (a fix can ask for it: precise-math=on)
         // (the player can also turn realignment off for one game: V3K_VERTEX_REALIGN_USER_OFF, set by the library)

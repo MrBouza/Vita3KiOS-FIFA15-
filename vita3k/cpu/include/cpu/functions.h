@@ -127,5 +127,6 @@ std::size_t ios_jit_lend_size();
 // FPCR). Faster, and almost always invisible. Applies to threads created afterwards.
 void set_ios_fast_cpu(bool enabled);
 void set_ios_accurate_cpu(bool enabled);
+void set_ios_return_stack(bool enabled);
 #endif
 CPUState *get_current_cpu_state();

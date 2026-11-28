@@ -883,6 +883,12 @@ void set_ios_accurate_cpu(bool enabled) {
     LOG_INFO("Accurate CPU (no IR optimisations): {}", enabled ? "on" : "off");
 }
 
+static std::atomic_bool ios_return_stack{ true };
+void set_ios_return_stack(bool enabled) {
+    ios_return_stack = enabled;
+    LOG_INFO("Return stack buffer: {}", enabled ? "on" : "off");
+}
+
 void set_ios_fast_cpu(bool enabled) {
     ios_fast_cpu = enabled;
     LOG_INFO("Fast CPU (floating-point shortcuts): {}", enabled ? "on" : "off");
@@ -921,14 +927,14 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     if (cpu_opt && ios_fast_cpu)
         config.optimizations |= Dynarmic::OptimizationFlag::Unsafe_InaccurateNaN | Dynarmic::OptimizationFlag::Unsafe_ReducedErrorFP
             | Dynarmic::OptimizationFlag::Unsafe_IgnoreStandardFPCRValue;
-    // No return stack buffer. Our caches are small (4 MiB to start), so they fill up in the middle of a
-    // run, and the ARM64 backend then wipes the cache and writes new blocks over the old ones while
-    // the return stack buffer (on the host stack of that run) still holds host addresses of the old
-    // blocks. The next return the buffer predicted then jumped into whatever block now sits there.
-    // Uncharted: Golden Abyss: a function return landed in the middle of another function (no
-    // prologue, r8 still 0xDEADBEEF), its epilogue popped above the top of the stack and the game
-    // ended up calling a float. Returns now go through the dispatcher, which looks the block up.
-    config.optimizations &= ~Dynarmic::OptimizationFlag::ReturnStackBuffer;
+    // The return stack buffer (returns jump straight to the predicted block instead of looking it up)
+    // was off: our caches are small (4 MiB to start) and the ARM64 backend wiped a full one in the
+    // middle of a run, while the buffer (on the host stack of that run) still held addresses of the old
+    // blocks. Uncharted: Golden Abyss then returned into the middle of another function. Patch 0007 wipes
+    // a full cache between runs instead, where no buffer is live, so it's back on; a game fix can still
+    // turn it off (return-stack=off), and Uncharted keeps it off to stay exactly as it was.
+    if (!ios_return_stack)
+        config.optimizations &= ~Dynarmic::OptimizationFlag::ReturnStackBuffer;
 #endif
     config.enable_cycle_counting = false;
 #if defined(VITA3K_PLATFORM_IOS)
