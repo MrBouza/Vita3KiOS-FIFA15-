@@ -174,7 +174,7 @@ public:
     virtual void upload_texture_impl(SceGxmTextureBaseFormat base_format, uint32_t width, uint32_t height, uint32_t mip_index, const void *pixels, int face, uint32_t pixels_per_stride) = 0;
     virtual void upload_done() {}
 
-    virtual void configure_sampler(size_t index, const SceGxmTexture &texture, bool no_linear) {}
+    virtual void configure_sampler(size_t index, const SceGxmTexture &texture, bool no_linear, bool has_mipmaps) {}
 
     // Graphics memory a cached texture holds (0 when it holds none), and dropping it. Used to keep the
     // cache within a memory budget on phones: the cache is sized by count (2048 textures), and a game
@@ -203,7 +203,8 @@ public:
     void cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemState &mem);
 
     // is called by cache_and_bind_texture if use_sampler_cache is set to true
-    int cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool is_depth = false);
+    // has_mipmaps: the bound image has more than one level (anisotropy is applied only then)
+    int cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool is_depth = false, bool has_mipmaps = true);
 
     // look at the texture folder and update the available imported / exported hashes
     void refresh_available_textures();

@@ -861,8 +861,12 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
     texture_queue.set_as_mru(info);
 
     // retrieve the appropriate sampler if needed
-    if (use_sampler_cache)
-        cache_and_bind_sampler(gxm_texture);
+    if (use_sampler_cache) {
+        // anisotropy only for textures with more than one level uploaded (upstream 7ea876dc): on a single
+        // level it costs GPU time for nothing and blends the slices of lookup tables into noise
+        const bool has_mipmaps = get_upload_mip(gxm_texture.true_mip_count(), gxm::get_width(gxm_texture), gxm::get_height(gxm_texture)) > 1;
+        cache_and_bind_sampler(gxm_texture, false, has_mipmaps);
+    }
 }
 
 void TextureCache::keep_within_budget(const TextureCacheInfo *keep) {
@@ -918,7 +922,7 @@ void TextureCache::keep_within_budget(const TextureCacheInfo *keep) {
     gpu_memory::texture_budget().store(memory_budget, std::memory_order_relaxed);
 }
 
-int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool is_depth) {
+int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool is_depth, bool has_mipmaps) {
     uint32_t compact_repr = 0;
     if (gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR_STRIDED) {
         compact_repr = 0b01
@@ -941,6 +945,7 @@ int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool 
     // the depth part only matters if we can't apply linear filtering to it
     is_depth &= !support_depth_linear_filtering;
     compact_repr |= (static_cast<uint32_t>(is_depth) << 23);
+    compact_repr |= (static_cast<uint32_t>(has_mipmaps) << 24);
 
     auto it = sampler_lookup.find(compact_repr);
     if (it != sampler_lookup.end()) {
@@ -960,7 +965,7 @@ int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool 
     sampler_lookup[compact_repr] = info;
 
     info->value = compact_repr;
-    configure_sampler(info->index, gxm_texture, is_depth);
+    configure_sampler(info->index, gxm_texture, is_depth, has_mipmaps);
     last_bound_sampler_index = info->index;
     return last_bound_sampler_index;
 }
