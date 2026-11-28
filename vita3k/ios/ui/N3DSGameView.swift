@@ -1611,12 +1611,13 @@ final class N3DSGameViewController: UIViewController {
         let faces: [(GCControllerButtonInput?, N3DSKey)] = padByLabel
             ? [(pad.buttonA, .a), (pad.buttonB, .b), (pad.buttonX, .x), (pad.buttonY, .y)]
             : [(pad.buttonA, .b), (pad.buttonB, .a), (pad.buttonX, .y), (pad.buttonY, .x)]
-        let map: [(GCControllerButtonInput?, N3DSKey)] = faces + [
+        let others: [(GCControllerButtonInput?, N3DSKey)] = [
             (pad.leftShoulder, .l), (pad.rightShoulder, .r), (pad.leftTrigger, .zl), (pad.rightTrigger, .zr),
             (pad.buttonMenu, .start), (pad.buttonOptions, .select), (pad.dpad.up, .up), (pad.dpad.down, .down),
             (pad.dpad.left, .left), (pad.dpad.right, .right),
         ]
-        for (input, key) in map where input?.isPressed == true { mask |= key.rawValue }
+        for (input, key) in faces where input?.isPressed == true { mask |= key.rawValue }
+        for (input, key) in others where input?.isPressed == true { mask |= key.rawValue }
         // the guide button opens Hinoki's menu, not the 3DS HOME menu
         if pad.buttonHome?.isPressed == true, !menuOpen {
             DispatchQueue.main.async { [weak self] in self?.showMenu() }
