@@ -658,3 +658,11 @@
 "CPU clock" = "Clock da CPU";
 "China" = "China";
 "Taiwan" = "Taiwan";
+"Steering" = "Direção";
+"Own stick settings" = "Ajustes próprios do analógico";
+"Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around." = "Desligado: arrastar com esta macro segue o Toque avançado, como o analógico. Ligado: esta macro guia do seu jeito, por exemplo virando mais rápido ao mirar do que ao só olhar em volta.";
+"Mouse-style" = "Como um mouse";
+"Like a stick" = "Como um analógico";
+"Changes apply to the game when you tap Done." = "As mudanças valem para o jogo quando você toca em OK.";
+"Touch settings" = "Ajustes de toque";
+"This game only" = "Só este jogo";

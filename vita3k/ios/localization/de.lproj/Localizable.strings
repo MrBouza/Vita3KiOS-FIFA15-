@@ -635,3 +635,11 @@
 "3DS settings (%@)" = "3DS-Einstellungen (%@)";
 "Remove this game's own settings?" = "Die eigenen Einstellungen dieses Spiels entfernen?";
 "CPU clock" = "CPU-Takt";
+"Steering" = "Steuerung";
+"Own stick settings" = "Eigene Stick-Einstellungen";
+"Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around." = "Aus: Ziehen mit diesem Makro folgt „Erweiterte Touch-Steuerung“, wie der Stick. Ein: Dieses Makro steuert auf seine eigene Art, zum Beispiel schnelleres Drehen beim Zielen als beim bloßen Umsehen.";
+"Mouse-style" = "Wie eine Maus";
+"Like a stick" = "Wie ein Stick";
+"Changes apply to the game when you tap Done." = "Änderungen gelten für das Spiel, sobald du auf Fertig tippst.";
+"Touch settings" = "Touch-Einstellungen";
+"This game only" = "Nur dieses Spiel";

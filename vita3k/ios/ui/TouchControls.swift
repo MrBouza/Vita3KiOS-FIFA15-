@@ -357,26 +357,56 @@ enum TouchLayout {
     private static let key = "v3k.touchLayout"
     // Portrait mode has a layout of its own; the landscape one keeps its original key
     private static func key(portrait: Bool) -> String { portrait ? key + ".portrait" : key }
+    /// A game's own layout (Edit layout › This game only)
+    private static func gameKey(_ titleId: String, portrait: Bool) -> String { key(portrait: portrait) + ".game." + titleId }
 
-    static func load(portrait: Bool = false) -> [String: GroupPlacement] {
-        guard let data = UserDefaults.standard.data(forKey: key(portrait: portrait)),
-              let decoded = try? JSONDecoder().decode([String: GroupPlacement].self, from: data) else { return [:] }
+    private static func decode(_ key: String) -> [String: GroupPlacement]? {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let decoded = try? JSONDecoder().decode([String: GroupPlacement].self, from: data) else { return nil }
         return decoded
     }
 
-    static func save(_ placements: [String: GroupPlacement], portrait: Bool = false) {
+    /// The running game's own layout if it has one, otherwise the one for every game
+    static func load(portrait: Bool = false) -> [String: GroupPlacement] {
+        if let id = VitaSession.titleId, let own = decode(gameKey(id, portrait: portrait)) { return own }
+        return decode(key(portrait: portrait)) ?? [:]
+    }
+
+    /// Whether the running game has a layout of its own
+    static func gameHasOwn(portrait: Bool) -> Bool {
+        guard let id = VitaSession.titleId else { return false }
+        return UserDefaults.standard.data(forKey: gameKey(id, portrait: portrait)) != nil
+    }
+
+    /// forGame: as the running game's own layout; otherwise for every game (and the game drops its own)
+    static func save(_ placements: [String: GroupPlacement], portrait: Bool = false, forGame: Bool = false) {
+        let defaults = UserDefaults.standard
+        if forGame, let id = VitaSession.titleId {
+            // an empty own layout still counts: the game keeps the default positions
+            if let data = try? JSONEncoder().encode(placements) { defaults.set(data, forKey: gameKey(id, portrait: portrait)) }
+            return
+        }
+        if let id = VitaSession.titleId { defaults.removeObject(forKey: gameKey(id, portrait: portrait)) }
         if placements.isEmpty {
-            UserDefaults.standard.removeObject(forKey: key(portrait: portrait))
+            defaults.removeObject(forKey: key(portrait: portrait))
         } else if let data = try? JSONEncoder().encode(placements) {
-            UserDefaults.standard.set(data, forKey: key(portrait: portrait))
+            defaults.set(data, forKey: key(portrait: portrait))
         }
     }
 
-    static var isCustomized: Bool { !load().isEmpty || !load(portrait: true).isEmpty }
+    private static var gameKeys: [String] {
+        UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix(key) && $0.contains(".game.") }
+    }
+
+    static var isCustomized: Bool {
+        decode(key(portrait: false)).map { !$0.isEmpty } == true || decode(key(portrait: true)).map { !$0.isEmpty } == true || !gameKeys.isEmpty
+    }
 
     static func resetAll() {
-        save([:])
-        save([:], portrait: true)
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: key(portrait: false))
+        defaults.removeObject(forKey: key(portrait: true))
+        for gameKey in gameKeys { defaults.removeObject(forKey: gameKey) }
     }
 }
 
@@ -563,6 +593,13 @@ final class ControlsOverlayView: UIView {
         shortcutTimer?.invalidate()
     }
 
+    /// Before new controls take this one's place: nothing stays pressed, the timer stops
+    func prepareForReplacement() {
+        releaseAll()
+        shortcutTimer?.invalidate()
+        shortcutTimer = nil
+    }
+
     /// The running game's PS TV mode (known once it has started): L2, R2, L3 and R3 appear with it
     private func checkPSTVMode() {
         let active = v3k_pstv_mode()
@@ -709,6 +746,7 @@ final class ControlsOverlayView: UIView {
                 self?.controlsHidden.toggle()
             },
             .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout")) { [weak self] in self?.beginEditing() },
+            .init(symbol: "hand.draw.fill", title: L("Touch settings")) { [weak self] in self?.showTouchSettings() },
             .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: hud.active) { [weak self] in
                 self?.togglePerformanceOverlay()
             },
@@ -718,6 +756,18 @@ final class ControlsOverlayView: UIView {
                                      onClose: { [weak self] in self?.menuClosed() })
         quickMenu = menu
         menu.present(in: host)
+    }
+
+    /// Quick menu › Touch settings: Advanced touch and the macros over the paused game; Done puts the
+    /// controls back with them (they are read when the controls are made)
+    private func showTouchSettings() {
+        guard let root = window?.rootViewController as? ControlsViewController else { return }
+        v3k_set_game_paused(2, true)
+        let sheet = InGameTouchSettingsView.controller { [weak root] in
+            v3k_set_game_paused(2, false)
+            root?.reloadControls()
+        }
+        (root.presentedViewController ?? root).present(sheet, animated: true)
     }
 
     /// Same switch as Settings › Performance overlay, so the choice sticks for the next game
@@ -787,10 +837,10 @@ final class ControlsOverlayView: UIView {
         newEditor.refresh()
     }
 
-    func endEditing(save: Bool) {
+    func endEditing(save: Bool, forGame: Bool = false) {
         guard let editor else { return }
         if save {
-            TouchLayout.save(placements, portrait: isPortrait)
+            TouchLayout.save(placements, portrait: isPortrait, forGame: forGame)
         } else {
             placements = TouchLayout.load(portrait: isPortrait)
         }
@@ -1132,6 +1182,20 @@ final class ControlsViewController: UIViewController {
     override func loadView() {
         view = ControlsOverlayView(frame: .zero) // the window sizes it (a foldable's displays differ)
     }
+
+    /// New controls in place of the current ones, made from the settings as they are now
+    func reloadControls() {
+        guard let old = view as? ControlsOverlayView else { return }
+        old.prepareForReplacement()
+        let fresh = ControlsOverlayView(frame: old.frame)
+        fresh.autoresizingMask = old.autoresizingMask
+        old.superview?.insertSubview(fresh, aboveSubview: old)
+        old.removeFromSuperview()
+        view = fresh
+        fresh.setNeedsLayout()
+        fresh.layoutIfNeeded()
+        if v3k_game_paused_by_user() { fresh.setUserPaused(true) }
+    }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { PortraitMode.allowed ? [.landscape, .portrait] : .landscape }
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -1389,7 +1453,12 @@ final class LayoutEditorView: UIView {
         let reset = makeButton("Reset", action: #selector(resetTapped), filled: false)
         let cancel = makeButton("Cancel", action: #selector(cancelTapped), filled: false)
         let done = makeButton("Done", action: #selector(doneTapped), filled: true)
-        [hint, reset, cancel, done].forEach { bar.addArrangedSubview($0) }
+        // Save the layout for this game only (it keeps its own; the others keep the shared one)
+        forGame = TouchLayout.gameHasOwn(portrait: overlay.bounds.height > overlay.bounds.width)
+        gameOnly.addTarget(self, action: #selector(gameOnlyTapped), for: .touchUpInside)
+        updateGameOnly()
+        gameOnly.isHidden = VitaSession.titleId == nil
+        [hint, gameOnly, reset, cancel, done].forEach { bar.addArrangedSubview($0) }
         bar.axis = .horizontal
         bar.spacing = 10
         bar.alignment = .center
@@ -1491,8 +1560,28 @@ final class LayoutEditorView: UIView {
         refresh()
     }
 
+    private let gameOnly = UIButton(type: .system)
+    private var forGame = false
+
+    private func updateGameOnly() {
+        var config = forGame ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
+        config.title = L("This game only")
+        config.image = UIImage(systemName: forGame ? "checkmark.circle.fill" : "circle")
+        config.imagePadding = 4
+        config.cornerStyle = .capsule
+        config.buttonSize = .small
+        if forGame { config.baseBackgroundColor = Theme.accentUIColor }
+        gameOnly.configuration = config
+    }
+
+    @objc private func gameOnlyTapped() {
+        forGame.toggle()
+        updateGameOnly()
+        setNeedsLayout()
+    }
+
     @objc private func cancelTapped() { overlay?.endEditing(save: false) }
-    @objc private func doneTapped() { overlay?.endEditing(save: true) }
+    @objc private func doneTapped() { overlay?.endEditing(save: true, forGame: forGame) }
 }
 
 /// A short message over the game (from C++: screenshot saved, ...)

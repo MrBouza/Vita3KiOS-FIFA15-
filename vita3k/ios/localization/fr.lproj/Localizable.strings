@@ -653,3 +653,11 @@
 "Remove this game's own settings?" = "Supprimer les réglages propres à ce jeu ?";
 "CPU clock" = "Fréquence du CPU";
 "Europe" = "Europe";
+"Steering" = "Direction";
+"Own stick settings" = "Réglages de stick propres";
+"Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around." = "Désactivé : faire glisser avec cette macro suit le Tactile avancé, comme le stick. Activé : cette macro dirige à sa façon, par exemple en tournant plus vite en visant qu'en regardant simplement autour.";
+"Mouse-style" = "Comme une souris";
+"Like a stick" = "Comme un stick";
+"Changes apply to the game when you tap Done." = "Les changements s'appliquent au jeu quand vous touchez OK.";
+"Touch settings" = "Réglages tactiles";
+"This game only" = "Ce jeu seulement";

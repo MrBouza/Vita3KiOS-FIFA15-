@@ -660,3 +660,11 @@
 "USA" = "USA";
 "Australia" = "Australia";
 "Taiwan" = "Taiwan";
+"Steering" = "Sterzata";
+"Own stick settings" = "Impostazioni levetta proprie";
+"Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around." = "Disattivato: trascinare con questa macro segue il Tocco avanzato, come la levetta. Attivato: questa macro sterza a modo suo, ad esempio girando più veloce mentre miri che quando ti guardi solo intorno.";
+"Mouse-style" = "Come un mouse";
+"Like a stick" = "Come una levetta";
+"Changes apply to the game when you tap Done." = "Le modifiche si applicano al gioco quando tocchi Fine.";
+"Touch settings" = "Impostazioni tocco";
+"This game only" = "Solo questo gioco";

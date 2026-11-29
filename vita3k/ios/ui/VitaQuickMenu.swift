@@ -7,6 +7,8 @@ import UIKit
 /// The game that's running, for the quick menu's header (set when a Vita game launches)
 enum VitaSession {
     static var title: String?
+    /// its title ID (per-game control layouts)
+    static var titleId: String?
     static var iconPath: String?
     static var startedAt: Date?
 }

@@ -665,3 +665,11 @@
 "3DS settings (%@)" = "3DS 设置（%@）";
 "Remove this game's own settings?" = "删除这个游戏自己的设置？";
 "CPU clock" = "CPU 频率";
+"Steering" = "转向方式";
+"Own stick settings" = "宏自己的摇杆设置";
+"Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around." = "关闭：用这个宏拖动时与摇杆一样遵循高级触控设置。开启：这个宏按自己的方式转向，例如瞄准时比单纯环顾时转得更快。";
+"Mouse-style" = "鼠标式";
+"Like a stick" = "摇杆式";
+"Changes apply to the game when you tap Done." = "轻点“完成”后更改即应用到游戏。";
+"Touch settings" = "触控设置";
+"This game only" = "仅此游戏";

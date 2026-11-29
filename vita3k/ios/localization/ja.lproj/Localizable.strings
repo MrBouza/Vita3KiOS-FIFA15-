@@ -664,3 +664,11 @@
 "3DS settings (%@)" = "3DS の設定（%@）";
 "Remove this game's own settings?" = "このゲーム独自の設定を削除しますか？";
 "CPU clock" = "CPU クロック";
+"Steering" = "操作方法";
+"Own stick settings" = "マクロ独自のスティック設定";
+"Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around." = "オフ：このマクロでのドラッグは、スティックと同じく詳細タッチ設定に従います。オン：このマクロ独自の操作になります。たとえば、見回すときより狙うときの回転を速くできます。";
+"Mouse-style" = "マウス風";
+"Like a stick" = "スティック風";
+"Changes apply to the game when you tap Done." = "「完了」をタップするとゲームに反映されます。";
+"Touch settings" = "タッチ設定";
+"This game only" = "このゲームのみ";

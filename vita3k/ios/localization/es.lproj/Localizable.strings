@@ -659,3 +659,11 @@
 "CPU clock" = "Reloj de la CPU";
 "Australia" = "Australia";
 "China" = "China";
+"Steering" = "Dirección";
+"Own stick settings" = "Ajustes de stick propios";
+"Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around." = "Desactivado: arrastrar con esta macro sigue el Táctil avanzado, como el stick. Activado: esta macro dirige a su manera, por ejemplo girando más rápido al apuntar que al solo mirar alrededor.";
+"Mouse-style" = "Como un ratón";
+"Like a stick" = "Como un stick";
+"Changes apply to the game when you tap Done." = "Los cambios se aplican al juego al tocar OK.";
+"Touch settings" = "Ajustes táctiles";
+"This game only" = "Solo este juego";

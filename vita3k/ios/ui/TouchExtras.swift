@@ -237,14 +237,16 @@ final class MouseLookStick {
     private var lastTime: TimeInterval = 0
     private var value = CGVector.zero
     private var stop: DispatchWorkItem?
-    private let sensitivity = max(TouchTuning.mouseSensitivity, 0.1)
+    private let sensitivity: CGFloat
     private let acceleration = min(max(TouchTuning.mouseAcceleration, 0), 1)
     private let skip = TouchTuning.deadZoneSkip
     /// The push now (the on-screen knob shows it)
     private(set) var current = CGVector.zero
 
-    init(send: @escaping (CGFloat, CGFloat) -> Void) {
+    /// sensitivity: a macro's own (otherwise Advanced touch's)
+    init(sensitivity: CGFloat? = nil, send: @escaping (CGFloat, CGFloat) -> Void) {
         self.send = send
+        self.sensitivity = max(sensitivity ?? TouchTuning.mouseSensitivity, 0.1)
     }
 
     func begin(at point: CGPoint, time: TimeInterval) {
@@ -331,6 +333,22 @@ struct TouchMacro: Codable, Identifiable, Equatable {
     /// macros saved before it existed still load
     var touchX: Double?
     var touchY: Double?
+    /// Its own steering for the stick it drags instead of the Advanced touch settings (optional: macros
+    /// saved before it existed follow those)
+    var ownSteering: Bool?
+    var steeringMouse: Bool?
+    var steeringSensitivity: Double?
+
+    /// Mouse-style turning for the stick it drags (its own choice, or Advanced touch's)
+    var steersLikeMouse: Bool {
+        if ownSteering == true { return steeringMouse == true }
+        return look != .none && TouchTuning.usesMouse(rightStick: look == .rightStick)
+    }
+
+    /// Its own sensitivity, if it has one
+    var ownSensitivity: CGFloat? {
+        ownSteering == true ? CGFloat(min(max(steeringSensitivity ?? 1, 0.25), 6)) : nil
+    }
 
     var touchPoint: CGPoint? {
         get {
@@ -384,8 +402,8 @@ final class MacroButtonView: UIView {
     var lookRadius: CGFloat = 60
     /// Advanced touch › mouse-style turning, for the stick this macro steers
     private lazy var mouse: MouseLookStick? = {
-        guard macro.look != .none, TouchTuning.usesMouse(rightStick: macro.look == .rightStick) else { return nil }
-        return MouseLookStick { [weak self] x, y in self?.steer(x, y) }
+        guard macro.look != .none, macro.steersLikeMouse else { return nil }
+        return MouseLookStick(sensitivity: macro.ownSensitivity) { [weak self] x, y in self?.steer(x, y) }
     }()
     /// A finger id of its own for the touch it places on the game's screen
     private lazy var touchFinger: UInt64 = 0x4D41_4352_4F00 | UInt64(UInt(bitPattern: macro.id.hashValue) & 0xFF)
@@ -480,7 +498,9 @@ final class MacroButtonView: UIView {
         }
         // tracked from where the finger landed (on the button itself); Advanced touch › dead-zone skip
         // makes the first millimetres count
-        let (dx, dy) = TouchTuning.shaped((point.x - origin.x) / lookRadius, (point.y - origin.y) / lookRadius)
+        // a macro's own sensitivity: a shorter drag for a full push
+        let radius = lookRadius / (macro.ownSensitivity ?? 1)
+        let (dx, dy) = TouchTuning.shaped((point.x - origin.x) / radius, (point.y - origin.y) / radius)
         steer(dx, dy)
     }
 
@@ -596,6 +616,31 @@ struct MacroEditorView: View {
             } footer: {
                 Text("Example for shooters: hold L and set dragging to the right stick. Press to aim, and slide the same thumb to look around while aiming.")
             }
+            if macro.look != .none {
+                Section {
+                    Toggle("Own stick settings", isOn: Binding(get: { macro.ownSteering == true }, set: { on in
+                        macro.ownSteering = on
+                        if on && macro.steeringSensitivity == nil {
+                            // starts from the settings it followed until now
+                            macro.steeringMouse = TouchTuning.usesMouse(rightStick: macro.look == .rightStick)
+                            macro.steeringSensitivity = Double(TouchTuning.mouseSensitivity)
+                        }
+                    }))
+                    if macro.ownSteering == true {
+                        Picker("Steering", selection: Binding(get: { macro.steeringMouse == true }, set: { macro.steeringMouse = $0 })) {
+                            Text("Mouse-style").tag(true)
+                            Text("Like a stick").tag(false)
+                        }
+                        VStack(alignment: .leading) {
+                            let value = macro.steeringSensitivity ?? 1
+                            Text("Sensitivity: \(value, specifier: "%.2f")×")
+                            Slider(value: Binding(get: { macro.steeringSensitivity ?? 1 }, set: { macro.steeringSensitivity = $0 }), in: 0.25...6, step: 0.05)
+                        }
+                    }
+                } footer: {
+                    Text("Off: dragging with this macro follows Advanced touch, like the stick. On: this macro steers its own way, for example faster turning while aiming than when just looking around.")
+                }
+            }
             Section {
                 Toggle("Touch the game's screen", isOn: Binding(get: { macro.touchPoint != nil },
                                                                 set: { macro.touchPoint = $0 ? CGPoint(x: 0.5, y: 0.5) : nil }))
@@ -658,6 +703,8 @@ struct TouchSpotPicker: View {
 // MARK: - Settings › Controls › Advanced touch
 
 struct AdvancedTouchView: View {
+    /// Opened from the quick menu in game: macros are here too, and the changes apply on Done
+    var inGame = false
     @AppStorage("v3k.touchMouseLook") private var mouseLook = TouchTuning.MouseLook.off.rawValue
     @AppStorage("v3k.touchMouseSensitivity") private var sensitivity = 1.0
     @AppStorage("v3k.touchMouseAcceleration") private var acceleration = 0.0
@@ -668,6 +715,15 @@ struct AdvancedTouchView: View {
 
     var body: some View {
         Form {
+            if inGame {
+                Section {
+                    NavigationLink {
+                        MacroButtonsView()
+                    } label: {
+                        Label("Macro buttons", systemImage: "square.grid.2x2")
+                    }
+                }
+            }
             Section {
                 Picker("Mouse-style turning", selection: $mouseLook) {
                     ForEach(TouchTuning.MouseLook.allCases) { mode in
@@ -677,7 +733,7 @@ struct AdvancedTouchView: View {
                 if mouseLook != TouchTuning.MouseLook.off.rawValue {
                     VStack(alignment: .leading) {
                         Text("Sensitivity: \(sensitivity, specifier: "%.2f")×")
-                        Slider(value: $sensitivity, in: 0.25...3, step: 0.05)
+                        Slider(value: $sensitivity, in: 0.25...6, step: 0.05)
                     }
                     VStack(alignment: .leading) {
                         Text("Acceleration: \(Int(acceleration * 100))%")
@@ -735,9 +791,44 @@ struct AdvancedTouchView: View {
                     separateButtons = false
                 }
             } footer: {
-                Text("Changes take effect the next time a game starts.")
+                if inGame {
+                    Text("Changes apply to the game when you tap Done.")
+                } else {
+                    Text("Changes take effect the next time a game starts.")
+                }
             }
         }
         .navigationTitle("Advanced touch")
+    }
+}
+
+/// Advanced touch and the macro buttons over a running game (quick menu › Touch settings): the game
+/// stays paused, and Done puts the controls back with the new settings
+struct InGameTouchSettingsView: View {
+    let done: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            AdvancedTouchView(inGame: true)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: done)
+                    }
+                }
+        }
+        .interactiveDismissDisabled()
+    }
+
+    /// The sheet to present; closed is called once it has gone
+    @MainActor
+    static func controller(closed: @escaping () -> Void) -> UIViewController {
+        let sheet = UIHostingController(rootView: InGameTouchSettingsView(done: {}))
+        sheet.rootView = InGameTouchSettingsView(done: { [weak sheet] in
+            guard let sheet else { return }
+            sheet.dismiss(animated: true, completion: closed)
+        })
+        sheet.modalPresentationStyle = .formSheet
+        sheet.overrideUserInterfaceStyle = .dark
+        return sheet
     }
 }
