@@ -419,6 +419,14 @@ int main(int argc, char *argv[]) {
                             if (calls)
                                 busy.emplace_back(-1.0, fmt::format("sleeps: {} ({:.0f}/s), asked {} us, slept {} us on average", calls, calls / std::max(seconds, 0.001), asked / calls, slept / calls));
                         }
+                        {
+                            // guest spin loops (YIELD/WFE) that gave the host core away
+                            static uint64_t spins_at_log = 0;
+                            const uint64_t spins = spin_hint_count();
+                            if (spins > spins_at_log)
+                                busy.emplace_back(-2.0, fmt::format("spin waits: {:.0f}/s", (spins - spins_at_log) / std::max(seconds, 0.001)));
+                            spins_at_log = spins;
+                        }
                         if (!busy.empty()) {
                             std::string text;
                             for (const auto &entry : busy)

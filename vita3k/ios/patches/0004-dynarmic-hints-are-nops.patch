@@ -1,5 +1,5 @@
 diff --git a/src/dynarmic/frontend/A32/translate/impl/hint.cpp b/src/dynarmic/frontend/A32/translate/impl/hint.cpp
-index 0ec6aeff..ed8ac7c4 100644
+index 0ec6aeff..db2a9e21 100644
 --- a/src/dynarmic/frontend/A32/translate/impl/hint.cpp
 +++ b/src/dynarmic/frontend/A32/translate/impl/hint.cpp
 @@ -9,7 +9,7 @@
@@ -38,26 +38,8 @@ index 0ec6aeff..ed8ac7c4 100644
          return true;
      }
  
-@@ -43,7 +43,7 @@ bool TranslatorVisitor::arm_SEVL() {
- }
- 
- bool TranslatorVisitor::arm_WFE() {
--    if (!options.hook_hint_instructions) {
-+    if (!options.hook_hint_instructions || true) {
-         return true;
-     }
- 
-@@ -59,7 +59,7 @@ bool TranslatorVisitor::arm_WFI() {
- }
- 
- bool TranslatorVisitor::arm_YIELD() {
--    if (!options.hook_hint_instructions) {
-+    if (!options.hook_hint_instructions || true) {
-         return true;
-     }
- 
 diff --git a/src/dynarmic/frontend/A32/translate/impl/thumb16.cpp b/src/dynarmic/frontend/A32/translate/impl/thumb16.cpp
-index 67a94a0e..78cd5762 100644
+index 67a94a0e..177ae3f3 100644
 --- a/src/dynarmic/frontend/A32/translate/impl/thumb16.cpp
 +++ b/src/dynarmic/frontend/A32/translate/impl/thumb16.cpp
 @@ -639,7 +639,7 @@ bool TranslatorVisitor::thumb16_SUB_sp(Imm<7> imm7) {
@@ -78,24 +60,6 @@ index 67a94a0e..78cd5762 100644
          return true;
      }
      return RaiseException(Exception::SendEventLocal);
-@@ -655,7 +655,7 @@ bool TranslatorVisitor::thumb16_SEVL() {
- 
- // WFE<c>
- bool TranslatorVisitor::thumb16_WFE() {
--    if (!options.hook_hint_instructions) {
-+    if (!options.hook_hint_instructions || true) {
-         return true;
-     }
-     return RaiseException(Exception::WaitForEvent);
-@@ -671,7 +671,7 @@ bool TranslatorVisitor::thumb16_WFI() {
- 
- // YIELD<c>
- bool TranslatorVisitor::thumb16_YIELD() {
--    if (!options.hook_hint_instructions) {
-+    if (!options.hook_hint_instructions || true) {
-         return true;
-     }
-     return RaiseException(Exception::Yield);
 diff --git a/src/dynarmic/frontend/A32/translate/impl/thumb32_load_byte.cpp b/src/dynarmic/frontend/A32/translate/impl/thumb32_load_byte.cpp
 index 42b2ebf4..251d784d 100644
 --- a/src/dynarmic/frontend/A32/translate/impl/thumb32_load_byte.cpp

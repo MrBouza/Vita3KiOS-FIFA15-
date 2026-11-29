@@ -22,6 +22,10 @@
 #include <util/log.h>
 #include <util/recent_imports.h>
 
+#include <atomic>
+#include <chrono>
+#include <thread>
+
 #include <mem/ptr.h>
 
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
@@ -513,6 +517,9 @@ public:
 
 static constexpr bool LOG_INVALID_ACCESS = false;
 
+// YIELD and WFE hints run so far (spin_hint)
+static std::atomic<uint64_t> spin_hints{ 0 };
+
 class ArmDynarmicCallback : public Dynarmic::A32::UserCallbacks {
     CPUState *parent;
     DynarmicCPU *cpu;
@@ -813,6 +820,18 @@ public:
         LOG_ERROR("Unimplemented instruction at address {}:\n{}", log_hex(addr), save_context(*parent).description());
     }
 
+    // YIELD and WFE (patch 0004 keeps them hooked): a guest thread waiting in a spin loop. On a Vita that
+    // spins on a core of its own; here it would keep a host core busy at full speed (heat, and the phone
+    // then slows every thread down). The host thread gives way instead, and every 32nd time sleeps a moment.
+    static void spin_hint() {
+        spin_hints.fetch_add(1, std::memory_order_relaxed);
+        thread_local uint32_t streak = 0;
+        if ((++streak & 31) == 0)
+            std::this_thread::sleep_for(std::chrono::microseconds(20));
+        else
+            std::this_thread::yield();
+    }
+
     void ExceptionRaised(uint32_t pc, Dynarmic::A32::Exception exception) override {
         switch (exception) {
         case Dynarmic::A32::Exception::Breakpoint:
@@ -832,8 +851,10 @@ public:
         case Dynarmic::A32::Exception::PreloadInstruction:
         case Dynarmic::A32::Exception::SendEvent:
         case Dynarmic::A32::Exception::SendEventLocal:
+            break;
         case Dynarmic::A32::Exception::WaitForEvent:
         case Dynarmic::A32::Exception::Yield:
+            spin_hint();
             break;
         case Dynarmic::A32::Exception::UndefinedInstruction:
         case Dynarmic::A32::Exception::UnpredictableInstruction: {
@@ -873,6 +894,10 @@ static Dynarmic::ExclusiveMonitor shared_monitor(MAX_CORE_COUNT);
 
 #if defined(VITA3K_PLATFORM_IOS)
 static std::atomic_bool ios_fast_cpu{ false };
+
+uint64_t spin_hint_count() {
+    return spin_hints.load(std::memory_order_relaxed);
+}
 // Accurate CPU (per game): Dynarmic's IR optimisations (constant propagation, get/set elimination,
 // miscellaneous IR passes) are left out; the control-flow ones (block linking, return stack buffer,
 // fast dispatch) stay, so the cost is moderate. For games whose CPU-side math comes out wrong with

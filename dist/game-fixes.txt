@@ -38,8 +38,6 @@ PCSF00021 memory-mapping=on native-buffer=on surface-sync=on async-shaders=on | 
 # Uncharted: Golden Abyss (US, EU): returned into the middle of another function when the CPU's return
 # stack buffer met a code cache wiped mid-run (fixed in 1.6.3 for everyone); kept off here to stay exactly
 # as before
-PCSA00029 return-stack=off | Return stack buffer off, as before 1.6.3
-PCSF00001 return-stack=off | Return stack buffer off, as before 1.6.3
 
 # Dynasty Warriors 8: Xtreme Legends Complete Edition (US): the HUD (portrait, name, K.O. count) went missing
 # or behind the 3D scene since v1.6.0, fine in v1.5.0. Its vertex programs declare clip planes, which v1.5.0
