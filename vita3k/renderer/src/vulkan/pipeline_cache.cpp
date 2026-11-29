@@ -50,6 +50,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <fstream>
 #include <optional>
 #include <thread>
 
@@ -314,6 +315,55 @@ void PipelineCache::set_async_compilation(bool enable) {
 // magic number put at the beginning of the pipeline cache file
 constexpr uint32_t pipeline_cache_magic = 0xBEEF4321;
 
+// The pipeline descriptions of a game (warm-up), next to its pipeline cache
+constexpr uint32_t warm_file_magic = 0x57524D31; // "WRM1"
+constexpr uint32_t warm_file_version = 1;
+
+static fs::path warm_file_path(const fs::path &shaders_path) {
+    return shaders_path / fmt::format("pipelines-vk{}.bin", shader::CURRENT_VERSION);
+}
+
+static void save_warm_descs(const fs::path &shaders_path, const std::vector<PipelineWarmDesc> &descs) {
+    if (descs.empty())
+        return;
+    const fs::path path = warm_file_path(shaders_path);
+    fs::path tmp_path = path;
+    tmp_path += ".tmp";
+    std::error_code ec;
+    {
+        std::ofstream file(tmp_path, std::ios::out | std::ios::binary | std::ios::trunc);
+        if (!file.is_open())
+            return;
+        const uint32_t header[4] = { warm_file_magic, warm_file_version, static_cast<uint32_t>(sizeof(PipelineWarmDesc)), static_cast<uint32_t>(descs.size()) };
+        file.write(reinterpret_cast<const char *>(header), sizeof(header));
+        file.write(reinterpret_cast<const char *>(descs.data()), descs.size() * sizeof(PipelineWarmDesc));
+        if (!file) {
+            file.close();
+            fs::remove(tmp_path, ec);
+            return;
+        }
+    }
+    fs::rename(tmp_path, path, ec);
+    if (ec)
+        fs::remove(tmp_path, ec);
+}
+
+static std::vector<PipelineWarmDesc> load_warm_descs(const fs::path &shaders_path) {
+    std::vector<PipelineWarmDesc> descs;
+    std::ifstream file(warm_file_path(shaders_path), std::ios::in | std::ios::binary);
+    if (!file.is_open())
+        return descs;
+    uint32_t header[4] = {};
+    file.read(reinterpret_cast<char *>(header), sizeof(header));
+    if (!file || header[0] != warm_file_magic || header[1] != warm_file_version || header[2] != sizeof(PipelineWarmDesc) || header[3] > 8192)
+        return descs;
+    descs.resize(header[3]);
+    file.read(reinterpret_cast<char *>(descs.data()), descs.size() * sizeof(PipelineWarmDesc));
+    if (!file)
+        descs.clear();
+    return descs;
+}
+
 void PipelineCache::read_pipeline_cache() {
     const std::string pipeline_cache_name = fmt::format("pipeline-cache-vk{}.dat", shader::CURRENT_VERSION);
     const fs::path path = state.shaders_path / pipeline_cache_name;
@@ -401,9 +451,15 @@ void PipelineCache::save_pipeline_cache(bool in_background) {
     pipeline_hashes.reserve(pipelines.size());
     for (auto &[hash, _] : pipelines)
         pipeline_hashes.push_back(hash);
+    std::vector<PipelineWarmDesc> descs;
+    {
+        std::lock_guard<std::mutex> guard(warm_mutex);
+        descs = warm_descs;
+    }
 
-    auto work = [this, shader_cache_copy = std::move(shader_cache_copy), pipeline_hashes = std::move(pipeline_hashes)]() mutable {
+    auto work = [this, shader_cache_copy = std::move(shader_cache_copy), pipeline_hashes = std::move(pipeline_hashes), descs = std::move(descs)]() mutable {
         renderer::save_shaders_cache_hashs(state, shader_cache_copy);
+        save_warm_descs(state.shaders_path, descs);
 
         // After the GPU failed (device lost) the driver's cache data can be garbage: keep the last good file
         if (device_lost_count() > 0) {
@@ -493,6 +549,7 @@ void PipelineCache::cleanup() {
 
     // stop threads, dropping whatever pipelines are still waiting to be compiled
     abandon_compiles.store(true, std::memory_order_release);
+    stop_warmup();
     if (use_async_compilation)
         set_async_compilation(false);
 
@@ -503,6 +560,25 @@ void PipelineCache::cleanup() {
             state.device.destroy(pipeline);
     }
     pipelines.clear();
+
+    // warm-up pipelines the game never asked for (the others belong to the pipelines map)
+    {
+        std::lock_guard<std::mutex> guard(warm_mutex);
+        for (auto &[key, entry] : warm_pipelines) {
+            if (entry.pipeline && !entry.adopted)
+                state.device.destroy(entry.pipeline);
+        }
+        warm_pipelines.clear();
+        warm_descs.clear();
+        warm_desc_keys.clear();
+        built_keys.clear();
+    }
+    warm_list.clear();
+    warm_render_passes.clear();
+    {
+        std::lock_guard<std::mutex> guard(render_pass_info_mutex);
+        render_pass_info.clear();
+    }
 
     {
         std::lock_guard<std::mutex> guard(shaders_mutex);
@@ -725,6 +801,7 @@ vk::RenderPass PipelineCache::retrieve_mask_render_pass() {
     pass_info.setSubpasses(subpass);
     pass_info.setDependencies(dependencies);
     mask_render_pass = state.device.createRenderPass(pass_info);
+    note_render_pass(mask_render_pass, 1, 0);
     return mask_render_pass;
 }
 
@@ -868,8 +945,14 @@ vk::RenderPass PipelineCache::retrieve_render_pass(vk::Format format, bool force
     }
 
     render_passes_map[format] = state.device.createRenderPass(pass_info);
+    note_render_pass(render_passes_map[format], no_color ? 2 : 0, static_cast<uint32_t>(format));
 
     return render_passes_map[format];
+}
+
+void PipelineCache::note_render_pass(vk::RenderPass pass, uint8_t kind, uint32_t format) {
+    std::lock_guard<std::mutex> guard(render_pass_info_mutex);
+    render_pass_info[static_cast<VkRenderPass>(pass)] = { kind, format };
 }
 
 #ifdef __APPLE__
@@ -1308,6 +1391,69 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         .subpass = 0
     };
 
+    // The description to build this pipeline again at the next boot (warm-up). Not for the variants whose
+    // shaders aren't kept under their program's hash (masked framebuffer fetch, split vertex stores).
+    PipelineWarmDesc desc;
+    std::memset(&desc, 0, sizeof(desc));
+    bool warmable = !hints.masked_framebuffer_fetch && !store_pass && !shader::splits_vertex_stores(*vertex_program_gxm.program.get(mem), state.features)
+        && vertex_input.vertexBindingDescriptionCount <= std::size(desc.bindings) && vertex_input.vertexAttributeDescriptionCount <= std::size(desc.attributes)
+        && color_blending.attachmentCount == 1;
+    if (warmable) {
+        std::lock_guard<std::mutex> guard(render_pass_info_mutex);
+        const auto found = render_pass_info.find(static_cast<VkRenderPass>(render_pass));
+        if (found == render_pass_info.end()) {
+            warmable = false;
+        } else {
+            desc.rp_kind = found->second.first;
+            desc.rp_format = found->second.second;
+        }
+    }
+    uint64_t desc_key = 0;
+    if (warmable) {
+        desc.vert = vertex_program.hash;
+        desc.stage_count = static_cast<uint8_t>(shader_stage_count);
+        if (shader_stage_count == 2) {
+            desc.frag_kind = fragment_shader.module == mask_test_shader ? 2 : 1;
+            if (desc.frag_kind == 1)
+                desc.frag = fragment_program.hash;
+            desc.srgb_spec = fragment_shader.pSpecializationInfo == &srgb_info_true ? 2 : (fragment_shader.pSpecializationInfo == &srgb_info_false ? 1 : 0);
+        }
+        desc.topology = static_cast<uint32_t>(input_assembly.topology);
+        desc.polygon_mode = static_cast<uint32_t>(rasterizer.polygonMode);
+        desc.cull_mode = static_cast<uint32_t>(static_cast<VkCullModeFlags>(rasterizer.cullMode));
+        desc.rasterizer_discard = rasterizer.rasterizerDiscardEnable;
+        desc.depth_bias = rasterizer.depthBiasEnable;
+        desc.depth_test = ds_info.depthTestEnable;
+        desc.depth_write = ds_info.depthWriteEnable;
+        desc.depth_compare = static_cast<uint32_t>(ds_info.depthCompareOp);
+        desc.stencil_test = ds_info.stencilTestEnable;
+        std::memcpy(&desc.front, &ds_info.front, sizeof(desc.front));
+        std::memcpy(&desc.back, &ds_info.back, sizeof(desc.back));
+        desc.blend_flags = static_cast<uint32_t>(static_cast<VkPipelineColorBlendStateCreateFlags>(color_blending.flags));
+        std::memcpy(&desc.blend, color_blending.pAttachments, sizeof(desc.blend));
+        desc.vertex_textures = static_cast<uint8_t>(vertex_program.texture_count);
+        desc.fragment_textures = static_cast<uint8_t>(fragment_program.texture_count);
+        desc.binding_count = static_cast<uint8_t>(vertex_input.vertexBindingDescriptionCount);
+        desc.attribute_count = vertex_input.vertexAttributeDescriptionCount;
+        if (desc.binding_count)
+            std::memcpy(desc.bindings, vertex_input.pVertexBindingDescriptions, desc.binding_count * sizeof(desc.bindings[0]));
+        if (desc.attribute_count)
+            std::memcpy(desc.attributes, vertex_input.pVertexAttributeDescriptions, desc.attribute_count * sizeof(desc.attributes[0]));
+        desc_key = XXH3_64bits(&desc, sizeof(desc));
+
+        // built at boot from an earlier session: no compile at all
+        std::lock_guard<std::mutex> guard(warm_mutex);
+        built_keys.insert(desc_key);
+        const auto warm = warm_pipelines.find(desc_key);
+        if (warm != warm_pipelines.end() && warm->second.pipeline && !warm->second.adopted) {
+            warm->second.adopted = true;
+            const uint32_t adopted = ++warm_adopted;
+            if (adopted == 1 || adopted == 10 || adopted == 100 || adopted % 500 == 0)
+                LOG_INFO("Pipeline warm-up: {} pipelines used without compiling", adopted);
+            return warm->second.pipeline;
+        }
+    }
+
     // vulkan-hpp throws when the driver refuses the pipeline. On the background compile threads that
     // exception closed Vita3K (One Piece Burning Blood loading a 3D model): skip the draw instead.
     try {
@@ -1315,6 +1461,13 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         if (result.result != vk::Result::eSuccess) {
             LOG_ERROR("Failed to create a pipeline ({})", vk::to_string(result.result));
             return failed_pipeline();
+        }
+        if (warmable) {
+            // remembered for the next boot
+            constexpr size_t MAX_WARM_DESCS = 8192;
+            std::lock_guard<std::mutex> guard(warm_mutex);
+            if (warm_descs.size() < MAX_WARM_DESCS && warm_desc_keys.insert(desc_key).second)
+                warm_descs.push_back(desc);
         }
         return result.value;
     } catch (const vk::SystemError &e) {
@@ -1494,5 +1647,264 @@ vk::ShaderModule PipelineCache::precompile_shader(const Sha256Hash &hash, bool s
     }
 
     return shader;
+}
+
+// ---- Pipeline warm-up ----
+// MoltenVK keeps shader source, not binaries: every pipeline is compiled by Metal again each session,
+// tens to hundreds of milliseconds each, the first time its effect appears (a hitch, or an object
+// missing for a moment). The pipelines a game built are described (PipelineWarmDesc) and saved; at the
+// next boot they are built again on background threads, and when the game asks for one that matches it
+// is there at once.
+
+void PipelineCache::start_warmup() {
+    stop_warmup();
+    std::vector<PipelineWarmDesc> loaded = load_warm_descs(state.shaders_path);
+    if (loaded.empty())
+        return;
+
+    {
+        std::lock_guard<std::mutex> guard(warm_mutex);
+        for (const PipelineWarmDesc &desc : loaded) {
+            if (warm_desc_keys.insert(XXH3_64bits(&desc, sizeof(desc))).second)
+                warm_descs.push_back(desc);
+        }
+    }
+
+    // the render passes they need, made here on the render thread (where they are made for the game too)
+    warm_render_passes.clear();
+    for (const PipelineWarmDesc &desc : loaded) {
+        const uint64_t rp_key = (static_cast<uint64_t>(desc.rp_kind) << 32) | desc.rp_format;
+        if (warm_render_passes.contains(rp_key))
+            continue;
+        vk::RenderPass pass;
+        if (desc.rp_kind == 1)
+            pass = retrieve_mask_render_pass();
+        else
+            pass = retrieve_render_pass(static_cast<vk::Format>(desc.rp_format), false, false, false, desc.rp_kind == 2);
+        warm_render_passes[rp_key] = pass;
+    }
+
+    warm_list = std::move(loaded);
+    warm_next = 0;
+    warm_built = 0;
+    warm_failed = 0;
+    warm_adopted = 0;
+    stop_warm = false;
+    warm_start = std::chrono::steady_clock::now();
+    constexpr int WARM_THREADS = 2;
+    warm_running = WARM_THREADS;
+    LOG_INFO("Pipeline warm-up: building {} pipelines from earlier sessions in the background", warm_list.size());
+    for (int i = 0; i < WARM_THREADS; i++)
+        warm_threads.emplace_back([this]() { warm_thread_main(); });
+}
+
+void PipelineCache::stop_warmup() {
+    stop_warm = true;
+    for (auto &thread : warm_threads) {
+        if (thread.joinable())
+            thread.join();
+    }
+    warm_threads.clear();
+}
+
+void PipelineCache::warm_thread_main() {
+#if defined(VITA3K_PLATFORM_IOS)
+    // below the game and the compile threads the game is waiting on
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#endif
+    while (!stop_warm.load(std::memory_order_acquire)) {
+        const size_t index = warm_next.fetch_add(1);
+        if (index >= warm_list.size())
+            break;
+#if defined(VITA3K_PLATFORM_IOS)
+        // no GPU work off screen (see compiler_thread)
+        while (!app_activity::gpu_allowed().load(std::memory_order_acquire) && !stop_warm.load(std::memory_order_acquire))
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (stop_warm.load(std::memory_order_acquire))
+            break;
+#endif
+        const PipelineWarmDesc &desc = warm_list[index];
+        const uint64_t key = XXH3_64bits(&desc, sizeof(desc));
+        {
+            std::lock_guard<std::mutex> guard(warm_mutex);
+            // the game built it already, or the other thread has it
+            if (built_keys.contains(key) || warm_pipelines.contains(key))
+                continue;
+            warm_pipelines[key] = {};
+        }
+        const vk::Pipeline pipeline = build_from_desc(desc);
+        {
+            std::lock_guard<std::mutex> guard(warm_mutex);
+            warm_pipelines[key].pipeline = pipeline;
+        }
+        if (pipeline)
+            warm_built++;
+        else
+            warm_failed++;
+    }
+    if (--warm_running == 0) {
+        LOG_INFO("Pipeline warm-up: {} pipelines ready in {} ms ({} could not be built, {} already used by the game)",
+            warm_built.load(), std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - warm_start).count(),
+            warm_failed.load(), warm_adopted.load());
+    }
+}
+
+// The shader module of a program hash, from the shaders map or its saved SPIR-V
+vk::ShaderModule PipelineCache::warm_shader(const Sha256Hash &hash) {
+    const vk::ShaderModule compiling = std::bit_cast<vk::ShaderModule>(~0ULL);
+    {
+        std::lock_guard<std::mutex> guard(shaders_mutex);
+        const auto it = shaders.find(hash);
+        if (it != shaders.end())
+            return (it->second && it->second != compiling) ? it->second : nullptr;
+    }
+
+    const std::string file_name = fmt::format("vk{}-{}.spv", shader::CURRENT_VERSION, hex_string(hash));
+    const std::vector<uint32_t> source = renderer::pre_load_shader_spirv(state.shaders_path / file_name);
+    if (source.empty())
+        return nullptr;
+    const vk::ShaderModuleCreateInfo shader_info{
+        .codeSize = sizeof(uint32_t) * source.size(),
+        .pCode = source.data()
+    };
+    vk::ShaderModule module;
+    try {
+        module = state.device.createShaderModule(shader_info);
+    } catch (const vk::SystemError &) {
+        return nullptr;
+    }
+
+    std::lock_guard<std::mutex> guard(shaders_mutex);
+    auto &slot = shaders.insert({ hash, nullptr }).first->second;
+    if (!slot) {
+        slot = module;
+        return module;
+    }
+    // made meanwhile by the game (or being made): keep that one
+    state.device.destroy(module);
+    return slot != compiling ? slot : nullptr;
+}
+
+vk::Pipeline PipelineCache::build_from_desc(const PipelineWarmDesc &desc) {
+    if (desc.vertex_textures > 16 || desc.fragment_textures > 16 || desc.stage_count < 1 || desc.stage_count > 2
+        || desc.binding_count > std::size(desc.bindings) || desc.attribute_count > std::size(desc.attributes))
+        return nullptr;
+    const auto pass = warm_render_passes.find((static_cast<uint64_t>(desc.rp_kind) << 32) | desc.rp_format);
+    if (pass == warm_render_passes.end() || !pass->second)
+        return nullptr;
+
+    vk::PipelineShaderStageCreateInfo stages[2];
+    stages[0] = vk::PipelineShaderStageCreateInfo{
+        .stage = vk::ShaderStageFlagBits::eVertex,
+        .module = warm_shader(desc.vert),
+        .pName = "main_vs",
+    };
+    if (!stages[0].module)
+        return nullptr;
+    if (desc.stage_count == 2) {
+        vk::ShaderModule fragment;
+        if (desc.frag_kind == 2) {
+            std::lock_guard<std::mutex> lock(shaders_mutex);
+            if (!mask_test_shader) {
+                const auto code = shader::create_mask_test_shader();
+                const vk::ShaderModuleCreateInfo shader_info{
+                    .codeSize = code.size() * sizeof(uint32_t),
+                    .pCode = code.data()
+                };
+                mask_test_shader = state.device.createShaderModule(shader_info);
+            }
+            fragment = mask_test_shader;
+        } else if (desc.frag_kind == 1) {
+            fragment = warm_shader(desc.frag);
+        }
+        if (!fragment)
+            return nullptr;
+        stages[1] = vk::PipelineShaderStageCreateInfo{
+            .stage = vk::ShaderStageFlagBits::eFragment,
+            .module = fragment,
+            .pName = "main_fs",
+            .pSpecializationInfo = desc.srgb_spec == 2 ? &srgb_info_true : (desc.srgb_spec == 1 ? &srgb_info_false : nullptr),
+        };
+    }
+
+    vk::PipelineVertexInputStateCreateInfo vertex_input{
+        .vertexBindingDescriptionCount = desc.binding_count,
+        .pVertexBindingDescriptions = reinterpret_cast<const vk::VertexInputBindingDescription *>(desc.bindings),
+        .vertexAttributeDescriptionCount = desc.attribute_count,
+        .pVertexAttributeDescriptions = reinterpret_cast<const vk::VertexInputAttributeDescription *>(desc.attributes),
+    };
+    const vk::PipelineInputAssemblyStateCreateInfo input_assembly{
+        .topology = static_cast<vk::PrimitiveTopology>(desc.topology)
+    };
+    const vk::PipelineRasterizationStateCreateInfo rasterizer{
+        .rasterizerDiscardEnable = desc.rasterizer_discard,
+        .polygonMode = static_cast<vk::PolygonMode>(desc.polygon_mode),
+        .cullMode = static_cast<vk::CullModeFlags>(desc.cull_mode),
+        .frontFace = vk::FrontFace::eCounterClockwise,
+        .depthBiasEnable = desc.depth_bias,
+        .lineWidth = 1.0f
+    };
+    const vk::PipelineMultisampleStateCreateInfo multisampling{
+        .rasterizationSamples = vk::SampleCountFlagBits::e1
+    };
+    vk::PipelineDepthStencilStateCreateInfo ds_info{
+        .depthTestEnable = desc.depth_test,
+        .depthWriteEnable = desc.depth_write,
+        .depthCompareOp = static_cast<vk::CompareOp>(desc.depth_compare),
+        .depthBoundsTestEnable = VK_FALSE,
+        .stencilTestEnable = desc.stencil_test,
+    };
+    std::memcpy(&ds_info.front, &desc.front, sizeof(desc.front));
+    std::memcpy(&ds_info.back, &desc.back, sizeof(desc.back));
+    vk::PipelineColorBlendAttachmentState blending;
+    std::memcpy(&blending, &desc.blend, sizeof(desc.blend));
+    vk::PipelineColorBlendStateCreateInfo color_blending{
+        .flags = static_cast<vk::PipelineColorBlendStateCreateFlags>(desc.blend_flags)
+    };
+    color_blending.setAttachments(blending);
+
+    // as in compile_pipeline
+    const std::array dynamic_states = {
+        vk::DynamicState::eViewport,
+        vk::DynamicState::eScissor,
+        vk::DynamicState::eStencilCompareMask,
+        vk::DynamicState::eStencilReference,
+        vk::DynamicState::eStencilWriteMask,
+        vk::DynamicState::eDepthBias,
+        vk::DynamicState::eLineWidth,
+    };
+    vk::PipelineDynamicStateCreateInfo dynamic_info{};
+    dynamic_info.setDynamicStates(dynamic_states);
+    if (!state.physical_device_features.wideLines)
+        dynamic_info.dynamicStateCount--;
+    const vk::PipelineViewportStateCreateInfo viewport{
+        .viewportCount = 1,
+        .scissorCount = 1
+    };
+
+    const vk::GraphicsPipelineCreateInfo pipeline_info{
+        .stageCount = desc.stage_count,
+        .pStages = stages,
+        .pVertexInputState = &vertex_input,
+        .pInputAssemblyState = &input_assembly,
+        .pViewportState = &viewport,
+        .pRasterizationState = &rasterizer,
+        .pMultisampleState = &multisampling,
+        .pDepthStencilState = &ds_info,
+        .pColorBlendState = &color_blending,
+        .pDynamicState = &dynamic_info,
+        .layout = pipeline_layouts[desc.vertex_textures][desc.fragment_textures],
+        .renderPass = pass->second,
+        .subpass = 0
+    };
+    if (!pipeline_info.layout)
+        return nullptr;
+
+    try {
+        const auto result = state.device.createGraphicsPipeline(active_cache(), pipeline_info);
+        return result.result == vk::Result::eSuccess ? result.value : vk::Pipeline{};
+    } catch (const vk::SystemError &) {
+        return nullptr;
+    }
 }
 } // namespace renderer::vulkan

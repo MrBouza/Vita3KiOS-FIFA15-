@@ -19,14 +19,19 @@
 
 #include <blockingconcurrentqueue.h>
 #include <util/containers.h>
+#include <util/hash.h>
 #include <vkutil/vkutil.h>
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <set>
 #include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 struct SceGxmProgram;
@@ -51,6 +56,41 @@ struct VKContext;
 struct CompileRequest;
 
 using PipelineCompileQueue = moodycamel::BlockingConcurrentQueue<CompileRequest *>;
+
+// Everything needed to build a pipeline again without the game: saved per game, the pipelines of earlier
+// sessions are built in the background at the next boot (see PipelineCache::start_warmup). Plain bytes:
+// zeroed first, compared and hashed as a whole.
+struct PipelineWarmDesc {
+    Sha256Hash vert;
+    Sha256Hash frag;
+    // fragment stage: 0 none, 1 the program's shader, 2 the mask test shader
+    uint8_t frag_kind;
+    // sRGB specialization constant: 0 none, 1 false, 2 true
+    uint8_t srgb_spec;
+    // render pass: 0 colour + depth-stencil, 1 the mask pass, 2 depth-stencil only
+    uint8_t rp_kind;
+    uint8_t stage_count;
+    uint32_t rp_format;
+    uint32_t topology;
+    uint32_t polygon_mode;
+    uint32_t cull_mode;
+    uint32_t depth_compare;
+    uint8_t rasterizer_discard;
+    uint8_t depth_bias;
+    uint8_t depth_test;
+    uint8_t depth_write;
+    uint8_t stencil_test;
+    uint8_t vertex_textures;
+    uint8_t fragment_textures;
+    uint8_t binding_count;
+    uint32_t attribute_count;
+    uint32_t blend_flags;
+    VkStencilOpState front;
+    VkStencilOpState back;
+    VkPipelineColorBlendAttachmentState blend;
+    VkVertexInputBindingDescription bindings[16];
+    VkVertexInputAttributeDescription attributes[64];
+};
 
 class PipelineCache {
     friend struct VKState;
@@ -124,6 +164,41 @@ private:
 
     vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const GxmRecordState &record, const shader::Hints &hints, MemState &mem);
 
+    // Pipeline warm-up (pipelines of earlier sessions built again in the background at boot)
+    struct WarmEntry {
+        // null while it is being built, or when it could not be
+        vk::Pipeline pipeline;
+        // handed to the game: from then on the pipelines map owns it
+        bool adopted = false;
+    };
+    std::mutex warm_mutex;
+    std::unordered_map<uint64_t, WarmEntry> warm_pipelines;
+    // every description known (earlier sessions and this one), saved with the pipeline cache
+    std::vector<PipelineWarmDesc> warm_descs;
+    std::unordered_set<uint64_t> warm_desc_keys;
+    // descriptions the game had built by itself this session
+    std::unordered_set<uint64_t> built_keys;
+    // what each render pass is (filled where they are created, read by the compile threads)
+    std::mutex render_pass_info_mutex;
+    std::unordered_map<VkRenderPass, std::pair<uint8_t, uint32_t>> render_pass_info;
+    // built once on the render thread before the warm-up threads start, read-only for them
+    std::vector<PipelineWarmDesc> warm_list;
+    std::unordered_map<uint64_t, vk::RenderPass> warm_render_passes;
+    std::vector<std::thread> warm_threads;
+    std::atomic<bool> stop_warm{ false };
+    std::atomic<size_t> warm_next{ 0 };
+    std::atomic<int> warm_running{ 0 };
+    std::atomic<uint32_t> warm_built{ 0 };
+    std::atomic<uint32_t> warm_failed{ 0 };
+    std::atomic<uint32_t> warm_adopted{ 0 };
+    std::chrono::steady_clock::time_point warm_start;
+
+    void note_render_pass(vk::RenderPass pass, uint8_t kind, uint32_t format);
+    vk::ShaderModule warm_shader(const Sha256Hash &hash);
+    vk::Pipeline build_from_desc(const PipelineWarmDesc &desc);
+    void warm_thread_main();
+    void stop_warmup();
+
 public:
     // if not 0, next time the pipeline cache should be saved (in seconds since epoch)
     uint64_t next_pipeline_cache_save = std::numeric_limits<uint64_t>::max();
@@ -164,6 +239,9 @@ public:
     vk::ShaderModule precompile_shader(const Sha256Hash &hash, bool search_first = true);
 
     void set_async_compilation(bool enable);
+
+    // Builds the pipelines of earlier sessions in the background (render thread, after the shader precompile)
+    void start_warmup();
 };
 } // namespace vulkan
 } // namespace renderer

@@ -237,6 +237,8 @@ struct State {
     virtual std::string_view get_gpu_name() = 0;
 
     virtual void precompile_shader(const ShadersHash &hash) = 0;
+    // after the precompile: rebuild the pipelines of earlier sessions in the background (Vulkan)
+    virtual void start_pipeline_warmup() {}
     virtual void preclose_action() = 0;
     // Writes the shader and pipeline caches to disk now (iOS may kill a backgrounded app at any time)
     virtual void save_caches() {}

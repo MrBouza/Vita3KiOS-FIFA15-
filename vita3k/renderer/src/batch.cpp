@@ -290,6 +290,9 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState 
         }
 
         state.precompile_queue.clear();
+        // the shaders are ready: the pipelines built with them in earlier sessions follow in the background
+        if (!state.render_abort.load(std::memory_order_relaxed))
+            state.start_pipeline_warmup();
 
         if (progress_overlay) {
             if (!state.set_current()) {

@@ -2015,6 +2015,10 @@ renderer::VulkanDeviceInfo renderer::enumerate_vulkan_devices(const std::string 
 
 namespace renderer::vulkan {
 
+void VKState::start_pipeline_warmup() {
+    pipeline_cache.start_warmup();
+}
+
 void VKState::precompile_shader(const ShadersHash &hash) {
     Sha256Hash empty_hash{};
     if (hash.vert != empty_hash) {

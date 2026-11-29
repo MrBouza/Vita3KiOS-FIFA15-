@@ -183,6 +183,7 @@ struct VKState : public renderer::State {
     uint32_t get_gpu_version() override;
 
     void precompile_shader(const ShadersHash &hash) override;
+    void start_pipeline_warmup() override;
     void preclose_action() override;
     void save_caches() override;
 
