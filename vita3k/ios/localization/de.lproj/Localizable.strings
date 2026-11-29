@@ -643,3 +643,6 @@
 "Changes apply to the game when you tap Done." = "Änderungen gelten für das Spiel, sobald du auf Fertig tippst.";
 "Touch settings" = "Touch-Einstellungen";
 "This game only" = "Nur dieses Spiel";
+"Report a problem with this game" = "Problem mit diesem Spiel melden";
+"Play until the problem happens, then come here: it opens a GitHub issue with this game, your device and the end of the log filled in." = "Spiele, bis das Problem auftritt, und komm dann hierher: Es öffnet ein GitHub-Issue mit diesem Spiel, deinem Gerät und dem Ende des Logs.";
+"Getting %lld effects ready from your last sessions" = "%lld Effekte aus deinen letzten Sitzungen werden vorbereitet";

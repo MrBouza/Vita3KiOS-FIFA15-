@@ -1593,3 +1593,16 @@ public func v3kControlsToast(_ message: UnsafePointer<CChar>?) {
         (ControlsHost.window?.rootViewController?.view as? ControlsOverlayView)?.showToast(text)
     }
 }
+
+/// The renderer began building the effects (pipelines) of earlier sessions: said once, so the player
+/// knows the stutters they hit last time are being taken care of
+@_cdecl("v3k_pipeline_warmup_started")
+public func v3kPipelineWarmupStarted(_ count: UInt32) {
+    guard count >= 20 else { return }
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+            let text = String(format: L("Getting %lld effects ready from your last sessions"), Int64(count))
+            (ControlsHost.window?.rootViewController?.view as? ControlsOverlayView)?.showToast(text)
+        }
+    }
+}

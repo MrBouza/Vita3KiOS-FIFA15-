@@ -550,7 +550,6 @@ struct MultiplayerSection: View {
 
 struct EmulationSections: View {
     @EnvironmentObject var model: LibraryModel
-    @AppStorage("v3k.fastCPU") private var fastCPU = false
     @AppStorage("v3k.keepCool") private var keepCool = true
     @AppStorage("v3k.nativeTextures") private var nativeTextures = true
     @State private var confirmClearShaders = false
@@ -631,13 +630,6 @@ struct EmulationSections: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Compile shaders in the background")
                     Text("Less stutter when new things appear. They can be missing for a moment.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Toggle(isOn: $fastCPU) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Fast CPU")
-                    Text("Faster maths shortcuts: less CPU work per frame, so more speed and less heat. Off by default: some games get trails, physics or animation glitches with it.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

@@ -455,6 +455,7 @@ struct N3DSGameDetailsView: View {
     let app: GameApp
     @EnvironmentObject var model: LibraryModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var confirmDelete = false
     @StateObject private var extras: N3DSExtrasModel
     @StateObject private var compression: GameCompressionModel
@@ -509,6 +510,15 @@ struct N3DSGameDetailsView: View {
                     N3DSGameExtrasSections(extras: extras)
                 }
                 GameCompressionSection(model: compression) { model.reload() }
+                Section {
+                    Button {
+                        if let prepared = GitHubReport.prepare(game: (app.title, app.titleId)) { openURL(prepared.url) }
+                    } label: {
+                        Label("Report a problem with this game", systemImage: "ladybug")
+                    }
+                } footer: {
+                    Text("Play until the problem happens, then come here: it opens a GitHub issue with this game, your device and the end of the log filled in.")
+                }
                 Section {
                     Button("Delete game", role: .destructive) { confirmDelete = true }
                 } footer: {

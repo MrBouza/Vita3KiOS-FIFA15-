@@ -672,3 +672,6 @@
 "Changes apply to the game when you tap Done." = "「完了」をタップするとゲームに反映されます。";
 "Touch settings" = "タッチ設定";
 "This game only" = "このゲームのみ";
+"Report a problem with this game" = "このゲームの問題を報告";
+"Play until the problem happens, then come here: it opens a GitHub issue with this game, your device and the end of the log filled in." = "問題が起きるまでプレイしてからここへ。このゲーム、デバイス、ログの末尾が入力された GitHub の Issue が開きます。";
+"Getting %lld effects ready from your last sessions" = "前回までのセッションのエフェクト %lld 個を準備中";

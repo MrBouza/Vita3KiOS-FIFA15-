@@ -673,3 +673,6 @@
 "Changes apply to the game when you tap Done." = "轻点“完成”后更改即应用到游戏。";
 "Touch settings" = "触控设置";
 "This game only" = "仅此游戏";
+"Report a problem with this game" = "报告这个游戏的问题";
+"Play until the problem happens, then come here: it opens a GitHub issue with this game, your device and the end of the log filled in." = "先玩到问题出现，再来这里：会打开一个已填好此游戏、你的设备和日志末尾的 GitHub Issue。";
+"Getting %lld effects ready from your last sessions" = "正在准备之前会话中的 %lld 个效果";

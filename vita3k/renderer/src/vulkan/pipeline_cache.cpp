@@ -315,6 +315,9 @@ void PipelineCache::set_async_compilation(bool enable) {
 // magic number put at the beginning of the pipeline cache file
 constexpr uint32_t pipeline_cache_magic = 0xBEEF4321;
 
+// Told when the warm-up starts (iOS: a short note over the game)
+extern "C" __attribute__((weak)) void v3k_pipeline_warmup_started(unsigned count);
+
 // The pipeline descriptions of a game (warm-up), next to its pipeline cache
 constexpr uint32_t warm_file_magic = 0x57524D31; // "WRM1"
 constexpr uint32_t warm_file_version = 1;
@@ -323,9 +326,13 @@ static fs::path warm_file_path(const fs::path &shaders_path) {
     return shaders_path / fmt::format("pipelines-vk{}.bin", shader::CURRENT_VERSION);
 }
 
-static void save_warm_descs(const fs::path &shaders_path, const std::vector<PipelineWarmDesc> &descs) {
+static void save_warm_descs(const fs::path &shaders_path, std::vector<PipelineWarmDesc> descs) {
     if (descs.empty())
         return;
+    // the newest 8192 (oldest first, the order they were first built in)
+    constexpr size_t MAX_WARM_DESCS = 8192;
+    if (descs.size() > MAX_WARM_DESCS)
+        descs.erase(descs.begin(), descs.end() - MAX_WARM_DESCS);
     const fs::path path = warm_file_path(shaders_path);
     fs::path tmp_path = path;
     tmp_path += ".tmp";
@@ -1463,10 +1470,9 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
             return failed_pipeline();
         }
         if (warmable) {
-            // remembered for the next boot
-            constexpr size_t MAX_WARM_DESCS = 8192;
+            // remembered for the next boot (the file keeps the newest ones, save_warm_descs)
             std::lock_guard<std::mutex> guard(warm_mutex);
-            if (warm_descs.size() < MAX_WARM_DESCS && warm_desc_keys.insert(desc_key).second)
+            if (warm_desc_keys.insert(desc_key).second)
                 warm_descs.push_back(desc);
         }
         return result.value;
@@ -1694,6 +1700,8 @@ void PipelineCache::start_warmup() {
     constexpr int WARM_THREADS = 2;
     warm_running = WARM_THREADS;
     LOG_INFO("Pipeline warm-up: building {} pipelines from earlier sessions in the background", warm_list.size());
+    if (v3k_pipeline_warmup_started)
+        v3k_pipeline_warmup_started(static_cast<unsigned>(warm_list.size()));
     for (int i = 0; i < WARM_THREADS; i++)
         warm_threads.emplace_back([this]() { warm_thread_main(); });
 }

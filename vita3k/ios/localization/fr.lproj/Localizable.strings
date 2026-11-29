@@ -661,3 +661,6 @@
 "Changes apply to the game when you tap Done." = "Les changements s'appliquent au jeu quand vous touchez OK.";
 "Touch settings" = "Réglages tactiles";
 "This game only" = "Ce jeu seulement";
+"Report a problem with this game" = "Signaler un problème avec ce jeu";
+"Play until the problem happens, then come here: it opens a GitHub issue with this game, your device and the end of the log filled in." = "Jouez jusqu'à ce que le problème arrive, puis revenez ici : cela ouvre un ticket GitHub avec ce jeu, votre appareil et la fin du journal.";
+"Getting %lld effects ready from your last sessions" = "Préparation de %lld effets de vos dernières sessions";

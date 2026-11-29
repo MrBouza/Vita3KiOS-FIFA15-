@@ -94,6 +94,7 @@ struct GameSettingsView: View {
     let app: GameApp
     @EnvironmentObject var model: LibraryModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     @State private var preciseMath = false
     @State private var vertexRealignOff = false
@@ -142,6 +143,15 @@ struct GameSettingsView: View {
                 modsSection
                 storageSection
                 GameCompressionSection(model: compression) { model.reload() }
+                Section {
+                    Button {
+                        if let prepared = GitHubReport.prepare(game: (app.title, app.titleId)) { openURL(prepared.url) }
+                    } label: {
+                        Label("Report a problem with this game", systemImage: "ladybug")
+                    }
+                } footer: {
+                    Text("Play until the problem happens, then come here: it opens a GitHub issue with this game, your device and the end of the log filled in.")
+                }
                 Section {
                     Button(role: .destructive) { confirmDeleteGame = true } label: {
                         Label("Delete game", systemImage: "trash")

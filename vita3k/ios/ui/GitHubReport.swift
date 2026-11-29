@@ -12,8 +12,18 @@ enum GitHubReport {
     /// GitHub turns down longer links; percent-encoding grows text, so the log tail is cut to fit
     private static let maxURLLength = 7_600
 
+    /// This build of Hinoki, as Settings › About shows it
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        let commit = info?["V3KCommit"] as? String
+        return "\(version) (\(build)\(commit.map { ", " + $0 } ?? ""))"
+    }
+
     /// Builds the report, keeps it in Documents/Reports and returns the issue link (nil if the report failed)
-    static func prepare(appVersion: String) -> (url: URL, report: URL?)? {
+    /// game: reported from a game's page (its name and title ID are filled in)
+    static func prepare(appVersion: String = GitHubReport.appVersion, game: (title: String, id: String)? = nil) -> (url: URL, report: URL?)? {
         var message: UnsafeMutablePointer<CChar>?
         let made = takeString(v3k_make_problem_report(&message))
         _ = takeString(message)
@@ -30,10 +40,10 @@ enum GitHubReport {
         let device = UIDevice.current
         var head = """
         **What happened:**
-        <!-- Which game (title ID if you know it), what you did and what went wrong -->
+        <!-- \(game == nil ? "Which game (title ID if you know it), what you did" : "What you did") and what went wrong -->
 
 
-        **Device:** \(deviceModel()) · \(device.systemName) \(device.systemVersion)
+        \(game.map { "**Game:** \($0.title) (\($0.id))\n" } ?? "")**Device:** \(deviceModel()) · \(device.systemName) \(device.systemVersion)
         **Hinoki:** \(appVersion)
         **Core:** \(String(cString: v3k_version()))
         **JIT:** \(v3k_is_jit_enabled() ? "on" : "off")
@@ -48,27 +58,28 @@ enum GitHubReport {
         let current = tail(logPath)
         let previous = tail(previousPath)
 
+        let title = "[Hinoki] " + (game.map { "\($0.title) (\($0.id)): " } ?? "")
         // Shrink the log tails until the whole link fits
         var budget = 4_000
         while budget >= 0 {
             var body = head
             if !current.isEmpty { body += section("End of the log", current, limit: budget) }
             if !previous.isEmpty { body += section("End of the previous session's log", previous, limit: budget / 2) }
-            if let url = issueURL(body: body), url.absoluteString.count <= maxURLLength || budget == 0 {
+            if let url = issueURL(body: body, title: title), url.absoluteString.count <= maxURLLength || budget == 0 {
                 return (url, saved)
             }
             budget = budget > 500 ? budget - 500 : 0
-            if budget == 0, let url = issueURL(body: head) { return (url, saved) }
+            if budget == 0, let url = issueURL(body: head, title: title) { return (url, saved) }
         }
         return nil
     }
 
-    private static func issueURL(body: String) -> URL? {
+    private static func issueURL(body: String, title: String) -> URL? {
         var parts = URLComponents(string: "https://github.com/\(repository)/issues/new")
         parts?.queryItems = [
             URLQueryItem(name: "template", value: "0-hinoki-report.md"),
             URLQueryItem(name: "labels", value: "bug"),
-            URLQueryItem(name: "title", value: "[Hinoki] "),
+            URLQueryItem(name: "title", value: title),
             URLQueryItem(name: "body", value: body),
         ]
         // URLComponents leaves + and & inside values alone in places GitHub reads differently
