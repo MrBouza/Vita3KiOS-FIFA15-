@@ -470,6 +470,25 @@ bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcep
     return true;
 }
 
+#if defined(VITA3K_PLATFORM_IOS)
+int classify_jit_fault(void *host_address, bool write) noexcept {
+    MemState *state = g_mem_for_reports;
+    if (!state || !state->memory)
+        return JIT_FAULT_PASS_ON;
+    const uintptr_t base = reinterpret_cast<uintptr_t>(state->memory.get());
+    const uintptr_t fault = reinterpret_cast<uintptr_t>(host_address);
+    if (!state->use_page_table && fault >= base && fault - base < TOTAL_MEM_SIZE) {
+        // Memory the game never allocated: the memory callbacks answer as they did before fastmem
+        // (reads give 0, writes are dropped, both logged), and that instruction stops using fastmem
+        const Address vaddr = static_cast<Address>(fault - base);
+        if (vaddr < state->host_page_size || !is_valid_addr(*state, vaddr))
+            return JIT_FAULT_USE_CALLBACKS;
+    }
+    // A page protected to see changes (surfaces, textures): unprotected, and the access runs again
+    return handle_access_violation(*state, static_cast<uint8_t *>(host_address), write) ? JIT_FAULT_RETRY : JIT_FAULT_PASS_ON;
+}
+#endif
+
 bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPerm perm, const ProtectCallback &callback) {
     const std::lock_guard<std::mutex> lock(state.protect_mutex);
     ProtectSegmentInfo protect(size, perm);
@@ -845,6 +864,15 @@ static void signal_handler(int sig, siginfo_t *info, void *uct) noexcept {
 
 static void register_access_violation_handler(const AccessViolationHandler &handler) {
     access_violation_handler = handler;
+#if defined(VITA3K_PLATFORM_IOS)
+    // Once: Dynarmic installs its fastmem handler after this one (at the first JIT) and passes it what
+    // isn't its own; installing this again for a later game would put this one first and fastmem
+    // faults would reach it instead
+    static bool installed = false;
+    if (installed)
+        return;
+    installed = true;
+#endif
     struct sigaction sa;
     sa.sa_flags = SA_SIGINFO;
     sigemptyset(&sa.sa_mask);

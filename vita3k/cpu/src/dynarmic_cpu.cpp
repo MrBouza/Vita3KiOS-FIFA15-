@@ -49,6 +49,10 @@
 #include <unistd.h>
 #endif
 
+#if defined(VITA3K_PLATFORM_IOS)
+#include <dynarmic/interface/fault_resolver.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -932,6 +936,30 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     } else if (!slow_memory && cpu_opt) {
         config.fastmem_pointer = std::bit_cast<uintptr_t>(parent->mem->memory.get());
     }
+#if defined(VITA3K_PLATFORM_IOS)
+    // Fastmem (vita3k/ios/patches/0009): guest loads and stores are single host instructions into the
+    // guest's memory instead of a call each. Before it, Dynarmic built without a fault handler on iOS and
+    // every access in double-buffer and no-mapping games went through the memory callbacks. A fault in
+    // JIT code asks mem first: a write-tracked page is unprotected and the access runs again; memory the
+    // game never allocated goes to the callbacks, as before
+    static std::once_flag fault_resolver_set;
+    std::call_once(fault_resolver_set, [] {
+        Dynarmic::SetFaultResolver([](void *address, bool write) {
+            switch (classify_jit_fault(address, write)) {
+            case JIT_FAULT_RETRY:
+                return Dynarmic::FaultAction::Retry;
+            case JIT_FAULT_USE_CALLBACKS:
+                return Dynarmic::FaultAction::UseCallbacks;
+            default:
+                return Dynarmic::FaultAction::PassOn;
+            }
+        });
+    });
+    static std::atomic<int> memory_mode_logged{ -1 };
+    const int memory_mode = config.page_table ? 1 : (config.fastmem_pointer ? 2 : 0);
+    if (memory_mode_logged.exchange(memory_mode) != memory_mode)
+        LOG_INFO("Guest memory access: {}", memory_mode == 2 ? "fastmem (direct)" : (memory_mode == 1 ? "page table" : "callbacks (slow: write watch or CPU optimisations off)"));
+#endif
     config.hook_hint_instructions = true;
     config.global_monitor = &shared_monitor;
     static const auto unknown_coprocessors = [] {

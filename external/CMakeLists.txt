@@ -159,8 +159,10 @@ if(IOS)
 	# filling its cache can move to a bigger one (0002); PLD and SEV hints compile to nothing instead of
 	# ending the block in a host call, WFI, WFE and YIELD stay hooked (spin loops give way, 0004); a full cache is wiped
 	# between runs, never under a live return stack buffer (0007); release builds skip the IR self-check on
-	# every compiled block (0008). Applied in order, once.
-	foreach(DYNARMIC_IOS_PATCH_NAME 0001-oaknut-ios-rwx-jit.patch 0002-dynarmic-code-cache-full-count.patch 0004-dynarmic-hints-are-nops.patch 0006-dynarmic-no-interpret-terminal.patch 0007-dynarmic-cache-clear-between-runs.patch 0008-dynarmic-no-ir-verification-in-release.patch)
+	# every compiled block (0008); the POSIX fault handler, so fastmem works on iOS (without it every guest
+	# load and store went through a callback), asking the emulator first about its own protected pages (0009).
+	# Applied in order, once.
+	foreach(DYNARMIC_IOS_PATCH_NAME 0001-oaknut-ios-rwx-jit.patch 0002-dynarmic-code-cache-full-count.patch 0004-dynarmic-hints-are-nops.patch 0006-dynarmic-no-interpret-terminal.patch 0007-dynarmic-cache-clear-between-runs.patch 0008-dynarmic-no-ir-verification-in-release.patch 0009-dynarmic-ios-fastmem.patch)
 		set(DYNARMIC_IOS_PATCH "${CMAKE_SOURCE_DIR}/vita3k/ios/patches/${DYNARMIC_IOS_PATCH_NAME}")
 		execute_process(COMMAND git apply --reverse --check "${DYNARMIC_IOS_PATCH}"
 			WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dynarmic"

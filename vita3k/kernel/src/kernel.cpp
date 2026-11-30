@@ -69,6 +69,13 @@ struct ThreadParams {
     SDL_Semaphore *host_may_destroy_params = nullptr;
 };
 
+// The guest thread running on this host thread: most system calls look up their own thread, and the
+// lookup took the kernel's one mutex every time, which every game thread contends for
+namespace {
+thread_local SceUID current_thread_id = -1;
+thread_local ThreadStatePtr current_thread;
+} // namespace
+
 static int SDLCALL thread_function(void *data) {
     assert(data != nullptr);
     ThreadParams params = *static_cast<const ThreadParams *>(data);
@@ -91,7 +98,11 @@ static int SDLCALL thread_function(void *data) {
     }
 #endif
 
+    current_thread_id = thread->id;
+    current_thread = thread;
     thread->run_loop();
+    current_thread_id = -1;
+    current_thread.reset();
     const uint32_t r0 = read_reg(*thread->cpu, 0);
     const SceUID id = thread->id;
     const int processor_id = get_processor_id(*thread->cpu);
@@ -167,7 +178,7 @@ uint64_t KernelState::process_time_at(uint64_t clock_time) const {
 }
 
 ThreadStatePtr KernelState::get_thread(SceUID thread_id) {
-    const ThreadStatePtr thread = lock_and_find(thread_id, threads, mutex);
+    const ThreadStatePtr thread = thread_id == current_thread_id && current_thread ? current_thread : lock_and_find(thread_id, threads, mutex);
     // A deleted thread stays in threads until its host thread ends, but guest calls can't find it
     if (thread && thread->get_status() == ThreadStatus::deleted)
         return nullptr;

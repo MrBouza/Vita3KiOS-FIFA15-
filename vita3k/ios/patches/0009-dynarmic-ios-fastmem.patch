@@ -1,0 +1,138 @@
+diff --git a/src/dynarmic/CMakeLists.txt b/src/dynarmic/CMakeLists.txt
+index 6f0813ca..d63af56a 100644
+--- a/src/dynarmic/CMakeLists.txt
++++ b/src/dynarmic/CMakeLists.txt
+@@ -70,6 +70,7 @@ add_library(dynarmic
+     frontend/imm.cpp
+     frontend/imm.h
+     interface/exclusive_monitor.h
++    interface/fault_resolver.h
+     interface/optimization_flags.h
+     ir/acc_type.h
+     ir/basic_block.cpp
+@@ -444,6 +445,10 @@ endif()
+ 
+ if (WIN32)
+     target_sources(dynarmic PRIVATE backend/exception_handler_windows.cpp)
++elseif (APPLE AND CMAKE_SYSTEM_NAME STREQUAL "iOS")
++    # iOS has no mach_exc.defs to build the Mach exception server from, but delivers bad accesses as
++    # POSIX signals: without a handler fastmem is off and every guest load and store calls back
++    target_sources(dynarmic PRIVATE backend/exception_handler_posix.cpp)
+ elseif (APPLE)
+     find_path(MACH_EXC_DEFS_DIR "mach/mach_exc.defs")
+     if (NOT MACH_EXC_DEFS_DIR)
+diff --git a/src/dynarmic/backend/exception_handler_posix.cpp b/src/dynarmic/backend/exception_handler_posix.cpp
+index 2d76358c..b77007b7 100644
+--- a/src/dynarmic/backend/exception_handler_posix.cpp
++++ b/src/dynarmic/backend/exception_handler_posix.cpp
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "dynarmic/backend/exception_handler.h"
++#include "dynarmic/interface/fault_resolver.h"
+ 
+ #ifdef __APPLE__
+ #    include <signal.h>
+@@ -16,6 +17,7 @@
+ #endif
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstdlib>
+ #include <cstring>
+ #include <functional>
+@@ -40,6 +42,16 @@
+ #    error "Invalid architecture"
+ #endif
+ 
++namespace Dynarmic {
++namespace {
++std::atomic<FaultResolver> fault_resolver{nullptr};
++}  // namespace
++
++void SetFaultResolver(FaultResolver resolver) {
++    fault_resolver.store(resolver, std::memory_order_release);
++}
++}  // namespace Dynarmic
++
+ namespace Dynarmic::Backend {
+ 
+ namespace {
+@@ -234,20 +246,41 @@ void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
+ #        error "Unknown platform"
+ #    endif
+ 
+-    {
++#    if defined(__APPLE__)
++    // Only data aborts are fastmem accesses: anything else (an instruction fetch fault) goes on to the
++    // previous handler, as it would without fastmem
++    const u32 esr = static_cast<u32>(mctx->__es.__esr);
++    const u32 exception_class = esr >> 26;
++    const bool is_data_abort = exception_class == 0b100100 || exception_class == 0b100101;
++    const bool is_write = is_data_abort && (esr & (1u << 6));
++#    else
++    const bool is_data_abort = true;
++    const bool is_write = false;
++#    endif
++    if (is_data_abort) {
+         std::lock_guard<std::mutex> guard(sig_handler->code_block_infos_mutex);
+ 
+         const auto iter = sig_handler->FindCodeBlockInfo(CTX_PC);
+         if (iter != sig_handler->code_block_infos.end()) {
+-            FakeCall fc = iter->cb(CTX_PC);
+-
+-            CTX_PC = fc.call_pc;
+-
+-            return;
++            // The emulator's own trap (a page it protected to see changes) is settled there, and the
++            // access runs again with fastmem kept for this instruction
++            const auto resolver = fault_resolver.load(std::memory_order_acquire);
++            const FaultAction action = resolver ? resolver(info->si_addr, is_write) : FaultAction::UseCallbacks;
++            if (action == FaultAction::Retry) {
++                return;
++            }
++            if (action == FaultAction::UseCallbacks) {
++                FakeCall fc = iter->cb(CTX_PC);
++
++                CTX_PC = fc.call_pc;
++
++                return;
++            }
+         }
+     }
+ 
+-    fmt::print(stderr, "Unhandled {} at pc {:#018x}\n", sig == SIGSEGV ? "SIGSEGV" : "SIGBUS", CTX_PC);
++    // Not ours: the previous handler (the emulator's) takes it, so no message here; the emulator's own
++    // write-tracked pages fault outside JIT code all the time
+ 
+ #elif defined(MCL_ARCHITECTURE_RISCV)
+ 
+diff --git a/src/dynarmic/interface/fault_resolver.h b/src/dynarmic/interface/fault_resolver.h
+new file mode 100644
+index 00000000..c1546e70
+--- /dev/null
++++ b/src/dynarmic/interface/fault_resolver.h
+@@ -0,0 +1,23 @@
++/* This file is part of the dynarmic project.
++ * SPDX-License-Identifier: 0BSD
++ */
++
++#pragma once
++
++namespace Dynarmic {
++
++/// What the POSIX fault handler does with a data abort inside JIT code
++enum class FaultAction {
++    UseCallbacks,  ///< a fastmem access that can't be done directly: send it to the memory callbacks
++    Retry,         ///< dealt with (e.g. a page the emulator write-protected, now unprotected): run it again
++    PassOn,        ///< the handler that was installed before dynarmic's decides
++};
++
++/// Called from the POSIX fault handler for a data abort inside JIT code, before anything else.
++/// Must be async-signal tolerant.
++using FaultResolver = FaultAction (*)(void* fault_address, bool is_write);
++
++/// Only the POSIX exception handler (Linux, the BSDs, iOS) calls it.
++void SetFaultResolver(FaultResolver resolver);
++
++}  // namespace Dynarmic

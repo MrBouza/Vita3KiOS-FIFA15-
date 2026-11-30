@@ -70,6 +70,15 @@ bool is_protecting(MemState &state, Address addr, MemPerm *perm = nullptr);
 bool is_valid_addr(const MemState &state, Address addr);
 bool is_valid_addr_range(const MemState &state, Address start, Address end);
 bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcept;
+#if defined(VITA3K_PLATFORM_IOS)
+// A bad access by JIT code with fastmem (Dynarmic's fault handler asks first): what to do with it
+enum : int {
+    JIT_FAULT_USE_CALLBACKS = 0, // memory the game never allocated: the memory callbacks answer
+    JIT_FAULT_RETRY = 1, // a protected page, now unprotected: run the access again
+    JIT_FAULT_PASS_ON = 2, // nothing to do here: the app's fault handler reports it
+};
+int classify_jit_fault(void *host_address, bool write) noexcept;
+#endif
 // The last memory access no handler could explain (0 if none): crash reports name it, since the
 // signal that ends the app afterwards no longer carries it. guest_address is 0 when outside guest memory.
 void last_unhandled_access(uintptr_t &host_address, uint32_t &guest_address, bool &write) noexcept;
