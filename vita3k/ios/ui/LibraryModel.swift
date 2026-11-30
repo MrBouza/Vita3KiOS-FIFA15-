@@ -322,8 +322,9 @@ final class LibraryModel: ObservableObject {
             return
         }
         // Fast CPU: the game fixes list can turn it off (or on) for a game
-        let fastCPUFix = v3k_game_fix_flag(app.titleId, "fast-cpu")
-        v3k_set_fast_cpu(fastCPUFix >= 0 ? fastCPUFix == 1 : (UserDefaults.standard.object(forKey: "v3k.fastCPU") as? Bool ?? false))
+        // Fast CPU's flags change nothing on the iPhone's JIT backend (arm64): only a game fix still sets them,
+        // a value left from the removed setting no longer does
+        v3k_set_fast_cpu(v3k_game_fix_flag(app.titleId, "fast-cpu") == 1)
         // The overlay is drawn by the app now (PerformanceHUD.swift): keep the core's own one off
         if settings.performanceOverlay {
             _ = v3k_set_setting_bool("performance-overlay", false)
