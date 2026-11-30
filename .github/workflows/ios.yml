@@ -116,8 +116,10 @@ jobs:
 
   ipa:
     name: Build IPA
-    runs-on: macos-latest
-    timeout-minutes: 150
+    # Intel Mac: GitHub's Apple-silicon pool had no free machine three times in a row (Nov 30); the IPA
+    # is cross-built for arm64 either way. Slower, so a longer limit
+    runs-on: macos-15-intel
+    timeout-minutes: 300
     needs: core3ds
     # the IPA is built even if the 3DS core failed (the app then says the core is missing)
     if: ${{ !cancelled() }}
