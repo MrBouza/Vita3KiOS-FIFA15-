@@ -476,6 +476,25 @@ final class LibraryModel: ObservableObject {
         installing = true
         installProgress = InstallProgress(name: item.name, percent: 0, remaining: queue.count)
 
+        // A save transfer file (Settings › Cloud saves › Export all saves): its saves are put back
+        if SaveTransfer.isBundle(item.url) {
+            let url = item.url
+            let apps = self.apps
+            Task.detached(priority: .userInitiated) {
+                let accessing = url.startAccessingSecurityScopedResource()
+                let text = SaveTransfer.restore(url, apps: apps)
+                if accessing { url.stopAccessingSecurityScopedResource() }
+                await MainActor.run {
+                    self.installing = false
+                    self.installProgress = nil
+                    self.lastMessage = text
+                    self.reload()
+                    self.processNext()
+                }
+            }
+            return
+        }
+
         let box = ProgressBox { [weak self] percent in
             Task { @MainActor in self?.installProgress?.percent = percent }
         }

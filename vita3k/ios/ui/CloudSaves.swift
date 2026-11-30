@@ -479,6 +479,8 @@ struct CloudSavesView: View {
     @State private var picking = false
     @State private var message: String?
     @State private var confirmForget = false
+    @State private var exporting = false
+    @State private var exported: URL?
 
     var body: some View {
         Form {
@@ -513,6 +515,23 @@ struct CloudSavesView: View {
                 Text("Cloud saves")
             } footer: {
                 Text("Pick (or make) a folder such as iCloud Drive › Hinoki Saves. PS Vita and 3DS saves are copied there and iCloud keeps them on all your devices: on another iPhone or iPad, pick the same folder in Hinoki. A save is downloaded before its game starts and uploaded when you quit. If both changed, the newer one wins and the other is kept (Save Backups on this device, or .previous in the folder).\n\nHinoki is sideloaded, so it can't use Apple's private iCloud storage; a folder in iCloud Drive works the same way. Any cloud folder the Files app shows (Google Drive, OneDrive, Dropbox) works too.")
+            }
+
+            Section {
+                Button {
+                    exportAll()
+                } label: {
+                    HStack {
+                        Label("Export all saves", systemImage: "square.and.arrow.up.on.square")
+                        Spacer()
+                        if exporting { ProgressView() }
+                    }
+                }
+                .disabled(exporting)
+            } header: {
+                Text("Without a cloud folder")
+            } footer: {
+                Text("Every PS Vita and 3DS save in one file, to send with AirDrop, Messages or Files. On the other device open the file with Hinoki (or put it in Files › Hinoki › Import, or use + in the library): the saves of the games installed there are put back, and what they replace goes to Save Backups. Works however Hinoki was installed, developer certificates included.")
             }
 
             if cloud.folderName != nil {
@@ -557,10 +576,29 @@ struct CloudSavesView: View {
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         }
+        .sheet(isPresented: Binding(get: { exported != nil }, set: { if !$0 { exported = nil } })) {
+            if let exported { ShareSheet(items: [exported]) }
+        }
         .confirmationDialog("Stop using this folder?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Stop using it", role: .destructive) { cloud.forgetFolder() }
         } message: {
             Text("Nothing is deleted: the saves stay on this device and in the folder.")
+        }
+    }
+
+    private func exportAll() {
+        exporting = true
+        let apps = model.apps
+        let device = UIDevice.current.name
+        Task.detached(priority: .userInitiated) {
+            let result = SaveTransfer.export(apps: apps, device: device)
+            await MainActor.run {
+                exporting = false
+                switch result {
+                case .success(let (url, _)): exported = url
+                case .failure(let error): message = error.text
+                }
+            }
         }
     }
 }
