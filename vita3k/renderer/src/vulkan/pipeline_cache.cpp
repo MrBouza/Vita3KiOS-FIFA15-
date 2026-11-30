@@ -34,6 +34,7 @@
 #include <SDL3/SDL_cpuinfo.h>
 
 #if defined(VITA3K_PLATFORM_IOS)
+#include <os/proc.h>
 #include <pthread.h>
 #include <sys/qos.h>
 #include <util/app_activity.h>
@@ -1690,6 +1691,11 @@ void PipelineCache::start_warmup() {
         warm_render_passes[rp_key] = pass;
     }
 
+    // the newest 2048 (the file keeps them oldest first): each built pipeline stays in memory, and the
+    // effects of the latest sessions are the likeliest to come back
+    constexpr size_t MAX_WARM_BUILDS = 2048;
+    if (loaded.size() > MAX_WARM_BUILDS)
+        loaded.erase(loaded.begin(), loaded.end() - MAX_WARM_BUILDS);
     warm_list = std::move(loaded);
     warm_next = 0;
     warm_built = 0;
@@ -1728,6 +1734,14 @@ void PipelineCache::warm_thread_main() {
         // no GPU work off screen (see compiler_thread)
         while (!app_activity::gpu_allowed().load(std::memory_order_acquire) && !stop_warm.load(std::memory_order_acquire))
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        // the game first: a hot phone or little memory left waits (a game's own pipelines still build)
+        int waited = 0;
+        while (!stop_warm.load(std::memory_order_acquire) && (thermal::phone_is_hot().load(std::memory_order_relaxed) || os_proc_available_memory() < 700ull * 1024 * 1024)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            // still that way after a minute: the rest is left for the next boot
+            if (++waited > 240)
+                stop_warm = true;
+        }
         if (stop_warm.load(std::memory_order_acquire))
             break;
 #endif

@@ -186,9 +186,10 @@ final class PadWatcher: ObservableObject {
     }
 }
 
-/// A PS Vita (PCH-1000) drawn to scale from its real measurements: 182 x 83.5 mm, 5" 960x544 screen,
-/// controls where they sit on the real system. Everything is placed in millimetres and scaled to fit.
-/// Front or back; every mappable button is tappable.
+/// A PS Vita (PCH-1000) as a clean line drawing, to scale from its real measurements: 182 x 83.5 mm,
+/// 5" screen, controls where they sit on the real system. Everything is placed in millimetres and scaled
+/// to fit; the lines take the text colour, so it reads in light and dark. Front or back; every mappable
+/// button is tappable, the selected one is outlined in the accent colour and a held one is filled with it.
 struct VitaDrawing: View {
     let side: Int
     let selected: Int32?
@@ -197,6 +198,9 @@ struct VitaDrawing: View {
 
     static let bodyW: CGFloat = 182
     static let bodyH: CGFloat = 83.5
+
+    /// Line colour of the drawing
+    private var ink: Color { Color.primary.opacity(0.82) }
 
     /// The body: straight top and bottom edges, rounded ends (elliptical corners)
     static func bodyPath(in rect: CGRect) -> Path {
@@ -221,147 +225,202 @@ struct VitaDrawing: View {
             let ox = (geo.size.width - Self.bodyW * k) / 2, oy = (geo.size.height - Self.bodyH * k) / 2 + 2 * k
             let mm = { (x: CGFloat, y: CGFloat) in CGPoint(x: ox + x * k, y: oy + y * k) }
             let bodyRect = CGRect(x: ox, y: oy, width: Self.bodyW * k, height: Self.bodyH * k)
+            let line = max(1, 0.4 * k)
             ZStack {
                 // shoulder buttons (top edge, at the corners; swapped on the back)
-                shoulder(side == 0 ? 9 : 10, rect: CGRect(x: ox + 9 * k, y: oy - 2.2 * k, width: 34 * k, height: 5 * k), k: k)
-                shoulder(side == 0 ? 10 : 9, rect: CGRect(x: ox + (Self.bodyW - 43) * k, y: oy - 2.2 * k, width: 34 * k, height: 5 * k), k: k)
-                // shell
-                Self.bodyPath(in: bodyRect)
-                    .fill(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.09)], startPoint: .top, endPoint: .bottom))
-                Self.bodyPath(in: bodyRect).stroke(Color(white: 0.34), lineWidth: max(1, 0.35 * k))
-                if side == 0 { front(mm: mm, k: k, body: bodyRect) } else { back(mm: mm, k: k, body: bodyRect) }
+                shoulder(side == 0 ? 9 : 10, rect: CGRect(x: ox + 9 * k, y: oy - 2.4 * k, width: 34 * k, height: 5 * k), k: k)
+                shoulder(side == 0 ? 10 : 9, rect: CGRect(x: ox + (Self.bodyW - 43) * k, y: oy - 2.4 * k, width: 34 * k, height: 5 * k), k: k)
+                // shell: the outline, filled with the background so the shoulders sit behind it
+                Self.bodyPath(in: bodyRect).fill(Color(uiColor: .systemBackground))
+                Self.bodyPath(in: bodyRect).stroke(ink, lineWidth: line * 1.3)
+                if side == 0 { front(mm: mm, k: k, body: bodyRect, line: line) } else { back(mm: mm, k: k, body: bodyRect, line: line) }
             }
         }
     }
 
     // MARK: front
 
-    @ViewBuilder private func front(mm: @escaping (CGFloat, CGFloat) -> CGPoint, k: CGFloat, body: CGRect) -> some View {
-        // glass front panel, just inside the edge
-        Self.bodyPath(in: body.insetBy(dx: 1.4 * k, dy: 1.4 * k))
-            .fill(LinearGradient(colors: [Color(white: 0.07), Color(white: 0.03)], startPoint: .top, endPoint: .bottom))
-        // 5" OLED, 110.7 x 62.7 mm active area, centred
-        RoundedRectangle(cornerRadius: 0.8 * k)
-            .fill(LinearGradient(colors: [Color(red: 0.07, green: 0.09, blue: 0.14), .black], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(Text("Touch screen").font(.system(size: 4 * k, weight: .medium)).foregroundStyle(.white.opacity(0.3)))
+    @ViewBuilder private func front(mm: @escaping (CGFloat, CGFloat) -> CGPoint, k: CGFloat, body: CGRect, line: CGFloat) -> some View {
+        // the front panel's edge, a little inside the outline
+        Self.bodyPath(in: body.insetBy(dx: 2.2 * k, dy: 2.2 * k)).stroke(ink.opacity(0.55), lineWidth: line * 0.8)
+        // 5" screen, 110.7 x 62.7 mm, centred
+        Rectangle()
+            .stroke(ink, lineWidth: line * 1.2)
+            .overlay(Text("Touch screen").font(.system(size: 4 * k, weight: .medium)).foregroundStyle(.secondary))
             .frame(width: 110.7 * k, height: 62.7 * k)
             .position(mm(91, 41.75))
-        // D-pad: four arms around (21.5, 29)
-        dpadArm(11, at: mm(21.5, 29 - 6.6), k: k, rotation: 0)
-        dpadArm(12, at: mm(21.5, 29 + 6.6), k: k, rotation: 180)
-        dpadArm(13, at: mm(21.5 - 6.6, 29), k: k, rotation: 270)
-        dpadArm(14, at: mm(21.5 + 6.6, 29), k: k, rotation: 90)
+        // front camera, above the face buttons
+        Circle().stroke(ink, lineWidth: line).frame(width: 3.4 * k, height: 3.4 * k).position(mm(149, 14.5))
+        // D-pad: four separate keys around (21.5, 29)
+        dpadKey(11, at: mm(21.5, 29 - 6.4), k: k, line: line, rotation: 0)
+        dpadKey(12, at: mm(21.5, 29 + 6.4), k: k, line: line, rotation: 180)
+        dpadKey(13, at: mm(21.5 - 6.4, 29), k: k, line: line, rotation: 270)
+        dpadKey(14, at: mm(21.5 + 6.4, 29), k: k, line: line, rotation: 90)
         // face buttons around (160.5, 29)
-        face(3, at: mm(160.5, 29 - 8.8), k: k, color: Color(red: 0.36, green: 0.84, blue: 0.68))
-        face(0, at: mm(160.5, 29 + 8.8), k: k, color: Color(red: 0.56, green: 0.66, blue: 1))
-        face(2, at: mm(160.5 - 8.8, 29), k: k, color: Color(red: 0.94, green: 0.56, blue: 0.84))
-        face(1, at: mm(160.5 + 8.8, 29), k: k, color: Color(red: 1, green: 0.43, blue: 0.43))
-        // analogue sticks (pressable on a PS TV: L3/R3)
-        stick(7, at: mm(27, 55.5), k: k)
-        stick(8, at: mm(155, 55.5), k: k)
+        face(3, at: mm(160.5, 29 - 8.6), k: k, line: line)
+        face(0, at: mm(160.5, 29 + 8.6), k: k, line: line)
+        face(2, at: mm(160.5 - 8.6, 29), k: k, line: line)
+        face(1, at: mm(160.5 + 8.6, 29), k: k, line: line)
+        // analogue sticks in their wells (pressable on a PS TV: L3/R3)
+        stick(7, at: mm(27, 55.5), k: k, line: line)
+        stick(8, at: mm(155, 55.5), k: k, line: line)
+        // speaker grilles beside the sticks
+        speaker(at: mm(10.5, 55.5), k: k)
+        speaker(at: mm(171.5, 55.5), k: k)
         // PS button bottom left; Select and Start bottom right
-        pill(5, at: mm(18.5, 69.5), size: CGSize(width: 8 * k, height: 6 * k), k: k, text: "PS")
-        pill(4, at: mm(154, 69.5), size: CGSize(width: 7.5 * k, height: 3.6 * k), k: k, text: "SELECT")
-        pill(6, at: mm(165, 69.5), size: CGSize(width: 7.5 * k, height: 3.6 * k), k: k, text: "START")
+        oval(5, at: mm(21, 72.5), size: CGSize(width: 9 * k, height: 5.4 * k), k: k, line: line, text: "PS")
+        oval(4, at: mm(150.5, 72.5), size: CGSize(width: 8.4 * k, height: 4.4 * k), k: k, line: line, text: "SELECT")
+        oval(6, at: mm(161.5, 72.5), size: CGSize(width: 8.4 * k, height: 4.4 * k), k: k, line: line, text: "START")
     }
 
     // MARK: back
 
-    @ViewBuilder private func back(mm: @escaping (CGFloat, CGFloat) -> CGPoint, k: CGFloat, body: CGRect) -> some View {
+    @ViewBuilder private func back(mm: @escaping (CGFloat, CGFloat) -> CGPoint, k: CGFloat, body: CGRect, line: CGFloat) -> some View {
+        Self.bodyPath(in: body.insetBy(dx: 2.2 * k, dy: 2.2 * k)).stroke(ink.opacity(0.55), lineWidth: line * 0.8)
         // finger grips
-        Ellipse().fill(Color(white: 0.15)).overlay(Ellipse().stroke(Color(white: 0.26), lineWidth: max(1, 0.3 * k)))
-            .frame(width: 24 * k, height: 46 * k).position(mm(24, 46))
-        Ellipse().fill(Color(white: 0.15)).overlay(Ellipse().stroke(Color(white: 0.26), lineWidth: max(1, 0.3 * k)))
-            .frame(width: 24 * k, height: 46 * k).position(mm(158, 46))
+        Ellipse().stroke(ink.opacity(0.7), lineWidth: line).frame(width: 24 * k, height: 46 * k).position(mm(24, 46))
+        Ellipse().stroke(ink.opacity(0.7), lineWidth: line).frame(width: 24 * k, height: 46 * k).position(mm(158, 46))
         // rear touchpad
         RoundedRectangle(cornerRadius: 3 * k)
-            .fill(Color(white: 0.13))
-            .overlay(RoundedRectangle(cornerRadius: 3 * k).stroke(Color(white: 0.3), lineWidth: max(1, 0.3 * k)))
+            .stroke(ink, lineWidth: line * 1.2)
             .overlay(VStack(spacing: 1.5 * k) {
-                Text("Rear touchpad").font(.system(size: 4.2 * k, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
-                Text("Works by touch: games show on-screen rear-touch buttons").font(.system(size: 2.8 * k)).foregroundStyle(.white.opacity(0.35))
+                Text("Rear touchpad").font(.system(size: 4.2 * k, weight: .semibold)).foregroundStyle(.primary)
+                Text("Works by touch: games show on-screen rear-touch buttons").font(.system(size: 2.8 * k)).foregroundStyle(.secondary)
             })
             .frame(width: 98 * k, height: 50 * k)
             .position(mm(91, 46))
         // rear camera
-        Circle().fill(Color.black).overlay(Circle().stroke(Color(white: 0.35), lineWidth: max(1, 0.3 * k)))
-            .frame(width: 4 * k, height: 4 * k).position(mm(91, 11))
+        Circle().stroke(ink, lineWidth: line).frame(width: 4 * k, height: 4 * k).position(mm(91, 11))
     }
 
     // MARK: pieces
 
-    private func colors(_ id: Int32) -> (fill: Color, ring: Color, glow: Bool) {
-        if lit.contains(id) { return (Color.accentColor, .white, true) }
-        if selected == id { return (Color.accentColor.opacity(0.4), Color.accentColor, false) }
-        return (Color(white: 0.17), Color(white: 0.36), false)
+    /// fill (held), outline colour and width factor (selected)
+    private func look(_ id: Int32) -> (fill: Color, stroke: Color, width: CGFloat) {
+        if lit.contains(id) { return (Color.accentColor, Color.accentColor, 1.6) }
+        if selected == id { return (Color.accentColor.opacity(0.18), Color.accentColor, 1.8) }
+        return (Color(uiColor: .systemBackground), ink, 1)
     }
 
-    private func dpadArm(_ id: Int32, at p: CGPoint, k: CGFloat, rotation: Double) -> some View {
-        let c = colors(id)
-        // one arm: square end with a pointed inner end, 6.6 mm wide
-        let arm = UnevenRoundedRectangle(topLeadingRadius: 1.2 * k, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 1.2 * k)
-        return arm.fill(c.fill).overlay(arm.stroke(c.ring, lineWidth: max(1, 0.35 * k)))
-            .overlay(Image(systemName: "triangle.fill").font(.system(size: 2.4 * k)).foregroundStyle(.white.opacity(0.6)).offset(y: -0.6 * k))
-            .frame(width: 6.6 * k, height: 7.2 * k)
+    private func dpadKey(_ id: Int32, at p: CGPoint, k: CGFloat, line: CGFloat, rotation: Double) -> some View {
+        let c = look(id)
+        // one key: rounded outer end, pointed toward the centre
+        let key = UnevenRoundedRectangle(topLeadingRadius: 1.4 * k, bottomLeadingRadius: 0.6 * k, bottomTrailingRadius: 0.6 * k, topTrailingRadius: 1.4 * k)
+        return key.fill(c.fill).overlay(key.stroke(c.stroke, lineWidth: line * c.width))
+            .overlay(Triangle().stroke(lit.contains(id) ? Color.white : ink, lineWidth: line * 0.8)
+                .frame(width: 2.6 * k, height: 2 * k).offset(y: -0.4 * k))
+            .frame(width: 6.2 * k, height: 6.2 * k)
             .rotationEffect(.degrees(rotation))
-            .shadow(color: c.glow ? Color.accentColor : .clear, radius: 3 * k)
             .position(p)
             .contentShape(Rectangle()).onTapGesture { tap(id) }
             .accessibilityLabel(VitaButtonMapView.buttons[id]?.name ?? "")
     }
 
-    private func face(_ id: Int32, at p: CGPoint, k: CGFloat, color: Color) -> some View {
-        let c = colors(id)
+    private func face(_ id: Int32, at p: CGPoint, k: CGFloat, line: CGFloat) -> some View {
+        let c = look(id)
+        let mark = lit.contains(id) ? Color.white : ink
         return Circle().fill(c.fill)
-            .overlay(Circle().stroke(c.glow || selected == id ? c.ring : Color(white: 0.36), lineWidth: max(1, 0.35 * k)))
-            .overlay(Text(VitaButtonMapView.buttons[id]?.glyph ?? "").font(.system(size: 4 * k, weight: .semibold)).foregroundStyle(color))
-            .frame(width: 7.6 * k, height: 7.6 * k)
-            .shadow(color: c.glow ? Color.accentColor : .clear, radius: 3 * k)
+            .overlay(Circle().stroke(c.stroke, lineWidth: line * c.width))
+            .overlay(FaceSymbol(id: id).stroke(mark, style: StrokeStyle(lineWidth: line * 0.9, lineCap: .round, lineJoin: .round))
+                .frame(width: 3.6 * k, height: 3.6 * k))
+            .frame(width: 7.4 * k, height: 7.4 * k)
             .position(p)
             .contentShape(Circle()).onTapGesture { tap(id) }
             .accessibilityLabel(VitaButtonMapView.buttons[id]?.name ?? "")
     }
 
-    private func stick(_ id: Int32, at p: CGPoint, k: CGFloat) -> some View {
-        let c = colors(id)
+    private func stick(_ id: Int32, at p: CGPoint, k: CGFloat, line: CGFloat) -> some View {
+        let c = look(id)
         return ZStack {
-            Circle().fill(Color(white: 0.05)).frame(width: 13.5 * k, height: 13.5 * k)
-            Circle().fill(RadialGradient(colors: [Color(white: 0.3), c.fill], center: .topLeading, startRadius: 0, endRadius: 8 * k))
-                .overlay(Circle().stroke(c.ring, lineWidth: max(1, 0.35 * k)))
-                .frame(width: 10.5 * k, height: 10.5 * k)
-            Text(VitaButtonMapView.buttons[id]?.glyph ?? "").font(.system(size: 2.8 * k, weight: .bold)).foregroundStyle(.white.opacity(0.55))
+            // the well around it
+            RoundedRectangle(cornerRadius: 7.5 * k, style: .continuous).stroke(ink.opacity(0.6), lineWidth: line * 0.8)
+                .frame(width: 15.5 * k, height: 16.5 * k)
+            Circle().fill(c.fill).overlay(Circle().stroke(c.stroke, lineWidth: line * c.width))
+                .frame(width: 11.5 * k, height: 11.5 * k)
+            Circle().stroke(lit.contains(id) ? Color.white : ink.opacity(0.7), lineWidth: line * 0.8)
+                .frame(width: 7.6 * k, height: 7.6 * k)
+            Text(VitaButtonMapView.buttons[id]?.glyph ?? "").font(.system(size: 2.6 * k, weight: .bold))
+                .foregroundStyle(lit.contains(id) ? Color.white : Color.secondary)
         }
-        .shadow(color: c.glow ? Color.accentColor : .clear, radius: 3 * k)
         .position(p)
         .contentShape(Circle()).onTapGesture { tap(id) }
         .accessibilityLabel(VitaButtonMapView.buttons[id]?.name ?? "")
     }
 
-    private func pill(_ id: Int32, at p: CGPoint, size: CGSize, k: CGFloat, text: String) -> some View {
-        let c = colors(id)
-        return VStack(spacing: 0.6 * k) {
-            Capsule().fill(c.fill).overlay(Capsule().stroke(c.ring, lineWidth: max(1, 0.35 * k)))
-                .overlay(text == "PS" ? Text("PS").font(.system(size: 2.6 * k, weight: .heavy)).foregroundStyle(.white.opacity(0.8)) : nil)
-                .frame(width: size.width, height: size.height)
-            if text != "PS" {
-                Text(text).font(.system(size: 1.9 * k, weight: .semibold)).foregroundStyle(.white.opacity(0.45)).fixedSize()
+    /// Two columns of three dots
+    private func speaker(at p: CGPoint, k: CGFloat) -> some View {
+        VStack(spacing: 1.1 * k) {
+            ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: 1.1 * k) {
+                    Circle().fill(ink).frame(width: 1.1 * k, height: 1.1 * k)
+                    Circle().fill(ink).frame(width: 1.1 * k, height: 1.1 * k)
+                }
             }
         }
-        .shadow(color: c.glow ? Color.accentColor : .clear, radius: 3 * k)
         .position(p)
-        .contentShape(Rectangle()).onTapGesture { tap(id) }
-        .accessibilityLabel(VitaButtonMapView.buttons[id]?.name ?? "")
+        .accessibilityHidden(true)
+    }
+
+    private func oval(_ id: Int32, at p: CGPoint, size: CGSize, k: CGFloat, line: CGFloat, text: String) -> some View {
+        let c = look(id)
+        return Capsule().fill(c.fill).overlay(Capsule().stroke(c.stroke, lineWidth: line * c.width))
+            .overlay(Text(text).font(.system(size: (text == "PS" ? 2.6 : 1.5) * k, weight: .bold))
+                .foregroundStyle(lit.contains(id) ? Color.white : ink).fixedSize())
+            .frame(width: size.width, height: size.height)
+            .position(p)
+            .contentShape(Rectangle()).onTapGesture { tap(id) }
+            .accessibilityLabel(VitaButtonMapView.buttons[id]?.name ?? "")
     }
 
     private func shoulder(_ id: Int32, rect: CGRect, k: CGFloat) -> some View {
-        let c = colors(id)
+        let c = look(id)
+        let line = max(1, 0.4 * k)
         let shape = UnevenRoundedRectangle(topLeadingRadius: 2.5 * k, bottomLeadingRadius: 0.5 * k, bottomTrailingRadius: 0.5 * k, topTrailingRadius: 2.5 * k)
-        return shape.fill(c.fill).overlay(shape.stroke(c.ring, lineWidth: max(1, 0.35 * k)))
-            .overlay(Text(VitaButtonMapView.buttons[id]?.glyph ?? "").font(.system(size: 3 * k, weight: .bold)).foregroundStyle(.white.opacity(0.7)).offset(y: -0.8 * k))
+        return shape.fill(c.fill).overlay(shape.stroke(c.stroke, lineWidth: line * c.width))
+            .overlay(Text(VitaButtonMapView.buttons[id]?.glyph ?? "").font(.system(size: 3 * k, weight: .bold))
+                .foregroundStyle(lit.contains(id) ? Color.white : ink).offset(y: -0.9 * k))
             .frame(width: rect.width, height: rect.height)
-            .shadow(color: c.glow ? Color.accentColor : .clear, radius: 3 * k)
             .position(x: rect.midX, y: rect.midY)
             .contentShape(Rectangle()).onTapGesture { tap(id) }
             .accessibilityLabel(VitaButtonMapView.buttons[id]?.name ?? "")
+    }
+}
+
+/// A small triangle pointing up (the D-pad keys' marks)
+private struct Triangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The face buttons' marks drawn as lines: triangle, circle, cross, square
+private struct FaceSymbol: Shape {
+    let id: Int32
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        switch id {
+        case 3: // triangle
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.05))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rect.height * 0.1))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - rect.height * 0.1))
+            path.closeSubpath()
+        case 1: // circle
+            path.addEllipse(in: rect.insetBy(dx: rect.width * 0.05, dy: rect.height * 0.05))
+        case 0: // cross
+            let r = rect.insetBy(dx: rect.width * 0.08, dy: rect.height * 0.08)
+            path.move(to: CGPoint(x: r.minX, y: r.minY))
+            path.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            path.move(to: CGPoint(x: r.maxX, y: r.minY))
+            path.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        default: // square
+            path.addRect(rect.insetBy(dx: rect.width * 0.1, dy: rect.height * 0.1))
+        }
+        return path
     }
 }
