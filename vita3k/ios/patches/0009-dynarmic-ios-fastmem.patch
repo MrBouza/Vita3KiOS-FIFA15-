@@ -21,8 +21,25 @@ index 6f0813ca..d63af56a 100644
  elseif (APPLE)
      find_path(MACH_EXC_DEFS_DIR "mach/mach_exc.defs")
      if (NOT MACH_EXC_DEFS_DIR)
+diff --git a/src/dynarmic/backend/arm64/address_space.cpp b/src/dynarmic/backend/arm64/address_space.cpp
+index 2717a08c..8b4605c3 100644
+--- a/src/dynarmic/backend/arm64/address_space.cpp
++++ b/src/dynarmic/backend/arm64/address_space.cpp
+@@ -360,9 +360,9 @@ FakeCall AddressSpace::FastmemCallback(u64 host_pc) {
+     }
+ 
+ fail:
+-    fmt::print("dynarmic: Segfault happened within JITted code at host_pc = {:016x}\n", host_pc);
+-    fmt::print("Segfault wasn't at a fastmem patch location!\n");
+-    ASSERT_FALSE("segfault");
++    // Not a fastmem access: call_pc 0 tells the POSIX handler to pass the fault on to the handler
++    // installed before it (the emulator's), which reports it, instead of aborting here
++    return FakeCall{.call_pc = 0};
+ }
+ 
+ }  // namespace Dynarmic::Backend::Arm64
 diff --git a/src/dynarmic/backend/exception_handler_posix.cpp b/src/dynarmic/backend/exception_handler_posix.cpp
-index 2d76358c..b77007b7 100644
+index 2d76358c..2b18b19e 100644
 --- a/src/dynarmic/backend/exception_handler_posix.cpp
 +++ b/src/dynarmic/backend/exception_handler_posix.cpp
 @@ -4,6 +4,7 @@
@@ -58,7 +75,7 @@ index 2d76358c..b77007b7 100644
  namespace Dynarmic::Backend {
  
  namespace {
-@@ -234,20 +246,41 @@ void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
+@@ -234,20 +246,44 @@ void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
  #        error "Unknown platform"
  #    endif
  
@@ -94,9 +111,12 @@ index 2d76358c..b77007b7 100644
 +            if (action == FaultAction::UseCallbacks) {
 +                FakeCall fc = iter->cb(CTX_PC);
 +
-+                CTX_PC = fc.call_pc;
++                // 0: not at a fastmem access after all, so the previous handler decides
++                if (fc.call_pc != 0) {
++                    CTX_PC = fc.call_pc;
 +
-+                return;
++                    return;
++                }
 +            }
          }
      }
