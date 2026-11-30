@@ -1444,7 +1444,12 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
         };
         state.request_queue.push(CallbackRequest{ new CallbackRequestFunction(std::move(vk_callback)) });
 
-        if (returned_info)
+        // With double buffer the copy above lands in the GPU's copy of game memory: like the sync at the
+        // end of a scene, it must then go to game memory itself, or the copy or downscale that asked for
+        // this surface reads what was there before (black world thumbnails in Minecraft's world list)
+        if (returned_info && returned_info->need_buffer_sync && state.mapping_method == MappingMethod::DoubleBuffer)
+            state.request_queue.push(BufferSyncRequest{ returned_info->data.address(), sync_byte_size(*returned_info) });
+        if (returned_info && returned_info->need_post_surface_sync)
             state.request_queue.push(PostSurfaceSyncRequest{ returned_info });
     }
 
