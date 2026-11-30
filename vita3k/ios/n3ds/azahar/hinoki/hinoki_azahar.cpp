@@ -37,6 +37,7 @@
 #include "common/zstd_compression.h"
 #include "core/core.h"
 #include "core/core_timing.h"
+#include "core/file_sys/ncch_container.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/frontend/applets/swkbd.h"
 #include "core/frontend/emu_window.h"
@@ -840,6 +841,17 @@ char* azh_game_info_json(const char* path_c) {
     if (title.empty())
         loader->ReadTitle(title, false);
 
+    // HINOKI: the product code (CTR-P-AMKE), for box art by product: read through Azahar's NCCH reader,
+    // which opens compressed games too (the frontend's own header read only knows plain files)
+    std::string product;
+    if (type != Loader::FileType::THREEDSX && type != Loader::FileType::ELF) {
+        FileSys::NCCHContainer ncch(path);
+        if (ncch.LoadHeader() == Loader::ResultStatus::Success) {
+            const char* code = reinterpret_cast<const char*>(ncch.ncch_header.product_code);
+            product.assign(code, strnlen(code, sizeof(ncch.ncch_header.product_code)));
+        }
+    }
+
     const u32 high = static_cast<u32>(program_id >> 32);
     std::string kind = "game";
     if (type == Loader::FileType::THREEDSX || type == Loader::FileType::ELF)
@@ -852,10 +864,10 @@ char* azh_game_info_json(const char* path_c) {
         kind = "system";
 
     return dup(fmt::format(
-        R"({{"ok":true,"type":"{}","titleId":"{:016X}","title":"{}","publisher":"{}","encrypted":{},"executable":{},"kind":"{}","regions":"{}"}})",
+        R"({{"ok":true,"type":"{}","titleId":"{:016X}","title":"{}","publisher":"{}","encrypted":{},"executable":{},"kind":"{}","regions":"{}","product":"{}"}})",
         Loader::GetFileTypeString(type, loader->IsFileCompressed(), loader->IsFileBundle()),
         program_id, json_escape(title), json_escape(publisher), encrypted ? "true" : "false",
-        executable ? "true" : "false", kind, regions));
+        executable ? "true" : "false", kind, regions, json_escape(product)));
 }
 
 bool azh_game_icon_rgba(const char* path, uint8_t* rgba_out) {

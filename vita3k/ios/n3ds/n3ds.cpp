@@ -392,6 +392,15 @@ std::string product_code(const fs::path &file) {
     return id;
 }
 
+// The 4-letter product code (AMKE) from a full one (CTR-P-AMKE), empty if it isn't one
+std::string short_product(const std::string &code) {
+    const auto dash = code.find_last_of('-');
+    std::string id = dash == std::string::npos ? code : code.substr(dash + 1);
+    if (id.size() != 4 || !std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isalnum(c); }))
+        return {};
+    return id;
+}
+
 // The cover blurred and darkened behind it, the cover itself in the middle (840x500, the LiveArea's
 // background area)
 bool write_cover_art(const fs::path &folder, const std::string &image_data) {
@@ -859,7 +868,7 @@ bool v3k_n3ds_fetch_art(void) {
             fields = read_fields(folder / "info.txt");
         }
         // done, homebrew, or looked for in the last 3 days
-        if (fields["art"] == "online" || fields["art"] == "custom" || fields["kind"] == "homebrew" || now - std::atoll(fields["art_checked"].c_str()) < 6 * 3600)
+        if (fields["art"] == "online" || fields["art"] == "custom" || fields["kind"] == "homebrew" || now - std::atoll(fields["art_checked2"].c_str()) < 6 * 3600)
             continue;
         std::string id = fields["product"];
         if (id.empty()) {
@@ -867,6 +876,9 @@ bool v3k_n3ds_fetch_art(void) {
             if (fields["kind"] == "installed" && load_core())
                 file = take(g_core.azh_installed_title_path(std::strtoull(fields["title_id"].c_str(), nullptr, 16)));
             id = product_code(file);
+            // compressed games (and anything the plain header read can't open): through the core
+            if (id.empty() && !file.empty() && load_core())
+                id = short_product(json_field(take(g_core.azh_game_info_json(file.string().c_str())), "product"));
         }
         const bool found = !id.empty() && fetch_cover(folder, id);
         std::lock_guard lock(g_mutex);
@@ -877,7 +889,7 @@ bool v3k_n3ds_fetch_art(void) {
         if (found)
             fields["art"] = "online";
         else
-            fields["art_checked"] = std::to_string(now);
+            fields["art_checked2"] = std::to_string(now); // 2: after product codes from compressed games
         write_fields(folder / "info.txt", fields);
         added |= found;
     }

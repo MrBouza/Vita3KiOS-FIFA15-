@@ -1465,6 +1465,9 @@ struct VitaLiveArea: View {
                 } else if let art = gameArt {
                     // No LiveArea of its own: the game's picture fills it (as the Vita does for homebrew)
                     Image(uiImage: art).resizable().scaledToFill()
+                } else if app.is3DS, let icon = app.icon {
+                    // A 3DS game without box art (yet): the icon's colours, blurred
+                    IconAmbience(icon: icon, space: space)
                 } else {
                     Color(red: 148 / 255, green: 164 / 255, blue: 173 / 255)
                 }
@@ -1532,11 +1535,21 @@ struct VitaLiveArea: View {
                             ZStack {
                                 if let art = gameArt {
                                     Image(uiImage: art).resizable().scaledToFill().overlay(Color.black.opacity(0.3))
+                                } else if app.is3DS, let icon = app.icon {
+                                    IconAmbience(icon: icon, space: space)
                                 } else {
                                     Color(red: 47 / 255, green: 51 / 255, blue: 50 / 255)
                                 }
                                 if let icon = app.icon {
-                                    Image(uiImage: icon).resizable().frame(width: space.len(94), height: space.len(94))
+                                    // 3DS icons are 48 px: drawn sharp (no smoothing) at a whole multiple
+                                    Image(uiImage: icon)
+                                        .resizable()
+                                        .interpolation(app.is3DS ? .none : .high)
+                                        .frame(width: space.len(app.is3DS ? 96 : 94), height: space.len(app.is3DS ? 96 : 94))
+                                        .clipShape(RoundedRectangle(cornerRadius: space.len(app.is3DS ? 16 : 0), style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: space.len(app.is3DS ? 16 : 0), style: .continuous)
+                                            .strokeBorder(.white.opacity(app.is3DS ? 0.55 : 0), lineWidth: 1.5))
+                                        .shadow(color: .black.opacity(app.is3DS ? 0.45 : 0), radius: space.len(6), y: space.len(3))
                                         .padding(.bottom, space.len(32))
                                 }
                             }
@@ -1602,6 +1615,26 @@ struct VitaLiveArea: View {
             start()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { starting = false }
         }
+    }
+}
+
+/// A picture made of an icon's colours: the icon blown up and blurred, with a soft shade and a light
+/// sheen, for LiveAreas that have nothing else to show (3DS games before their box art is found)
+private struct IconAmbience: View {
+    let icon: UIImage
+    let space: VitaSpace
+
+    var body: some View {
+        ZStack {
+            Image(uiImage: icon)
+                .resizable()
+                .scaledToFill()
+                .scaleEffect(1.6)
+                .blur(radius: space.len(36))
+                .saturation(1.25)
+            LinearGradient(colors: [.white.opacity(0.10), .clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+        }
+        .clipped()
     }
 }
 

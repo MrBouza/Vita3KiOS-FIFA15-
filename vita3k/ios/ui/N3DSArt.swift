@@ -80,6 +80,14 @@ enum N3DSArt {
         return scored.sorted { $0.1 > $1.1 }
     }
 
+    /// Names that are the same game: equal, or one the start of the other covering most of it
+    static func closeEnough(_ a: String, _ b: String) -> Bool {
+        let x = normalized(a), y = normalized(b)
+        if x == y { return true }
+        let (short, long) = x.count <= y.count ? (x, y) : (y, x)
+        return !short.isEmpty && long.hasPrefix(short) && Double(short.count) / Double(long.count) >= 0.8
+    }
+
     // MARK: libretro's 3DS box art
 
     /// The list of 3DS box art names (kept for a week)
@@ -218,7 +226,7 @@ enum N3DSArt {
         var added = false
         let names = await libretroNames()
         for game in missing {
-            let tried = "n3ds.artTried.\(game.id)"
+            let tried = "n3ds.artTried2.\(game.id)"
             if let last = UserDefaults.standard.object(forKey: tried) as? Date, Date().timeIntervalSince(last) < 6 * 3600 { continue }
             UserDefaults.standard.set(Date(), forKey: tried)
             if let best = rank(names, for: game.title, product: game.product).first, best.1 >= 90, let url = libretroURL(best.0),
@@ -227,7 +235,9 @@ enum N3DSArt {
                 added = true
                 continue
             }
-            if !steamGridKey.isEmpty, let match = try? await steamGridGames(game.title).first, normalized(match.name) == normalized(game.title),
+            // SteamGridDB: the same name, or one that starts with the other ("Pokémon X" and "Pokémon X and Y" do not
+            // count: the shorter has to be most of the longer)
+            if !steamGridKey.isEmpty, let match = try? await steamGridGames(game.title).first, closeEnough(match.name, game.title),
                let cover = try? await steamGridImages(game: match.id).first(where: { !$0.wide }), await apply(cover.full, to: game.id) {
                 v3k_log_ui("3DS art: \(game.title) from SteamGridDB (\(match.name))")
                 added = true
