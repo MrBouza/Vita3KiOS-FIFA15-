@@ -158,6 +158,8 @@ enum N3DSSettings {
     static var motionControls: Bool { bool("n3ds.motion", true) }
     /// A controller's A presses the 3DS A (off: by position, the controller's bottom button is the 3DS B)
     static var padByLabel: Bool { bool("n3ds.padByLabel", false) }
+    /// A B X Y: the button a thumb landed on stays held while it slides to the others (driving games)
+    static var slideKeepsFirst: Bool { bool("n3ds.slideKeepsFirst", true) }
     /// On by default: the Circle Pad starts where the thumb lands near it
     static var floatingStick: Bool { bool("n3ds.floatingStick", true) }
     /// Lower the resolution while the phone is hot
@@ -322,12 +324,17 @@ final class N3DSPadButton: UIView {
 
 /// A B X Y as one touch area, the way a thumb plays them: slide from one button to the next without
 /// lifting, and a thumb between two neighbours presses both (A held, roll up onto X: A and X). Every
-/// finger on it counts, so a second finger adds its buttons.
+/// finger on it counts, so a second finger adds its buttons. With "Slide keeps the first button" (on by
+/// default) the button a thumb landed on stays held until that thumb lifts: hold A to drive, slide over
+/// to X or B and back, and A never lets go (it used to, as soon as the thumb was nearer the other one).
 final class N3DSFacePad: UIView {
     /// The four buttons it draws through (positions come from their frames)
     var buttons: [N3DSPadButton] = []
     var changed: ((N3DSKey, Bool) -> Void)?
     private var touchKeys: [ObjectIdentifier: Set<N3DSKey>] = [:]
+    /// The button each finger landed on (held for that finger's whole touch when keepFirst is on)
+    private var anchors: [ObjectIdentifier: N3DSKey] = [:]
+    private let keepFirst = N3DSSettings.slideKeepsFirst
     private var shown: Set<N3DSKey> = []
     private let feedback = UISelectionFeedbackGenerator()
 
@@ -377,23 +384,39 @@ final class N3DSFacePad: UIView {
         shown = all
     }
 
-    private func track(_ touches: Set<UITouch>) {
+    private func track(_ touches: Set<UITouch>, began: Bool = false) {
         for touch in touches {
             let id = ObjectIdentifier(touch)
-            touchKeys[id] = keys(at: touch.location(in: self), previous: touchKeys[id] ?? [])
+            var keys = keys(at: touch.location(in: self), previous: touchKeys[id] ?? [])
+            if keepFirst {
+                // the button this finger landed on: the nearest one where it came down
+                if began, anchors[id] == nil, let first = nearest(to: touch.location(in: self)) { anchors[id] = first }
+                if let anchor = anchors[id] { keys.insert(anchor) }
+            }
+            touchKeys[id] = keys
         }
         refresh()
     }
 
+    private func nearest(to point: CGPoint) -> N3DSKey? {
+        guard let superview else { return nil }
+        let p = convert(point, to: superview)
+        return buttons.filter { !$0.isHidden }
+            .min { hypot(p.x - $0.frame.midX, p.y - $0.frame.midY) < hypot(p.x - $1.frame.midX, p.y - $1.frame.midY) }?.key
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         feedback.prepare()
-        track(touches)
+        track(touches, began: true)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { track(touches) }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for touch in touches { touchKeys[ObjectIdentifier(touch)] = nil }
+        for touch in touches {
+            touchKeys[ObjectIdentifier(touch)] = nil
+            anchors[ObjectIdentifier(touch)] = nil
+        }
         refresh()
     }
 
@@ -403,6 +426,7 @@ final class N3DSFacePad: UIView {
 
     func releaseIfHeld() {
         touchKeys.removeAll()
+        anchors.removeAll()
         refresh()
     }
 
@@ -733,6 +757,8 @@ final class N3DSGameViewController: UIViewController {
     private var buttons: [N3DSPadButton] = []
 
     private var touchMask: UInt32 = 0
+    /// Quick menu › Hold A: A pressed until turned off (driving games: the gas stays down)
+    private var holdA = false
     private var dpadMask: UInt32 = 0
     private var circleStick = CGPoint.zero
     private var cStickTouch = CGPoint.zero
@@ -1637,7 +1663,7 @@ final class N3DSGameViewController: UIViewController {
 
     @objc private func tick() {
         let (padMask, padLeft, padRight) = controllerState()
-        v3k_n3ds_set_buttons(touchMask | dpadMask | padMask)
+        v3k_n3ds_set_buttons(touchMask | dpadMask | padMask | (holdA ? N3DSKey.a.rawValue : 0))
         let circleX = abs(padLeft.x) + abs(padLeft.y) > 0.05 ? padLeft : circleStick
         v3k_n3ds_set_stick(0, Float(circleX.x), Float(circleX.y))
         let c = abs(padRight.x) + abs(padRight.y) > 0.05 ? padRight : cStickTouch
@@ -2009,6 +2035,11 @@ final class N3DSGameViewController: UIViewController {
             ]
         }
         items += [
+            .init(symbol: "a.circle.fill", title: L("Hold A"), active: holdA) { [weak self] in
+                guard let self else { return }
+                holdA.toggle()
+                showToast(holdA ? L("A is held down: tap Hold A in this menu again to let go") : L("A let go"))
+            },
             .init(symbol: "arrow.up.arrow.down", title: L("Swap screens")) { [weak self] in self?.swapScreens() },
             .init(symbol: "rectangle.split.2x1", title: L("Screen layout")) { [weak self] in
                 self?.pauseForSheet()

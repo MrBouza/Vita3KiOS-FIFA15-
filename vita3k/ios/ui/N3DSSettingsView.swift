@@ -38,6 +38,7 @@ struct N3DSSettingsView: View {
     @AppStorage("n3ds.haptics") private var haptics = true
     @AppStorage("n3ds.motion") private var motion = true
     @AppStorage("n3ds.padByLabel") private var padByLabel = false
+    @AppStorage("n3ds.slideKeepsFirst") private var slideKeepsFirst = true
     @AppStorage("v3k.builtInPicker") private var preferBuiltInPicker = false
 
     var body: some View {
@@ -214,6 +215,13 @@ struct N3DSSettingsView: View {
                 Toggle("Hide touch controls with a controller", isOn: $hideWithController)
                 Toggle("Vibrate on touch", isOn: $haptics)
                 Toggle("Motion controls (gyroscope)", isOn: $motion)
+                Toggle(isOn: $slideKeepsFirst) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Slide keeps the first button")
+                        Text("The button your thumb lands on stays held while you slide to the others: hold A to drive, roll onto X or B, A never lets go.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Picker("Controller A B X Y", selection: $padByLabel) {
                     Text("By position (like a 3DS)").tag(false)
                     Text("By letter (A is A)").tag(true)
