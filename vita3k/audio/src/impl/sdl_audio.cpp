@@ -49,12 +49,31 @@ void SDLCALL SDLAudioAdapter::thread_wakeup_callback(void *userdata, SDL_AudioSt
     }
 }
 
+// iOS: SDL sets the audio session up itself each time it opens or closes the device. With no category
+// hint it picks Playback with MixWithOthers and DuckOthers, so other apps' sound was turned down while a
+// game's audio was open; and when it deactivates the session on close it doesn't tell the other apps
+// they can play again. Hinoki puts its own setup back after SDL (Playback, mixing, no ducking), and
+// after a close hands the session back telling the others. Weak: only the iOS app defines them.
+extern "C" __attribute__((weak)) void v3k_audio_device_opened(void);
+extern "C" __attribute__((weak)) void v3k_audio_device_closed(void);
+
+static void audio_device_opened() {
+    if (v3k_audio_device_opened)
+        v3k_audio_device_opened();
+}
+
+static void audio_device_closed() {
+    if (v3k_audio_device_closed)
+        v3k_audio_device_closed();
+}
+
 SDLAudioAdapter::SDLAudioAdapter(AudioState &audio_state)
     : AudioAdapter(audio_state) {}
 
 SDLAudioAdapter::~SDLAudioAdapter() {
     if (device_id > 0) {
         SDL_CloseAudioDevice(device_id);
+        audio_device_closed();
     }
 }
 
@@ -65,6 +84,7 @@ bool SDLAudioAdapter::init() {
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
     device_id = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
     SDL_CHECK_EXT(device_id > 0, false);
+    audio_device_opened();
     return true;
 }
 
@@ -95,6 +115,7 @@ void SDLAudioAdapter::suspend_output() {
     SDL_CloseAudioDevice(device_id); // also unbinds the streams, which keep their data
     device_id = 0;
     suspended = true;
+    audio_device_closed();
     LOG_INFO("Audio output released (off screen)");
 }
 
@@ -109,6 +130,7 @@ void SDLAudioAdapter::resume_output() {
         LOG_ERROR("Audio output could not be reopened: {}", SDL_GetError());
         return;
     }
+    audio_device_opened();
     SDL_GetAudioDeviceFormat(device_id, &dst_spec, &device_buffer_samples);
     for (auto &[_, port_ptr] : state.out_ports) {
         auto &port = static_cast<SDLAudioOutPort &>(*port_ptr);

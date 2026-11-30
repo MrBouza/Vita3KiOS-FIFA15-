@@ -337,6 +337,29 @@ void game_audio_ended() {
 
 } // namespace ios
 
+// SDL opened the game's audio device: its own session setup (Playback with DuckOthers) is replaced by
+// Hinoki's (Playback, mixing with other apps, no ducking). setCategory works on an active session.
+extern "C" void v3k_audio_device_opened(void) {
+    @autoreleasepool {
+        AVAudioSession *session = AVAudioSession.sharedInstance;
+        if (session.categoryOptions != AVAudioSessionCategoryOptionMixWithOthers
+            || ![session.category isEqualToString:AVAudioSessionCategoryPlayback]) {
+            NSError *error = nil;
+            if (![session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault
+                              options:AVAudioSessionCategoryOptionMixWithOthers error:&error])
+                NSLog(@"Hinoki: could not set the audio session back to mixing: %@", error);
+        }
+    }
+}
+
+// SDL closed the game's audio device (and deactivated the session without telling other apps):
+// deactivate again with the notification, so apps that paused for Hinoki resume
+extern "C" void v3k_audio_device_closed(void) {
+    @autoreleasepool {
+        [AVAudioSession.sharedInstance setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+    }
+}
+
 // The library is on screen with its music off (or the music was just turned off): nothing plays, so
 // the session goes back to iOS and other apps are told they can play again. Never while a game runs.
 extern "C" void v3k_audio_session_idle(void) {
