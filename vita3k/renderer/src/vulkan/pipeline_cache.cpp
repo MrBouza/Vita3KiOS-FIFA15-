@@ -1691,11 +1691,14 @@ void PipelineCache::start_warmup() {
         warm_render_passes[rp_key] = pass;
     }
 
-    // the newest 2048 (the file keeps them oldest first): each built pipeline stays in memory, and the
-    // effects of the latest sessions are the likeliest to come back
-    constexpr size_t MAX_WARM_BUILDS = 2048;
-    if (loaded.size() > MAX_WARM_BUILDS)
-        loaded.erase(loaded.begin(), loaded.end() - MAX_WARM_BUILDS);
+    // the newest ones (the file keeps them oldest first): each built pipeline stays in memory, and the
+    // effects of the latest sessions are the likeliest to come back. Phones with 4 GB or less (iPhone 11,
+    // 12, 13 mini...) build half as many on one thread, so the warm-up doesn't compete with the game for
+    // memory or their fewer fast cores
+    const bool small_device = SDL_GetSystemRAM() > 0 && SDL_GetSystemRAM() <= 4096;
+    const size_t max_warm_builds = small_device ? 1024 : 2048;
+    if (loaded.size() > max_warm_builds)
+        loaded.erase(loaded.begin(), loaded.end() - max_warm_builds);
     warm_list = std::move(loaded);
     warm_next = 0;
     warm_built = 0;
@@ -1703,12 +1706,12 @@ void PipelineCache::start_warmup() {
     warm_adopted = 0;
     stop_warm = false;
     warm_start = std::chrono::steady_clock::now();
-    constexpr int WARM_THREADS = 2;
-    warm_running = WARM_THREADS;
+    const int warm_thread_count = small_device ? 1 : 2;
+    warm_running = warm_thread_count;
     LOG_INFO("Pipeline warm-up: building {} pipelines from earlier sessions in the background", warm_list.size());
     if (v3k_pipeline_warmup_started)
         v3k_pipeline_warmup_started(static_cast<unsigned>(warm_list.size()));
-    for (int i = 0; i < WARM_THREADS; i++)
+    for (int i = 0; i < warm_thread_count; i++)
         warm_threads.emplace_back([this]() { warm_thread_main(); });
 }
 
