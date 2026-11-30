@@ -434,6 +434,30 @@ int main(int argc, char *argv[]) {
                             LOG_INFO("Watchdog: busiest game threads: {}", text);
                         }
                     }
+                    {
+                        // How the game paces itself (what a 60 FPS patch has to change): the waits it
+                        // asked for, by how many refreshes, and how often it read the refresh counter
+                        auto &display = emuenv->display;
+                        uint32_t waits[2][3];
+                        uint32_t total_waits = 0;
+                        for (int from = 0; from < 2; from++) {
+                            for (int n = 0; n < 3; n++) {
+                                waits[from][n] = display.pacing_waits[from][n].exchange(0, std::memory_order_relaxed);
+                                total_waits += waits[from][n];
+                            }
+                        }
+                        const uint32_t vcount_reads = display.pacing_vcount_reads.exchange(0, std::memory_order_relaxed);
+                        if (total_waits != 0 || vcount_reads != 0) {
+                            size_t refresh_callbacks;
+                            {
+                                std::lock_guard<std::mutex> guard(display.mutex);
+                                refresh_callbacks = display.vblank_callbacks.size();
+                            }
+                            LOG_INFO("Watchdog: frame pacing: refresh waits for 1/2/3+ refreshes {}/{}/{}, since the last frame {}/{}/{}; refresh counter read {} times{}",
+                                waits[0][0], waits[0][1], waits[0][2], waits[1][0], waits[1][1], waits[1][2], vcount_reads,
+                                refresh_callbacks == 0 ? "" : fmt::format("; {} refresh callbacks", refresh_callbacks));
+                        }
+                    }
                     if (!session_paused() && !ios::app_in_background() && fps > 0.0) {
                         fps_total += fps;
                         fps_min = fps_samples == 0 ? fps : std::min(fps_min, fps);

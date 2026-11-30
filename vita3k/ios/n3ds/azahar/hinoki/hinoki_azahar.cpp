@@ -609,6 +609,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     Core::System::ResultStatus exit_status = Core::System::ResultStatus::Success;
     bool saved_on_pause = false;
     bool was_paused = false;
+    bool discard_next_perf = false;
     while (!g_stop) {
         HandleStateRequest(system, events, context, state_waiting_since);
         if (g_paused) {
@@ -639,6 +640,11 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
             was_paused = false;
             (void)system.GetAndResetPerfStats();
             last_perf = std::chrono::steady_clock::now();
+            // and the window starts again, without the first second after the pause: the core
+            // measures the first frame from the last one before the pause, so that second read as
+            // one very long frame ("155 ms per frame" in the first line after a pause)
+            window = PerfWindow{};
+            discard_next_perf = true;
         }
         PumpKeyboard();
         const auto step_start = std::chrono::steady_clock::now();
@@ -674,6 +680,10 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
             g_fps = stats.game_fps;
             g_speed = stats.emulation_speed * 100.0;
             last_perf = now;
+            if (discard_next_perf) {
+                discard_next_perf = false;
+                continue;
+            }
             window.seconds++;
             window.fps += stats.game_fps;
             window.speed += stats.emulation_speed * 100.0;

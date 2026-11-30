@@ -17,6 +17,8 @@
 
 #include "SceDisplay.h"
 
+#include <algorithm>
+
 #include <display/functions.h>
 #include <display/state.h>
 #include <io/state.h>
@@ -26,12 +28,15 @@
 #include <util/types.h>
 
 #include <util/tracy.h>
+
 TRACY_MODULE_NAME(SceDisplay);
 
 static int display_wait(EmuEnvState &emuenv, SceUID thread_id, int vcount, const bool is_since_setbuf, const bool is_cb) {
     const auto &thread = emuenv.kernel.get_thread(thread_id);
     if (is_cb)
         thread->process_callbacks();
+
+    emuenv.display.pacing_waits[is_since_setbuf ? 1 : 0][std::clamp(vcount, 1, 3) - 1].fetch_add(1, std::memory_order_relaxed);
 
     if (emuenv.display.fps_hack) {
         // a game can use a vcount of 2 to render as 30fps
@@ -209,6 +214,7 @@ EXPORT(SceInt32, sceDisplayGetRefreshRate, float *pFps) {
 
 EXPORT(SceInt32, sceDisplayGetVcount) {
     TRACY_FUNC(sceDisplayGetVcount);
+    emuenv.display.pacing_vcount_reads.fetch_add(1, std::memory_order_relaxed);
     return static_cast<SceInt32>(emuenv.display.vblank_count.load()) & 0xFFFF;
 }
 

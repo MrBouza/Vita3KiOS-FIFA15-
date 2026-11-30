@@ -83,6 +83,11 @@ struct DisplayState {
     // thread that shows the frames skips every second wait that comes without a new frame.
     // Only that thread, so timer threads waiting on vblanks keep their pace.
     std::atomic<uint64_t> frames_set = 0;
+    // How the game paces its frames, for the watchdog (taken and reset every ten seconds): waits for
+    // 1, 2 or 3+ refreshes, counted from the last refresh ([0]) or from the last frame set ([1]), as
+    // the game asked before any FPS hack; reads of the refresh counter
+    std::atomic<uint32_t> pacing_waits[2][3] = {};
+    std::atomic<uint32_t> pacing_vcount_reads = 0;
     int fps_hack_thread = 0;
     uint64_t fps_hack_frames_at_wait = 0;
     bool fps_hack_skipped = false;
