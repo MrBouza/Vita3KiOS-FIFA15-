@@ -31,6 +31,7 @@ cmake ${seed_args[@]+"${seed_args[@]}"} -S "$repo_root" -B "$build_dir" -G Xcode
     -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" \
     -DVCPKG_TARGET_TRIPLET=arm64-ios \
     -DUSE_LTO=NEVER \
+    -DCMAKE_XCODE_ATTRIBUTE_LLVM_LTO=YES_THIN \
     -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 
