@@ -598,7 +598,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     send(AZH_EVENT_LOADING, static_cast<int>(VideoCore::LoadCallbackStage::Complete), 100, nullptr);
 
     system.RegisterCoreLoopThreadId();
-    send(AZH_EVENT_RUNNING, 0, 0, nullptr);
+    // a: 1 when this session runs as a New 3DS (the setting, or a New 3DS-only game switched to it above):
+    // the touch controls show the C-stick and ZL/ZR from that
+    send(AZH_EVENT_RUNNING, Settings::values.is_new_3ds.GetValue() ? 1 : 0, 0, nullptr);
 
     auto last_perf = std::chrono::steady_clock::now();
     // Every 10 s the log says where the time went: what the game asks of the emulated CPU, the

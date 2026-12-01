@@ -88,7 +88,7 @@ void azh_set_setting(const char *key, const char *value);
 // events(context, kind, a, b, text) is called from the emulation thread:
 enum azh_event {
     AZH_EVENT_LOADING = 1, // a = stage (0 prepare, 1 preload, 2 decompile, 3 build, 4 done), b = percent
-    AZH_EVENT_RUNNING = 2,
+    AZH_EVENT_RUNNING = 2, // a = 1 when the session runs as a New 3DS (a New 3DS-only game always does)
     AZH_EVENT_ERROR = 3, // text: what went wrong (the game keeps going when it can)
     AZH_EVENT_STOPPED = 4, // a = Azahar's result (0 normal exit); the last event of a session
     AZH_EVENT_STATE = 5,   // a save state: a = 0 saved / 1 loaded, b = slot; text NULL when it

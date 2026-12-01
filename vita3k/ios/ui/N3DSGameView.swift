@@ -50,6 +50,7 @@ enum N3DSSettings {
     static var currentGame: String? {
         didSet {
             gameOverrides = [:]
+            sessionIsNew3DS = nil
             guard let id = currentGame else { return }
             for key in perGameKeys {
                 if let own = gameValue(key, for: id) { gameOverrides[key] = own }
@@ -69,6 +70,15 @@ enum N3DSSettings {
     /// The value in effect for the game being played
     static func effective(_ key: String) -> String {
         gameOverrides[key] ?? value(key)
+    }
+
+    /// What the running session really is: the core starts a New 3DS-only game as a New 3DS even in Old
+    /// 3DS mode, and says so when the game runs (nil before that)
+    static var sessionIsNew3DS: Bool?
+
+    /// New 3DS controls (C-stick, ZL, ZR) for the game being played
+    static var new3DS: Bool {
+        sessionIsNew3DS ?? (effective("is_new_3ds") == "1")
     }
 
     /// Every setting sent to the core (before a boot)
@@ -1051,7 +1061,7 @@ final class N3DSGameViewController: UIViewController {
     private func layoutControls(plan: ScreenPlan?) {
         let bounds = view.bounds, safe = view.safeAreaInsets
         let u = controlUnit
-        let newMode = N3DSSettings.effective("is_new_3ds") == "1"
+        let newMode = N3DSSettings.new3DS
         var circleFrame = CGRect.zero
         miniScreenButton.isHidden = true
 
@@ -1447,7 +1457,7 @@ final class N3DSGameViewController: UIViewController {
         case .circle: []
         case .dpad: [dpad]
         case .face: [N3DSKey.a, .b, .x, .y].compactMap { button($0) }
-        case .cstick: N3DSSettings.effective("is_new_3ds") == "1" ? [cstick] : []
+        case .cstick: N3DSSettings.new3DS ? [cstick] : []
         case .left: [N3DSKey.l, .zl].compactMap { button($0) }
         case .right: [N3DSKey.r, .zr].compactMap { button($0) }
         case .system: [N3DSKey.select, .home, .start].compactMap { button($0) }
@@ -1593,7 +1603,7 @@ final class N3DSGameViewController: UIViewController {
     private func setControlsHidden(_ hidden: Bool) {
         for view in overlay.subviews where view !== miniScreenButton {
             if view === cstick || view === button(.zl) || view === button(.zr) {
-                view.isHidden = hidden || N3DSSettings.effective("is_new_3ds") != "1"
+                view.isHidden = hidden || !N3DSSettings.new3DS
             } else if view === button(.home) {
                 // HOME stays (faintly): the quick menu is always a tap away
                 view.isHidden = false
@@ -1816,6 +1826,12 @@ final class N3DSGameViewController: UIViewController {
             loadingLabel.text = b > 0 && b < 100 ? "\(stage)… \(b)%" : "\(stage)…"
         case 2:
             running = true
+            // the C-stick and ZL/ZR follow what the session really is (a New 3DS-only game runs as one
+            // even in Old 3DS mode)
+            N3DSSettings.sessionIsNew3DS = a == 1
+            applyControlsVisibility()
+            lastLayoutSent = ""
+            view.setNeedsLayout()
             if !UserDefaults.standard.bool(forKey: "n3ds.controlsTipShown2") {
                 UserDefaults.standard.set(true, forKey: "n3ds.controlsTipShown2")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
