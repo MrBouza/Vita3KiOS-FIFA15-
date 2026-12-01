@@ -957,16 +957,16 @@ char* azh_installed_titles(void) {
 }
 
 // The zstd level of new compressed files (patched into FileUtil by apply.py; zstd's default is 3).
-// The Compress button packs at 19 (zstd's strongest regular level) for games up to 2 GiB and at 15
+// The Compress button packs at 19 (zstd's strongest regular level) for games up to 512 MiB and at 15
 // above that: smaller files that unpack just as fast; only packing is slower (one core, a few MB/s at
-// 19), so the biggest games get a level that still finishes in minutes. CIA installs keep the default
+// 19), so bigger games get a level that still finishes in a few minutes. CIA installs keep the default
 extern "C" int hinoki_z3ds_level;
 
 namespace {
 struct StrongerCompression {
     int previous = hinoki_z3ds_level;
     explicit StrongerCompression(uint64_t bytes) {
-        hinoki_z3ds_level = bytes <= (2ull << 30) ? 19 : 15;
+        hinoki_z3ds_level = bytes <= (512ull << 20) ? 19 : 15;
     }
     ~StrongerCompression() {
         hinoki_z3ds_level = previous;

@@ -732,6 +732,15 @@ private:
 
 print("Azahar prepared for Hinoki")
 
+# ---- 2o. no IR self-check on every compiled block ----
+# Dynarmic checks every IR block it compiles (argument types, use counts through a std::map) even in
+# release builds: pure overhead on each compile, felt as hitches when a game reaches new code (a
+# course loading, a menu opening). Debug builds keep it; Hinoki's own Dynarmic skips it the same way
+# (vita3k/ios/patches/0008-dynarmic-no-ir-verification-in-release.patch)
+edit("externals/dynarmic/src/dynarmic/ir/opt/verification_pass.cpp",
+     "void VerificationPass(const IR::Block& block) {\n",
+     "void VerificationPass(const IR::Block& block) {\n#ifdef NDEBUG\n    // HINOKI: release builds skip the self-check\n    (void)block;\n    return;\n#endif\n")
+
 # ---- compressed 3DS files: a stronger zstd level when Hinoki's Compress button packs a game ----
 # (zstd unpacks every level at the same speed; only packing takes longer, so CIA installs keep the
 # default and the game page's Compress raises it while it runs)
