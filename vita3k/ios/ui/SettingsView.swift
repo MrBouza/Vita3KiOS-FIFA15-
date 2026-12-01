@@ -679,7 +679,7 @@ struct EmulationSections: View {
     @AppStorage("v3k.nativeTextures") private var nativeTextures = true
     @State private var confirmClearShaders = false
 
-    private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 3, 4]
+    private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4]
     private let anisotropy = [1, 2, 4, 8, 16]
     private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR"]
 
@@ -700,7 +700,7 @@ struct EmulationSections: View {
         } header: {
             Text("Resolution & frame rate")
         } footer: {
-            Text("Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones. Applies from the next game launch.")
+            Text("Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones; 3× and 4× (4K) are for a TV over AirPlay or a cable, or very light games, and use a lot more memory. Applies from the next game launch.")
         }
 
         Section("Graphics") {
@@ -856,7 +856,7 @@ struct EmulationSections: View {
     private func label(for value: Double) -> String {
         let native = "\(Int(960 * value))×\(Int(544 * value))"
         let factor = value == value.rounded() ? "\(Int(value))×" : "\(value)×"
-        return "\(factor) (\(native))"
+        return "\(factor) (\(native)\(value == 4 ? ", 4K" : ""))"
     }
 
     /// Binds a settings field and saves it to the core whenever it changes

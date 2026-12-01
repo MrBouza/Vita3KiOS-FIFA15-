@@ -125,7 +125,7 @@ struct GameSettingsView: View {
         _compression = StateObject(wrappedValue: GameCompressionModel(system: .vita, id: app.titleId))
     }
 
-    private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 3, 4]
+    private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4]
     private let anisotropy = [1, 2, 4, 8, 16]
     private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR"]
 
@@ -672,7 +672,7 @@ struct GameSettingsView: View {
     }
 
     private func resolutionLabel(_ value: Double) -> String {
-        let native = value == 1 ? " (native)" : ""
+        let native = value == 1 ? " (native)" : (value == 4 ? " (4K)" : "")
         return "\(value.formatted())× — \(Int(960 * value))×\(Int(544 * value))\(native)"
     }
 }

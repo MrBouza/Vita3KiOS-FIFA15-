@@ -199,7 +199,7 @@
 "Custom textures" = "Texture personalizzate";
 "Clear 3DS shader cache" = "Svuota la cache shader 3DS";
 "Graphics" = "Grafica";
-"2× looks sharp on a phone; higher costs battery and heat. Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>." = "2× è nitido su un telefono; di più costa batteria e calore. La compilazione asincrona evita gli scatti alla prima comparsa degli effetti; la presentazione asincrona mostra i fotogrammi su un thread a parte (più fluido sui dispositivi vecchi). Le texture personalizzate si caricano da Documents/3DS/azahar/load/textures/<title ID>.";
+"2× looks sharp on a phone and 3× matches its screen; higher costs battery and heat, and is for a TV over AirPlay or a cable (9× is 4K). Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>." = "2× è nitido su un telefono e 3× corrisponde al suo schermo; di più costa batteria e calore, ed è per una TV via AirPlay o cavo (9× è 4K). La compilazione asincrona evita gli scatti alla prima comparsa degli effetti; la presentazione asincrona mostra i fotogrammi su un thread a parte (più fluido sui dispositivi vecchi). Le texture personalizzate si caricano da Documents/3DS/azahar/load/textures/<title ID>.";
 "Draw one eye only (no 3D)" = "Disegna un solo occhio (niente 3D)";
 "Match the screen's refresh" = "Allinea alla frequenza dello schermo";
 "Shader JIT" = "JIT degli shader";
@@ -311,7 +311,7 @@
 "60 FPS mode" = "Modalità 60 FPS";
 "Runs 30 FPS games at 60 when possible. Some games then run 2× too fast: turn it off for those (per game). A game's own 60 FPS patch is safer when there is one." = "Fa girare i giochi a 30 FPS a 60 quando possibile. Alcuni vanno poi 2× troppo veloci: disattivala per quelli (per gioco). Una patch 60 FPS del gioco stesso è più sicura quando c'è.";
 "Resolution & frame rate" = "Risoluzione e fotogrammi";
-"Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones. Applies from the next game launch." = "Più di 1× è più nitido ma più pesante per la GPU (più calore, meno FPS). 1,5× o 2× va bene per la maggior parte degli iPhone. Si applica dal prossimo avvio.";
+"Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones; 3× and 4× (4K) are for a TV over AirPlay or a cable, or very light games, and use a lot more memory. Applies from the next game launch." = "Più di 1× è più nitido ma più pesante per la GPU (più calore, meno FPS). 1,5× o 2× va bene per la maggior parte degli iPhone. 3× e 4× (4K) sono per una TV via AirPlay o cavo, o giochi molto leggeri, e usano molta più memoria. Si applica dal prossimo avvio.";
 "Compile shaders in the background" = "Compila gli shader in background";
 "Less stutter when new things appear. They can be missing for a moment." = "Meno scatti quando appaiono cose nuove. Possono mancare per un attimo.";
 "Fast CPU" = "CPU veloce";

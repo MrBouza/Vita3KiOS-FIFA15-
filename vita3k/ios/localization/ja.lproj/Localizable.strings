@@ -200,7 +200,7 @@
 "Custom textures" = "カスタムテクスチャ";
 "Clear 3DS shader cache" = "3DS シェーダーキャッシュを消去";
 "Graphics" = "グラフィック";
-"2× looks sharp on a phone; higher costs battery and heat. Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>." = "スマートフォンでは 2× で十分くっきりします。それ以上はバッテリーと発熱が増えます。非同期コンパイルはエフェクトが初めて出たときのカクつきを防ぎ、非同期表示は専用スレッドでフレームを表示します（古い端末でよりなめらか）。カスタムテクスチャは Documents/3DS/azahar/load/textures/<title ID> から読み込まれます。";
+"2× looks sharp on a phone and 3× matches its screen; higher costs battery and heat, and is for a TV over AirPlay or a cable (9× is 4K). Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>." = "スマートフォンでは 2× で十分くっきりし、3× で画面の解像度に合います。それ以上はバッテリーと発熱が増え、AirPlay やケーブルでテレビに映す向けです（9× で 4K）。非同期コンパイルはエフェクトが初めて出たときのカクつきを防ぎ、非同期表示は専用スレッドでフレームを表示します（古い端末でよりなめらか）。カスタムテクスチャは Documents/3DS/azahar/load/textures/<title ID> から読み込まれます。";
 "Draw one eye only (no 3D)" = "片目だけ描画（3D なし）";
 "Match the screen's refresh" = "画面のリフレッシュに合わせる";
 "Shader JIT" = "シェーダー JIT";
@@ -316,7 +316,7 @@
 "60 FPS mode" = "60 FPS モード";
 "Runs 30 FPS games at 60 when possible. Some games then run 2× too fast: turn it off for those (per game). A game's own 60 FPS patch is safer when there is one." = "可能な場合、30 FPS のゲームを 60 で動かします。2 倍速になりすぎるゲームもあるので、その場合はオフにしてください（ゲームごと）。ゲーム専用の 60 FPS パッチがあれば、そちらの方が安全です。";
 "Resolution & frame rate" = "解像度とフレームレート";
-"Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones. Applies from the next game launch." = "1× より上はくっきりしますが GPU の負担が増えます（発熱増、FPS 低下）。多くの iPhone には 1.5× か 2× が適しています。次回ゲーム起動時から反映されます。";
+"Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones; 3× and 4× (4K) are for a TV over AirPlay or a cable, or very light games, and use a lot more memory. Applies from the next game launch." = "1× より上はくっきりしますが GPU の負担が増えます（発熱増、FPS 低下）。多くの iPhone には 1.5× か 2× が適しています。3× と 4×（4K）は AirPlay やケーブルでテレビに映すときや、とても軽いゲーム向けで、メモリを大幅に多く使います。次回ゲーム起動時から反映されます。";
 "Compile shaders in the background" = "バックグラウンドでシェーダーをコンパイル";
 "Less stutter when new things appear. They can be missing for a moment." = "新しいものが出たときのカクつきが減ります。一瞬表示されないことがあります。";
 "Fast CPU" = "高速 CPU";

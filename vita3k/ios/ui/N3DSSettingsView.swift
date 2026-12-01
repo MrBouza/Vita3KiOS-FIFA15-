@@ -85,8 +85,8 @@ struct N3DSSettingsView: View {
 
             Section {
                 Picker("Internal resolution", selection: text("resolution_factor")) {
-                    ForEach(1...5, id: \.self) { factor in
-                        Text("\(factor)× (\(400 * factor)×\(240 * factor))").tag(String(factor))
+                    ForEach(1...10, id: \.self) { factor in
+                        Text(N3DSResolution.label(factor)).tag(String(factor))
                     }
                 }
                 Picker("Texture filter", selection: text("texture_filter")) {
@@ -111,7 +111,7 @@ struct N3DSSettingsView: View {
             } header: {
                 Text("Graphics")
             } footer: {
-                Text("2× looks sharp on a phone; higher costs battery and heat. Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>.")
+                Text("2× looks sharp on a phone and 3× matches its screen; higher costs battery and heat, and is for a TV over AirPlay or a cable (9× is 4K). Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>.")
             }
 
             Section {
@@ -572,7 +572,7 @@ struct N3DSGameSettingsView: View {
     private var graphics: [Row] {
         [
             Row(key: "resolution_factor", title: "Internal resolution",
-                options: (1...5).map { (String($0), "\($0)× (\(400 * $0)×\(240 * $0))") }),
+                options: (1...10).map { (String($0), N3DSResolution.label($0)) }),
             Row(key: "texture_filter", title: "Texture filter",
                 options: [("0", L("None")), ("1", "Anime4K"), ("2", "Bicubic"), ("3", "ScaleForce"), ("4", "xBRZ"), ("5", "MMPX")]),
             Row(key: "async_shader_compilation", title: "Async shader compilation", options: onOff),
@@ -645,5 +645,13 @@ struct N3DSGameSettingsView: View {
             if let own = N3DSSettings.gameValue(key, for: app.titleId) { loaded[key] = own }
         }
         values = loaded
+    }
+}
+
+/// The 3DS internal resolution picker's labels: the top screen's size at each factor
+enum N3DSResolution {
+    static func label(_ factor: Int) -> String {
+        let size = "\(400 * factor)×\(240 * factor)"
+        return factor == 9 ? "\(factor)× (\(size), 4K)" : "\(factor)× (\(size))"
     }
 }

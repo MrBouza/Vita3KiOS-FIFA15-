@@ -201,7 +201,7 @@
 "Custom textures" = "自定义纹理";
 "Clear 3DS shader cache" = "清除 3DS 着色器缓存";
 "Graphics" = "图形";
-"2× looks sharp on a phone; higher costs battery and heat. Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>." = "2× 在手机上已很清晰；更高会更耗电、更热。异步编译可避免特效首次出现时卡顿；异步呈现在独立线程上显示画面（旧设备更流畅）。自定义纹理从 Documents/3DS/azahar/load/textures/<title ID> 加载。";
+"2× looks sharp on a phone and 3× matches its screen; higher costs battery and heat, and is for a TV over AirPlay or a cable (9× is 4K). Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>." = "2× 在手机上已很清晰，3× 与屏幕分辨率相当；更高会更耗电、更热，适合通过 AirPlay 或线缆连接电视（9× 为 4K）。异步编译可避免特效首次出现时卡顿；异步呈现在独立线程上显示画面（旧设备更流畅）。自定义纹理从 Documents/3DS/azahar/load/textures/<title ID> 加载。";
 "Draw one eye only (no 3D)" = "只渲染一只眼（无 3D）";
 "Match the screen's refresh" = "匹配屏幕刷新率";
 "Shader JIT" = "着色器 JIT";
@@ -317,7 +317,7 @@
 "60 FPS mode" = "60 FPS 模式";
 "Runs 30 FPS games at 60 when possible. Some games then run 2× too fast: turn it off for those (per game). A game's own 60 FPS patch is safer when there is one." = "尽可能让 30 FPS 游戏以 60 运行。有些游戏会因此快 2 倍：请为这些游戏关闭（按游戏设置）。如有游戏专用的 60 FPS 补丁则更安全。";
 "Resolution & frame rate" = "分辨率与帧率";
-"Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones. Applies from the next game launch." = "高于 1× 更清晰，但 GPU 负担更重（更热、帧率更低）。大多数 iPhone 适合 1.5× 或 2×。从下次启动游戏时生效。";
+"Higher than 1× is sharper but harder on the GPU (more heat, lower FPS). 1.5× or 2× suits most iPhones; 3× and 4× (4K) are for a TV over AirPlay or a cable, or very light games, and use a lot more memory. Applies from the next game launch." = "高于 1× 更清晰，但 GPU 负担更重（更热、帧率更低）。大多数 iPhone 适合 1.5× 或 2×。3× 和 4×（4K）适合通过 AirPlay 或线缆连接电视，或非常轻量的游戏，会占用多得多的内存。从下次启动游戏时生效。";
 "Compile shaders in the background" = "在后台编译着色器";
 "Less stutter when new things appear. They can be missing for a moment." = "新内容出现时卡顿更少，但可能短暂缺失。";
 "Fast CPU" = "快速 CPU";
