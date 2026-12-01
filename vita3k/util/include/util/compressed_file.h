@@ -83,6 +83,7 @@ struct GameState {
     uint64_t compressed_files = 0;
     uint64_t stored_bytes = 0;
     uint64_t original_bytes = 0;
+    uint64_t older_files = 0; // packed by an older build with a weaker codec: compressing again repacks them smaller
 };
 GameState game_state(const std::filesystem::path &app_dir);
 

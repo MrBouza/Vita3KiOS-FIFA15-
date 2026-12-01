@@ -528,6 +528,14 @@ final class LibraryModel: ObservableObject {
     }
 
     /// Adds a license from a typed or pasted zRIF
+    /// Artic Base: a "Play from your 3DS" tile for a 3DS on the same Wi-Fi
+    func addArticBase(_ address: String) {
+        var message: UnsafeMutablePointer<CChar>?
+        let ok = v3k_n3ds_add_artic(address, &message)
+        lastMessage = takeString(message).map { L($0) } ?? (ok ? L("Added.") : L("The address could not be used."))
+        reload()
+    }
+
     func installZrif(_ text: String) {
         let zrif = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !zrif.isEmpty else { return }

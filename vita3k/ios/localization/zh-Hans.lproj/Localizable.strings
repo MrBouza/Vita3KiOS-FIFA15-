@@ -693,3 +693,14 @@
 "Saves restored: %lld." = "已还原存档：%lld 个。";
 "%lld saves skipped: their games aren't installed here." = "已跳过 %lld 个存档：它们的游戏未在这里安装。";
 "What they replaced is in Files › Hinoki › Save Backups." = "被替换的存档在 文件 › Hinoki › Save Backups 中。";
+
+/* Artic Base */
+"Play from your 3DS (Artic Base)" = "从你的 3DS 游玩（Artic Base）";
+"Play from your 3DS" = "从你的 3DS 游玩";
+"Start Artic Base on your 3DS (it's on the 3DS homebrew menu) and type the address it shows. Both need the same Wi-Fi. The game, its updates and its save stay on the 3DS." = "在 3DS 上启动 Artic Base（在 3DS 的自制软件菜单中），并输入它显示的地址。两者需要连接同一个 Wi-Fi。游戏、更新和存档都保留在 3DS 上。";
+"Added \"Play from your 3DS\". Start Artic Base on your 3DS (same Wi-Fi), then open the tile. The game plays with its save on the 3DS." = "已添加“从你的 3DS 游玩”。在 3DS 上启动 Artic Base（同一 Wi-Fi），然后打开该图块。游戏使用 3DS 上的存档。";
+"Type the address Artic Base shows on your 3DS, like 192.168.1.20." = "请输入 3DS 上 Artic Base 显示的地址，例如 192.168.1.20。";
+
+/* Compression with zstd */
+"Compress smaller" = "进一步压缩";
+"This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "此游戏由旧版 Hinoki 压缩。“进一步压缩”会用更强的压缩重新打包，占用更少空间。";

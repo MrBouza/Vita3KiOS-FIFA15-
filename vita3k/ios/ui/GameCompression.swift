@@ -22,6 +22,8 @@ final class GameCompressionModel: ObservableObject {
     @Published var message: String?
     @Published var confirming = false
     @Published var canCompressMore = true
+    /// Files an older Hinoki packed with its weaker codec: compressing again repacks them smaller
+    @Published var olderFiles: UInt64 = 0
 
     init(system: System, id: String) {
         self.system = system
@@ -40,6 +42,7 @@ final class GameCompressionModel: ObservableObject {
             var compressed = false
             var more = true // something left to compress
             var size = ""
+            var older: UInt64 = 0
             switch system {
             case .vita:
                 struct State: Decodable {
@@ -47,11 +50,13 @@ final class GameCompressionModel: ObservableObject {
                     var compressedFiles: UInt64?
                     var storedBytes: UInt64?
                     var originalBytes: UInt64?
+                    var olderFiles: UInt64?
                 }
                 if let json = takeString(v3k_compress_state_json(id)), let data = json.data(using: .utf8),
                    let state = try? JSONDecoder().decode(State.self, from: data) {
                     supported = state.supported ?? false
                     compressed = (state.compressedFiles ?? 0) > 0
+                    older = state.olderFiles ?? 0
                     let stored = state.storedBytes ?? 0
                     let original = state.originalBytes ?? 0
                     size = Self.bytes(stored)
@@ -87,6 +92,7 @@ final class GameCompressionModel: ObservableObject {
                 self.unsupportedReason = reason
                 self.compressed = compressed
                 self.canCompressMore = more
+                self.olderFiles = older
                 self.sizeText = size
             }
         }
@@ -199,7 +205,9 @@ struct GameCompressionSection: View {
                     Button {
                         model.confirming = true
                     } label: {
-                        if model.compressed {
+                        if model.compressed && model.olderFiles > 0 {
+                            Label("Compress smaller", systemImage: "arrow.down.right.and.arrow.up.left")
+                        } else if model.compressed {
                             Label("Compress new files", systemImage: "arrow.down.right.and.arrow.up.left")
                         } else {
                             Label("Compress game", systemImage: "arrow.down.right.and.arrow.up.left")
@@ -213,7 +221,11 @@ struct GameCompressionSection: View {
             if !model.supported && !model.unsupportedReason.isEmpty {
                 Text(model.unsupportedReason)
             } else if model.system == .vita {
-                Text("Packs the game's files to save space; it plays from them. Loading can take a little longer. Takes a few minutes for a big game, and Decompress brings the files back as they were.")
+                if model.compressed && model.olderFiles > 0 {
+                    Text("This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space.")
+                } else {
+                    Text("Packs the game's files to save space; it plays from them. Loading can take a little longer. Takes a few minutes for a big game, and Decompress brings the files back as they were.")
+                }
             } else {
                 Text("Converts the game to the 3DS core's compressed format; it plays as before. Installed games (.cia) are packed with their update and DLC. Decompress brings back plain files.")
             }

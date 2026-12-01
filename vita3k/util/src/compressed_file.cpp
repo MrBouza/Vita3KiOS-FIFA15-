@@ -30,12 +30,27 @@
 #include <unistd.h>
 #endif
 
+// Codecs (a file's header says which one packed it, so files packed by an older build stay readable):
+// 1 LZFSE (Apple's Compression framework), 2 zlib (only for tests on other systems), 3 zstd. New files
+// use zstd at a high level when the build has it: smaller than LZFSE (about 10% smaller than zlib on the
+// test data, on bigger chunks), and it unpacks faster. Packing takes longer, which is done once
 #if defined(__APPLE__)
 #include <compression.h>
-#define HCZ_CODEC 1 // LZFSE
-#elif defined(HCZ_TEST_ZLIB)
+#define HCZ_HAVE_LZFSE 1
+#endif
+#if defined(HCZ_TEST_ZLIB)
 #include <zlib.h>
-#define HCZ_CODEC 2 // zlib: only for tests on other systems
+#endif
+#if defined(HCZ_HAVE_ZSTD)
+#include <zstd.h>
+#endif
+
+#if defined(HCZ_HAVE_ZSTD)
+#define HCZ_CODEC 3
+#elif defined(HCZ_HAVE_LZFSE)
+#define HCZ_CODEC 1
+#elif defined(HCZ_TEST_ZLIB)
+#define HCZ_CODEC 2
 #else
 #define HCZ_CODEC 0
 #endif
@@ -47,7 +62,9 @@ namespace compressed_file {
 namespace {
 
 constexpr char MAGIC[8] = { 'H', 'I', 'N', 'O', 'K', 'I', 'Z', 1 };
-constexpr uint32_t CHUNK_SIZE = 64 * 1024;
+// zstd gets bigger chunks: a better ratio, and it unpacks one in well under a millisecond
+constexpr uint32_t CHUNK_SIZE = HCZ_CODEC == 3 ? 128 * 1024 : 64 * 1024;
+constexpr int ZSTD_LEVEL = 19;
 constexpr uint64_t HEADER_SIZE = 48;
 // Files smaller than this, or that shrink less than 1/20, stay as they are
 constexpr uint64_t MIN_FILE_SIZE = 64 * 1024;
@@ -76,7 +93,26 @@ bool read_header(FILE *f, Header &h) {
     return chunks == h.chunk_count;
 }
 
-#if HCZ_CODEC == 1
+bool can_decode(uint32_t codec) {
+    switch (codec) {
+#if defined(HCZ_HAVE_LZFSE)
+    case 1:
+        return true;
+#endif
+#if defined(HCZ_TEST_ZLIB)
+    case 2:
+        return true;
+#endif
+#if defined(HCZ_HAVE_ZSTD)
+    case 3:
+        return true;
+#endif
+    default:
+        return false;
+    }
+}
+
+#if defined(HCZ_HAVE_LZFSE)
 std::vector<uint8_t> &scratch(bool encode) {
     thread_local std::vector<uint8_t> enc, dec;
     auto &buf = encode ? enc : dec;
@@ -89,9 +125,33 @@ std::vector<uint8_t> &scratch(bool encode) {
 }
 #endif
 
-// Bytes written to dst, 0 when it didn't fit in capacity (the chunk is then kept as it was)
+#if defined(HCZ_HAVE_ZSTD)
+struct ZstdContexts {
+    ZSTD_CCtx *compress = nullptr;
+    ZSTD_DCtx *decompress = nullptr;
+    ~ZstdContexts() {
+        ZSTD_freeCCtx(compress);
+        ZSTD_freeDCtx(decompress);
+    }
+};
+ZstdContexts &zstd_contexts() {
+    thread_local ZstdContexts contexts;
+    return contexts;
+}
+#endif
+
+// Bytes written to dst with the codec new files use, 0 when it didn't fit in capacity (the chunk is
+// then kept as it was)
 size_t encode(const uint8_t *src, size_t size, uint8_t *dst, size_t capacity) {
-#if HCZ_CODEC == 1
+#if HCZ_CODEC == 3
+    auto &contexts = zstd_contexts();
+    if (!contexts.compress)
+        contexts.compress = ZSTD_createCCtx();
+    if (!contexts.compress)
+        return 0;
+    const size_t n = ZSTD_compressCCtx(contexts.compress, dst, capacity, src, size, ZSTD_LEVEL);
+    return ZSTD_isError(n) ? 0 : n;
+#elif HCZ_CODEC == 1
     return compression_encode_buffer(dst, capacity, src, size, scratch(true).data(), COMPRESSION_LZFSE);
 #elif HCZ_CODEC == 2
     uLongf out = capacity;
@@ -103,15 +163,32 @@ size_t encode(const uint8_t *src, size_t size, uint8_t *dst, size_t capacity) {
 #endif
 }
 
-bool decode(const uint8_t *src, size_t size, uint8_t *dst, size_t original) {
-#if HCZ_CODEC == 1
-    return compression_decode_buffer(dst, original, src, size, scratch(false).data(), COMPRESSION_LZFSE) == original;
-#elif HCZ_CODEC == 2
-    uLongf out = original;
-    return uncompress(dst, &out, src, size) == Z_OK && out == original;
-#else
-    return false;
+bool decode(uint32_t codec, const uint8_t *src, size_t size, uint8_t *dst, size_t original) {
+    switch (codec) {
+#if defined(HCZ_HAVE_LZFSE)
+    case 1:
+        return compression_decode_buffer(dst, original, src, size, scratch(false).data(), COMPRESSION_LZFSE) == original;
 #endif
+#if defined(HCZ_TEST_ZLIB)
+    case 2: {
+        uLongf out = original;
+        return uncompress(dst, &out, src, size) == Z_OK && out == original;
+    }
+#endif
+#if defined(HCZ_HAVE_ZSTD)
+    case 3: {
+        auto &contexts = zstd_contexts();
+        if (!contexts.decompress)
+            contexts.decompress = ZSTD_createDCtx();
+        if (!contexts.decompress)
+            return false;
+        const size_t n = ZSTD_decompressDCtx(contexts.decompress, dst, original, src, size);
+        return !ZSTD_isError(n) && n == original;
+    }
+#endif
+    default:
+        return false;
+    }
 }
 
 // An open compressed file: reads give the original bytes. The last few chunks read are kept unpacked
@@ -122,7 +199,7 @@ public:
         if (!f)
             return {};
         auto reader = std::unique_ptr<Reader>(new Reader(f));
-        if (!read_header(f, reader->header) || reader->header.codec != HCZ_CODEC)
+        if (!read_header(f, reader->header) || !can_decode(reader->header.codec))
             return {};
         reader->index.resize(static_cast<size_t>(reader->header.chunk_count) + 1);
         if (std::fseek(f, static_cast<long>(reader->header.index_offset), SEEK_SET) != 0
@@ -218,7 +295,7 @@ private:
                 return nullptr;
         } else {
             packed.resize(stored);
-            if (!read_at(packed.data(), stored, index[chunk]) || !decode(packed.data(), stored, slot.data.data(), original))
+            if (!read_at(packed.data(), stored, index[chunk]) || !decode(header.codec, packed.data(), stored, slot.data.data(), original))
                 return nullptr;
         }
         slot.chunk = static_cast<int64_t>(chunk);
@@ -329,6 +406,19 @@ bool is_compressed(const fs::path &path, uint64_t *original_size) {
     return true;
 }
 
+static uint32_t packed_codec(const fs::path &path) {
+    File f(std::fopen(path.string().c_str(), "rb"));
+    Header h{};
+    if (!f || !read_header(f.get(), h))
+        return 0;
+    return h.codec;
+}
+
+static bool repackable(const fs::path &path) {
+    const uint32_t codec = packed_codec(path);
+    return codec != 0 && codec != HCZ_CODEC && HCZ_CODEC != 0 && can_decode(codec);
+}
+
 namespace {
 // What a file was found to be, with the size and change time it had then: a file replaced since (an
 // update installed over it) is looked at again
@@ -423,6 +513,11 @@ Result compress(const fs::path &path, const std::function<void(uint64_t)> &progr
     if (!supported())
         return Result::Failed;
     std::error_code ec;
+    // packed by an older build with a weaker codec: unpacked first, then packed again with this one
+    if (repackable(path)) {
+        if (decompress(path, {}, cancel) != Result::Done)
+            return cancelled(cancel) ? Result::Skipped : Result::Failed;
+    }
     const uint64_t size = fs::file_size(path, ec);
     if (ec || size < MIN_FILE_SIZE || is_compressed(path))
         return Result::Skipped;
@@ -585,9 +680,12 @@ GameReport convert_game(const fs::path &app_dir, bool compress_files, const std:
         }
         const uint64_t size = it->file_size(ec);
         report.bytes_before += size;
-        const bool packed = is_compressed(path);
-        // decompressing takes every packed file, whatever its name
-        if (compress_files ? (!packed && should_compress(fs::relative(path, app_dir, ec)) && size >= MIN_FILE_SIZE) : packed) {
+        const uint32_t codec = packed_codec(path);
+        const bool packed = codec != 0;
+        // decompressing takes every packed file, whatever its name; compressing also repacks files an
+        // older build packed with a weaker codec
+        const bool wanted = compress_files ? (packed ? repackable(path) : should_compress(fs::relative(path, app_dir, ec)) && size >= MIN_FILE_SIZE) : packed;
+        if (wanted) {
             work.emplace_back(path, size);
             total += size;
         }
@@ -645,8 +743,11 @@ GameState game_state(const fs::path &app_dir) {
             continue;
         const uint64_t stored = it->file_size(ec);
         uint64_t original = stored;
-        if (stored >= HEADER_SIZE && is_compressed(it->path(), &original))
+        if (stored >= HEADER_SIZE && is_compressed(it->path(), &original)) {
             state.compressed_files++;
+            if (repackable(it->path()))
+                state.older_files++;
+        }
         state.stored_bytes += stored;
         state.original_bytes += original;
     }

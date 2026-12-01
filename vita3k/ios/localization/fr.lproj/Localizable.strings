@@ -681,3 +681,14 @@
 "Saves restored: %lld." = "Sauvegardes restaurées : %lld.";
 "%lld saves skipped: their games aren't installed here." = "%lld sauvegardes ignorées : leurs jeux ne sont pas installés ici.";
 "What they replaced is in Files › Hinoki › Save Backups." = "Ce qu'elles ont remplacé est dans Fichiers › Hinoki › Save Backups.";
+
+/* Artic Base */
+"Play from your 3DS (Artic Base)" = "Jouer depuis ta 3DS (Artic Base)";
+"Play from your 3DS" = "Jouer depuis ta 3DS";
+"Start Artic Base on your 3DS (it's on the 3DS homebrew menu) and type the address it shows. Both need the same Wi-Fi. The game, its updates and its save stay on the 3DS." = "Lance Artic Base sur ta 3DS (dans le menu homebrew de la 3DS) et saisis l'adresse affichée. Les deux doivent être sur le même Wi-Fi. Le jeu, ses mises à jour et sa sauvegarde restent sur la 3DS.";
+"Added \"Play from your 3DS\". Start Artic Base on your 3DS (same Wi-Fi), then open the tile. The game plays with its save on the 3DS." = "« Jouer depuis ta 3DS » a été ajouté. Lance Artic Base sur ta 3DS (même Wi-Fi), puis ouvre la vignette. Le jeu utilise la sauvegarde de la 3DS.";
+"Type the address Artic Base shows on your 3DS, like 192.168.1.20." = "Saisis l'adresse affichée par Artic Base sur ta 3DS, par exemple 192.168.1.20.";
+
+/* Compression with zstd */
+"Compress smaller" = "Compresser davantage";
+"This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "Ce jeu a été compressé par une ancienne version de Hinoki. « Compresser davantage » le recompresse avec la compression plus forte pour qu'il prenne moins de place.";

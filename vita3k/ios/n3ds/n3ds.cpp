@@ -820,11 +820,11 @@ char *v3k_n3ds_apps_json(void) {
         if (id.empty())
             continue;
         // gone? (a cartridge file deleted in the Files app)
-        if (get("kind") != "installed" && !fs::exists(get("file"), ec))
+        if (get("kind") != "installed" && get("kind") != "artic" && !fs::exists(get("file"), ec))
             continue;
         const fs::path icon = entry.path() / "sce_sys/icon0.png";
         json += fmt::format(R"({}{{"titleId":"{}","title":"{}","version":"{}","category":"3ds","iconPath":"{}","path":"{}","lastPlayed":{},"playTime":{},"customConfig":false,"compat":-1,"compatIssue":0}})",
-            json.empty() ? "" : ",", json_escape(id), json_escape(get("custom_title").empty() ? get("title") : get("custom_title")), get("kind") == "homebrew" ? "Homebrew" : "3DS",
+            json.empty() ? "" : ",", json_escape(id), json_escape(get("custom_title").empty() ? get("title") : get("custom_title")), get("kind") == "homebrew" ? "Homebrew" : (get("kind") == "artic" ? "Artic Base" : "3DS"),
             json_escape(icon.string()), json_escape(entry.path().string()), std::atoll(get("last_played").c_str()), std::atoll(get("play_time").c_str()));
     }
     return dup_string(json);
@@ -837,6 +837,11 @@ char *v3k_n3ds_game_path(const char *id) {
     const auto kind = fields.find("kind");
     if (kind == fields.end())
         return nullptr;
+    if (kind->second == "artic") {
+        // Artic Base: the game runs from a real 3DS on the same Wi-Fi (the core connects to it)
+        const auto address = fields.find("address");
+        return address != fields.end() && !address->second.empty() ? dup_string("articbase://" + address->second) : nullptr;
+    }
     if (kind->second == "installed") {
         if (!load_core())
             return nullptr;
@@ -868,7 +873,7 @@ bool v3k_n3ds_fetch_art(void) {
             fields = read_fields(folder / "info.txt");
         }
         // done, homebrew, or looked for in the last 3 days
-        if (fields["art"] == "online" || fields["art"] == "custom" || fields["kind"] == "homebrew" || now - std::atoll(fields["art_checked2"].c_str()) < 6 * 3600)
+        if (fields["art"] == "online" || fields["art"] == "custom" || fields["kind"] == "homebrew" || fields["kind"] == "artic" || now - std::atoll(fields["art_checked2"].c_str()) < 6 * 3600)
             continue;
         std::string id = fields["product"];
         if (id.empty()) {
@@ -894,6 +899,53 @@ bool v3k_n3ds_fetch_art(void) {
         added |= found;
     }
     return added;
+}
+
+bool v3k_n3ds_add_artic(const char *address_c, char **message) {
+    const auto answer = [&](bool ok, const std::string &text) {
+        if (message)
+            *message = dup_string(text);
+        return ok;
+    };
+    std::string address = address_c ? address_c : "";
+    address.erase(std::remove_if(address.begin(), address.end(), [](unsigned char c) { return std::isspace(c); }), address.end());
+    if (address.starts_with("articbase://"))
+        address.erase(0, std::strlen("articbase://"));
+    // an IP address or host name, optionally :port (Artic Base shows the address on the 3DS screen)
+    const bool sane = !address.empty() && address.size() <= 253
+        && std::all_of(address.begin(), address.end(), [](unsigned char c) { return std::isalnum(c) || c == '.' || c == '-' || c == ':'; });
+    if (!sane)
+        return answer(false, "Type the address Artic Base shows on your 3DS, like 192.168.1.20.");
+    {
+        std::lock_guard lock(g_mutex);
+        const fs::path folder = library_dir() / "ARTICBASE";
+        std::error_code ec;
+        fs::create_directories(folder, ec);
+        Fields fields = read_fields(folder / "info.txt");
+        fields["id"] = "ARTICBASE";
+        fields["kind"] = "artic";
+        fields["file"] = "";
+        fields["address"] = address;
+        fields["title"] = "Play from your 3DS";
+        fields["publisher"] = "Artic Base · " + address;
+        fields["art"] = "custom";
+        fields.try_emplace("last_played", "0");
+        fields.try_emplace("play_time", "0");
+        write_fields(folder / "info.txt", fields);
+        if (!fs::exists(folder / "sce_sys/icon0.png", ec)) {
+            // a plain tile in the 3DS blue (art can be set from the game's page)
+            std::array<uint8_t, 48 * 48 * 4> icon{};
+            for (size_t i = 0; i < icon.size(); i += 4) {
+                icon[i] = 0x1E;
+                icon[i + 1] = 0x5A;
+                icon[i + 2] = 0xA8;
+                icon[i + 3] = 0xFF;
+            }
+            write_art(folder, icon);
+        }
+    }
+    LOG_INFO("3DS: Artic Base set to {}", address);
+    return answer(true, "Added \"Play from your 3DS\". Start Artic Base on your 3DS (same Wi-Fi), then open the tile. The game plays with its save on the 3DS.");
 }
 
 bool v3k_n3ds_remove(const char *id) {
@@ -936,6 +988,8 @@ int v3k_n3ds_convert(const char *id, bool compress, void (*progress)(void *conte
         std::lock_guard lock(g_mutex);
         const Fields fields = read_fields(library_dir() / id / "info.txt");
         const auto kind = fields.find("kind");
+        if (kind != fields.end() && kind->second == "artic")
+            return answer(AZH_CONVERT_UNSUPPORTED, "Artic Base plays the game from your 3DS: there is no file here to compress.");
         if (kind != fields.end() && kind->second == "installed") {
             if (const auto title = fields.find("title_id"); title != fields.end())
                 installed_title = std::strtoull(title->second.c_str(), nullptr, 16);

@@ -936,8 +936,8 @@ char *v3k_compress_state_json(const char *title_id) {
     if (!app)
         return dup_string("{}");
     const auto state = compressed_file::game_state(emuenv->vita_fs_path / "ux0/app" / app->path);
-    return dup_string(fmt::format(R"({{"supported":{},"compressedFiles":{},"storedBytes":{},"originalBytes":{}}})",
-        compressed_file::supported() ? "true" : "false", state.compressed_files, state.stored_bytes, state.original_bytes));
+    return dup_string(fmt::format(R"({{"supported":{},"compressedFiles":{},"storedBytes":{},"originalBytes":{},"olderFiles":{}}})",
+        compressed_file::supported() ? "true" : "false", state.compressed_files, state.stored_bytes, state.original_bytes, state.older_files));
 }
 
 bool v3k_delete_save_data(const char *title_id) {

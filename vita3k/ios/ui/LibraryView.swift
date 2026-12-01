@@ -92,6 +92,7 @@ struct LibraryView: View {
     @State private var gameDetails: GameApp?
     @State private var zrifInput = ""
     @State private var showingZrifEntry = false
+    @State private var showingArticEntry = false
     @State private var zrifEntry = ""
     @State private var showingBuiltInPicker = false
     @AppStorage("v3k.builtInPicker") private var preferBuiltInPicker = false
@@ -223,7 +224,8 @@ struct LibraryView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     ImportMenu(importFiles: { openImporter([.item]) }, importFolder: { openImporter([.folder]) },
-                               enterZrif: { showingZrifEntry = true }, builtInPicker: { showingBuiltInPicker = true })
+                               enterZrif: { showingZrifEntry = true }, builtInPicker: { showingBuiltInPicker = true },
+                               articBase: { showingArticEntry = true })
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingSettings = true } label: {
@@ -295,6 +297,7 @@ struct LibraryView: View {
             }
             .modifier(DeleteAlerts(model: model, pendingDelete: $pendingDelete, pendingDeleteSave: $pendingDeleteSave))
             .modifier(ImportAlerts(model: model, zrifInput: $zrifInput, showingZrifEntry: $showingZrifEntry, zrifEntry: $zrifEntry, licenseMessage: licenseMessage))
+            .modifier(ArticEntry(model: model, isPresented: $showingArticEntry))
         }
         .tint(Theme.accent)
         .id(themeName) // redraw everything in the new colours when the theme changes
@@ -708,6 +711,7 @@ private struct ImportMenu: View {
     let importFolder: () -> Void
     let enterZrif: () -> Void
     let builtInPicker: () -> Void
+    let articBase: () -> Void
 
     var body: some View {
         Menu {
@@ -726,6 +730,11 @@ private struct ImportMenu: View {
                 }
                 Button(action: enterZrif) {
                     Label("zRIF key", systemImage: "key.horizontal.fill")
+                }
+            }
+            Section("3DS") {
+                Button(action: articBase) {
+                    Label("Play from your 3DS (Artic Base)", systemImage: "wifi")
                 }
             }
         } label: {
@@ -798,6 +807,30 @@ private struct ImportAlerts: ViewModifier {
             }
             .alert(model.lastMessage ?? "", isPresented: Binding(get: { model.lastMessage != nil && model.packageNeedingLicense == nil }, set: { if !$0 { model.lastMessage = nil } })) {
                 Button("OK", role: .cancel) { model.lastMessage = nil }
+            }
+    }
+}
+
+/// Artic Base: the address of a 3DS running the Artic Base homebrew, for a "Play from your 3DS" tile
+private struct ArticEntry: ViewModifier {
+    @ObservedObject var model: LibraryModel
+    @Binding var isPresented: Bool
+    @State private var address = UserDefaults.standard.string(forKey: "articBaseAddress") ?? ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Play from your 3DS", isPresented: $isPresented) {
+                TextField("192.168.1.20", text: $address)
+                    .keyboardType(.numbersAndPunctuation)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Add") {
+                    UserDefaults.standard.set(address, forKey: "articBaseAddress")
+                    model.addArticBase(address)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Start Artic Base on your 3DS (it's on the 3DS homebrew menu) and type the address it shows. Both need the same Wi-Fi. The game, its updates and its save stay on the 3DS.")
             }
     }
 }

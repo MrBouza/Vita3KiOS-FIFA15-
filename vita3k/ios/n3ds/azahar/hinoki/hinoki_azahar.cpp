@@ -450,6 +450,11 @@ const char* StatusText(Core::System::ResultStatus status, const std::string& det
     case Status::ErrorCoreExceptionRaised:
         text = "The game crashed: " + details;
         break;
+    case Status::ErrorArticDisconnected:
+        text = "Lost the connection to your 3DS (Artic Base). Check that Artic Base is still running and "
+               "both are on the same Wi-Fi, then open the game again." +
+               (details.empty() ? std::string() : " (" + details + ")");
+        break;
     case Status::ErrorShaderCacheCrash:
         text = "The shader cache of this game was being built when the app last closed. If the game "
                "closes again, clear the 3DS shader cache in Settings › 3DS.";
@@ -669,7 +674,8 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
             send(AZH_EVENT_ERROR, static_cast<int>(status), 0,
                  StatusText(status, system.GetStatusDetails()));
             if (status == Core::System::ResultStatus::ErrorCoreExceptionRaised ||
-                status == Core::System::ResultStatus::ErrorSystemFiles) {
+                status == Core::System::ResultStatus::ErrorSystemFiles ||
+                status == Core::System::ResultStatus::ErrorArticDisconnected) {
                 exit_status = status;
                 break;
             }
@@ -951,15 +957,16 @@ char* azh_installed_titles(void) {
 }
 
 // The zstd level of new compressed files (patched into FileUtil by apply.py; zstd's default is 3).
-// The Compress button packs at 10: a few percent smaller, unpacked just as fast, only the packing is
-// slower. CIA installs keep the default
+// The Compress button packs at 19 (zstd's strongest regular level) for games up to 2 GiB and at 15
+// above that: smaller files that unpack just as fast; only packing is slower (one core, a few MB/s at
+// 19), so the biggest games get a level that still finishes in minutes. CIA installs keep the default
 extern "C" int hinoki_z3ds_level;
 
 namespace {
 struct StrongerCompression {
     int previous = hinoki_z3ds_level;
-    StrongerCompression() {
-        hinoki_z3ds_level = 10;
+    explicit StrongerCompression(uint64_t bytes) {
+        hinoki_z3ds_level = bytes <= (2ull << 30) ? 19 : 15;
     }
     ~StrongerCompression() {
         hinoki_z3ds_level = previous;
@@ -992,7 +999,7 @@ int azh_convert_rom(const char* src_c, bool compress, azh_progress_fn progress, 
     for (int n = 2; FileUtil::Exists(dst); n++)
         dst = base + " (" + std::to_string(n) + ")." + extension;
 
-    const StrongerCompression stronger;
+    const StrongerCompression stronger(FileUtil::GetSize(src));
     std::function<FileUtil::ProgressCallback> update = [progress, context](std::size_t done,
                                                                            std::size_t total) {
         if (progress)
@@ -1093,7 +1100,7 @@ int azh_convert_installed(uint64_t title_id, bool compress, azh_progress_fn prog
 
     u64 base = 0;
     bool failed = false;
-    const StrongerCompression stronger;
+    const StrongerCompression stronger(total);
     for (const auto& [path, size] : work) {
         const std::string temp = path + ".hinoki-tmp";
         // the compressor reports bytes of its input; decompressing reports bytes of the packed file

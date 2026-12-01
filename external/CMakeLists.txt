@@ -496,6 +496,29 @@ else()
 endif()
 
 
+# zstd for compressed games on iOS (vita3k/util/src/compressed_file.cpp): only the library sources,
+# built here without zstd's own CMake (no programs, tests or assembly)
+if(IOS)
+	include(FetchContent)
+	FetchContent_Declare(hinoki_zstd_source
+		URL https://github.com/facebook/zstd/releases/download/v1.5.6/zstd-1.5.6.tar.gz
+		URL_HASH SHA256=8c29e06cf42aacc1eafc4077ae2ec6c6fcb96a626157e0593d5e82a34fd403c1
+		DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+		# a folder without a CMakeLists.txt: fetched and unpacked only
+		SOURCE_SUBDIR do-not-build
+	)
+	FetchContent_MakeAvailable(hinoki_zstd_source)
+	file(GLOB HINOKI_ZSTD_SOURCES
+		${hinoki_zstd_source_SOURCE_DIR}/lib/common/*.c
+		${hinoki_zstd_source_SOURCE_DIR}/lib/compress/*.c
+		${hinoki_zstd_source_SOURCE_DIR}/lib/decompress/*.c
+	)
+	add_library(hinoki_zstd STATIC ${HINOKI_ZSTD_SOURCES})
+	target_include_directories(hinoki_zstd PUBLIC ${hinoki_zstd_source_SOURCE_DIR}/lib)
+	target_compile_definitions(hinoki_zstd PRIVATE ZSTD_DISABLE_ASM=1)
+	set_target_properties(hinoki_zstd PROPERTIES C_VISIBILITY_PRESET hidden)
+endif()
+
 file(GLOB LIBATRAC9_SOURCES
 	LibAtrac9/C/src/*.c
 	LibAtrac9/C/src/*.h

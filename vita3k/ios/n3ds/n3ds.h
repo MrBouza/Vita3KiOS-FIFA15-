@@ -41,6 +41,10 @@ char *v3k_n3ds_status(void);
 // separated without brackets. Empty when there are none. Free with v3k_free_string
 char *v3k_n3ds_apps_json(void);
 bool v3k_n3ds_remove(const char *id);
+// Artic Base: a library tile ("ARTICBASE") that plays the game running on a real 3DS on the same
+// Wi-Fi (the Artic Base homebrew shows its address). Adding again changes the address. message: a
+// text to show (free with v3k_free_string)
+bool v3k_n3ds_add_artic(const char *address, char **message);
 // Downloads box art (GameTDB) for games that have none yet; slow, run off the main thread. true when
 // some was added
 bool v3k_n3ds_fetch_art(void);
