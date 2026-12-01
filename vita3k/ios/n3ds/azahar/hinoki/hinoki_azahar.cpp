@@ -601,6 +601,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     // a: 1 when this session runs as a New 3DS (the setting, or a New 3DS-only game switched to it above):
     // the touch controls show the C-stick and ZL/ZR from that
     send(AZH_EVENT_RUNNING, Settings::values.is_new_3ds.GetValue() ? 1 : 0, 0, nullptr);
+    LOG_INFO(Frontend, "New 3DS 804 MHz mode: {}", system.Kernel().GetRunning804MHz() ? "yes (clock boost allowed)" : "no");
 
     auto last_perf = std::chrono::steady_clock::now();
     // Every 10 s the log says where the time went: what the game asks of the emulated CPU, the
@@ -612,6 +613,29 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         int hitches = 0; // steps of the emulated CPU that took 50 ms or more
         double worst_ms = 0;
     } window;
+    // New 3DS clock boost. A game made for the New 3DS asks for its 804 MHz CPU in its header, but
+    // Azahar runs every game on the 268 MHz clock, so CPU-heavy ones miss their frame rate at full speed
+    // while the phone sits half idle (Minecraft: 40 FPS with 8.7 of 16.7 ms used per frame). While the
+    // CPU clock setting is left at 100%, the clock goes up in 25% steps as long as the game is under
+    // 60 FPS and the phone has time to spare, and comes down when the phone falls behind (an older or
+    // hot phone settles lower). A step that does not raise the frame rate (a game held at 30 FPS) is
+    // taken back and not tried again for a minute, so such games are not run hotter for nothing.
+    struct ClockBoost {
+        int percent = 100;
+        int ceiling = 200;
+        int up_seconds = 0, down_seconds = 0;
+        double fps_sum = 0;          // over up_seconds, the frame rate before a step
+        double fps_before = 0;       // set while a step is being judged
+        int judge_seconds = 0;
+        double judge_fps = 0;
+        int ceiling_seconds = 0;     // how long the ceiling has held
+    } boost;
+    const auto set_clock = [&](int percent, const char* why, double fps, double busy_ms) {
+        boost.percent = percent;
+        system.CoreTiming().UpdateClockSpeed(static_cast<u32>(percent));
+        LOG_INFO(Frontend, "New 3DS clock boost: CPU clock {}% ({}; {:.1f} FPS, {:.1f} of 16.7 ms used per frame)",
+                 percent, why, fps, busy_ms);
+    };
     std::chrono::steady_clock::time_point state_waiting_since{};
     Core::System::ResultStatus exit_status = Core::System::ResultStatus::Success;
     bool saved_on_pause = false;
@@ -692,6 +716,68 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                 discard_next_perf = false;
                 continue;
             }
+            {
+                const double fps = stats.game_fps;
+                const double busy_ms = stats.time_vblank_interval * 1000.0;
+                const double speed = stats.emulation_speed * 100.0;
+                constexpr double budget_ms = 1000.0 / 60.0;
+                const int setting = static_cast<int>(Settings::values.cpu_clock_percentage.GetValue());
+                if (setting != 100 || !system.Kernel().GetRunning804MHz()) {
+                    // the player's own clock (applied by the setting) or an Old 3DS game: no boost
+                    if (boost.percent != 100 && setting == 100)
+                        set_clock(100, "off", fps, busy_ms);
+                    boost = ClockBoost{};
+                } else {
+                    if (boost.percent != 100) // a loaded state may have reset the clock
+                        system.CoreTiming().UpdateClockSpeed(static_cast<u32>(boost.percent));
+                    if (boost.ceiling < 200 && ++boost.ceiling_seconds >= 60) {
+                        boost.ceiling = 200;
+                        boost.ceiling_seconds = 0;
+                    }
+                    if (speed < 97.0 || busy_ms > budget_ms * 0.88) {
+                        // the phone is falling behind: one step down after 2 such seconds
+                        boost.up_seconds = 0;
+                        boost.fps_sum = 0;
+                        boost.judge_seconds = 0;
+                        boost.fps_before = 0;
+                        if (++boost.down_seconds >= 2 && boost.percent > 100) {
+                            boost.down_seconds = 0;
+                            // and not back up for a minute: no see-saw between two steps
+                            boost.ceiling = boost.percent - 25;
+                            boost.ceiling_seconds = 0;
+                            set_clock(boost.percent - 25, "the phone fell behind", fps, busy_ms);
+                        }
+                    } else if (boost.fps_before > 0) {
+                        // judging the last step over 3 seconds
+                        boost.down_seconds = 0;
+                        boost.judge_fps += fps;
+                        if (++boost.judge_seconds >= 3) {
+                            const double after = boost.judge_fps / boost.judge_seconds;
+                            if (after < boost.fps_before + 2.0) {
+                                boost.ceiling = boost.percent - 25;
+                                boost.ceiling_seconds = 0;
+                                set_clock(boost.percent - 25, "the step did not help", after, busy_ms);
+                            }
+                            boost.fps_before = 0;
+                            boost.judge_seconds = 0;
+                            boost.judge_fps = 0;
+                        }
+                    } else if (fps < 57.0 && busy_ms < budget_ms * 0.70 && boost.percent < boost.ceiling) {
+                        // under 60 FPS with time to spare: one step up after 3 such seconds
+                        boost.down_seconds = 0;
+                        boost.fps_sum += fps;
+                        if (++boost.up_seconds >= 3) {
+                            boost.fps_before = boost.fps_sum / boost.up_seconds;
+                            boost.up_seconds = 0;
+                            boost.fps_sum = 0;
+                            set_clock(boost.percent + 25, "game under 60 FPS, phone has time to spare", fps, busy_ms);
+                        }
+                    } else {
+                        boost.up_seconds = boost.down_seconds = 0;
+                        boost.fps_sum = 0;
+                    }
+                }
+            }
             window.seconds++;
             window.fps += stats.game_fps;
             window.speed += stats.emulation_speed * 100.0;
@@ -708,10 +794,12 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                 LOG_INFO(Frontend,
                          "Perf: {:.1f} FPS (lowest {:.1f}), speed {:.0f}%, per frame {:.2f} ms: "
                          "CPU+other {:.2f}, 3DS GPU {:.2f}, present {:.2f}, services {:.2f}+{:.2f}, "
-                         "hitches {} (worst {:.0f} ms)",
+                         "hitches {} (worst {:.0f} ms), CPU clock {}%",
                          window.fps / n, window.low_fps, window.speed / n, ms(window.frame),
                          ms(window.rest), ms(window.gpu), ms(window.swap), ms(window.svc),
-                         ms(window.ipc), window.hitches, window.worst_ms);
+                         ms(window.ipc), window.hitches, window.worst_ms,
+                         boost.percent != 100 ? boost.percent
+                                              : static_cast<int>(Settings::values.cpu_clock_percentage.GetValue()));
                 window = PerfWindow{};
                 Common::Log::Flush(); // the Perf lines reach the file even if the app is killed
             }
