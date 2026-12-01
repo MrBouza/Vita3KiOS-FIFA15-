@@ -119,8 +119,11 @@ struct SettingsPage: Identifiable {
                 }
             },
             page("storage", "Storage & files", "Where games and saves live, file picker", "externaldrive.fill", .gray,
-                 "storage folder external drive usb ssd microsd built-in file picker files app location") {
-                SettingsForm("Storage & files") { StorageSection() }
+                 "storage folder external drive usb ssd microsd built-in file picker files app location clear cache free up space temporary") {
+                SettingsForm("Storage & files") {
+                    StorageSection()
+                    ClearCacheSection()
+                }
             },
             page("cloud", "Cloud saves", "", "icloud.fill", .blue,
                  "icloud drive cloud sync saves backup google drive onedrive dropbox other device ipad") {
@@ -387,6 +390,128 @@ struct StorageSection: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 model.chooseStorage(url)
+            }
+        }
+    }
+}
+
+// MARK: - Clear cache
+
+/// The iOS side of "Clear cache"; the emulator's own folders are listed in the bridge
+private enum SystemCache {
+    static func items() -> [URL] {
+        let fm = FileManager.default
+        func contents(_ folder: URL) -> [URL] {
+            (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        }
+        var list = contents(fm.temporaryDirectory)
+        // Metal's own cache in this folder is left alone: it is in use while the app runs
+        for url in contents(fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]) {
+            let name = url.lastPathComponent
+            if name == "VitaMusic" || (name.hasPrefix("libretro-3ds-") && name.hasSuffix(".txt")) {
+                list.append(url)
+            }
+        }
+        // Copies iOS makes of files opened in Hinoki from other apps
+        list += contents(fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Inbox"))
+        return list
+    }
+
+    static func size(_ url: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey]
+        func fileSize(_ file: URL) -> Int64 {
+            guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true else { return 0 }
+            return Int64(values.totalFileAllocatedSize ?? 0)
+        }
+        var total = fileSize(url)
+        if let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) {
+            for case let file as URL in walk { total += fileSize(file) }
+        }
+        return total
+    }
+
+    /// Bytes that can be cleared, or nil while the emulator is busy
+    static func measure() -> Int64? {
+        let core = v3k_cache_bytes()
+        guard core >= 0 else { return nil }
+        return items().reduce(Int64(core)) { $0 + size($1) }
+    }
+
+    /// Bytes freed, or nil (and nothing removed) while the emulator is busy
+    static func clear() -> Int64? {
+        let core = v3k_clear_cache()
+        guard core >= 0 else { return nil }
+        var freed = Int64(core)
+        for url in items() {
+            let bytes = size(url)
+            if (try? FileManager.default.removeItem(at: url)) != nil { freed += bytes }
+        }
+        return freed
+    }
+}
+
+struct ClearCacheSection: View {
+    @EnvironmentObject var model: LibraryModel
+    @State private var found: Int64?
+    @State private var working = false
+    @State private var confirming = false
+    @State private var result = ""
+
+    private static func text(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    var body: some View {
+        Section {
+            LabeledContent("Can be cleared", value: found.map(Self.text) ?? "—")
+            Button(role: .destructive) {
+                confirming = true
+            } label: {
+                Label("Clear cache", systemImage: "trash")
+            }
+            .disabled(working || model.storageBusy || model.isImporting)
+            if working {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Working…").foregroundStyle(.secondary)
+                }
+            }
+            if !result.isEmpty {
+                Text(result).font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Cache")
+        } footer: {
+            Text("Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept.")
+        }
+        .alert("Clear cache?", isPresented: $confirming) {
+            Button("Clear", role: .destructive) { clear() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too.")
+        }
+        .onAppear { measure() }
+    }
+
+    private func measure() {
+        guard !working, !model.isImporting else { return }
+        Task {
+            found = await Task.detached(priority: .utility) { SystemCache.measure() }.value
+        }
+    }
+
+    private func clear() {
+        guard !model.isImporting, !model.storageBusy else { return }
+        working = true
+        result = ""
+        Task {
+            let freed = await Task.detached(priority: .userInitiated) { SystemCache.clear() }.value
+            working = false
+            if let freed {
+                result = "Freed \(Self.text(freed))."
+                measure()
+            } else {
+                result = "Hinoki is busy. Try again when the install or compression is done."
             }
         }
     }

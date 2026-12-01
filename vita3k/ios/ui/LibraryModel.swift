@@ -193,6 +193,9 @@ final class LibraryModel: ObservableObject {
     private var queue: [PendingImport] = []
     private var installing = false
 
+    /// An import is running or waiting: its files may sit in the temporary folders
+    var isImporting: Bool { installing || packageNeedingLicense != nil || !queue.isEmpty }
+
     var hasFirmware: Bool { firmwareState & 2 != 0 }
     var hasFonts: Bool { firmwareState & 4 != 0 }
     var version: String { String(cString: v3k_version()) }

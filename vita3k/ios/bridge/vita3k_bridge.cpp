@@ -1408,6 +1408,77 @@ uint64_t folder_size(const fs::path &folder) {
     return total;
 }
 
+// What "Clear cache" removes. An explicit list: anything not named here is kept, including the rest of
+// the cache folder (the compatibility list and game fixes, which are small and only fetched daily)
+std::vector<fs::path> clearable_paths(EmuEnvState &emuenv) {
+    std::vector<fs::path> paths;
+    std::error_code ec;
+    const auto add_contents = [&](const fs::path &folder) {
+        for (auto it = fs::directory_iterator(folder, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+            paths.push_back(it->path());
+        ec.clear();
+    };
+    const auto add_if_there = [&](const fs::path &path) {
+        if (fs::exists(path, ec))
+            paths.push_back(path);
+        ec.clear();
+    };
+
+    // Compiled shaders and debug dumps
+    add_contents(emuenv.cache_path / "shaders");
+    add_contents(emuenv.cache_path / "shaderlog");
+    add_contents(emuenv.log_path / "shaderlog");
+    add_contents(emuenv.log_path / "texturelog");
+
+    // Work folders of imports, normally removed when done: left behind if the app was closed midway
+    for (const char *name : { "decrypted_selfs", "VCI_TMP", "zip-license", "zip-pkg", "zip-3ds", "save-import", "temp_vita_media.mp4", "temp_licence.rif" })
+        add_if_there(emuenv.cache_path / name);
+    add_if_there(emuenv.vita_fs_path / "PUP_DEC");
+
+    const fs::path n3ds_root = fs::path(ios::get_documents_path()) / "3DS";
+    add_if_there(n3ds_root / "tmp");
+    add_if_there(n3ds_root / "azahar/shaders");
+
+    // Half-written files of an interrupted compression (the original is only replaced once one is
+    // complete), and half-decrypted "<folder>_dec" copies of an interrupted install. A _dec folder is
+    // only taken while the folder it came from is still there: otherwise it may be the only copy
+    const auto is_leftover_copy = [](const fs::path &path) {
+        const std::string name = path.filename().string();
+        if (!name.ends_with("_dec"))
+            return false;
+        std::error_code ec;
+        return fs::exists(path.parent_path() / name.substr(0, name.size() - 4) / "sce_sys/param.sfo", ec);
+    };
+    for (const char *folder : { "ux0/app", "ux0/patch", "ux0/addcont" }) {
+        const bool addcont = std::string_view(folder) == "ux0/addcont";
+        for (auto it = fs::recursive_directory_iterator(emuenv.vita_fs_path / folder, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            std::error_code type_ec;
+            if (fs::is_directory(it->symlink_status(type_ec))) {
+                // app and patch hold one folder per game; addcont holds game/content
+                if (it.depth() == (addcont ? 1 : 0) && is_leftover_copy(it->path())) {
+                    paths.push_back(it->path());
+                    it.disable_recursion_pending();
+                }
+            } else if (it->path().filename().string().ends_with(".hinoki-tmp")) {
+                paths.push_back(it->path());
+            }
+        }
+        ec.clear();
+    }
+    return paths;
+}
+
+uint64_t path_size(const fs::path &path) {
+    std::error_code ec;
+    const auto status = fs::symlink_status(path, ec);
+    if (fs::is_directory(status))
+        return folder_size(path);
+    if (!fs::is_regular_file(status))
+        return 0;
+    const auto size = fs::file_size(path, ec);
+    return ec ? 0 : size;
+}
+
 fs::path save_folder(EmuEnvState &emuenv, const app::AppEntry &app) {
     return emuenv.vita_fs_path / "ux0/user" / emuenv.io.user_id / "savedata" / app.savedata;
 }
@@ -1462,6 +1533,43 @@ bool v3k_delete_shader_cache(const char *title_id) {
     fs::remove_all(emuenv->cache_path / "shaders" / title_id, ec);
     LOG_INFO("Deleted the shader cache of {}: {}", title_id, ec ? ec.message() : "ok");
     return !ec;
+}
+
+// ---- Clear cache ----
+
+double v3k_cache_bytes(void) {
+    auto *emuenv = ios::get_emuenv();
+    if (!emuenv)
+        return 0;
+    const std::unique_lock lock(install_mutex, std::try_to_lock);
+    if (!lock.owns_lock() || v3k_n3ds_running())
+        return -1;
+    uint64_t total = 0;
+    for (const auto &path : clearable_paths(*emuenv))
+        total += path_size(path);
+    return static_cast<double>(total);
+}
+
+double v3k_clear_cache(void) {
+    auto *emuenv = ios::get_emuenv();
+    if (!emuenv)
+        return 0;
+    // Held until done, so no import can start using a work folder while it is removed
+    const std::unique_lock lock(install_mutex, std::try_to_lock);
+    if (!lock.owns_lock() || v3k_n3ds_running())
+        return -1;
+    uint64_t freed = 0;
+    for (const auto &path : clearable_paths(*emuenv)) {
+        const uint64_t size = path_size(path);
+        std::error_code ec;
+        fs::remove_all(path, ec);
+        if (ec)
+            LOG_WARN("Clear cache: could not remove {}: {}", path, ec.message());
+        else
+            freed += size;
+    }
+    LOG_INFO("Clear cache: freed {} bytes", freed);
+    return static_cast<double>(freed);
 }
 
 // ---- Per-game settings ----

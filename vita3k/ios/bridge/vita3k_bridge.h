@@ -198,6 +198,13 @@ bool v3k_delete_game_content(const char *title_id, bool update);
 double v3k_shader_cache_bytes(const char *title_id);
 bool v3k_delete_shader_cache(const char *title_id);
 
+// ---- Clear cache ----
+// Only things Hinoki can make again, and leftovers of interrupted work: never games, updates, DLC,
+// saves, save backups, licenses, keys, settings, mods, patches or texture packs.
+// Both return bytes (found, or freed), or -1 while an install or compression is running.
+double v3k_cache_bytes(void);
+double v3k_clear_cache(void);
+
 // ---- Per-game settings (override the global settings for one game) ----
 // JSON {"custom":bool, "resolutionMultiplier", "anisotropicFiltering", "screenFilter", "memoryMapping",
 // "highAccuracy", "textureCache", "cpuOpt", "vSync", "fpsHack", "disableSurfaceSync", "stretchDisplay",
