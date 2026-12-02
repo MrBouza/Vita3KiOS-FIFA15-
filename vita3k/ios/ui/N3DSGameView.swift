@@ -187,8 +187,9 @@ enum N3DSSettings {
     static var touchReach: CGFloat {
         switch UserDefaults.standard.string(forKey: "n3ds.touchReach") ?? "near" {
         case "exact": 0
-        case "generous": 0.6
-        default: 0.35
+        case "generous": 0.4
+        // (was 0.35: taps meant for the touch screen beside a button went to the button)
+        default: 0.2
         }
     }
     /// Fast forward speed in percent, 0 = as fast as the phone can
@@ -733,11 +734,19 @@ final class N3DSIconButton: UIButton {
 /// Passes touches that miss every control through to the game view below (the touch screen); a tap
 /// just beside a button presses it (Settings › 3DS › Button touch area)
 final class N3DSOverlay: UIView {
-    var reach: CGFloat = 0.35
+    var reach: CGFloat = 0.2
+    /// Where the 3DS touch screen is drawn (in this view): a tap there that misses every control goes
+    /// to the game, never to a button nearby or the floating Circle Pad's landing area
+    var touchScreen = CGRect.null
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         let inStickArea = (hit as? N3DSStick)?.floating ?? false
+        if touchScreen.contains(point) && (hit === self || inStickArea) {
+            // only a control drawn right there takes it
+            if inStickArea, let stick = hit as? N3DSStick, stick.padFrame.contains(point) { return stick }
+            return nil
+        }
         if reach > 0, hit === self || inStickArea, let near = nearest(to: point) { return near }
         return hit === self ? nil : hit
     }
@@ -995,6 +1004,7 @@ final class N3DSGameViewController: UIViewController {
         if let plan { sendScreenPlan(plan, scale: scale) }
         if isPortrait { sendPortraitPlan(portraitPlan, scale: scale) }
         if Self.layoutPreview { showPreviewScreens(landscape: plan, portrait: portraitPlan) }
+        overlay.touchScreen = touchScreenRect(landscape: plan, portrait: portraitPlan)
         if booted && (size != lastSize || isPortrait != lastPortrait) {
             v3k_n3ds_surface_changed(Int32(size.width), Int32(size.height), Float(scale), isPortrait)
         }
@@ -1773,6 +1783,29 @@ final class N3DSGameViewController: UIViewController {
         if save { showToast(L("Controls saved for this layout")) }
     }
 
+    /// Comfort, PS Vita style or Classic, switched right here (each keeps its own moved controls)
+    private func showControlStylePicker() {
+        let styles = [("comfort", "Comfort"), ("vita", "PS Vita style"), ("classic", "Classic")]
+        let sheet = UIAlertController(title: L("Control layout"), message: nil, preferredStyle: .actionSheet)
+        for (value, name) in styles {
+            let current = N3DSSettings.controlStyle == value
+            sheet.addAction(UIAlertAction(title: (current ? "✓ " : "") + L(name), style: .default) { [weak self] _ in
+                guard let self else { return }
+                N3DSSettings.controlStyle = value
+                placementsLoadedFor = ""
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+                closeMenu()
+                showToast(L(name))
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Back"), style: .cancel) { [weak self] _ in
+            self?.menuOpen = false
+            self?.showMenu()
+        })
+        present(sheet: sheet)
+    }
+
     /// The screen layouts, with the current one ticked
     private func showLayoutPicker() {
         let sheet = UIAlertController(title: L("Screen layout"), message: isPortrait ? L("Upright, the screens are stacked above the controls. These are for holding the phone sideways.") : nil, preferredStyle: .actionSheet)
@@ -2017,6 +2050,23 @@ final class N3DSGameViewController: UIViewController {
     }
 
     // MARK: Session
+
+    /// Where the touch screen is drawn, in the view's points (null in Azahar's own sideways layouts,
+    /// where it isn't worked out here)
+    private func touchScreenRect(landscape: ScreenPlan?, portrait: ScreenPlan?) -> CGRect {
+        if let landscape { return landscape.bottom }
+        guard isPortrait else { return .null }
+        let origin = gameView.frame.origin
+        if let portrait { return portrait.bottom.offsetBy(dx: origin.x, dy: origin.y) }
+        // the core's own upright layout: the top screen the full width, the touch screen 0.8 of it
+        // below (swapped: the touch screen first, the full width)
+        let w = gameView.frame.width
+        if N3DSSettings.value("portrait_layout_option") != "0" { return .null }
+        if N3DSSettings.value("swap_screen") == "1" {
+            return CGRect(x: origin.x, y: origin.y, width: w, height: w * 0.75)
+        }
+        return CGRect(x: origin.x + w * 0.1, y: origin.y + w * 0.6, width: w * 0.8, height: w * 0.6)
+    }
 
     /// UI preview harness only (.ci/ui-preview): lay the controls out without starting a game
     static var layoutPreview = false
@@ -2352,6 +2402,10 @@ final class N3DSGameViewController: UIViewController {
             },
             .init(symbol: "arrow.up.left.and.arrow.down.right", title: L("Screen size")) { [weak self] in
                 self?.showScreenSizePanel()
+            },
+            .init(symbol: "gamecontroller", title: L("Control layout")) { [weak self] in
+                self?.pauseForSheet()
+                self?.showControlStylePicker()
             },
             .init(symbol: "dot.circle.and.hand.point.up.left.fill", title: L("Stick dead zones")) { [weak self] in
                 guard let self else { return }

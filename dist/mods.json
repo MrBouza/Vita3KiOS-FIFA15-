@@ -225,6 +225,25 @@
       ]
     },
     {
+      "id": "mm3d-n64-ost",
+      "system": "3ds",
+      "name": "N64 soundtrack",
+      "game": "The Legend of Zelda: Majora's Mask 3D (US, EU)",
+      "titleIds": [
+        "0004000000125500",
+        "0004000000125600"
+      ],
+      "author": "DeathWrench",
+      "summary": "Replaces the 3DS soundtrack, which has heavy reverb and songs that sound off, with the original N64 music.",
+      "repo": "DeathWrench/Majora-s-Mask-N64-OST-to-3DS",
+      "asset": "\\.zip$",
+      "notes": "About 240 MB. Goes well with Project Restoration. Shop, boat, milk bar and minigame music stay as the 3DS has them.",
+      "tags": [
+        "music",
+        "restoration"
+      ]
+    },
+    {
       "id": "eve-burst-error-r-en",
       "system": "vita",
       "name": "English translation",
@@ -437,6 +456,46 @@
       "notes": "Picks the file for your version (1.00, or 1.03 which the English patch is built on).",
       "tags": [
         "fix"
+      ]
+    },
+    {
+      "id": "p4g-patches",
+      "system": "vita",
+      "name": "Intro skip, mod support, easy fishing",
+      "game": "Persona 4 Golden",
+      "titleIds": [
+        "PCSE00120",
+        "PCSB00245",
+        "PCSG00563"
+      ],
+      "author": "zarroboogs",
+      "summary": "Skips the boot logos and intro, loads mods from mod.cpk (several at once on the US version), and makes fishing and bug catching easy (US version).",
+      "repo": "zarroboogs/p4g-patches",
+      "install": false,
+      "notes": "These patch the game's decrypted eboot on a computer; the patched eboot.bin (and any mod.cpk) then goes on the game's Mods page.",
+      "tags": [
+        "quality of life",
+        "mod support"
+      ]
+    },
+    {
+      "id": "pxd-patches",
+      "system": "vita",
+      "name": "Auto play, intro skip, mod support",
+      "game": "Persona 3 / 4 / 5 Dancing (US)",
+      "titleIds": [
+        "PCSE00764",
+        "PCSE01274",
+        "PCSE01275"
+      ],
+      "author": "zarroboogs",
+      "summary": "Auto play (a Perfect on every note), intro skip, and mod.cpk support for the Dancing games.",
+      "repo": "zarroboogs/pXd-patches",
+      "install": false,
+      "notes": "These patch the game's decrypted eboot on a computer; the patched eboot.bin then goes on the game's Mods page.",
+      "tags": [
+        "quality of life",
+        "mod support"
       ]
     }
   ]

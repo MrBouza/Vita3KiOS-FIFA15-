@@ -769,8 +769,12 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                             boost.ceiling_seconds = 0;
                             set_clock(boost.percent - 25, "the phone fell behind", fps, busy_ms);
                         }
+                    } else if (fps < 10.0) {
+                        // A loading screen, a world being made or saved: the game shows next to no
+                        // frames whatever the clock, so these seconds decide nothing (they used to
+                        // judge a step "no help" at 0 FPS and hold the clock at 100% for a minute)
                     } else if (boost.fps_before > 0) {
-                        // judging the last step over 3 seconds
+                        // judging the last step over 3 seconds of play
                         boost.down_seconds = 0;
                         boost.judge_fps += fps;
                         if (++boost.judge_seconds >= 3) {
@@ -785,11 +789,11 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                             boost.judge_fps = 0;
                         }
                     } else if (fps < 57.0 && busy_ms < budget_ms * 0.70 && boost.percent < boost.ceiling) {
-                        // under 60 FPS with time to spare: one step up after 3 such seconds
+                        // under 60 FPS with time to spare: one step up after 2 such seconds
                         boost.down_seconds = 0;
                         boost.fps_sum += fps;
                         boost.steady_seconds = 0;
-                        if (++boost.up_seconds >= 3) {
+                        if (++boost.up_seconds >= 2) {
                             boost.fps_before = boost.fps_sum / boost.up_seconds;
                             boost.up_seconds = 0;
                             boost.fps_sum = 0;
