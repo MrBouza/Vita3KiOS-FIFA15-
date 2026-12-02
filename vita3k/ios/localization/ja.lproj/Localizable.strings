@@ -703,3 +703,39 @@
 /* Compression with zstd */
 "Compress smaller" = "さらに圧縮";
 "This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "このゲームは以前のHinokiで圧縮されています。「さらに圧縮」でより強い圧縮で圧縮し直し、容量を減らします。";
+
+/* 1.7.1: stick dead zones, screen size, cache, macros */
+"Sideways" = "横向き";
+"Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes." = "大きい画面：「大きい画面＋小さい画面」の大きい画面、または横並びレイアウトの両画面。小さい画面：操作ボタンの横にある画面（タップで入れ替え）。Azahar の重ねるレイアウトはそれぞれのサイズのままです。";
+"Upright" = "縦向き";
+"With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width." = "縦向きレイアウトが「上画面を横幅いっぱい」のとき。画面を小さくすると下の操作ボタンの場所が広がります。タッチ画面は横幅いっぱいまで大きくできます。";
+"In a game, the menu's Screen size changes them while you watch." = "ゲーム中はメニューの「画面サイズ」で見ながら変えられます。";
+"Reset" = "リセット";
+"Screen size" = "画面サイズ";
+"Enter text" = "テキストを入力";
+"Stick dead zones" = "スティックのデッドゾーン";
+"Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts." = "コントローラーのスティックをリアルタイム表示：薄い点がスティックの実際の位置、明るい点がゲームに届く位置です。内側の円がデッドゾーン、外側の円が最大入力の始まる位置です。";
+"Full push at" = "最大入力の位置";
+"Controller" = "コントローラー";
+"A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there." = "スティックが勝手に動いたりカメラが回ったりするとき：手を離したときに明るい点が中央に留まるまでデッドゾーンを上げてください（すり減ったスティックで約 10〜15%）。最大入力を 100% 未満にすると、端まで倒しきれないスティックでも端に届く前に最大入力になります。";
+"Touch sticks" = "タッチスティック";
+"A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default." = "タッチスティックの中央から少しドラッグしても反応しないので、親指を置いたままでもキャラクターが歩き出しません。初期設定はオフ。";
+"For PS Vita and 3DS games. Changes apply right away, also during a game." = "PS Vita と 3DS のゲーム用。変更はゲーム中でもすぐに反映されます。";
+"Connect a controller to see its sticks here." = "コントローラーを接続するとここにスティックが表示されます。";
+"Big screen" = "大きい画面";
+"Small screen" = "小さい画面";
+"Top screen" = "上画面";
+"Left stick dead zone" = "左スティックのデッドゾーン";
+"Right stick dead zone" = "右スティックのデッドゾーン";
+"Touch stick dead zone" = "タッチスティックのデッドゾーン";
+"Left" = "左";
+"Right" = "右";
+"Can be cleared" = "削除可能";
+"Clear cache" = "キャッシュを消去";
+"Working…" = "処理中…";
+"Cache" = "キャッシュ";
+"Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept." = "コンパイル済みシェーダー、一時ファイル、他のアプリから開いたファイルのコピー、中断したインストールの残りを削除します。ゲーム、更新データ、DLC、セーブデータ、セーブのバックアップ、ライセンス、キー、Mod、テクスチャパック、設定は残ります。";
+"Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too." = "ゲームとセーブデータは残ります。ゲームはシェーダーをもう一度コンパイルするため、最初はカクつくことがあります。他のアプリから Hinoki に送ってまだ取り込んでいないファイルも削除されます。";
+"Clear cache?" = "キャッシュを消去しますか？";
+"Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "複数の Vita ボタンを同時に押せる最大10個のボタン。押している間スティックを操作することもできます：押して構え、同じ指をドラッグして見回します。次にゲームを起動すると表示されます。クイックメニュー（HOME）のレイアウトを編集で移動・サイズ変更できます。";
+"New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "New 3DS モードは C スティックと ZL/ZR を追加し、New 3DS 専用ソフトを動かします。CPU クロックを下げると重いゲームが速くなることがあります（速すぎたり不具合が出るものもあります）。上げると実機の 3DS でもあった処理落ちが直ります。100% のままなら、New 3DS 向けのゲームはスマホに余裕がある間、自動でクロックが上がります。「CIA のインストールを圧縮」をオンにすると、これからインストールするゲーム・更新データ・DLC を圧縮して保存します（動作は同じで、インストールに時間がかかります）。";

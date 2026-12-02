@@ -692,3 +692,39 @@
 /* Compression with zstd */
 "Compress smaller" = "Compresser davantage";
 "This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "Ce jeu a été compressé par une ancienne version de Hinoki. « Compresser davantage » le recompresse avec la compression plus forte pour qu'il prenne moins de place.";
+
+/* 1.7.1: stick dead zones, screen size, cache, macros */
+"Sideways" = "À l'horizontale";
+"Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes." = "Grand écran : l'écran principal dans Grand écran + petit écran, ou les deux écrans dans les dispositions côte à côte. Petit écran : celui à côté des commandes (touchez-le pour échanger). Les dispositions superposées d'Azahar gardent leurs propres tailles.";
+"Upright" = "À la verticale";
+"With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width." = "Avec la disposition verticale Écran du haut sur toute la largeur. Des écrans plus petits laissent plus de place aux commandes en dessous ; l'écran tactile peut aussi s'agrandir sur toute la largeur.";
+"In a game, the menu's Screen size changes them while you watch." = "En jeu, Taille des écrans dans le menu les change sous vos yeux.";
+"Reset" = "Réinitialiser";
+"Screen size" = "Taille des écrans";
+"Enter text" = "Saisir le texte";
+"Stick dead zones" = "Zones mortes des sticks";
+"Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts." = "Les sticks de votre manette, en direct : le point pâle est la position réelle du stick, le point vif ce que reçoit le jeu. L'anneau intérieur est la zone morte, l'extérieur l'endroit où commence la poussée complète.";
+"Full push at" = "Poussée complète à";
+"Controller" = "Manette";
+"A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there." = "Un stick qui dérive ou fait bouger la caméra tout seul : augmentez sa zone morte jusqu'à ce que le point vif reste au centre quand vous le lâchez (environ 10–15 % pour un stick usé). Une poussée complète sous 100 % l'atteint avant que le stick touche le bord, pour les sticks qui n'y arrivent jamais tout à fait.";
+"Touch sticks" = "Sticks tactiles";
+"A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default." = "Un petit glissement depuis le centre d'un stick tactile ne fait rien : un pouce posé ne fait pas marcher votre personnage. Désactivé par défaut.";
+"For PS Vita and 3DS games. Changes apply right away, also during a game." = "Pour les jeux PS Vita et 3DS. Les changements s'appliquent tout de suite, même en jeu.";
+"Connect a controller to see its sticks here." = "Connectez une manette pour voir ses sticks ici.";
+"Big screen" = "Grand écran";
+"Small screen" = "Petit écran";
+"Top screen" = "Écran du haut";
+"Left stick dead zone" = "Zone morte du stick gauche";
+"Right stick dead zone" = "Zone morte du stick droit";
+"Touch stick dead zone" = "Zone morte des sticks tactiles";
+"Left" = "Gauche";
+"Right" = "Droit";
+"Can be cleared" = "Peut être vidé";
+"Clear cache" = "Vider le cache";
+"Working…" = "En cours…";
+"Cache" = "Cache";
+"Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept." = "Supprime les shaders compilés, les fichiers temporaires, les copies de fichiers ouverts depuis d'autres apps et les restes d'installations interrompues. Les jeux, mises à jour, DLC, sauvegardes, copies de sauvegarde, licences, clés, mods, packs de textures et réglages sont conservés.";
+"Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too." = "Vos jeux et sauvegardes sont conservés. Les jeux recompilent leurs shaders : attendez-vous à quelques saccades au début. Un fichier envoyé à Hinoki depuis une autre app et pas encore importé est aussi supprimé.";
+"Clear cache?" = "Vider le cache ?";
+"Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "Jusqu'à dix boutons qui maintiennent plusieurs boutons Vita à la fois. L'un peut aussi diriger un stick pendant que vous le maintenez : maintenez pour viser et faites glisser le même doigt pour regarder autour. Ils apparaissent au prochain lancement d'un jeu ; déplacez-les et redimensionnez-les avec Modifier la disposition dans le menu rapide (HOME).";
+"New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "Le mode New 3DS ajoute le C-stick et ZL/ZR et lance les jeux exclusifs New 3DS. Une horloge CPU plus basse peut accélérer les jeux lourds (certains vont trop vite ou buguent) ; plus haute corrige des ralentissements que la vraie 3DS avait aussi. À 100 %, les jeux faits pour la New 3DS reçoivent d'eux-mêmes une horloge plus rapide tant que le téléphone a de la marge. Compresser les installations CIA stocke compressés les jeux, mises à jour et DLC installés à partir de maintenant (ils fonctionnent pareil ; l'installation prend plus de temps).";

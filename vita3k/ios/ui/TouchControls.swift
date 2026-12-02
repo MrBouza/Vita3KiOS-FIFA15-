@@ -333,6 +333,10 @@ enum ControlGroup: String, CaseIterable {
     case dpadUp, dpadDown, dpadLeft, dpadRight, triangle, circle, cross, square, select, start
     // HOME: opens the quick menu
     case home
+    // Macro buttons 5 to 10 (after the rest so saved layouts keep their meaning)
+    case macro5, macro6, macro7, macro8, macro9, macro10
+    // The performance overlay: moved on its own, no longer carried along with L and R
+    case hud
 
     /// Moved one by one (shown in the editor instead of their cluster when that's on)
     var isSingleButton: Bool {
@@ -610,6 +614,11 @@ final class ControlsOverlayView: UIView {
     }
 
     private func checkControllerShortcut() {
+        // (no controller: nothing to ask GameController ten times a second)
+        guard controllerConnected else {
+            shortcutHeldSince = nil
+            return
+        }
         let held = GCController.controllers().contains { controller in
             guard let pad = controller.extendedGamepad else { return false }
             return pad.buttonMenu.isPressed && (pad.buttonOptions?.isPressed ?? false)
@@ -871,7 +880,7 @@ final class ControlsOverlayView: UIView {
         case .r2: [r2]
         case .l3: [l3]
         case .r3: [r3]
-        case .macro1, .macro2, .macro3, .macro4:
+        case .macro1, .macro2, .macro3, .macro4, .macro5, .macro6, .macro7, .macro8, .macro9, .macro10:
             macroIndex(group).map { $0 < macroButtons.count ? [macroButtons[$0] as UIView] : [] } ?? []
         case .dpadUp: [up]
         case .dpadDown: [down]
@@ -884,6 +893,7 @@ final class ControlsOverlayView: UIView {
         case .select: [select]
         case .start: [start]
         case .home: [home]
+        case .hud: [hud]
         }
     }
 
@@ -893,6 +903,12 @@ final class ControlsOverlayView: UIView {
         case .macro2: 1
         case .macro3: 2
         case .macro4: 3
+        case .macro5: 4
+        case .macro6: 5
+        case .macro7: 6
+        case .macro8: 7
+        case .macro9: 8
+        case .macro10: 9
         default: nil
         }
     }
@@ -942,8 +958,10 @@ final class ControlsOverlayView: UIView {
             // single-button moves count only while Advanced touch › Move buttons one by one is on (off,
             // the editor shows the groups and couldn't undo them)
             if group.isSingleButton && !separateButtons { continue }
-            let placement = self.placement(of: group)
+            var placement = self.placement(of: group)
             guard placement != GroupPlacement() else { continue }
+            // the performance overlay moves but keeps its size (its text doesn't scale)
+            if group == .hud { placement.scale = 1 }
             let members = views(of: group)
             let box = frame(of: group)
             let center = CGPoint(x: box.midX, y: box.midY)
@@ -1013,24 +1031,25 @@ final class ControlsOverlayView: UIView {
         r3.frame = CGRect(x: rightStick.frame.minX - unit * 1.3, y: area.maxY - unit * 0.6, width: unit * 1.1, height: unit * 0.6)
 
         // Macros: a column beside the face buttons
+        // (up to 5 in a column; 6 to 10 make a second column further in)
         let macroSize = unit * 0.9
-        let columnHeight = CGFloat(macroButtons.count) * macroSize + CGFloat(max(macroButtons.count - 1, 0)) * unit * 0.12
+        let perColumn = macroButtons.count > 5 ? (macroButtons.count + 1) / 2 : macroButtons.count
+        let columnHeight = CGFloat(perColumn) * macroSize + CGFloat(max(perColumn - 1, 0)) * macroSize * 0.13
         for (index, macro) in macroButtons.enumerated() {
-            macro.frame = CGRect(x: area.maxX - clusterSize - unit * 0.25 - macroSize,
-                                 y: clusterY + clusterSize / 2 - columnHeight / 2 + CGFloat(index) * macroSize * 1.13,
+            let column = CGFloat(perColumn > 0 ? index / perColumn : 0), row = CGFloat(perColumn > 0 ? index % perColumn : 0)
+            macro.frame = CGRect(x: area.maxX - clusterSize - unit * 0.25 - macroSize - column * macroSize * 1.13,
+                                 y: clusterY + clusterSize / 2 - columnHeight / 2 + row * macroSize * 1.13,
                                  width: macroSize, height: macroSize)
             macro.lookRadius = unit * 1.3
         }
 
         comfortNudge(unit: unit)
-        applyPlacements(in: area)
-        applyStickStyle(zones: stickZones(top: area.minY + unit))
-
-        if let editor { bringSubviewToFront(editor); editor.refresh() }
 
         if !hud.isHidden {
             let size = hud.sizeThatFits(bounds.size)
-            // Below the shoulder buttons at the top, above the screen edge at the bottom
+            // Below where the shoulder buttons start out at the top, above the screen edge at the bottom.
+            // Worked out before the moves: moving L or R no longer drags it along, it has its own move
+            // in Edit layout.
             let top = max(l.frame.maxY, r.frame.maxY) + 8
             let bottom = area.maxY - size.height
             let origin: CGPoint
@@ -1041,7 +1060,23 @@ final class ControlsOverlayView: UIView {
             default: origin = CGPoint(x: area.minX, y: top)
             }
             hud.frame = CGRect(origin: origin, size: size)
+            hudSize = size
         }
+
+        applyPlacements(in: area)
+        applyStickStyle(zones: stickZones(top: area.minY + unit))
+
+        if let editor { bringSubviewToFront(editor); editor.refresh() }
+    }
+
+    /// The overlay's size when last laid out (its text changes twice a second; a new layout only when
+    /// the size does)
+    private var hudSize = CGSize.zero
+
+    /// The performance overlay's text changed: lay out again only if its size did
+    func hudContentChanged() {
+        guard !hud.isHidden else { return }
+        if hud.sizeThatFits(bounds.size) != hudSize { setNeedsLayout() }
     }
 
     /// Portrait mode: the game picture sits at the top (the renderer is told where) and the controls
@@ -1095,17 +1130,16 @@ final class ControlsOverlayView: UIView {
 
         // Macros: a row at the bottom of the game picture, from the right
         let macroSize = unit * 0.8
+        // (5 to a row; 6 to 10 make a second row above)
         for (index, macro) in macroButtons.enumerated() {
-            macro.frame = CGRect(x: controls.maxX - CGFloat(index + 1) * macroSize - CGFloat(index) * 8,
-                                 y: gameBottom - macroSize - 8, width: macroSize, height: macroSize)
+            let column = CGFloat(index % 5), row = CGFloat(index / 5)
+            macro.frame = CGRect(x: controls.maxX - (column + 1) * macroSize - column * 8,
+                                 y: gameBottom - macroSize - 8 - row * (macroSize + 8), width: macroSize, height: macroSize)
             macro.lookRadius = unit * 1.3
         }
 
-        applyPlacements(in: controls)
-        applyStickStyle(zones: stickZones(top: controls.minY + unit))
-
         if !hud.isHidden {
-            // Over the game picture, in the chosen corner
+            // Over the game picture, in the chosen corner (before the moves: it has its own)
             let size = hud.sizeThatFits(bounds.size)
             let left = area.minX, rightEdge = area.maxX - size.width
             let top = insets.top + 8, bottom = gameBottom - size.height - 8
@@ -1117,7 +1151,11 @@ final class ControlsOverlayView: UIView {
             default: origin = CGPoint(x: left, y: top)
             }
             hud.frame = CGRect(origin: origin, size: size)
+            hudSize = size
         }
+
+        applyPlacements(in: controls)
+        applyStickStyle(zones: stickZones(top: controls.minY + unit))
         if let editor { bringSubviewToFront(editor); editor.refresh() }
     }
 
@@ -1162,7 +1200,8 @@ final class ControlsOverlayView: UIView {
         if untouched([.dpad, .dpadUp, .dpadDown, .dpadLeft, .dpadRight]) {
             for view in [up, down, left, right] { view.frame = view.frame.offsetBy(dx: inward, dy: 0) }
         }
-        if untouched([.face, .triangle, .circle, .cross, .square, .macro1, .macro2, .macro3, .macro4]) {
+        if untouched([.face, .triangle, .circle, .cross, .square, .macro1, .macro2, .macro3, .macro4,
+                      .macro5, .macro6, .macro7, .macro8, .macro9, .macro10]) {
             for view in [triangle, circle, cross, square] { view.frame = view.frame.offsetBy(dx: -inward, dy: 0) }
             // the macro column beside them keeps its gap
             for macro in macroButtons { macro.frame = macro.frame.offsetBy(dx: -inward, dy: 0) }

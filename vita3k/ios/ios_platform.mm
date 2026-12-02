@@ -21,6 +21,7 @@
 
 extern "C" void v3k_log_ui(const char *message);
 
+#include <util/stick_zones.h>
 #include <util/adhoc_peers.h>
 #include <util/app_activity.h>
 #include <util/gpu_memory.h>
@@ -156,6 +157,19 @@ void set_screen_always_on(bool on) {
 bool native_textures_enabled() {
     NSNumber *value = [NSUserDefaults.standardUserDefaults objectForKey:@"v3k.nativeTextures"];
     return value ? value.boolValue : true;
+}
+
+void refresh_stick_zones() {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    const auto read = [&](NSString *key, double fallback, double low, double high) {
+        NSNumber *value = [defaults objectForKey:key];
+        const double v = [value isKindOfClass:NSNumber.class] ? value.doubleValue : fallback;
+        return static_cast<float>(std::clamp(v, low, high));
+    };
+    auto &zones = stick_zones::zones();
+    zones.left_dead.store(read(@"v3k.padDeadZoneLeft", 0, 0, 0.5), std::memory_order_relaxed);
+    zones.right_dead.store(read(@"v3k.padDeadZoneRight", 0, 0, 0.5), std::memory_order_relaxed);
+    zones.full_push.store(read(@"v3k.padFullPush", 1, 0.5, 1), std::memory_order_relaxed);
 }
 
 // "Keep the phone cool" (Settings, on by default)

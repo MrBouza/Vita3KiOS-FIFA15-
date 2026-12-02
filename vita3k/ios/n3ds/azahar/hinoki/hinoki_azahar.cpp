@@ -119,6 +119,9 @@ std::string json_escape(const std::string& in) {
 std::atomic<uint32_t> g_buttons{0};
 std::array<std::atomic<float>, 4> g_sticks{}; // circle x, y, c-stick x, y
 std::array<std::atomic<float>, 6> g_motion{}; // gyro xyz, accel xyz
+// When the game last read the motion sensors (steady clock, ns). The core reads them only while the game
+// has the accelerometer or gyroscope switched on, so the app runs the phone's sensors only then.
+std::atomic<int64_t> g_motion_read_ns{0};
 
 class HinokiButton final : public Input::ButtonDevice {
 public:
@@ -146,6 +149,7 @@ private:
 class HinokiMotion final : public Input::MotionDevice {
 public:
     std::tuple<Common::Vec3<float>, Common::Vec3<float>> GetStatus() const override {
+        g_motion_read_ns.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         const Common::Vec3<float> gyro{g_motion[0].load(), g_motion[1].load(), g_motion[2].load()};
         const Common::Vec3<float> accel{g_motion[3].load(), g_motion[4].load(), g_motion[5].load()};
         return {accel, gyro};
@@ -641,6 +645,8 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     bool saved_on_pause = false;
     bool was_paused = false;
     bool discard_next_perf = false;
+    bool motion_wanted = false;
+    g_motion_read_ns = 0;
     while (!g_stop) {
         HandleStateRequest(system, events, context, state_waiting_since);
         if (g_paused) {
@@ -715,6 +721,16 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
             if (discard_next_perf) {
                 discard_next_perf = false;
                 continue;
+            }
+            {
+                // the phone's motion sensors only while the game reads them (AZH_EVENT_MOTION)
+                const int64_t read_ns = g_motion_read_ns.load(std::memory_order_relaxed);
+                const bool wants_motion =
+                    read_ns != 0 && now.time_since_epoch().count() - read_ns < 1'500'000'000LL;
+                if (wants_motion != motion_wanted) {
+                    motion_wanted = wants_motion;
+                    send(AZH_EVENT_MOTION, wants_motion ? 1 : 0, 0, nullptr);
+                }
             }
             {
                 const double fps = stats.game_fps;
@@ -1279,6 +1295,26 @@ void azh_set_setting(const char* key_c, const char* value_c) {
         layout_changed = true;
     } else if (key == "large_screen_proportion") {
         v.large_screen_proportion = static_cast<float>(real);
+        layout_changed = true;
+    } else if (key.starts_with("custom_portrait_")) {
+        // Upright with the player's screen sizes (portrait_layout_option 1): rectangles in the window's pixels
+        const u16 pixels = static_cast<u16>(std::clamp(number, 0, 65535));
+        if (key == "custom_portrait_top_x")
+            v.custom_portrait_top_x = pixels;
+        else if (key == "custom_portrait_top_y")
+            v.custom_portrait_top_y = pixels;
+        else if (key == "custom_portrait_top_width")
+            v.custom_portrait_top_width = pixels;
+        else if (key == "custom_portrait_top_height")
+            v.custom_portrait_top_height = pixels;
+        else if (key == "custom_portrait_bottom_x")
+            v.custom_portrait_bottom_x = pixels;
+        else if (key == "custom_portrait_bottom_y")
+            v.custom_portrait_bottom_y = pixels;
+        else if (key == "custom_portrait_bottom_width")
+            v.custom_portrait_bottom_width = pixels;
+        else if (key == "custom_portrait_bottom_height")
+            v.custom_portrait_bottom_height = pixels;
         layout_changed = true;
     } else if (key.starts_with("custom_top_") || key.starts_with("custom_bottom_")) {
         // Hinoki's own landscape layout (layout_option 6): screen rectangles in the window's pixels

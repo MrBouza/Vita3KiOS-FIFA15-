@@ -704,3 +704,39 @@
 /* Compression with zstd */
 "Compress smaller" = "进一步压缩";
 "This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "此游戏由旧版 Hinoki 压缩。“进一步压缩”会用更强的压缩重新打包，占用更少空间。";
+
+/* 1.7.1: stick dead zones, screen size, cache, macros */
+"Sideways" = "横屏";
+"Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes." = "大屏：“大屏 + 小屏”中的大屏幕，或并排布局中的两块屏幕。小屏：控制按键旁的那块（点按可交换）。Azahar 的叠加布局保持各自的大小。";
+"Upright" = "竖屏";
+"With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width." = "竖屏布局为“上屏全宽”时生效。屏幕越小，下方控制按键的空间越大；触摸屏也可以放大到全宽。";
+"In a game, the menu's Screen size changes them while you watch." = "游戏中，菜单里的“屏幕大小”可边看边调。";
+"Reset" = "重置";
+"Screen size" = "屏幕大小";
+"Enter text" = "输入文字";
+"Stick dead zones" = "摇杆死区";
+"Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts." = "手柄摇杆实时显示：淡色圆点是摇杆的实际位置，亮色圆点是游戏收到的位置。内圈是死区，外圈是开始推满的位置。";
+"Full push at" = "推满位置";
+"Controller" = "手柄";
+"A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there." = "摇杆漂移或自己转动视角时：调高它的死区，直到松开后亮点停在中间（磨损的摇杆约 10–15%）。推满位置低于 100% 时，摇杆未到边缘就算推满，适合总推不到底的摇杆。";
+"Touch sticks" = "触摸摇杆";
+"A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default." = "从触摸摇杆中心小幅拖动不会生效，拇指搭着不动时角色不会乱走。默认关闭。";
+"For PS Vita and 3DS games. Changes apply right away, also during a game." = "适用于 PS Vita 和 3DS 游戏。更改立即生效，游戏中也是。";
+"Connect a controller to see its sticks here." = "连接手柄后在此查看其摇杆。";
+"Big screen" = "大屏";
+"Small screen" = "小屏";
+"Top screen" = "上屏";
+"Left stick dead zone" = "左摇杆死区";
+"Right stick dead zone" = "右摇杆死区";
+"Touch stick dead zone" = "触摸摇杆死区";
+"Left" = "左";
+"Right" = "右";
+"Can be cleared" = "可清除";
+"Clear cache" = "清除缓存";
+"Working…" = "处理中…";
+"Cache" = "缓存";
+"Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept." = "删除已编译的着色器、临时文件、从其他应用打开的文件副本以及中断安装的残留。游戏、更新、DLC、存档、存档备份、许可证、密钥、模组、材质包和设置都会保留。";
+"Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too." = "你的游戏和存档会保留。游戏会重新编译着色器，起初可能会有卡顿。从其他应用发送到 Hinoki 但尚未导入的文件也会被删除。";
+"Clear cache?" = "清除缓存？";
+"Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "最多十个可同时按住多个 Vita 按键的按钮。其中一个在按住时还能控制摇杆：按住瞄准，同一根手指拖动环顾四周。下次启动游戏时出现；在快捷菜单（HOME）的编辑布局中移动和调整大小。";
+"New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "New 3DS 模式会加入 C 摇杆和 ZL/ZR，并可运行 New 3DS 专属游戏。降低 CPU 频率可以加快重负载游戏（部分游戏会过快或出错）；提高则可修正真机 3DS 上也存在的掉帧。保持 100% 时，为 New 3DS 制作的游戏会在手机有余力时自动获得更高频率。开启“压缩 CIA 安装”后，此后安装的游戏、更新和 DLC 将以压缩形式保存（运行方式不变，安装耗时更长）。";

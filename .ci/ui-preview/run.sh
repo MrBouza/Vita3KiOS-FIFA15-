@@ -56,11 +56,11 @@ xcrun simctl boot "$udid" 2> /dev/null || true
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl install "$udid" "$app"
 
-for scenario in ${UI_PREVIEW_SCENARIOS:-home themechange lock many app:PCSA00100 app:PCSA00101 panel:themes panel:settings panel:trophies theme:meadow theme:sunset theme:aurora theme:sakura theme:crimson brand vitapad vitamenu n3ds:hinoki n3ds:sbs n3ds:sbs-top n3ds-portrait n3ds:hinoki+classic n3ds-portrait+classic setup setup:3}; do
+for scenario in ${UI_PREVIEW_SCENARIOS:-home themechange lock many app:PCSA00100 app:PCSA00101 panel:themes panel:settings panel:trophies theme:meadow theme:sunset theme:aurora theme:sakura theme:crimson brand vitapad vitamenu n3ds:hinoki n3ds:sbs n3ds:sbs-top n3ds-portrait n3ds:hinoki+classic n3ds-portrait+classic n3ds:hinoki@sizes n3ds:sbs@sizes n3ds-portrait@sizes deadzones screensize setup setup:3}; do
     xcrun simctl terminate "$udid" org.vita3k.uipreview 2> /dev/null || true
     xcrun simctl launch "$udid" org.vita3k.uipreview -scenario "$scenario" > /dev/null
     sleep "${UI_PREVIEW_WAIT:-5}"
-    file="$out/$(echo "$scenario" | tr ':' '-').png"
+    file="$out/$(echo "$scenario" | tr ':@' '--').png"
     xcrun simctl io "$udid" screenshot "$file" > /dev/null
     # the simulator saves the device's portrait buffer: turn the landscape ones upright
     case "$scenario" in

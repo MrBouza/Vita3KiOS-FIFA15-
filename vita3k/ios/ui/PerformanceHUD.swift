@@ -179,7 +179,14 @@ final class PerformanceHUDView: UIView {
         }
 
         label.attributedText = text
+        let wasHidden = isHidden
         isHidden = text.length == 0
-        superview?.setNeedsLayout()
+        // The controls lay themselves out again only when the overlay's size changed (it used to be the
+        // whole overlay, every half second)
+        if let controls = superview as? ControlsOverlayView, wasHidden == isHidden {
+            controls.hudContentChanged()
+        } else {
+            superview?.setNeedsLayout()
+        }
     }
 }

@@ -697,3 +697,39 @@
 /* Compression with zstd */
 "Compress smaller" = "Comprimir mais";
 "This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "Este jogo foi compactado por uma versão anterior do Hinoki. \"Comprimir mais\" compacta de novo com a compressão mais forte, para ocupar menos espaço.";
+
+/* 1.7.1: stick dead zones, screen size, cache, macros */
+"Sideways" = "Na horizontal";
+"Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes." = "Tela grande: a tela grande em Tela grande + tela pequena, ou as duas telas nos layouts lado a lado. Tela pequena: a que fica ao lado dos controles (toque nela para trocar). Os layouts sobrepostos do Azahar mantêm seus próprios tamanhos.";
+"Upright" = "Na vertical";
+"With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width." = "Com o layout vertical Tela superior na largura toda. Telas menores deixam mais espaço para os controles embaixo; a tela de toque também pode crescer até a largura toda.";
+"In a game, the menu's Screen size changes them while you watch." = "Num jogo, Tamanho das telas no menu muda enquanto você vê.";
+"Reset" = "Redefinir";
+"Screen size" = "Tamanho das telas";
+"Enter text" = "Digite o texto";
+"Stick dead zones" = "Zonas mortas dos analógicos";
+"Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts." = "Os analógicos do seu controle, ao vivo: o ponto fraco é onde o analógico realmente está, o brilhante o que o jogo recebe. O anel interno é a zona morta, o externo onde começa o empurrão completo.";
+"Full push at" = "Empurrão completo em";
+"Controller" = "Controle";
+"A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there." = "Um analógico que desvia ou move a câmera sozinho: aumente a zona morta até o ponto brilhante ficar no meio quando você solta (uns 10–15% para um analógico gasto). Empurrão completo abaixo de 100% dá o empurrão completo antes de o analógico chegar à borda, para analógicos que nunca chegam lá.";
+"Touch sticks" = "Analógicos de toque";
+"A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default." = "Um pequeno arrasto a partir do meio de um analógico de toque não faz nada, então um polegar parado não faz seu personagem andar. Desligado por padrão.";
+"For PS Vita and 3DS games. Changes apply right away, also during a game." = "Para jogos de PS Vita e 3DS. As mudanças valem na hora, também durante um jogo.";
+"Connect a controller to see its sticks here." = "Conecte um controle para ver os analógicos dele aqui.";
+"Big screen" = "Tela grande";
+"Small screen" = "Tela pequena";
+"Top screen" = "Tela superior";
+"Left stick dead zone" = "Zona morta do analógico esquerdo";
+"Right stick dead zone" = "Zona morta do analógico direito";
+"Touch stick dead zone" = "Zona morta dos analógicos de toque";
+"Left" = "Esquerdo";
+"Right" = "Direito";
+"Can be cleared" = "Pode ser limpo";
+"Clear cache" = "Limpar cache";
+"Working…" = "Trabalhando…";
+"Cache" = "Cache";
+"Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept." = "Remove shaders compilados, arquivos temporários, cópias de arquivos abertos de outros apps e sobras de instalações interrompidas. Jogos, atualizações, DLC, saves, backups de saves, licenças, chaves, mods, pacotes de texturas e ajustes são mantidos.";
+"Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too." = "Seus jogos e saves são mantidos. Os jogos compilam os shaders de novo, então espere alguns travamentos no começo. Um arquivo que você enviou ao Hinoki de outro app e ainda não importou também é removido.";
+"Clear cache?" = "Limpar cache?";
+"Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "Até dez botões que seguram vários botões do Vita ao mesmo tempo. Um também pode mover um analógico enquanto você o segura: segure para mirar e arraste o mesmo dedo para olhar em volta. Eles aparecem no próximo jogo iniciado; mova e redimensione com Editar layout no menu rápido (HOME).";
+"New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "O modo New 3DS adiciona o C-stick e ZL/ZR e roda jogos exclusivos do New 3DS. Um clock de CPU menor pode acelerar jogos pesados (alguns ficam rápidos demais ou com falhas); maior corrige lentidões que o 3DS de verdade também tinha. Em 100%, jogos feitos para o New 3DS ganham sozinhos um clock mais rápido enquanto o celular tiver folga. Comprimir instalações CIA guarda comprimidos os jogos, atualizações e DLC instalados daqui em diante (rodam igual; a instalação demora mais).";

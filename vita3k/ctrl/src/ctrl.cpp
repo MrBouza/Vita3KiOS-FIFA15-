@@ -25,6 +25,7 @@
 #include <kernel/state.h>
 #include <touch/functions.h>
 #include <util/log.h>
+#include <util/stick_zones.h>
 
 #include <string_view>
 
@@ -299,6 +300,26 @@ static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[
     }
 
     auto &analog_multiplier = emuenv.cfg.controller_analog_multiplier;
+#if defined(VITA3K_PLATFORM_IOS)
+    // Settings › Controls › Sticks: dead zones for real controllers (the touch controls, also a gamepad
+    // to SDL, shape their own pushes)
+    const char *pad_name = SDL_GetGamepadName(controller);
+    if (!pad_name || std::string_view(pad_name) != "Vita3K Touch Controls") {
+        auto &zones = stick_zones::zones();
+        const float full = zones.full_push.load(std::memory_order_relaxed);
+        float lx = axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[0])), 1.0f);
+        float ly = axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[1])), 1.0f);
+        float rx = axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[2])), 1.0f);
+        float ry = axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[3])), 1.0f);
+        stick_zones::apply(lx, ly, zones.left_dead.load(std::memory_order_relaxed), full);
+        stick_zones::apply(rx, ry, zones.right_dead.load(std::memory_order_relaxed), full);
+        axes[0] += std::clamp(lx * analog_multiplier, -1.0f, 1.0f);
+        axes[1] += std::clamp(ly * analog_multiplier, -1.0f, 1.0f);
+        axes[2] += std::clamp(rx * analog_multiplier, -1.0f, 1.0f);
+        axes[3] += std::clamp(ry * analog_multiplier, -1.0f, 1.0f);
+        return;
+    }
+#endif
     axes[0] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[0])), analog_multiplier);
     axes[1] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[1])), analog_multiplier);
     axes[2] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[2])), analog_multiplier);

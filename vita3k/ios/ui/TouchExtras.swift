@@ -7,6 +7,7 @@
 // and macro buttons the player sets up (one button that holds several, optionally steering a stick
 // while held: aim and look around with one thumb).
 
+import GameController
 import SwiftUI
 import UIKit
 
@@ -218,12 +219,71 @@ enum TouchTuning {
         }
     }
 
-    /// A stick push with the dead-zone skip applied (direction kept, at most a full push)
-    static func shaped(_ x: CGFloat, _ y: CGFloat, skip: CGFloat = deadZoneSkip) -> (CGFloat, CGFloat) {
+    /// A touch stick push with the dead zone, then the dead-zone skip applied (direction kept, at most a
+    /// full push). The settings are read once and kept (this runs on every finger movement).
+    static func shaped(_ x: CGFloat, _ y: CGFloat, skip: CGFloat? = nil, dead: CGFloat? = nil) -> (CGFloat, CGFloat) {
+        let tuned = StickZones.current
+        let skip = skip ?? tuned.touchSkip
+        let dead = dead ?? tuned.touchDead
         let length = sqrt(x * x + y * y)
         guard length > 0.001 else { return (0, 0) }
-        let clamped = min(length, 1)
+        var clamped = min(length, 1)
+        if dead > 0 {
+            guard clamped > dead else { return (0, 0) }
+            clamped = (clamped - dead) / (1 - dead)
+        }
         let out = skip > 0 ? skip + (1 - skip) * clamped : clamped
+        return (x / length * out, y / length * out)
+    }
+}
+
+/// Stick dead zones (Settings › Controls › Sticks): for controllers' sticks (a worn stick that drifts on its
+/// own is ignored inside the dead zone; "full push at" reaches the edge sooner) and the touch sticks.
+/// Shared by PS Vita and 3DS games. Kept in memory and read again when a setting changes, so the
+/// per-frame input code never touches UserDefaults.
+struct StickZones {
+    var leftDead: CGFloat = 0
+    var rightDead: CGFloat = 0
+    var fullPush: CGFloat = 1
+    var touchDead: CGFloat = 0
+    var touchSkip: CGFloat = 0
+
+    static let leftKey = "v3k.padDeadZoneLeft", rightKey = "v3k.padDeadZoneRight", fullKey = "v3k.padFullPush"
+    static let touchKey = "v3k.touchStickDeadZone"
+
+    nonisolated(unsafe) private static var cached: StickZones?
+    nonisolated(unsafe) private static var observer: NSObjectProtocol?
+
+    static var current: StickZones {
+        if let cached { return cached }
+        let fresh = read()
+        cached = fresh
+        if observer == nil {
+            observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in
+                cached = nil
+            }
+        }
+        return fresh
+    }
+
+    private static func read() -> StickZones {
+        let d = UserDefaults.standard
+        func value(_ key: String, _ fallback: Double, _ low: Double, _ high: Double) -> CGFloat {
+            CGFloat(min(max(d.object(forKey: key) as? Double ?? fallback, low), high))
+        }
+        return StickZones(leftDead: value(leftKey, 0, 0, 0.5), rightDead: value(rightKey, 0, 0, 0.5),
+                          fullPush: value(fullKey, 1, 0.5, 1), touchDead: value(touchKey, 0, 0, 0.4),
+                          touchSkip: value("v3k.touchDeadZoneSkip", 0, 0, 0.4))
+    }
+
+    /// A controller stick's position with a round dead zone: nothing inside it, then the rest of the
+    /// travel spread from zero to a full push at fullPush (direction kept)
+    static func apply(_ x: CGFloat, _ y: CGFloat, dead: CGFloat, full: CGFloat) -> (CGFloat, CGFloat) {
+        let length = sqrt(x * x + y * y)
+        guard length > 0.0001, length > dead else { return (0, 0) }
+        if dead <= 0 && full >= 1 { return (x, y) }
+        let span = max(full - dead, 0.05)
+        let out = min((length - dead) / span, 1)
         return (x / length * out, y / length * out)
     }
 }
@@ -301,7 +361,7 @@ final class MouseLookStick {
     }
 
     private func output(_ push: CGVector) {
-        let (x, y) = TouchTuning.shaped(push.dx, push.dy, skip: skip)
+        let (x, y) = TouchTuning.shaped(push.dx, push.dy, skip: skip, dead: 0)
         current = CGVector(dx: x, dy: y)
         send(x, y)
     }
@@ -361,7 +421,7 @@ struct TouchMacro: Codable, Identifiable, Equatable {
         }
     }
 
-    static let limit = 4
+    static let limit = 10
     private static let key = "v3k.touchMacros"
 
     static func load() -> [TouchMacro] {
@@ -559,7 +619,7 @@ struct MacroButtonsView: View {
                     }
                 }
             } footer: {
-                Text("Up to four buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME).")
+                Text("Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME).")
             }
         }
         .navigationTitle("Macro buttons")
@@ -722,6 +782,11 @@ struct AdvancedTouchView: View {
                     } label: {
                         Label("Macro buttons", systemImage: "square.grid.2x2")
                     }
+                    NavigationLink {
+                        StickDeadZoneView()
+                    } label: {
+                        Label("Stick dead zones", systemImage: "dot.circle.and.hand.point.up.left.fill")
+                    }
                 }
             }
             Section {
@@ -830,5 +895,138 @@ struct InGameTouchSettingsView: View {
         sheet.modalPresentationStyle = .formSheet
         sheet.overrideUserInterfaceStyle = .dark
         return sheet
+    }
+}
+
+// MARK: - Settings › Controls › Stick dead zones
+
+/// Dead zones for controllers' sticks and the touch sticks, with a live view of what the controller's
+/// sticks send so a drifting stick can be tuned out on the spot. Shared by PS Vita and 3DS games.
+struct StickDeadZoneView: View {
+    /// Opened over a running game: Done closes it
+    var done: (() -> Void)? = nil
+    @AppStorage(StickZones.leftKey) private var leftDead = 0.0
+    @AppStorage(StickZones.rightKey) private var rightDead = 0.0
+    @AppStorage(StickZones.fullKey) private var fullPush = 1.0
+    @AppStorage(StickZones.touchKey) private var touchDead = 0.0
+
+    var body: some View {
+        Form {
+            Section {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+                    StickTester(left: leftDead, right: rightDead, full: fullPush)
+                }
+                .frame(height: 150)
+                .listRowBackground(Color.clear)
+            } footer: {
+                Text("Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts.")
+            }
+            Section {
+                slider("Left stick dead zone", value: $leftDead, range: 0...0.5)
+                slider("Right stick dead zone", value: $rightDead, range: 0...0.5)
+                VStack(alignment: .leading) {
+                    Text(verbatim: L("Full push at") + ": \(Int((fullPush * 100).rounded()))%")
+                    Slider(value: $fullPush, in: 0.5...1, step: 0.05)
+                }
+            } header: {
+                Text("Controller")
+            } footer: {
+                Text("A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there.")
+            }
+            Section {
+                slider("Touch stick dead zone", value: $touchDead, range: 0...0.4)
+            } header: {
+                Text("Touch sticks")
+            } footer: {
+                Text("A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default.")
+            }
+            Section {
+                Button("Back to the defaults", role: .destructive) {
+                    leftDead = 0
+                    rightDead = 0
+                    fullPush = 1
+                    touchDead = 0
+                }
+            } footer: {
+                Text("For PS Vita and 3DS games. Changes apply right away, also during a game.")
+            }
+        }
+        .navigationTitle("Stick dead zones")
+        .toolbar {
+            if let done {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: done)
+                }
+            }
+        }
+    }
+
+    private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: L(title) + ": " + (value.wrappedValue == 0 ? L("Off") : "\(Int((value.wrappedValue * 100).rounded()))%"))
+            Slider(value: value, in: range, step: 0.01)
+        }
+    }
+
+    /// Over a running game (3DS quick menu): a sheet with Done
+    @MainActor
+    static func sheet(closed: @escaping () -> Void) -> UIViewController {
+        let sheet = UIHostingController(rootView: AnyView(EmptyView()))
+        sheet.rootView = AnyView(NavigationStack {
+            StickDeadZoneView(done: { [weak sheet] in sheet?.dismiss(animated: true, completion: closed) })
+        })
+        sheet.modalPresentationStyle = .formSheet
+        sheet.overrideUserInterfaceStyle = .dark
+        sheet.isModalInPresentation = true
+        return sheet
+    }
+}
+
+/// Two circles showing a controller's sticks: raw (faint) and after the dead zones (bright)
+private struct StickTester: View {
+    let left: Double
+    let right: Double
+    let full: Double
+
+    var body: some View {
+        let pad = GCController.current?.extendedGamepad ?? GCController.controllers().first?.extendedGamepad
+        HStack(spacing: 24) {
+            stick(pad.map { CGPoint(x: CGFloat($0.leftThumbstick.xAxis.value), y: CGFloat($0.leftThumbstick.yAxis.value)) },
+                  dead: left, label: "Left")
+            stick(pad.map { CGPoint(x: CGFloat($0.rightThumbstick.xAxis.value), y: CGFloat($0.rightThumbstick.yAxis.value)) },
+                  dead: right, label: "Right")
+        }
+        .frame(maxWidth: .infinity)
+        .overlay {
+            if pad == nil {
+                Text("Connect a controller to see its sticks here.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(8)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    private func stick(_ raw: CGPoint?, dead: Double, label: LocalizedStringKey) -> some View {
+        let size: CGFloat = 120
+        let r = size / 2
+        let point = raw ?? .zero
+        let (sx, sy) = StickZones.apply(point.x, point.y, dead: CGFloat(dead), full: CGFloat(full))
+        return VStack(spacing: 4) {
+            ZStack {
+                Circle().fill(Color.white.opacity(0.06))
+                Circle().stroke(Color.white.opacity(0.25), lineWidth: 1)
+                Circle().stroke(Color.accentColor.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .frame(width: size * CGFloat(full), height: size * CGFloat(full))
+                Circle().fill(Color.red.opacity(0.18))
+                    .frame(width: max(size * CGFloat(dead), 1), height: max(size * CGFloat(dead), 1))
+                Circle().fill(Color.white.opacity(0.35)).frame(width: 10, height: 10)
+                    .offset(x: point.x * r, y: -point.y * r)
+                Circle().fill(Color.accentColor).frame(width: 14, height: 14)
+                    .offset(x: sx * r, y: -sy * r)
+            }
+            .frame(width: size, height: size)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

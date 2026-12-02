@@ -698,3 +698,44 @@
 /* Compression with zstd */
 "Compress smaller" = "Comprimir más";
 "This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "Este juego lo comprimió una versión anterior de Hinoki. «Comprimir más» lo vuelve a comprimir con la compresión más fuerte para que ocupe menos espacio.";
+
+/* 1.7.1: stick dead zones, screen size, cache, macros */
+"Sideways" = "De lado";
+"Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes." = "Pantalla grande: la pantalla grande en Pantalla grande + pantalla pequeña, o las dos pantallas en los diseños lado a lado. Pantalla pequeña: la que está junto a los controles (tócala para intercambiarlas). Los diseños superpuestos de Azahar mantienen sus propios tamaños.";
+"Upright" = "Vertical";
+"With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width." = "Con Diseño vertical en Pantalla superior a todo el ancho. Pantallas más pequeñas dejan más espacio para los controles de abajo; la pantalla táctil también puede crecer hasta todo el ancho.";
+"In a game, the menu's Screen size changes them while you watch." = "En un juego, Tamaño de pantalla del menú los cambia mientras miras.";
+"Reset" = "Restablecer";
+"Screen size" = "Tamaño de pantalla";
+"Enter text" = "Escribe el texto";
+"Stick dead zones" = "Zonas muertas de los sticks";
+"Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts." = "Los sticks de tu mando, en directo: el punto tenue es donde está realmente el stick, el brillante lo que recibe el juego. El anillo interior es la zona muerta, el exterior donde empieza el empuje completo.";
+"Full push at" = "Empuje completo al";
+"Controller" = "Mando";
+"A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there." = "Un stick que se desvía o mueve la cámara solo: sube su zona muerta hasta que el punto brillante se quede en el centro al soltarlo (un 10–15 % para un stick gastado). Empuje completo por debajo del 100 % da el empuje completo antes de que el stick llegue al borde, para sticks que nunca llegan del todo.";
+"Touch sticks" = "Sticks táctiles";
+"A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default." = "Un arrastre pequeño desde el centro de un stick táctil no hace nada, así que un pulgar en reposo no hace caminar a tu personaje. Desactivado por defecto.";
+"For PS Vita and 3DS games. Changes apply right away, also during a game." = "Para juegos de PS Vita y 3DS. Los cambios se aplican al momento, también durante una partida.";
+"Connect a controller to see its sticks here." = "Conecta un mando para ver aquí sus sticks.";
+"Big screen" = "Pantalla grande";
+"Small screen" = "Pantalla pequeña";
+"Top screen" = "Pantalla superior";
+"Left stick dead zone" = "Zona muerta del stick izquierdo";
+"Right stick dead zone" = "Zona muerta del stick derecho";
+"Touch stick dead zone" = "Zona muerta de los sticks táctiles";
+"Left" = "Izquierdo";
+"Right" = "Derecho";
+"Can be cleared" = "Se puede borrar";
+"Clear cache" = "Borrar caché";
+"Working…" = "Trabajando…";
+"Cache" = "Caché";
+"Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept." = "Elimina shaders compilados, archivos temporales, copias de archivos abiertos desde otras apps y restos de instalaciones interrumpidas. Se conservan juegos, actualizaciones, DLC, partidas guardadas, copias de seguridad, licencias, claves, mods, packs de texturas y ajustes.";
+"Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too." = "Tus juegos y partidas se conservan. Los juegos vuelven a compilar sus shaders, así que al principio puede haber tirones. También se elimina un archivo que enviaste a Hinoki desde otra app y aún no has importado.";
+"Clear cache?" = "¿Borrar caché?";
+"Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "Hasta diez botones que mantienen varios botones de Vita a la vez. Uno también puede mover un stick mientras lo mantienes: mantén para apuntar y arrastra el mismo dedo para mirar. Aparecen la próxima vez que empiece un juego; muévelos y cambia su tamaño con Editar diseño en el menú rápido (HOME).";
+"New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "El modo New 3DS añade el C-stick y ZL/ZR y ejecuta juegos exclusivos de New 3DS. Un reloj de CPU más bajo puede acelerar juegos pesados (algunos van demasiado rápido o fallan); uno más alto corrige ralentizaciones que la 3DS real también tenía. Al 100 %, los juegos hechos para New 3DS reciben un reloj más rápido por sí solos mientras el teléfono tenga margen. Comprimir instalaciones CIA guarda comprimidos los juegos, actualizaciones y DLC que se instalen a partir de ahora (funcionan igual; instalar tarda más).";
+"Sticks" = "Sticks";
+"General" = "General";
+"Plugins" = "Plugins";
+"Audio" = "Audio";
+"Mods" = "Mods";

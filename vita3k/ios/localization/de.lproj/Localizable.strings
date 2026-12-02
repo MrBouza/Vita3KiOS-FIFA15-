@@ -674,3 +674,39 @@
 /* Compression with zstd */
 "Compress smaller" = "Stärker komprimieren";
 "This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "Dieses Spiel wurde von einer älteren Hinoki-Version gepackt. „Stärker komprimieren“ packt es mit der stärkeren Komprimierung neu, damit es weniger Platz braucht.";
+
+/* 1.7.1: stick dead zones, screen size, cache, macros */
+"Sideways" = "Quer";
+"Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes." = "Großer Bildschirm: der große Bildschirm bei Großer + kleiner Bildschirm oder beide Bildschirme in den Nebeneinander-Layouts. Kleiner Bildschirm: der neben der Steuerung (antippen zum Tauschen). Azahars Overlay-Layouts behalten ihre eigenen Größen.";
+"Upright" = "Hochkant";
+"With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width." = "Mit dem Hochformat-Layout Oberer Bildschirm volle Breite. Kleinere Bildschirme lassen der Steuerung darunter mehr Platz; der Touchscreen kann auch bis zur vollen Breite wachsen.";
+"In a game, the menu's Screen size changes them while you watch." = "Im Spiel ändert Bildschirmgröße im Menü sie, während du zusiehst.";
+"Reset" = "Zurücksetzen";
+"Screen size" = "Bildschirmgröße";
+"Enter text" = "Text eingeben";
+"Stick dead zones" = "Stick-Totzonen";
+"Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts." = "Die Sticks deines Controllers, live: Der blasse Punkt ist, wo der Stick wirklich steht, der helle, was das Spiel bekommt. Der innere Ring ist die Totzone, der äußere, wo der volle Ausschlag beginnt.";
+"Full push at" = "Voller Ausschlag bei";
+"Controller" = "Controller";
+"A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there." = "Ein Stick, der driftet oder die Kamera von selbst bewegt: Erhöhe seine Totzone, bis der helle Punkt beim Loslassen in der Mitte bleibt (etwa 10–15 % bei einem abgenutzten Stick). Voller Ausschlag unter 100 % gibt den vollen Ausschlag, bevor der Stick den Rand erreicht – für Sticks, die nie ganz dorthin kommen.";
+"Touch sticks" = "Touch-Sticks";
+"A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default." = "Ein kleines Ziehen aus der Mitte eines Touch-Sticks bewirkt nichts, damit ein ruhender Daumen deine Figur nicht laufen lässt. Standardmäßig aus.";
+"For PS Vita and 3DS games. Changes apply right away, also during a game." = "Für PS-Vita- und 3DS-Spiele. Änderungen gelten sofort, auch während eines Spiels.";
+"Connect a controller to see its sticks here." = "Verbinde einen Controller, um hier seine Sticks zu sehen.";
+"Big screen" = "Großer Bildschirm";
+"Small screen" = "Kleiner Bildschirm";
+"Top screen" = "Oberer Bildschirm";
+"Left stick dead zone" = "Totzone linker Stick";
+"Right stick dead zone" = "Totzone rechter Stick";
+"Touch stick dead zone" = "Totzone Touch-Sticks";
+"Left" = "Links";
+"Right" = "Rechts";
+"Can be cleared" = "Kann geleert werden";
+"Clear cache" = "Cache leeren";
+"Working…" = "Wird ausgeführt…";
+"Cache" = "Cache";
+"Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept." = "Entfernt kompilierte Shader, temporäre Dateien, Kopien von Dateien, die aus anderen Apps geöffnet wurden, und Reste abgebrochener Installationen. Spiele, Updates, DLCs, Spielstände, Sicherungen, Lizenzen, Schlüssel, Mods, Texturpakete und Einstellungen bleiben erhalten.";
+"Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too." = "Deine Spiele und Spielstände bleiben erhalten. Spiele kompilieren ihre Shader neu, rechne also anfangs mit Rucklern. Eine Datei, die du aus einer anderen App an Hinoki gesendet und noch nicht importiert hast, wird ebenfalls entfernt.";
+"Clear cache?" = "Cache leeren?";
+"Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "Bis zu zehn Tasten, die mehrere Vita-Tasten gleichzeitig halten. Eine kann beim Halten auch einen Stick steuern: halten zum Zielen und mit demselben Finger ziehen zum Umsehen. Sie erscheinen beim nächsten Spielstart; verschiebe und skaliere sie mit Layout bearbeiten im Schnellmenü (HOME).";
+"New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "Der New-3DS-Modus fügt den C-Stick und ZL/ZR hinzu und startet New-3DS-exklusive Spiele. Ein niedrigerer CPU-Takt kann schwere Spiele beschleunigen (manche laufen dann zu schnell oder haben Fehler); ein höherer behebt Ruckler, die auch der echte 3DS hatte. Bei 100 % bekommen Spiele für den New 3DS von selbst einen höheren Takt, solange das Telefon Luft hat. „CIA-Installationen komprimieren“ speichert ab jetzt installierte Spiele, Updates und DLCs komprimiert (sie laufen gleich; die Installation dauert länger).";

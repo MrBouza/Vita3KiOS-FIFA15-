@@ -21,15 +21,25 @@ struct PreviewApp: App {
         // the simulator says a controller is connected: keep the touch controls on screen
         defaults.set(false, forKey: "n3ds.hideWithController")
         defaults.set(false, forKey: "v3k.touchHideWithController")
-        if scenario.hasPrefix("n3ds") {
+        // "@sizes" on the end of a 3DS scenario: screen sizes other than 100%
+        let sized = scenario.hasSuffix("@sizes")
+        for key in N3DSSettings.screenSizeKeys { defaults.removeObject(forKey: key) }
+        if sized {
+            defaults.set(0.8, forKey: "n3ds.bigScreenSize")
+            defaults.set(1.4, forKey: "n3ds.smallScreenSize")
+            defaults.set(0.75, forKey: "n3ds.portraitTopSize")
+            defaults.set(1.25, forKey: "n3ds.portraitTouchSize")
+        }
+        let scene = sized ? String(scenario.dropLast(6)) : scenario
+        if scene.hasPrefix("n3ds") {
             N3DSGameViewController.layoutPreview = true
             defaults.set(true, forKey: "n3ds.layoutReset3")
             defaults.set(true, forKey: "n3ds.sbsMigrated")
             defaults.set("1", forKey: "n3ds.is_new_3ds")
             // "+classic" on the end: the classic control style (comfort otherwise)
-            let parts = scenario.split(separator: "+")
+            let parts = scene.split(separator: "+")
             defaults.set(parts.count > 1 ? String(parts[1]) : "comfort", forKey: "n3ds.controlStyle")
-            if scenario.hasPrefix("n3ds:") { defaults.set(String(parts[0].dropFirst(5)), forKey: "n3ds.screenLayout") }
+            if scene.hasPrefix("n3ds:") { defaults.set(String(parts[0].dropFirst(5)), forKey: "n3ds.screenLayout") }
         }
     }
 
@@ -61,6 +71,11 @@ struct PreviewApp: App {
             } else if scenario.hasPrefix("setup") {
                 // The first-run setup guide ("setup:<step>")
                 SetupGuideView(startAt: Int(scenario.split(separator: ":").last ?? "") ?? 0).environmentObject(model)
+            } else if scenario == "deadzones" {
+                // Settings › Controls › Stick dead zones
+                NavigationStack { StickDeadZoneView() }
+            } else if scenario == "screensize" {
+                NavigationStack { N3DSScreenSizeView() }
             } else if scenario == "vitamenu" {
                 // the quick menu HOME opens, over the Vita controls
                 VitaPadPreview(openMenu: true).ignoresSafeArea()

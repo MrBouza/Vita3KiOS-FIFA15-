@@ -71,6 +71,11 @@ struct N3DSSettingsView: View {
                     Text("Original size").tag("2")
                 }
                 Toggle("Swap screens", isOn: flag("swap_screen"))
+                NavigationLink {
+                    N3DSScreenSizeView()
+                } label: {
+                    Label("Screen size", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
                 if landscapeLayout == "2" {
                     VStack(alignment: .leading) {
                         Text("Large screen size: \(String(format: "%.1f", Double(current("large_screen_proportion")) ?? 4))×")
@@ -181,7 +186,7 @@ struct N3DSSettingsView: View {
             } header: {
                 Text("System")
             } footer: {
-                Text("New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer).")
+                Text("New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer).")
             }
 
             Section("Audio") {
@@ -225,6 +230,11 @@ struct N3DSSettingsView: View {
                 Picker("Controller A B X Y", selection: $padByLabel) {
                     Text("By position (like a 3DS)").tag(false)
                     Text("By letter (A is A)").tag(true)
+                }
+                NavigationLink {
+                    StickDeadZoneView()
+                } label: {
+                    Label("Stick dead zones", systemImage: "dot.circle.and.hand.point.up.left.fill")
                 }
             } header: {
                 Text("Controls")

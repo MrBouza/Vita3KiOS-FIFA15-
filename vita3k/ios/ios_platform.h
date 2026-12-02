@@ -97,4 +97,7 @@ bool portrait_mode_enabled();
 bool keep_cool_enabled();
 bool native_textures_enabled();
 
+// Settings › Controls › Sticks: copies the controller dead zones into stick_zones (util/stick_zones.h)
+void refresh_stick_zones();
+
 } // namespace ios

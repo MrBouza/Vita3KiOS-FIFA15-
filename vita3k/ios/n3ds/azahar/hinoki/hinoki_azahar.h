@@ -96,6 +96,8 @@ enum azh_event {
     AZH_EVENT_KEYBOARD = 6, // the game wants text (naming, typing): text is the request as JSON, the
                             // answer goes back through azh_keyboard_result. Asked again (with an
                             // "error") when the game doesn't accept the answer. The game keeps running
+    AZH_EVENT_MOTION = 7, // a = 1: the game reads the motion sensors (accelerometer or gyroscope) now,
+                          // 0: it stopped. The phone's sensors need to run only between the two
 };
 typedef void (*azh_event_fn)(void *context, int kind, int a, int b, const char *text);
 bool azh_boot(const char *path, void *layer, int width, int height, float scale, bool portrait,

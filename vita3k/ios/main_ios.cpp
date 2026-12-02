@@ -538,7 +538,7 @@ int main(int argc, char *argv[]) {
                 }
                 ios::cheats::session_ended(*emuenv);
                 ios::extras::session_ended(*emuenv); },
-            .on_frame = [emuenv, cheats_started = false, first_frame_at = uint64_t(0), portrait_open = false]() mutable {
+            .on_frame = [emuenv, cheats_started = false, first_frame_at = uint64_t(0), portrait_open = false, stick_zone_frames = 0]() mutable {
                 if (!cheats_started) {
                     cheats_started = true;
                     ios::cheats::session_started(*emuenv);
@@ -555,6 +555,11 @@ int main(int argc, char *argv[]) {
                         LOG_INFO("Portrait mode available");
                     }
                 }
+                // Settings › Controls › Sticks, changeable from the in-game menu: read again twice a second
+                if (++stick_zone_frames >= 30) {
+                    stick_zone_frames = 0;
+                    ios::refresh_stick_zones();
+                }
                 ios::cheats::frame(*emuenv);
                 ios::extras::frame(*emuenv); },
         };
@@ -562,6 +567,7 @@ int main(int argc, char *argv[]) {
         renderer::vulkan::device_lost_count() = 0;
         renderer::vulkan::on_persistent_device_lost() = +[] { v3k_pad_request_exit(); };
         thermal::keep_cool() = ios::keep_cool_enabled();
+        ios::refresh_stick_zones();
         // read by the renderer when the game starts (PVRTC sampled by the GPU, or decompressed)
         // A game's fix line can turn it off for that game (native-pvrtc=off) or on (native-pvrtc=on)
         const int pvrtc_fix = v3k_game_fix_flag(title_id.c_str(), "native-pvrtc");

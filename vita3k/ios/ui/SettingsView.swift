@@ -583,6 +583,11 @@ struct TouchControlsSection: View {
             } label: {
                 Label("Advanced touch", systemImage: "hand.draw")
             }
+            NavigationLink {
+                StickDeadZoneView()
+            } label: {
+                Label("Stick dead zones", systemImage: "dot.circle.and.hand.point.up.left.fill")
+            }
             Toggle("Hide when a controller is connected", isOn: $hideWithController)
             Toggle("Vibrate on press", isOn: $touchHaptics)
             Toggle(isOn: $tvMode) {

@@ -699,3 +699,39 @@
 /* Compression with zstd */
 "Compress smaller" = "Comprimi di più";
 "This game was packed by an older Hinoki. Compress smaller packs it again with the stronger compression, so it takes less space." = "Questo gioco è stato compresso da una versione precedente di Hinoki. «Comprimi di più» lo comprime di nuovo con la compressione più forte, così occupa meno spazio.";
+
+/* 1.7.1: stick dead zones, screen size, cache, macros */
+"Sideways" = "In orizzontale";
+"Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes." = "Schermo grande: lo schermo grande in Schermo grande + schermo piccolo, o entrambi gli schermi nelle disposizioni affiancate. Schermo piccolo: quello accanto ai controlli (toccalo per scambiarli). Le disposizioni sovrapposte di Azahar mantengono le loro dimensioni.";
+"Upright" = "In verticale";
+"With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width." = "Con la disposizione verticale Schermo superiore a tutta larghezza. Schermi più piccoli lasciano più spazio ai controlli sotto; lo schermo touch può anche crescere fino a tutta la larghezza.";
+"In a game, the menu's Screen size changes them while you watch." = "In gioco, Dimensione schermi nel menu li cambia mentre guardi.";
+"Reset" = "Ripristina";
+"Screen size" = "Dimensione schermi";
+"Enter text" = "Inserisci il testo";
+"Stick dead zones" = "Zone morte delle levette";
+"Your controller's sticks, live: the faint dot is where the stick really is, the bright one what the game gets. The inner ring is the dead zone, the outer one where a full push starts." = "Le levette del tuo controller, in diretta: il punto tenue è dove si trova davvero la levetta, quello brillante ciò che riceve il gioco. L'anello interno è la zona morta, quello esterno dove inizia la spinta completa.";
+"Full push at" = "Spinta completa al";
+"Controller" = "Controller";
+"A stick that drifts or moves the camera on its own: raise its dead zone until the bright dot stays in the middle when you let go (around 10–15% for a worn stick). Full push at under 100% gives a full push before the stick reaches the edge, for sticks that never quite get there." = "Una levetta che va alla deriva o muove la visuale da sola: alza la sua zona morta finché il punto brillante resta al centro quando la lasci (circa 10–15% per una levetta consumata). Spinta completa sotto il 100% dà la spinta completa prima che la levetta arrivi al bordo, per levette che non ci arrivano mai del tutto.";
+"Touch sticks" = "Levette touch";
+"A small drag from the middle of a touch stick does nothing, so a resting thumb doesn't walk your character. Off by default." = "Un piccolo trascinamento dal centro di una levetta touch non fa nulla, così un pollice appoggiato non fa camminare il personaggio. Disattivata di default.";
+"For PS Vita and 3DS games. Changes apply right away, also during a game." = "Per i giochi PS Vita e 3DS. Le modifiche valgono subito, anche durante una partita.";
+"Connect a controller to see its sticks here." = "Collega un controller per vedere qui le sue levette.";
+"Big screen" = "Schermo grande";
+"Small screen" = "Schermo piccolo";
+"Top screen" = "Schermo superiore";
+"Left stick dead zone" = "Zona morta levetta sinistra";
+"Right stick dead zone" = "Zona morta levetta destra";
+"Touch stick dead zone" = "Zona morta levette touch";
+"Left" = "Sinistra";
+"Right" = "Destra";
+"Can be cleared" = "Si può svuotare";
+"Clear cache" = "Svuota cache";
+"Working…" = "In corso…";
+"Cache" = "Cache";
+"Removes compiled shaders, temporary files, copies of files opened from other apps, and leftovers of interrupted installs. Games, updates, DLC, saves, save backups, licenses, keys, mods, texture packs and settings are kept." = "Rimuove shader compilati, file temporanei, copie di file aperti da altre app e resti di installazioni interrotte. Giochi, aggiornamenti, DLC, salvataggi, backup dei salvataggi, licenze, chiavi, mod, pacchetti di texture e impostazioni restano.";
+"Your games and saves are kept. Games compile their shaders again, so expect some stutter at first. A file you sent to Hinoki from another app and haven't imported yet is removed too." = "I tuoi giochi e salvataggi restano. I giochi ricompilano i loro shader, quindi all'inizio aspettati qualche scatto. Viene rimosso anche un file inviato a Hinoki da un'altra app e non ancora importato.";
+"Clear cache?" = "Svuotare la cache?";
+"Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "Fino a dieci tasti che tengono premuti più tasti Vita insieme. Uno può anche muovere una levetta mentre lo tieni: tieni per mirare e trascina lo stesso dito per guardarti intorno. Compaiono dal prossimo avvio di un gioco; spostali e ridimensionali con Modifica disposizione nel menu rapido (HOME).";
+"New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "La modalità New 3DS aggiunge il C-stick e ZL/ZR e avvia i giochi esclusivi New 3DS. Un clock CPU più basso può velocizzare i giochi pesanti (alcuni vanno troppo veloci o hanno glitch); più alto corregge rallentamenti che aveva anche il 3DS vero. Al 100%, i giochi fatti per il New 3DS ricevono da soli un clock più veloce finché il telefono ha margine. Comprimi le installazioni CIA salva compressi giochi, aggiornamenti e DLC installati da ora in poi (funzionano allo stesso modo; l'installazione richiede più tempo).";

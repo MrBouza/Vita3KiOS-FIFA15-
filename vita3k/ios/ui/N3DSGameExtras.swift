@@ -508,3 +508,163 @@ private struct N3DSCheatEditor: View {
         }
     }
 }
+
+// MARK: - Screen size
+
+/// Settings › Nintendo 3DS › Screen size: how big each screen is drawn. Sideways it works in Hinoki's
+/// layouts (big screen + small screen, side by side); upright in the standard upright layout, where
+/// smaller screens leave more room for the controls.
+struct N3DSScreenSizeView: View {
+    @AppStorage("n3ds.bigScreenSize") private var big = 1.0
+    @AppStorage("n3ds.smallScreenSize") private var small = 1.0
+    @AppStorage("n3ds.portraitTopSize") private var portraitTop = 1.0
+    @AppStorage("n3ds.portraitTouchSize") private var portraitTouch = 1.0
+
+    var body: some View {
+        Form {
+            Section {
+                N3DSSizeSlider(title: "Big screen", value: $big, range: 0.5...1)
+                N3DSSizeSlider(title: "Small screen", value: $small, range: 0.5...1.6)
+            } header: {
+                Text("Sideways")
+            } footer: {
+                Text("Big screen: the large screen in Big screen + small screen, or both screens in the side by side layouts. Small screen: the one beside the controls (tap it to swap). Azahar's overlay layouts keep their own sizes.")
+            }
+            Section {
+                N3DSSizeSlider(title: "Top screen", value: $portraitTop, range: 0.5...1)
+                N3DSSizeSlider(title: "Touch screen", value: $portraitTouch, range: 0.5...1.25)
+            } header: {
+                Text("Upright")
+            } footer: {
+                Text("With Portrait layout set to Top screen full width. Smaller screens leave more room for the controls below; the touch screen can also grow to the full width.")
+            }
+            Section {
+                Button("Back to the defaults", role: .destructive) {
+                    big = 1
+                    small = 1
+                    portraitTop = 1
+                    portraitTouch = 1
+                }
+            } footer: {
+                Text("In a game, the menu's Screen size changes them while you watch.")
+            }
+        }
+        .navigationTitle("Screen size")
+    }
+}
+
+private struct N3DSSizeSlider: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: L(title) + ": \(Int((value * 100).rounded()))%")
+            Slider(value: $value, in: range, step: 0.05)
+        }
+    }
+}
+
+/// The in-game Screen size panel: two sliders for the way the phone is held, over the running game so
+/// each change shows at once. Done (or a tap outside) closes it.
+final class N3DSScreenSizePanel: UIView {
+    private let changed: () -> Void
+    private let closed: () -> Void
+    private let card = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterialDark))
+    private var rows: [(key: String, label: UILabel, title: String, slider: UISlider)] = []
+
+    init(portrait: Bool, changed: @escaping () -> Void, closed: @escaping () -> Void) {
+        self.changed = changed
+        self.closed = closed
+        super.init(frame: .zero)
+        backgroundColor = UIColor.black.withAlphaComponent(0.001) // catches taps outside the card
+        card.layer.cornerRadius = 18
+        card.clipsToBounds = true
+        addSubview(card)
+        let specs: [(String, String, Float, Float)] = portrait
+            ? [("n3ds.portraitTopSize", "Top screen", 0.5, 1), ("n3ds.portraitTouchSize", "Touch screen", 0.5, 1.25)]
+            : [("n3ds.bigScreenSize", "Big screen", 0.5, 1), ("n3ds.smallScreenSize", "Small screen", 0.5, 1.6)]
+        for (key, title, low, high) in specs {
+            let label = UILabel()
+            label.textColor = .white
+            label.font = .systemFont(ofSize: 14, weight: .semibold)
+            let slider = UISlider()
+            slider.minimumValue = low
+            slider.maximumValue = high
+            slider.value = Float(UserDefaults.standard.object(forKey: key) as? Double ?? 1)
+            slider.addTarget(self, action: #selector(slid(_:)), for: .valueChanged)
+            card.contentView.addSubview(label)
+            card.contentView.addSubview(slider)
+            rows.append((key, label, title, slider))
+        }
+        let done = UIButton(type: .system)
+        done.setTitle(L("Done"), for: .normal)
+        done.titleLabel?.font = .systemFont(ofSize: 16, weight: .bold)
+        done.tag = 1
+        done.addTarget(self, action: #selector(close), for: .touchUpInside)
+        let reset = UIButton(type: .system)
+        reset.setTitle(L("Reset"), for: .normal)
+        reset.tag = 2
+        reset.addTarget(self, action: #selector(resetSizes), for: .touchUpInside)
+        card.contentView.addSubview(done)
+        card.contentView.addSubview(reset)
+        refreshLabels()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = min(bounds.width - 32, 380)
+        let rowHeight: CGFloat = 58
+        let height = CGFloat(rows.count) * rowHeight + 56
+        // low on the screen, so the screens above stay in view
+        card.frame = CGRect(x: (bounds.width - width) / 2, y: bounds.height - safeAreaInsets.bottom - height - 12, width: width, height: height)
+        for (index, row) in rows.enumerated() {
+            let y = 12 + CGFloat(index) * rowHeight
+            row.label.frame = CGRect(x: 16, y: y, width: width - 32, height: 20)
+            row.slider.frame = CGRect(x: 16, y: y + 22, width: width - 32, height: 30)
+        }
+        let buttonsY = 12 + CGFloat(rows.count) * rowHeight
+        card.contentView.viewWithTag(2)?.frame = CGRect(x: 16, y: buttonsY, width: 90, height: 36)
+        card.contentView.viewWithTag(1)?.frame = CGRect(x: width - 106, y: buttonsY, width: 90, height: 36)
+    }
+
+    private func refreshLabels() {
+        for row in rows {
+            row.label.text = L(row.title) + ": \(Int((row.slider.value * 100).rounded()))%"
+        }
+    }
+
+    @objc private func slid(_ slider: UISlider) {
+        // steps of 5%
+        slider.value = (slider.value * 20).rounded() / 20
+        guard let row = rows.first(where: { $0.slider === slider }) else { return }
+        let value = Double(slider.value)
+        if UserDefaults.standard.object(forKey: row.key) as? Double != value {
+            UserDefaults.standard.set(value, forKey: row.key)
+            changed()
+        }
+        refreshLabels()
+    }
+
+    @objc private func resetSizes() {
+        for row in rows {
+            row.slider.value = 1
+            UserDefaults.standard.set(1.0, forKey: row.key)
+        }
+        refreshLabels()
+        changed()
+    }
+
+    @objc private func close() {
+        removeFromSuperview()
+        closed()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        // a tap outside the card closes it
+        if let point = touches.first?.location(in: self), !card.frame.contains(point) { close() }
+    }
+}
