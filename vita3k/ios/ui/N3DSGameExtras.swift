@@ -7,6 +7,7 @@
 // cheats in azahar/cheats/<title ID>.txt (Gateway format), mods in azahar/load/mods/<title ID>/
 // (romfs/, exefs/, code.ips or code.bps: LayeredFS, read when the game starts).
 
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -698,6 +699,7 @@ struct XdeltaPatcherView: View {
     @State private var progress = 0.0
     @State private var cancel: UnsafeMutablePointer<Int32>?
     @State private var result: URL?
+    @State private var resultHash = ""
     @State private var message: String?
     @AppStorage("v3k.builtInPicker") private var preferBuiltInPicker = false
 
@@ -769,6 +771,16 @@ struct XdeltaPatcherView: View {
                     LabeledContent(result.lastPathComponent) {
                         Text(ByteCountFormatter.string(fromByteCount: fileSize(result), countStyle: .file))
                     }
+                    if !resultHash.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("SHA-256").font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: resultHash)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
+                        Text(verbatim: L("Exact size") + ": " + fileSize(result).formatted() + " " + L("bytes"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button {
                         model.enqueue([result])
                         self.result = nil
@@ -782,7 +794,7 @@ struct XdeltaPatcherView: View {
                 } header: {
                     Text("Patched")
                 } footer: {
-                    Text("Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept).")
+                    Text("Saved in Files › On My iPhone › Hinoki › Patched. If the patch's page lists a SHA-256 or size for the result, it should match (press and hold to copy). If the game is already in your library, adding this one replaces it there (saves are kept).")
                 }
             }
         }
@@ -860,6 +872,50 @@ struct XdeltaPatcherView: View {
         return candidate
     }
 
+    /// The file's 3DS format from its first bytes, and the file renamed to match when its extension doesn't
+    private static func namedForContents(_ url: URL) -> URL {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return url }
+        let head = (try? handle.read(upToCount: 0x104)) ?? Data()
+        try? handle.close()
+        guard head.count >= 4 else { return url }
+        let bytes = [UInt8](head)
+        let magic = { (offset: Int) -> String in
+            offset + 4 <= bytes.count ? String(bytes: bytes[offset..<offset + 4], encoding: .ascii) ?? "" : ""
+        }
+        let kind: String?
+        if magic(0) == "3DSX" {
+            kind = "3dsx"
+        } else if magic(0x100) == "NCSD" {
+            kind = ["cci", "3ds"].contains(url.pathExtension.lowercased()) ? nil : "cci"
+        } else if magic(0x100) == "NCCH" {
+            kind = "cxi"
+        } else if bytes[0] == 0x20, bytes[1] == 0x20, bytes[2] == 0, bytes[3] == 0 {
+            kind = "cia" // CIA header size, 0x2020
+        } else {
+            kind = nil
+        }
+        guard let kind, kind != url.pathExtension.lowercased() else { return url }
+        var renamed = url.deletingPathExtension().appendingPathExtension(kind)
+        var number = 2
+        let stem = url.deletingPathExtension().lastPathComponent
+        while FileManager.default.fileExists(atPath: renamed.path) {
+            renamed = url.deletingLastPathComponent().appendingPathComponent("\(stem) \(number).\(kind)")
+            number += 1
+        }
+        return (try? FileManager.default.moveItem(at: url, to: renamed)) != nil ? renamed : url
+    }
+
+    /// SHA-256 of the patched file, to compare with the one a patch's page gives
+    private static func sha256(_ url: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try? handle.read(upToCount: 4 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     private final class Progress {
         let report: (Double) -> Void
         init(report: @escaping (Double) -> Void) { self.report = report }
@@ -892,12 +948,21 @@ struct XdeltaPatcherView: View {
             }, context, flag, &error)
             Unmanaged<Progress>.fromOpaque(context).release()
             let text = takeString(error)
+            // A patch can turn one kind of file into another (a .cci in, a .cia out): the name follows
+            // what came out, so the library imports it as what it is
+            var final = output
+            var digest = ""
+            if status == 0 {
+                final = Self.namedForContents(output)
+                digest = Self.sha256(final)
+            }
             DispatchQueue.main.async {
                 running = false
                 cancel = nil
                 flag.deallocate()
                 if status == 0 {
-                    result = output
+                    result = final
+                    resultHash = digest
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 } else if text != "Cancelled." {
                     message = text ?? L("The patch couldn't be applied.")

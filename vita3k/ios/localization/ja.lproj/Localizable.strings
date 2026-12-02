@@ -754,10 +754,12 @@
 "Add to the library" = "ライブラリに追加";
 "Share or save to Files…" = "共有またはファイルに保存…";
 "Patched" = "パッチ適用済み";
-"Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept)." = "ファイル › このiPhone内 › Hinoki › Patched に保存しました。ゲームがすでにライブラリにある場合は、これに置き換わります（セーブデータは残ります）。";
+"Saved in Files › On My iPhone › Hinoki › Patched. If the patch's page lists a SHA-256 or size for the result, it should match (press and hold to copy). If the game is already in your library, adding this one replaces it there (saves are kept)." = "ファイル › このiPhone内 › Hinoki › Patched に保存しました。パッチのページに結果の SHA-256 やサイズが書かれていれば、一致するはずです（長押しでコピー）。ゲームがすでにライブラリにある場合は、これに置き換わります（セーブデータは残ります）。";
 "Choose…" = "選択…";
 "The patch couldn't be applied." = "パッチを適用できませんでした。";
 "Patch a game file" = "ゲームファイルにパッチを当てる";
 "Patch a game file (xdelta)" = "ゲームファイルにパッチを当てる（xdelta）";
 "Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library." = "xdelta パッチ（翻訳、修復、強化版など）を元のゲームファイルにスマホ上で直接当てます。パッチを当てたファイルはそのままライブラリに追加できます。";
 "Original file" = "元のファイル";
+"Exact size" = "正確なサイズ";
+"bytes" = "バイト";

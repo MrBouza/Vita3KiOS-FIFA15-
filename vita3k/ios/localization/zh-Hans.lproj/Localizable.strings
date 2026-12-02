@@ -755,10 +755,12 @@
 "Add to the library" = "加入游戏库";
 "Share or save to Files…" = "共享或存储到“文件”…";
 "Patched" = "已打补丁";
-"Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept)." = "已保存到“文件” › 我的 iPhone › Hinoki › Patched。如果游戏已在游戏库中，加入后会替换它（存档保留）。";
+"Saved in Files › On My iPhone › Hinoki › Patched. If the patch's page lists a SHA-256 or size for the result, it should match (press and hold to copy). If the game is already in your library, adding this one replaces it there (saves are kept)." = "已保存到“文件” › 我的 iPhone › Hinoki › Patched。如果补丁页面列出了结果的 SHA-256 或大小，应当一致（长按可复制）。如果游戏已在游戏库中，加入后会替换它（存档保留）。";
 "Choose…" = "选择…";
 "The patch couldn't be applied." = "无法应用补丁。";
 "Patch a game file" = "为游戏文件打补丁";
 "Patch a game file (xdelta)" = "为游戏文件打补丁（xdelta）";
 "Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library." = "在手机上直接把 xdelta 补丁（汉化、修复、增强版等）应用到原始游戏文件。打好补丁的文件可以直接加入游戏库。";
 "Original file" = "原始文件";
+"Exact size" = "确切大小";
+"bytes" = "字节";

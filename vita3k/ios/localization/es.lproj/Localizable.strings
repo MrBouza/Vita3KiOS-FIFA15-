@@ -754,10 +754,12 @@
 "Add to the library" = "Añadir a la biblioteca";
 "Share or save to Files…" = "Compartir o guardar en Archivos…";
 "Patched" = "Parcheado";
-"Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept)." = "Guardado en Archivos › En mi iPhone › Hinoki › Patched. Si el juego ya está en tu biblioteca, este lo sustituye allí (las partidas se conservan).";
+"Saved in Files › On My iPhone › Hinoki › Patched. If the patch's page lists a SHA-256 or size for the result, it should match (press and hold to copy). If the game is already in your library, adding this one replaces it there (saves are kept)." = "Guardado en Archivos › En mi iPhone › Hinoki › Patched. Si la página del parche indica un SHA-256 o un tamaño del resultado, debe coincidir (mantén pulsado para copiar). Si el juego ya está en tu biblioteca, este lo sustituye allí (las partidas se conservan).";
 "Choose…" = "Elegir…";
 "The patch couldn't be applied." = "No se pudo aplicar el parche.";
 "Patch a game file" = "Parchear un archivo de juego";
 "Patch a game file (xdelta)" = "Parchear un archivo de juego (xdelta)";
 "Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library." = "Aplica un parche xdelta (traducciones, restauraciones, versiones mejoradas) al archivo original del juego, en el propio teléfono. El archivo parcheado puede ir directo a la biblioteca.";
 "Original file" = "Archivo original";
+"Exact size" = "Tamaño exacto";
+"bytes" = "bytes";
