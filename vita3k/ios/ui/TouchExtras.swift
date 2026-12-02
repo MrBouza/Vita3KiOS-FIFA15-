@@ -1014,13 +1014,13 @@ private struct StickTester: View {
         let (sx, sy) = StickZones.apply(point.x, point.y, dead: CGFloat(dead), full: CGFloat(full))
         return VStack(spacing: 4) {
             ZStack {
-                Circle().fill(Color.white.opacity(0.06))
-                Circle().stroke(Color.white.opacity(0.25), lineWidth: 1)
+                Circle().fill(Color.primary.opacity(0.06))
+                Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1)
                 Circle().stroke(Color.accentColor.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .frame(width: size * CGFloat(full), height: size * CGFloat(full))
                 Circle().fill(Color.red.opacity(0.18))
                     .frame(width: max(size * CGFloat(dead), 1), height: max(size * CGFloat(dead), 1))
-                Circle().fill(Color.white.opacity(0.35)).frame(width: 10, height: 10)
+                Circle().fill(Color.primary.opacity(0.3)).frame(width: 10, height: 10)
                     .offset(x: point.x * r, y: -point.y * r)
                 Circle().fill(Color.accentColor).frame(width: 14, height: 14)
                     .offset(x: sx * r, y: -sy * r)
