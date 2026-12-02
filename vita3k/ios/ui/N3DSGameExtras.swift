@@ -291,6 +291,12 @@ struct N3DSGameExtrasSections: View {
 
         Section {
             LabeledContent("Installed", value: extras.modSummary.isEmpty ? "None" : extras.modSummary)
+            NavigationLink {
+                ModCatalogView(titleId: app.titleId)
+                    .onDisappear { extras.load() }
+            } label: {
+                Label("Find mods in the catalog", systemImage: "sparkles")
+            }
             Button {
                 extras.pick(.mod)
             } label: {

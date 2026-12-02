@@ -734,3 +734,32 @@
 "Original file" = "Originaldatei";
 "Exact size" = "Genaue Größe";
 "bytes" = "Bytes";
+
+/* mod catalog */
+"Find mods in the catalog" = "Mods im Katalog suchen";
+"The mod catalog couldn't be loaded. Check your connection and try again." = "Der Mod-Katalog konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.";
+"The mod's download couldn't be found. Open its page to get it." = "Der Download des Mods wurde nicht gefunden. Öffne seine Seite, um ihn zu holen.";
+"The download didn't finish:" = "Der Download wurde nicht abgeschlossen:";
+"All" = "Alle";
+"Mods picked by Hinoki for PS Vita and 3DS games, always at their newest version. The ones for games you have install with one tap onto the game's Mods page; check that your copy's region matches." = "Von Hinoki ausgewählte Mods für PS-Vita- und 3DS-Spiele, immer in der neuesten Version. Die für deine Spiele installieren sich mit einem Tipp auf der Mods-Seite des Spiels; achte darauf, dass die Region deiner Kopie passt.";
+"Loading the catalog…" = "Katalog wird geladen…";
+"Try again" = "Erneut versuchen";
+"No mods for this game in the catalog yet." = "Noch keine Mods für dieses Spiel im Katalog.";
+"By" = "Von";
+"Newest version" = "Neueste Version";
+"Released" = "Veröffentlicht";
+"Download" = "Download";
+"Checking the newest version…" = "Neueste Version wird geprüft…";
+"Downloading…" = "Wird heruntergeladen…";
+"You don't have this game (or this version of it) in your library." = "Du hast dieses Spiel (oder diese Version) nicht in deiner Bibliothek.";
+"Open the mod's page" = "Seite des Mods öffnen";
+"Installs onto the Mods page of" = "Wird installiert auf der Mods-Seite von";
+"It loads the next time the game starts. To take it off, remove the mods there." = "Er lädt beim nächsten Spielstart. Zum Entfernen die Mods dort löschen.";
+"Mod catalog" = "Mod-Katalog";
+"The best mods for your PS Vita and 3DS games, one tap to install" = "Die besten Mods für deine PS-Vita- und 3DS-Spiele, mit einem Tipp installiert";
+"For your games" = "Für deine Spiele";
+"For this game" = "Für dieses Spiel";
+"More mods" = "Weitere Mods";
+"For other versions of this game" = "Für andere Versionen dieses Spiels";
+"Install again" = "Neu installieren";
+"System" = "System";

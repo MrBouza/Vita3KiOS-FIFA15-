@@ -548,6 +548,11 @@ struct GameSettingsView: View {
                     }
                 }
             }
+            NavigationLink {
+                ModCatalogView(titleId: app.titleId).environmentObject(model)
+            } label: {
+                Label("Find mods in the catalog", systemImage: "sparkles")
+            }
             Button {
                 zipImport = .mod
                 importing = true

@@ -757,3 +757,31 @@
 "Original file" = "Arquivo original";
 "Exact size" = "Tamanho exato";
 "bytes" = "bytes";
+
+/* mod catalog */
+"Find mods in the catalog" = "Procurar mods no catálogo";
+"The mod catalog couldn't be loaded. Check your connection and try again." = "Não foi possível carregar o catálogo de mods. Verifique a conexão e tente de novo.";
+"The mod's download couldn't be found. Open its page to get it." = "O download do mod não foi encontrado. Abra a página dele para baixar.";
+"The download didn't finish:" = "O download não terminou:";
+"All" = "Todos";
+"Mods picked by Hinoki for PS Vita and 3DS games, always at their newest version. The ones for games you have install with one tap onto the game's Mods page; check that your copy's region matches." = "Mods escolhidos pelo Hinoki para jogos de PS Vita e 3DS, sempre na versão mais recente. Os dos jogos que você tem são instalados com um toque na página Mods do jogo; confira se a região da sua cópia bate.";
+"Loading the catalog…" = "Carregando o catálogo…";
+"Try again" = "Tentar de novo";
+"No mods for this game in the catalog yet." = "Ainda não há mods para este jogo no catálogo.";
+"By" = "Por";
+"Newest version" = "Versão mais recente";
+"Released" = "Lançado";
+"Download" = "Download";
+"Checking the newest version…" = "Verificando a versão mais recente…";
+"Downloading…" = "Baixando…";
+"You don't have this game (or this version of it) in your library." = "Você não tem este jogo (ou esta versão) na biblioteca.";
+"Open the mod's page" = "Abrir a página do mod";
+"Installs onto the Mods page of" = "É instalado na página Mods de";
+"It loads the next time the game starts. To take it off, remove the mods there." = "Ele carrega na próxima vez que o jogo iniciar. Para tirar, remova os mods lá.";
+"Mod catalog" = "Catálogo de mods";
+"The best mods for your PS Vita and 3DS games, one tap to install" = "Os melhores mods para seus jogos de PS Vita e 3DS, instalação com um toque";
+"For your games" = "Para seus jogos";
+"For this game" = "Para este jogo";
+"More mods" = "Mais mods";
+"For other versions of this game" = "Para outras versões deste jogo";
+"Install again" = "Instalar de novo";

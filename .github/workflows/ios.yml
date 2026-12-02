@@ -13,12 +13,14 @@ on:
       - 'dist/altstore/**'
       - 'dist/readme/**'
       - 'dist/game-fixes.txt'
+      - 'dist/mods.json'
   pull_request:
     paths-ignore:
       - '**.md'
       - 'dist/altstore/**'
       - 'dist/readme/**'
       - 'dist/game-fixes.txt'
+      - 'dist/mods.json'
   workflow_dispatch:
     inputs:
       release:

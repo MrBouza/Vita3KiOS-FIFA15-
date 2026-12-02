@@ -764,3 +764,31 @@
 "Original file" = "原始文件";
 "Exact size" = "确切大小";
 "bytes" = "字节";
+
+/* mod catalog */
+"Find mods in the catalog" = "在目录中查找模组";
+"The mod catalog couldn't be loaded. Check your connection and try again." = "无法加载模组目录。请检查网络后重试。";
+"The mod's download couldn't be found. Open its page to get it." = "找不到该模组的下载。请打开它的页面获取。";
+"The download didn't finish:" = "下载未完成：";
+"All" = "全部";
+"Mods picked by Hinoki for PS Vita and 3DS games, always at their newest version. The ones for games you have install with one tap onto the game's Mods page; check that your copy's region matches." = "由 Hinoki 挑选的 PS Vita 和 3DS 游戏模组，始终为最新版本。你拥有的游戏的模组可一键安装到该游戏的“模组”页；请确认你的游戏版本地区相符。";
+"Loading the catalog…" = "正在加载目录…";
+"Try again" = "重试";
+"No mods for this game in the catalog yet." = "目录中还没有这个游戏的模组。";
+"By" = "作者";
+"Newest version" = "最新版本";
+"Released" = "发布日期";
+"Download" = "下载";
+"Checking the newest version…" = "正在检查最新版本…";
+"Downloading…" = "正在下载…";
+"You don't have this game (or this version of it) in your library." = "你的游戏库中没有这个游戏（或这个版本）。";
+"Open the mod's page" = "打开模组页面";
+"Installs onto the Mods page of" = "安装到以下游戏的“模组”页：";
+"It loads the next time the game starts. To take it off, remove the mods there." = "下次启动游戏时加载。要移除，请在那里删除模组。";
+"Mod catalog" = "模组目录";
+"The best mods for your PS Vita and 3DS games, one tap to install" = "适用于你的 PS Vita 和 3DS 游戏的精选模组，一键安装";
+"For your games" = "适用于你的游戏";
+"For this game" = "适用于这个游戏";
+"More mods" = "更多模组";
+"For other versions of this game" = "适用于这个游戏的其他版本";
+"Install again" = "重新安装";

@@ -763,3 +763,31 @@
 "Original file" = "元のファイル";
 "Exact size" = "正確なサイズ";
 "bytes" = "バイト";
+
+/* mod catalog */
+"Find mods in the catalog" = "カタログで Mod を探す";
+"The mod catalog couldn't be loaded. Check your connection and try again." = "Mod カタログを読み込めませんでした。接続を確認してもう一度お試しください。";
+"The mod's download couldn't be found. Open its page to get it." = "Mod のダウンロードが見つかりません。ページを開いて入手してください。";
+"The download didn't finish:" = "ダウンロードが完了しませんでした：";
+"All" = "すべて";
+"Mods picked by Hinoki for PS Vita and 3DS games, always at their newest version. The ones for games you have install with one tap onto the game's Mods page; check that your copy's region matches." = "Hinoki が選んだ PS Vita と 3DS のゲーム向け Mod。常に最新バージョンです。持っているゲームの Mod は、ゲームの「Mod」ページにワンタップでインストールできます。手持ちのソフトの地域が合っているか確認してください。";
+"Loading the catalog…" = "カタログを読み込み中…";
+"Try again" = "再試行";
+"No mods for this game in the catalog yet." = "このゲームの Mod はまだカタログにありません。";
+"By" = "作者";
+"Newest version" = "最新バージョン";
+"Released" = "公開日";
+"Download" = "ダウンロード";
+"Checking the newest version…" = "最新バージョンを確認中…";
+"Downloading…" = "ダウンロード中…";
+"You don't have this game (or this version of it) in your library." = "このゲーム（またはこのバージョン）はライブラリにありません。";
+"Open the mod's page" = "Mod のページを開く";
+"Installs onto the Mods page of" = "インストール先：「Mod」ページ –";
+"It loads the next time the game starts. To take it off, remove the mods there." = "次にゲームを起動したときに読み込まれます。外すには、そこで Mod を削除してください。";
+"Mod catalog" = "Mod カタログ";
+"The best mods for your PS Vita and 3DS games, one tap to install" = "PS Vita と 3DS のゲーム向けの厳選 Mod をワンタップでインストール";
+"For your games" = "持っているゲーム向け";
+"For this game" = "このゲーム向け";
+"More mods" = "その他の Mod";
+"For other versions of this game" = "このゲームの別バージョン向け";
+"Install again" = "再インストール";

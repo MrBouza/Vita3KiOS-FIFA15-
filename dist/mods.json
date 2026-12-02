@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "mods": [
+    {
+      "id": "aat-steam-enhanced",
+      "system": "3ds",
+      "name": "Steam Enhanced",
+      "game": "Phoenix Wright: Ace Attorney Trilogy (US)",
+      "titleIds": ["0004000000138F00"],
+      "author": "Akoi89",
+      "summary": "Brings the Steam release's improvements to the 3DS trilogy. Shows \"Steam Enhanced\" on the title screen when it's loaded.",
+      "repo": "Akoi89/aat-3ds-steam-enhanced",
+      "asset": "LayeredFS\\.zip$",
+      "tags": ["enhancement"]
+    },
+    {
+      "id": "pmd-super-cutsceneless",
+      "system": "3ds",
+      "name": "Cutsceneless Hack",
+      "game": "Pokémon Super Mystery Dungeon (US, EU)",
+      "titleIds": ["0004000000174600", "0004000000174400"],
+      "author": "SBDWolf",
+      "summary": "Cuts the long story cutscenes down so you get to the dungeons faster. Made for speedrunning, nice for replays.",
+      "repo": "SBDWolf/PMD-Super-Cutsceneless-Hack",
+      "asset": "^luma\\.zip$",
+      "tags": ["quality of life"]
+    },
+    {
+      "id": "mm3d-project-restoration",
+      "system": "3ds",
+      "name": "Project Restoration",
+      "game": "The Legend of Zelda: Majora's Mask 3D",
+      "titleIds": ["0004000000125500", "0004000000125600", "0004000000125400"],
+      "author": "leoetlino",
+      "summary": "Undoes many of the remake's changes: Zora swimming, Deku hops, the bosses, the Song of Double Time and more, as on the N64.",
+      "repo": "leoetlino/project-restoration",
+      "page": "https://restoration.zora.re/",
+      "install": false,
+      "notes": "Released as a .7z with folders for each game version. Follow the setup on its page: the files for your version go on the game's Mods page (Add a mod).",
+      "tags": ["restoration"]
+    },
+    {
+      "id": "eve-burst-error-r-en",
+      "system": "vita",
+      "name": "English translation",
+      "game": "EVE burst error R",
+      "titleIds": ["PCSG00817"],
+      "author": "fiksr",
+      "summary": "A complete English translation of the Japan-only remake.",
+      "repo": "fiksr/eve-burst-error-r-vita-english-patch",
+      "asset": "rePatch\\.zip$",
+      "tags": ["translation"]
+    },
+    {
+      "id": "gnosia-en",
+      "system": "vita",
+      "name": "English translation (beta)",
+      "game": "Gnosia",
+      "titleIds": ["PCSG01277"],
+      "author": "fiksr",
+      "summary": "An English translation of the original Vita release of Gnosia. Still in beta.",
+      "repo": "fiksr/gnosia-vita-english-patch",
+      "asset": "rePatch\\.zip$",
+      "prerelease": true,
+      "tags": ["translation"]
+    },
+    {
+      "id": "our-world-is-ended-en",
+      "system": "vita",
+      "name": "English translation (beta)",
+      "game": "Our World Is Ended",
+      "titleIds": ["PCSG01076"],
+      "author": "fiksr",
+      "summary": "An English translation of the Japanese Vita release, with the chapter and ending title cards translated too.",
+      "repo": "fiksr/our-world-is-ended-vita-english-patch",
+      "asset": "rePatch_Full\\.zip$",
+      "prerelease": true,
+      "tags": ["translation"]
+    },
+    {
+      "id": "battride-war-genesis-en",
+      "system": "vita",
+      "name": "English translation",
+      "game": "Kamen Rider: Battride War Genesis",
+      "titleIds": ["PCSG00675"],
+      "author": "irxd",
+      "summary": "An English translation for update 1.02.",
+      "repo": "irxd/battride-vita-en",
+      "install": false,
+      "notes": "Applied to your own decrypted game files with the project's web patcher on a computer; the result goes on the game's Mods page.",
+      "tags": ["translation"]
+    },
+    {
+      "id": "nisekoi-yomeiri-en",
+      "system": "vita",
+      "name": "English translation",
+      "game": "Nisekoi: Yomeiri!?",
+      "titleIds": ["PCSG00397"],
+      "author": "LevelHeadDeveloper",
+      "summary": "An English translation of the Nisekoi visual novel.",
+      "repo": "LevelHeadDeveloper/YomeiriEnglishPatch",
+      "install": false,
+      "notes": "The release on GitHub is an xdelta patch for a decrypted dump; the project's page links a rePatch version, which goes on the game's Mods page.",
+      "tags": ["translation"]
+    }
+  ]
+}

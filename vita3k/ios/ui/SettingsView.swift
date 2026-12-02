@@ -125,6 +125,10 @@ struct SettingsPage: Identifiable {
                     ClearCacheSection()
                 }
             },
+            page("mods", "Mod catalog", "The best mods for your PS Vita and 3DS games, one tap to install", "sparkles", .mint,
+                 "mods mod catalog library download install translation english patch enhancement restoration rom hack layeredfs repatch luma") {
+                AnyView(ModCatalogView())
+            },
             page("cloud", "Cloud saves", "", "icloud.fill", .blue,
                  "icloud drive cloud sync saves backup google drive onedrive dropbox other device ipad") {
                 AnyView(CloudSavesView())
