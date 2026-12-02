@@ -10,7 +10,7 @@ app="$work/Preview.app"
 mkdir -p "$app" "$out"
 
 python3 "$repo/.ci/ui-preview/gen_stubs.py" "$repo/vita3k/ios/bridge/vita3k_bridge.h" "$repo/vita3k/ios/controls/virtual_pad.h" \
-    "$repo/vita3k/ios/ramhelper/ram_helpers.h" "$repo/vita3k/ios/ramhelper/builtin_jit.h" "$repo/vita3k/ios/n3ds/n3ds.h" > "$work/stubs.c"
+    "$repo/vita3k/ios/ramhelper/ram_helpers.h" "$repo/vita3k/ios/ramhelper/builtin_jit.h" "$repo/vita3k/ios/n3ds/n3ds.h" "$repo/vita3k/ios/patcher/xdelta_patch.h" > "$work/stubs.c"
 target=arm64-apple-ios17.4-simulator
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 xcrun --sdk iphonesimulator clang -target "$target" -isysroot "$sdk" -c "$work/stubs.c" -o "$work/stubs.o"
@@ -56,7 +56,7 @@ xcrun simctl boot "$udid" 2> /dev/null || true
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl install "$udid" "$app"
 
-for scenario in ${UI_PREVIEW_SCENARIOS:-home themechange lock many app:PCSA00100 app:PCSA00101 panel:themes panel:settings panel:trophies theme:meadow theme:sunset theme:aurora theme:sakura theme:crimson brand vitapad vitamenu n3ds:hinoki n3ds:sbs n3ds:sbs-top n3ds-portrait n3ds:hinoki+classic n3ds-portrait+classic n3ds:hinoki@sizes n3ds:sbs@sizes n3ds-portrait@sizes deadzones screensize setup setup:3}; do
+for scenario in ${UI_PREVIEW_SCENARIOS:-home themechange lock many app:PCSA00100 app:PCSA00101 panel:themes panel:settings panel:trophies theme:meadow theme:sunset theme:aurora theme:sakura theme:crimson brand vitapad vitamenu n3ds:hinoki n3ds:sbs n3ds:sbs-top n3ds-portrait n3ds:hinoki+classic n3ds-portrait+classic n3ds:hinoki@sizes n3ds:sbs@sizes n3ds-portrait@sizes deadzones screensize xdelta setup setup:3}; do
     xcrun simctl terminate "$udid" org.vita3k.uipreview 2> /dev/null || true
     xcrun simctl launch "$udid" org.vita3k.uipreview -scenario "$scenario" > /dev/null
     sleep "${UI_PREVIEW_WAIT:-5}"

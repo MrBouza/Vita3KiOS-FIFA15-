@@ -74,6 +74,8 @@ struct PreviewApp: App {
             } else if scenario == "deadzones" {
                 // Settings › Controls › Stick dead zones
                 NavigationStack { StickDeadZoneView() }
+            } else if scenario == "xdelta" {
+                NavigationStack { XdeltaPatcherView(model: model) }
             } else if scenario == "screensize" {
                 NavigationStack { N3DSScreenSizeView() }
             } else if scenario == "vitamenu" {

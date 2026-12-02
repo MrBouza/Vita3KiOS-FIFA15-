@@ -739,3 +739,25 @@
 "Clear cache?" = "キャッシュを消去しますか？";
 "Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "複数の Vita ボタンを同時に押せる最大10個のボタン。押している間スティックを操作することもできます：押して構え、同じ指をドラッグして見回します。次にゲームを起動すると表示されます。クイックメニュー（HOME）のレイアウトを編集で移動・サイズ変更できます。";
 "New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "New 3DS モードは C スティックと ZL/ZR を追加し、New 3DS 専用ソフトを動かします。CPU クロックを下げると重いゲームが速くなることがあります（速すぎたり不具合が出るものもあります）。上げると実機の 3DS でもあった処理落ちが直ります。100% のままなら、New 3DS 向けのゲームはスマホに余裕がある間、自動でクロックが上がります。「CIA のインストールを圧縮」をオンにすると、これからインストールするゲーム・更新データ・DLC を圧縮して保存します（動作は同じで、インストールに時間がかかります）。";
+
+/* xdelta patcher */
+"Pick an xdelta patch" = "xdelta パッチを選択";
+"Pick the original file" = "元のファイルを選択";
+"Put the patch (.xdelta, .vcdiff) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "パッチ（.xdelta、.vcdiff）を Hinoki のフォルダ（ファイル App › このiPhone内 › Hinoki › Import）に入れてから、ここで選んでください。";
+"Put the original game file (the one the patch was made for) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "元のゲームファイル（パッチの対象のもの）を Hinoki のフォルダ（ファイル App › このiPhone内 › Hinoki › Import）に入れてから、ここで選んでください。";
+"From Files…" = "ファイルから…";
+"Your 3DS games" = "3DS のゲーム";
+"A patch is made for one exact file: the same game, version and region, in the same form (a .cci and a .cia of the same game are different files). If the patch's page names a file or a checksum, start from that one. Compressed games (.zcci, .zcia) can't be patched: use the original dump." = "パッチは特定の1つのファイル用に作られています：同じゲーム・バージョン・地域で、同じ形式のもの（同じゲームでも .cci と .cia は別のファイルです）。パッチのページにファイル名やチェックサムがあれば、そのファイルから始めてください。圧縮済みのゲーム（.zcci、.zcia）にはパッチを当てられません。元のダンプを使ってください。";
+"Patching…" = "パッチを適用中…";
+"Patch" = "パッチを適用";
+"Adding the patched game to the library. It moves there from the Patched folder (no second copy)." = "パッチを当てたゲームをライブラリに追加しています。Patched フォルダから移動します（コピーは増えません）。";
+"Add to the library" = "ライブラリに追加";
+"Share or save to Files…" = "共有またはファイルに保存…";
+"Patched" = "パッチ適用済み";
+"Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept)." = "ファイル › このiPhone内 › Hinoki › Patched に保存しました。ゲームがすでにライブラリにある場合は、これに置き換わります（セーブデータは残ります）。";
+"Choose…" = "選択…";
+"The patch couldn't be applied." = "パッチを適用できませんでした。";
+"Patch a game file" = "ゲームファイルにパッチを当てる";
+"Patch a game file (xdelta)" = "ゲームファイルにパッチを当てる（xdelta）";
+"Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library." = "xdelta パッチ（翻訳、修復、強化版など）を元のゲームファイルにスマホ上で直接当てます。パッチを当てたファイルはそのままライブラリに追加できます。";
+"Original file" = "元のファイル";

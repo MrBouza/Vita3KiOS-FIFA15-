@@ -728,3 +728,25 @@
 "Clear cache?" = "Vider le cache ?";
 "Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "Jusqu'à dix boutons qui maintiennent plusieurs boutons Vita à la fois. L'un peut aussi diriger un stick pendant que vous le maintenez : maintenez pour viser et faites glisser le même doigt pour regarder autour. Ils apparaissent au prochain lancement d'un jeu ; déplacez-les et redimensionnez-les avec Modifier la disposition dans le menu rapide (HOME).";
 "New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "Le mode New 3DS ajoute le C-stick et ZL/ZR et lance les jeux exclusifs New 3DS. Une horloge CPU plus basse peut accélérer les jeux lourds (certains vont trop vite ou buguent) ; plus haute corrige des ralentissements que la vraie 3DS avait aussi. À 100 %, les jeux faits pour la New 3DS reçoivent d'eux-mêmes une horloge plus rapide tant que le téléphone a de la marge. Compresser les installations CIA stocke compressés les jeux, mises à jour et DLC installés à partir de maintenant (ils fonctionnent pareil ; l'installation prend plus de temps).";
+
+/* xdelta patcher */
+"Pick an xdelta patch" = "Choisir un patch xdelta";
+"Pick the original file" = "Choisir le fichier d'origine";
+"Put the patch (.xdelta, .vcdiff) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "Mettez le patch (.xdelta, .vcdiff) dans le dossier de Hinoki (app Fichiers › Sur mon iPhone › Hinoki › Import), puis choisissez-le ici.";
+"Put the original game file (the one the patch was made for) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "Mettez le fichier d'origine du jeu (celui pour lequel le patch a été fait) dans le dossier de Hinoki (app Fichiers › Sur mon iPhone › Hinoki › Import), puis choisissez-le ici.";
+"From Files…" = "Depuis Fichiers…";
+"Your 3DS games" = "Vos jeux 3DS";
+"A patch is made for one exact file: the same game, version and region, in the same form (a .cci and a .cia of the same game are different files). If the patch's page names a file or a checksum, start from that one. Compressed games (.zcci, .zcia) can't be patched: use the original dump." = "Un patch est fait pour un fichier précis : le même jeu, la même version et la même région, sous la même forme (un .cci et un .cia du même jeu sont des fichiers différents). Si la page du patch indique un fichier ou une somme de contrôle, partez de celui-là. Les jeux compressés (.zcci, .zcia) ne peuvent pas être patchés : utilisez le dump d'origine.";
+"Patching…" = "Application du patch…";
+"Patch" = "Patcher";
+"Adding the patched game to the library. It moves there from the Patched folder (no second copy)." = "Ajout du jeu patché à la bibliothèque. Il y est déplacé depuis le dossier Patched (pas de seconde copie).";
+"Add to the library" = "Ajouter à la bibliothèque";
+"Share or save to Files…" = "Partager ou enregistrer dans Fichiers…";
+"Patched" = "Patché";
+"Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept)." = "Enregistré dans Fichiers › Sur mon iPhone › Hinoki › Patched. Si le jeu est déjà dans votre bibliothèque, celui-ci le remplace (les sauvegardes sont conservées).";
+"Choose…" = "Choisir…";
+"The patch couldn't be applied." = "Le patch n'a pas pu être appliqué.";
+"Patch a game file" = "Patcher un fichier de jeu";
+"Patch a game file (xdelta)" = "Patcher un fichier de jeu (xdelta)";
+"Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library." = "Applique un patch xdelta (traductions, restaurations, versions améliorées) au fichier d'origine du jeu, directement sur le téléphone. Le fichier patché peut aller directement dans la bibliothèque.";
+"Original file" = "Fichier d'origine";

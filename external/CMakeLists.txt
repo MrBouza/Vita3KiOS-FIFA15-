@@ -517,6 +517,59 @@ if(IOS)
 	target_include_directories(hinoki_zstd PUBLIC ${hinoki_zstd_source_SOURCE_DIR}/lib)
 	target_compile_definitions(hinoki_zstd PRIVATE ZSTD_DISABLE_ASM=1)
 	set_target_properties(hinoki_zstd PROPERTIES C_VISIBILITY_PRESET hidden)
+
+	# The xdelta patcher (vita3k/ios/patcher): xdelta3 3.0.11 and the liblzma it needs for patches made
+	# with LZMA secondary compression (the xdelta3 tool's default). Only the library sources, no
+	# programs, no threads.
+	FetchContent_Declare(hinoki_xz_source
+		GIT_REPOSITORY https://github.com/tukaani-project/xz.git
+		GIT_TAG a522a226545730551f7e7c2685fab27cf567746c # v5.8.1
+		SOURCE_SUBDIR do-not-build
+	)
+	FetchContent_Declare(hinoki_xdelta_source
+		GIT_REPOSITORY https://github.com/jmacd/xdelta.git
+		GIT_TAG 81aebf78ae67c29f528088d65743643e5355e3d3 # v3.0.11
+		SOURCE_SUBDIR do-not-build
+	)
+	FetchContent_MakeAvailable(hinoki_xz_source hinoki_xdelta_source)
+	set(HINOKI_XZ ${hinoki_xz_source_SOURCE_DIR}/src)
+	file(GLOB HINOKI_LZMA_SOURCES
+		${HINOKI_XZ}/liblzma/common/*.c
+		${HINOKI_XZ}/liblzma/delta/*.c
+		${HINOKI_XZ}/liblzma/lz/*.c
+		${HINOKI_XZ}/liblzma/lzma/*.c
+	)
+	list(FILTER HINOKI_LZMA_SOURCES EXCLUDE REGEX "(_mt\\.c|outqueue\\.c|hardware_|tablegen)")
+	list(APPEND HINOKI_LZMA_SOURCES
+		${HINOKI_XZ}/liblzma/check/check.c
+		${HINOKI_XZ}/liblzma/check/crc32_fast.c
+		${HINOKI_XZ}/liblzma/check/crc64_fast.c
+		${HINOKI_XZ}/liblzma/check/sha256.c
+		${HINOKI_XZ}/liblzma/rangecoder/price_table.c
+	)
+	add_library(hinoki_lzma STATIC ${HINOKI_LZMA_SOURCES})
+	target_include_directories(hinoki_lzma
+		PUBLIC ${HINOKI_XZ}/liblzma/api
+		PRIVATE ${HINOKI_XZ}/liblzma/common ${HINOKI_XZ}/liblzma/check ${HINOKI_XZ}/liblzma/lz
+			${HINOKI_XZ}/liblzma/rangecoder ${HINOKI_XZ}/liblzma/lzma ${HINOKI_XZ}/liblzma/delta
+			${HINOKI_XZ}/liblzma/simple ${HINOKI_XZ}/common)
+	target_compile_definitions(hinoki_lzma
+		PUBLIC LZMA_API_STATIC
+		PRIVATE HAVE_STDBOOL_H=1 HAVE_STDINT_H=1 HAVE_INTTYPES_H=1 SIZEOF_SIZE_T=8
+			HAVE_CHECK_CRC32=1 HAVE_CHECK_CRC64=1 HAVE_CHECK_SHA256=1
+			HAVE_ENCODER_LZMA1=1 HAVE_ENCODER_LZMA2=1 HAVE_DECODER_LZMA1=1 HAVE_DECODER_LZMA2=1
+			HAVE_ENCODER_DELTA=1 HAVE_DECODER_DELTA=1
+			HAVE_MF_HC3=1 HAVE_MF_HC4=1 HAVE_MF_BT2=1 HAVE_MF_BT3=1 HAVE_MF_BT4=1)
+	set_target_properties(hinoki_lzma PROPERTIES C_VISIBILITY_PRESET hidden)
+
+	add_library(hinoki_xdelta STATIC ${hinoki_xdelta_source_SOURCE_DIR}/xdelta3/xdelta3.c)
+	target_include_directories(hinoki_xdelta PUBLIC ${hinoki_xdelta_source_SOURCE_DIR}/xdelta3)
+	# PUBLIC: xdelta3.h sizes its types from these, so the code using it must see the same
+	target_compile_definitions(hinoki_xdelta PUBLIC XD3_MAIN=0 SECONDARY_LZMA=1 SECONDARY_DJW=1 SECONDARY_FGK=1
+		SIZEOF_SIZE_T=8 SIZEOF_UNSIGNED_LONG_LONG=8 XD3_USE_LARGEFILE64=1)
+	target_compile_options(hinoki_xdelta PRIVATE -w)
+	target_link_libraries(hinoki_xdelta PUBLIC hinoki_lzma)
+	set_target_properties(hinoki_xdelta PROPERTIES C_VISIBILITY_PRESET hidden)
 endif()
 
 file(GLOB LIBATRAC9_SOURCES

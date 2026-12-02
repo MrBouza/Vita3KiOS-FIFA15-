@@ -668,3 +668,241 @@ final class N3DSScreenSizePanel: UIView {
         if let point = touches.first?.location(in: self), !card.frame.contains(point) { close() }
     }
 }
+
+// MARK: - xdelta patcher
+
+/// Settings › Nintendo 3DS › Patch a game file: an xdelta patch (fan translations, restorations,
+/// "enhanced" mods) applied to the original file on the phone. The patched file lands in Hinoki's
+/// folder (Files › Hinoki › Patched), from where it can go into the library or be shared.
+struct XdeltaPatcherView: View {
+    @ObservedObject var model: LibraryModel
+
+    private struct Source: Equatable {
+        let url: URL
+        let name: String
+        /// picked from Files (needs security-scoped access), not a library game
+        let picked: Bool
+    }
+
+    @State private var original: Source?
+    @State private var patch: URL?
+    private struct LibraryFile: Hashable {
+        let title: String
+        let url: URL
+    }
+
+    @State private var libraryFiles: [LibraryFile] = []
+    @State private var choosing: Choosing?
+    @State private var builtInPicker: Choosing?
+    @State private var running = false
+    @State private var progress = 0.0
+    @State private var cancel: UnsafeMutablePointer<Int32>?
+    @State private var result: URL?
+    @State private var message: String?
+    @AppStorage("v3k.builtInPicker") private var preferBuiltInPicker = false
+
+    private enum Choosing: Identifiable {
+        case original, patch
+        var id: Self { self }
+    }
+
+    static var outputFolder: URL {
+        let url = HinokiFilePicker.root.appendingPathComponent("Patched", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Menu {
+                    Button {
+                        pick(.original)
+                    } label: {
+                        Label("From Files…", systemImage: "folder")
+                    }
+                    if !libraryFiles.isEmpty {
+                        Section("Your 3DS games") {
+                            ForEach(libraryFiles, id: \.url) { game in
+                                Button(game.title + " · " + game.url.lastPathComponent) {
+                                    original = Source(url: game.url, name: game.url.lastPathComponent, picked: false)
+                                    result = nil
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    row(title: "Original file", value: original?.name, symbol: "doc")
+                }
+                Button {
+                    pick(.patch)
+                } label: {
+                    row(title: "Patch", value: patch?.lastPathComponent, symbol: "bandage")
+                }
+            } footer: {
+                Text("A patch is made for one exact file: the same game, version and region, in the same form (a .cci and a .cia of the same game are different files). If the patch's page names a file or a checksum, start from that one. Compressed games (.zcci, .zcia) can't be patched: use the original dump.")
+            }
+
+            Section {
+                if running {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ProgressView(value: progress)
+                        HStack {
+                            Text(verbatim: L("Patching…") + " \(Int(progress * 100))%")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Cancel", role: .destructive) { cancel?.pointee = 1 }
+                        }
+                    }
+                } else {
+                    Button {
+                        start()
+                    } label: {
+                        Label("Patch", systemImage: "wand.and.stars")
+                    }
+                    .disabled(original == nil || patch == nil)
+                }
+            }
+
+            if let result {
+                Section {
+                    LabeledContent(result.lastPathComponent) {
+                        Text(ByteCountFormatter.string(fromByteCount: fileSize(result), countStyle: .file))
+                    }
+                    Button {
+                        model.enqueue([result])
+                        self.result = nil
+                        message = L("Adding the patched game to the library. It moves there from the Patched folder (no second copy).")
+                    } label: {
+                        Label("Add to the library", systemImage: "plus.square.on.square")
+                    }
+                    ShareLink(item: result) {
+                        Label("Share or save to Files…", systemImage: "square.and.arrow.up")
+                    }
+                } header: {
+                    Text("Patched")
+                } footer: {
+                    Text("Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept).")
+                }
+            }
+        }
+        .navigationTitle("Patch a game file")
+        .onAppear(perform: findLibraryFiles)
+        .fileImporter(isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
+                      allowedContentTypes: [.item]) { picked in
+            let target = choosing
+            choosing = nil
+            switch picked {
+            case .success(let url): use(url, for: target)
+            case .failure: builtInPicker = target
+            }
+        }
+        .sheet(item: $builtInPicker) { target in
+            HinokiFilePicker(purpose: target == .patch ? .xdelta : .xdeltaSource) { urls in
+                if let url = urls.first { use(url, for: target) }
+            }
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) { message = nil }
+        }
+    }
+
+    private func row(title: LocalizedStringKey, value: String?, symbol: String) -> some View {
+        HStack {
+            Label(title, systemImage: symbol)
+            Spacer()
+            Text(value ?? L("Choose…"))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+    }
+
+    private func pick(_ target: Choosing) {
+        if preferBuiltInPicker { builtInPicker = target } else { choosing = target }
+    }
+
+    private func use(_ url: URL, for target: Choosing?) {
+        result = nil
+        switch target {
+        case .original: original = Source(url: url, name: url.lastPathComponent, picked: true)
+        case .patch: patch = url
+        case nil: break
+        }
+    }
+
+    /// 3DS games kept as plain files (not compressed, not installed), to patch without finding the dump again
+    private func findLibraryFiles() {
+        let patchable: Set<String> = ["3ds", "cci", "cia", "cxi", "3dsx"]
+        libraryFiles = model.apps.filter { $0.category == "3ds" }.compactMap { app in
+            guard let path = takeString(v3k_n3ds_game_path(app.titleId)) else { return nil }
+            let url = URL(fileURLWithPath: path)
+            guard patchable.contains(url.pathExtension.lowercased()), FileManager.default.fileExists(atPath: path) else { return nil }
+            return LibraryFile(title: app.title, url: url)
+        }
+    }
+
+    private func fileSize(_ url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+
+    /// Where the patched file goes: "<original> (patched).<ext>", numbered if it's taken
+    private func outputURL(for original: String) -> URL {
+        let base = (original as NSString).deletingPathExtension
+        let ext = (original as NSString).pathExtension
+        let folder = Self.outputFolder
+        var candidate = folder.appendingPathComponent("\(base) (patched)" + (ext.isEmpty ? "" : ".\(ext)"))
+        var number = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = folder.appendingPathComponent("\(base) (patched \(number))" + (ext.isEmpty ? "" : ".\(ext)"))
+            number += 1
+        }
+        return candidate
+    }
+
+    private final class Progress {
+        let report: (Double) -> Void
+        init(report: @escaping (Double) -> Void) { self.report = report }
+    }
+
+    private func start() {
+        guard let original, let patch, !running else { return }
+        let output = outputURL(for: original.name)
+        let flag = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+        flag.pointee = 0
+        cancel = flag
+        running = true
+        progress = 0
+        result = nil
+        let box = Progress { value in
+            DispatchQueue.main.async { progress = value }
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let sourceAccess = original.picked && original.url.startAccessingSecurityScopedResource()
+            let patchAccess = patch.startAccessingSecurityScopedResource()
+            defer {
+                if sourceAccess { original.url.stopAccessingSecurityScopedResource() }
+                if patchAccess { patch.stopAccessingSecurityScopedResource() }
+            }
+            var error: UnsafeMutablePointer<CChar>?
+            let context = Unmanaged.passRetained(box).toOpaque()
+            let status = v3k_xdelta_apply(original.url.path, patch.path, output.path, { context, done, total in
+                guard let context, total > 0 else { return }
+                Unmanaged<Progress>.fromOpaque(context).takeUnretainedValue().report(Double(done) / Double(total))
+            }, context, flag, &error)
+            Unmanaged<Progress>.fromOpaque(context).release()
+            let text = takeString(error)
+            DispatchQueue.main.async {
+                running = false
+                cancel = nil
+                flag.deallocate()
+                if status == 0 {
+                    result = output
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                } else if text != "Cancelled." {
+                    message = text ?? L("The patch couldn't be applied.")
+                }
+            }
+        }
+    }
+}

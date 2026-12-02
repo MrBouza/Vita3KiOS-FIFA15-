@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 struct HinokiFilePicker: View {
     /// What the picked files are for: shapes the hint and which files are marked as usable
     /// (mod and save also take folders: tick one, or open it and tap "Use this folder")
-    enum Purpose { case install, plugin, keys, mod, save, cheat, patch }
+    enum Purpose { case install, plugin, keys, mod, save, cheat, patch, xdelta, xdeltaSource }
 
     var purpose: Purpose = .install
     let onPick: ([URL]) -> Void
@@ -113,6 +113,8 @@ struct HinokiFilePicker: View {
         case .save: return L("Pick a save")
         case .cheat: return L("Pick a cheat file")
         case .patch: return L("Pick a patch file")
+        case .xdelta: return L("Pick an xdelta patch")
+        case .xdeltaSource: return L("Pick the original file")
         case .install: return L("Pick files")
         }
     }
@@ -133,6 +135,10 @@ struct HinokiFilePicker: View {
             return L("Put the cheat file (3DS: .txt in Azahar / Citra format; Vita: VitaCheat .psv) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
         case .patch:
             return L("Put the patch file (.txt, Vita3K patch format) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
+        case .xdelta:
+            return L("Put the patch (.xdelta, .vcdiff) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
+        case .xdeltaSource:
+            return L("Put the original game file (the one the patch was made for) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
         case .install:
             return "Put games (.vpk, .zip, .pkg, 3DS .3ds/.cci/.cia/.3dsx), firmware (.PUP), licenses (work.bin, .rif, .zrif), plugins or game folders in Hinoki's folder (Files app › On My iPhone › Hinoki, the Import folder is a good spot), then pick them here. Tap a folder to open it; tick it to install everything in it."
         case .plugin:
@@ -252,6 +258,11 @@ struct HinokiFilePicker: View {
                 usable = !isFolder && (ext == "txt" || ext == "psv")
             case .patch:
                 usable = !isFolder && url.pathExtension.lowercased() == "txt"
+            case .xdelta:
+                let ext = url.pathExtension.lowercased()
+                usable = !isFolder && (ext == "xdelta" || ext == "vcdiff" || ext == "xdelta3" || ext == "delta")
+            case .xdeltaSource:
+                usable = !isFolder
             }
             list.append(Entry(url: url, isFolder: isFolder, isGameFolder: isGame && purpose == .install, size: Int64(values?.fileSize ?? 0),
                               usable: purpose == .install ? (usable || isFolder) : usable))

@@ -740,3 +740,25 @@
 "Clear cache?" = "清除缓存？";
 "Up to ten buttons that hold several Vita buttons at once. One can also steer a stick while you hold it: hold to aim and drag the same finger to look around. They appear on screen the next time a game starts; move and resize them with Edit layout in the quick menu (HOME)." = "最多十个可同时按住多个 Vita 按键的按钮。其中一个在按住时还能控制摇杆：按住瞄准，同一根手指拖动环顾四周。下次启动游戏时出现；在快捷菜单（HOME）的编辑布局中移动和调整大小。";
 "New 3DS mode adds the C-stick and ZL/ZR and runs New 3DS-only games. A lower CPU clock can speed up heavy games (some run too fast or glitch); higher fixes slowdowns that the real 3DS also had. At 100%, games made for the New 3DS get a faster clock by themselves while the phone has time to spare. Compress CIA installs stores games, updates and DLC installed from now on in compressed form (they play the same; installing takes longer)." = "New 3DS 模式会加入 C 摇杆和 ZL/ZR，并可运行 New 3DS 专属游戏。降低 CPU 频率可以加快重负载游戏（部分游戏会过快或出错）；提高则可修正真机 3DS 上也存在的掉帧。保持 100% 时，为 New 3DS 制作的游戏会在手机有余力时自动获得更高频率。开启“压缩 CIA 安装”后，此后安装的游戏、更新和 DLC 将以压缩形式保存（运行方式不变，安装耗时更长）。";
+
+/* xdelta patcher */
+"Pick an xdelta patch" = "选择 xdelta 补丁";
+"Pick the original file" = "选择原始文件";
+"Put the patch (.xdelta, .vcdiff) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "把补丁（.xdelta、.vcdiff）放进 Hinoki 的文件夹（“文件”App › 我的 iPhone › Hinoki › Import），再在这里选择。";
+"Put the original game file (the one the patch was made for) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "把原始游戏文件（补丁所针对的那个）放进 Hinoki 的文件夹（“文件”App › 我的 iPhone › Hinoki › Import），再在这里选择。";
+"From Files…" = "从“文件”选择…";
+"Your 3DS games" = "你的 3DS 游戏";
+"A patch is made for one exact file: the same game, version and region, in the same form (a .cci and a .cia of the same game are different files). If the patch's page names a file or a checksum, start from that one. Compressed games (.zcci, .zcia) can't be patched: use the original dump." = "补丁只适用于一个确切的文件：相同的游戏、版本和地区，以及相同的格式（同一游戏的 .cci 和 .cia 是不同的文件）。如果补丁页面注明了文件或校验值，请从那个文件开始。压缩过的游戏（.zcci、.zcia）无法打补丁：请使用原始转储。";
+"Patching…" = "正在打补丁…";
+"Patch" = "打补丁";
+"Adding the patched game to the library. It moves there from the Patched folder (no second copy)." = "正在把打过补丁的游戏加入游戏库。它会从 Patched 文件夹移过去（不会多一份副本）。";
+"Add to the library" = "加入游戏库";
+"Share or save to Files…" = "共享或存储到“文件”…";
+"Patched" = "已打补丁";
+"Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept)." = "已保存到“文件” › 我的 iPhone › Hinoki › Patched。如果游戏已在游戏库中，加入后会替换它（存档保留）。";
+"Choose…" = "选择…";
+"The patch couldn't be applied." = "无法应用补丁。";
+"Patch a game file" = "为游戏文件打补丁";
+"Patch a game file (xdelta)" = "为游戏文件打补丁（xdelta）";
+"Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library." = "在手机上直接把 xdelta 补丁（汉化、修复、增强版等）应用到原始游戏文件。打好补丁的文件可以直接加入游戏库。";
+"Original file" = "原始文件";

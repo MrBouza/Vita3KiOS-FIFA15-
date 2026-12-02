@@ -739,3 +739,25 @@
 "Plugins" = "Plugins";
 "Audio" = "Audio";
 "Mods" = "Mods";
+
+/* xdelta patcher */
+"Pick an xdelta patch" = "Elige un parche xdelta";
+"Pick the original file" = "Elige el archivo original";
+"Put the patch (.xdelta, .vcdiff) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "Pon el parche (.xdelta, .vcdiff) en la carpeta de Hinoki (app Archivos › En mi iPhone › Hinoki › Import) y elígelo aquí.";
+"Put the original game file (the one the patch was made for) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "Pon el archivo original del juego (para el que se hizo el parche) en la carpeta de Hinoki (app Archivos › En mi iPhone › Hinoki › Import) y elígelo aquí.";
+"From Files…" = "Desde Archivos…";
+"Your 3DS games" = "Tus juegos de 3DS";
+"A patch is made for one exact file: the same game, version and region, in the same form (a .cci and a .cia of the same game are different files). If the patch's page names a file or a checksum, start from that one. Compressed games (.zcci, .zcia) can't be patched: use the original dump." = "Un parche se hace para un archivo exacto: el mismo juego, versión y región, en la misma forma (un .cci y un .cia del mismo juego son archivos distintos). Si la página del parche indica un archivo o un checksum, parte de ese. Los juegos comprimidos (.zcci, .zcia) no se pueden parchear: usa el volcado original.";
+"Patching…" = "Parcheando…";
+"Patch" = "Parchear";
+"Adding the patched game to the library. It moves there from the Patched folder (no second copy)." = "Añadiendo el juego parcheado a la biblioteca. Se mueve allí desde la carpeta Patched (sin segunda copia).";
+"Add to the library" = "Añadir a la biblioteca";
+"Share or save to Files…" = "Compartir o guardar en Archivos…";
+"Patched" = "Parcheado";
+"Saved in Files › On My iPhone › Hinoki › Patched. If the game is already in your library, adding this one replaces it there (saves are kept)." = "Guardado en Archivos › En mi iPhone › Hinoki › Patched. Si el juego ya está en tu biblioteca, este lo sustituye allí (las partidas se conservan).";
+"Choose…" = "Elegir…";
+"The patch couldn't be applied." = "No se pudo aplicar el parche.";
+"Patch a game file" = "Parchear un archivo de juego";
+"Patch a game file (xdelta)" = "Parchear un archivo de juego (xdelta)";
+"Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library." = "Aplica un parche xdelta (traducciones, restauraciones, versiones mejoradas) al archivo original del juego, en el propio teléfono. El archivo parcheado puede ir directo a la biblioteca.";
+"Original file" = "Archivo original";

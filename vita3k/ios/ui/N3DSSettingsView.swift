@@ -58,6 +58,16 @@ struct N3DSSettingsView: View {
             keysSection
 
             Section {
+                NavigationLink {
+                    XdeltaPatcherView(model: model)
+                } label: {
+                    Label("Patch a game file (xdelta)", systemImage: "bandage")
+                }
+            } footer: {
+                Text("Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library.")
+            }
+
+            Section {
                 Picker("Landscape layout", selection: Binding(get: { landscapeLayout }, set: {
                     landscapeLayout = $0
                     N3DSSettings.landscapeLayout = $0
