@@ -785,3 +785,11 @@
 "More mods" = "Mais mods";
 "For other versions of this game" = "Para outras versões deste jogo";
 "Install again" = "Instalar de novo";
+
+/* mod catalog patches */
+"Get the patch and open the patcher" = "Baixar o patch e abrir o aplicador";
+"The patch is saved in Files › Hinoki › Patches, and the patcher opens with it: choose the original file, and the result can go into your library." = "O patch fica em Arquivos › Hinoki › Patches e o aplicador abre com ele: escolha o arquivo original, e o resultado pode ir para a biblioteca.";
+"Matches the checksum the patch's makers give" = "Bate com o checksum informado pelos autores do patch";
+"Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "Não bate com o checksum informado pelos autores do patch: o arquivo original provavelmente era outro dump. Não use.";
+"Downloaded" = "Baixado";
+"Patches" = "Patches";

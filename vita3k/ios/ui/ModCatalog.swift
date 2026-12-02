@@ -21,6 +21,14 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
     let repo: String?
     /// which file of a release to download (a regular expression on its name)
     let asset: String?
+    /// one file per region: title ID → the pattern for that region's file (instead of asset)
+    let assets: [String: String]?
+    /// "mod" (the default: unpacked onto the game's Mods page) or "xdelta" (a patch for the game file:
+    /// downloaded, then applied with the patcher)
+    let kind: String?
+    /// xdelta: the SHA-256 the patched file should have, and what the patch must be applied to
+    let resultSHA256: String?
+    let base: String?
     /// a page with its own instructions (the GitHub page otherwise)
     let page: String?
     /// false: no one-tap install (a patch for a prepared file, an archive Hinoki can't open); a link only
@@ -30,7 +38,19 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
     let notes: String?
     let tags: [String]?
 
-    var installable: Bool { install != false && repo != nil && asset != nil }
+    var isPatch: Bool { kind == "xdelta" }
+    var installable: Bool { install != false && repo != nil && (asset != nil || assets != nil) }
+
+    /// The download pattern for one game (its region's file when there is one per region)
+    func pattern(for titleId: String?) -> String? {
+        if let assets {
+            if let titleId, let match = assets.first(where: { $0.key.caseInsensitiveCompare(titleId) == .orderedSame }) {
+                return match.value
+            }
+            return asset
+        }
+        return asset
+    }
 
     var pageURL: URL? {
         if let page, let url = URL(string: page) { return url }
@@ -47,11 +67,21 @@ private struct CatalogFile: Decodable {
 
 /// A mod's newest release on GitHub, and the file to download from it
 struct CatalogRelease: Codable, Equatable {
+    struct File: Codable, Equatable {
+        let name: String
+        let url: URL
+        let size: Int64
+    }
+
     let tag: String
     let date: Date?
-    let assetName: String?
-    let assetURL: URL?
-    let size: Int64
+    let files: [File]
+
+    /// The release's file matching a pattern
+    func file(matching pattern: String?) -> File? {
+        guard let pattern, let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        return files.first { regex.firstMatch(in: $0.name, range: NSRange($0.name.startIndex..., in: $0.name)) != nil }
+    }
 }
 
 /// What the catalog installed, to show "Installed" and "Update"
@@ -173,41 +203,65 @@ final class ModCatalog: ObservableObject {
             release = try? decoder.decode(Release.self, from: data)
         }
         guard let release else { return }
-        let pattern = mod.asset.flatMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
-        let asset = release.assets.first { asset in
-            guard let pattern else { return false }
-            return pattern.firstMatch(in: asset.name, range: NSRange(asset.name.startIndex..., in: asset.name)) != nil
-        }
         let date = release.published_at.flatMap { ISO8601DateFormatter().date(from: $0) }
-        releases[mod.id] = CatalogRelease(tag: release.tag_name, date: date, assetName: asset?.name,
-                                          assetURL: asset?.browser_download_url, size: asset?.size ?? 0)
+        releases[mod.id] = CatalogRelease(tag: release.tag_name, date: date,
+                                          files: release.assets.map { .init(name: $0.name, url: $0.browser_download_url, size: $0.size) })
+    }
+
+    /// Downloads a release file into a folder of Hinoki's (for patches, kept: the patcher uses them)
+    func download(_ mod: CatalogMod, file: CatalogRelease.File, to folder: URL) async throws -> URL {
+        progress[mod.id] = 0
+        defer { progress[mod.id] = nil }
+        let temp = try await Downloader.download(file.url) { [weak self] value in
+            Task { @MainActor in self?.progress[mod.id] = value }
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let destination = folder.appendingPathComponent(file.name)
+        try? FileManager.default.removeItem(at: destination)
+        try FileManager.default.moveItem(at: temp, to: destination)
+        return destination
+    }
+
+    /// An xdelta mod: the patch downloaded into Files › Hinoki › Patches (and remembered as installed
+    /// once the patcher has used it)
+    func fetchPatch(_ mod: CatalogMod, for titleId: String?) async -> (URL?, String?) {
+        await checkRelease(mod)
+        guard let release = releases[mod.id], let file = release.file(matching: mod.pattern(for: titleId)) else {
+            return (nil, L("The mod's download couldn't be found. Open its page to get it."))
+        }
+        do {
+            let folder = HinokiFilePicker.root.appendingPathComponent("Patches", isDirectory: true)
+            let url = try await download(mod, file: file, to: folder)
+            installs[mod.id] = CatalogInstall(tag: release.tag, titleId: titleId ?? "", date: Date())
+            if let data = try? JSONEncoder().encode(installs) {
+                UserDefaults.standard.set(data, forKey: Self.installsKey)
+            }
+            return (url, nil)
+        } catch {
+            return (nil, L("The download didn't finish:") + " " + error.localizedDescription)
+        }
     }
 
     /// Downloads the mod's newest release and puts it on the game's Mods page. Returns what to tell the
     /// player.
     func install(_ mod: CatalogMod, for game: GameApp) async -> String {
         await checkRelease(mod)
-        guard let release = releases[mod.id], let url = release.assetURL else {
+        guard let release = releases[mod.id], let asset = release.file(matching: mod.pattern(for: game.titleId)) else {
             return L("The mod's download couldn't be found. Open its page to get it.")
         }
-        progress[mod.id] = 0
-        defer { progress[mod.id] = nil }
-        let file: URL
+        // named like the release's file, so the importers see a .zip or .7z
+        let named: URL
         do {
-            file = try await Downloader.download(url) { [weak self] value in
-                Task { @MainActor in self?.progress[mod.id] = value }
-            }
+            named = try await download(mod, file: asset,
+                                       to: FileManager.default.temporaryDirectory.appendingPathComponent("mod-\(UUID().uuidString)"))
         } catch {
             return L("The download didn't finish:") + " " + error.localizedDescription
         }
-        // named like the release's file, so the importers see a .zip
-        let named = file.deletingLastPathComponent().appendingPathComponent(release.assetName ?? url.lastPathComponent)
-        try? FileManager.default.removeItem(at: named)
-        try? FileManager.default.moveItem(at: file, to: named)
-        defer { try? FileManager.default.removeItem(at: named) }
+        defer { try? FileManager.default.removeItem(at: named.deletingLastPathComponent()) }
+        progress[mod.id] = 1
+        defer { progress[mod.id] = nil }
 
         // (unpacking: the bar stays full meanwhile)
-        progress[mod.id] = 1
         var message: String
         var ok: Bool
         if mod.system == "3ds" {
@@ -403,10 +457,14 @@ struct ModDetailView: View {
     @ObservedObject private var catalog = ModCatalog.shared
     let mod: CatalogMod
     @State private var message: String?
+    /// xdelta: the downloaded patch, opening the patcher
+    @State private var patch: URL?
+    @State private var showPatcher = false
 
     var body: some View {
         let game = catalog.game(for: mod, in: model.apps)
         let release = catalog.releases[mod.id]
+        let file = release?.file(matching: mod.pattern(for: game?.titleId))
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
@@ -417,6 +475,14 @@ struct ModDetailView: View {
                     }
                 }
                 Text(mod.summary)
+                if let base = mod.base {
+                    Label {
+                        Text(verbatim: L("Patches") + ": " + base)
+                    } icon: {
+                        Image(systemName: "doc.badge.gearshape")
+                    }
+                    .font(.footnote)
+                }
                 if let notes = mod.notes {
                     Text(notes).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -428,14 +494,14 @@ struct ModDetailView: View {
                     if let date = release.date {
                         LabeledContent("Released", value: date.formatted(date: .abbreviated, time: .omitted))
                     }
-                    if release.size > 0 {
-                        LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: release.size, countStyle: .file))
+                    if let file, file.size > 0 {
+                        LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))
                     }
                 } else if mod.repo != nil {
                     HStack { ProgressView(); Text("Checking the newest version…").foregroundStyle(.secondary) }
                 }
                 if let installed = catalog.installs[mod.id] {
-                    LabeledContent("Installed", value: installed.tag)
+                    LabeledContent(mod.isPatch ? "Downloaded" : "Installed", value: installed.tag)
                 }
             }
 
@@ -445,6 +511,21 @@ struct ModDetailView: View {
                         ProgressView(value: value)
                         Text(verbatim: L("Downloading…") + " \(Int(value * 100))%").font(.footnote).foregroundStyle(.secondary)
                     }
+                } else if mod.installable && mod.isPatch {
+                    Button {
+                        Task {
+                            let (url, problem) = await catalog.fetchPatch(mod, for: game?.titleId)
+                            if let url {
+                                patch = url
+                                showPatcher = true
+                            } else {
+                                message = problem
+                            }
+                        }
+                    } label: {
+                        Label("Get the patch and open the patcher", systemImage: "bandage.fill")
+                    }
+                    .disabled(release != nil && file == nil)
                 } else if mod.installable {
                     if let game {
                         Button {
@@ -453,7 +534,7 @@ struct ModDetailView: View {
                             Label(L(catalog.hasUpdate(mod) ? "Update" : (catalog.installs[mod.id] != nil ? "Install again" : "Install")),
                                   systemImage: "arrow.down.circle.fill")
                         }
-                        .disabled(release?.assetURL == nil)
+                        .disabled(release != nil && file == nil)
                     } else {
                         Text("You don't have this game (or this version of it) in your library.").foregroundStyle(.secondary)
                     }
@@ -464,13 +545,18 @@ struct ModDetailView: View {
                     }
                 }
             } footer: {
-                if mod.installable, let game {
+                if mod.installable && mod.isPatch {
+                    Text("The patch is saved in Files › Hinoki › Patches, and the patcher opens with it: choose the original file, and the result can go into your library.")
+                } else if mod.installable, let game {
                     Text(verbatim: L("Installs onto the Mods page of") + " " + game.title + " (" + game.titleId + "). " + L("It loads the next time the game starts. To take it off, remove the mods there."))
                 }
             }
         }
         .navigationTitle(mod.name)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showPatcher) {
+            XdeltaPatcherView(model: model, initialPatch: patch, expectedSHA256: mod.resultSHA256)
+        }
         .task { await catalog.checkRelease(mod) }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) { message = nil }

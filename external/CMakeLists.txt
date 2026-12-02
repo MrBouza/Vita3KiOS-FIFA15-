@@ -570,6 +570,26 @@ if(IOS)
 	target_compile_options(hinoki_xdelta PRIVATE -w)
 	target_link_libraries(hinoki_xdelta PUBLIC hinoki_lzma)
 	set_target_properties(hinoki_xdelta PROPERTIES C_VISIBILITY_PRESET hidden)
+
+	# .7z unpacking (vita3k/ios/patcher/archive_7z.cpp): the 7-Zip project's C decoder, as its own
+	# 7zDec example builds it
+	FetchContent_Declare(hinoki_7zip_source
+		GIT_REPOSITORY https://github.com/ip7z/7zip.git
+		GIT_TAG 5e96a8279489832924056b1fa82f29d5837c9469 # 25.01
+		SOURCE_SUBDIR do-not-build
+	)
+	FetchContent_MakeAvailable(hinoki_7zip_source)
+	set(HINOKI_7Z ${hinoki_7zip_source_SOURCE_DIR}/C)
+	set(HINOKI_7Z_SOURCES)
+	foreach(name 7zAlloc 7zArcIn 7zBuf 7zBuf2 7zCrc 7zCrcOpt 7zDec 7zFile 7zStream Bcj2 Bra Bra86 BraIA64
+			CpuArch Delta Lzma2Dec LzmaDec Ppmd7 Ppmd7Dec)
+		list(APPEND HINOKI_7Z_SOURCES ${HINOKI_7Z}/${name}.c)
+	endforeach()
+	add_library(hinoki_7z STATIC ${HINOKI_7Z_SOURCES})
+	target_include_directories(hinoki_7z PUBLIC ${HINOKI_7Z})
+	target_compile_definitions(hinoki_7z PRIVATE Z7_PPMD_SUPPORT Z7_EXTRACT_ONLY)
+	target_compile_options(hinoki_7z PRIVATE -w)
+	set_target_properties(hinoki_7z PROPERTIES C_VISIBILITY_PRESET hidden)
 endif()
 
 file(GLOB LIBATRAC9_SOURCES

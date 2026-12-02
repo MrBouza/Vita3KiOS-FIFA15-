@@ -124,6 +124,12 @@ final class N3DSExtrasModel: ObservableObject {
             let problem = takeString(text) ?? ""
             guard ok else { return problem.isEmpty ? "That zip couldn't be read." : problem }
             source = work
+        } else if ext == "7z" || v3k_is_7z(picked.path) {
+            var text: UnsafeMutablePointer<CChar>?
+            let ok = v3k_un7z(picked.path, work.path, &text)
+            let problem = takeString(text) ?? ""
+            guard ok else { return problem.isEmpty ? "That .7z couldn't be read." : problem }
+            source = work
         }
         guard let root = Self.modRoot(in: source, titleId: app.titleId) else {
             return "No mod found there: a 3DS mod has a romfs or exefs folder (or code.ips / code.bps)."
@@ -683,6 +689,9 @@ final class N3DSScreenSizePanel: UIView {
 /// folder (Files › Hinoki › Patched), from where it can go into the library or be shared.
 struct XdeltaPatcherView: View {
     @ObservedObject var model: LibraryModel
+    /// from the mod catalog: the patch already downloaded, and the SHA-256 the result should have
+    var initialPatch: URL? = nil
+    var expectedSHA256: String? = nil
 
     private struct Source: Equatable {
         let url: URL
@@ -784,6 +793,15 @@ struct XdeltaPatcherView: View {
                                 .font(.system(.caption, design: .monospaced))
                                 .textSelection(.enabled)
                         }
+                        if let expected = expectedSHA256?.lowercased(), !expected.isEmpty {
+                            if expected == resultHash.lowercased() {
+                                Label("Matches the checksum the patch's makers give", systemImage: "checkmark.seal.fill")
+                                    .foregroundStyle(.green)
+                            } else {
+                                Label("Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it.", systemImage: "xmark.octagon.fill")
+                                    .foregroundStyle(.red)
+                            }
+                        }
                         Text(verbatim: L("Exact size") + ": " + fileSize(result).formatted() + " " + L("bytes"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -805,7 +823,10 @@ struct XdeltaPatcherView: View {
             }
         }
         .navigationTitle("Patch a game file")
-        .onAppear(perform: findLibraryFiles)
+        .onAppear {
+            findLibraryFiles()
+            if patch == nil, let initialPatch { patch = initialPatch }
+        }
         .fileImporter(isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
                       allowedContentTypes: [.item]) { picked in
             let target = choosing

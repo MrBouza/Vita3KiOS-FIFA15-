@@ -6,102 +6,314 @@
       "system": "3ds",
       "name": "Steam Enhanced",
       "game": "Phoenix Wright: Ace Attorney Trilogy (US)",
-      "titleIds": ["0004000000138F00"],
+      "titleIds": [
+        "0004000000138F00"
+      ],
       "author": "Akoi89",
       "summary": "Brings the Steam release's improvements to the 3DS trilogy. Shows \"Steam Enhanced\" on the title screen when it's loaded.",
       "repo": "Akoi89/aat-3ds-steam-enhanced",
       "asset": "LayeredFS\\.zip$",
-      "tags": ["enhancement"]
+      "tags": [
+        "enhancement"
+      ]
     },
     {
       "id": "pmd-super-cutsceneless",
       "system": "3ds",
       "name": "Cutsceneless Hack",
       "game": "Pokémon Super Mystery Dungeon (US, EU)",
-      "titleIds": ["0004000000174600", "0004000000174400"],
+      "titleIds": [
+        "0004000000174600",
+        "0004000000174400"
+      ],
       "author": "SBDWolf",
       "summary": "Cuts the long story cutscenes down so you get to the dungeons faster. Made for speedrunning, nice for replays.",
       "repo": "SBDWolf/PMD-Super-Cutsceneless-Hack",
       "asset": "^luma\\.zip$",
-      "tags": ["quality of life"]
+      "tags": [
+        "quality of life"
+      ]
     },
     {
       "id": "mm3d-project-restoration",
       "system": "3ds",
       "name": "Project Restoration",
       "game": "The Legend of Zelda: Majora's Mask 3D",
-      "titleIds": ["0004000000125500", "0004000000125600", "0004000000125400"],
+      "titleIds": [
+        "0004000000125500",
+        "0004000000125600",
+        "0004000000125400"
+      ],
       "author": "leoetlino",
       "summary": "Undoes many of the remake's changes: Zora swimming, Deku hops, the bosses, the Song of Double Time and more, as on the N64.",
       "repo": "leoetlino/project-restoration",
       "page": "https://restoration.zora.re/",
       "install": false,
       "notes": "Released as a .7z with folders for each game version. Follow the setup on its page: the files for your version go on the game's Mods page (Add a mod).",
-      "tags": ["restoration"]
+      "tags": [
+        "restoration"
+      ]
+    },
+    {
+      "id": "mc3ds-modern",
+      "system": "3ds",
+      "name": "Modernization MegaPack",
+      "game": "Minecraft: New Nintendo 3DS Edition",
+      "titleIds": [
+        "00040000001B8700",
+        "000400000017CA00",
+        "000400000017FD00"
+      ],
+      "author": "wyndchyme",
+      "summary": "Modernizes the game: post-1.14 textures throughout, a new look for the UI and icons, the original Minecraft font back, and more.",
+      "repo": "wyndchyme/mc3ds-modern",
+      "assets": {
+        "00040000001B8700": "USA\\.zip$",
+        "000400000017CA00": "EUR\\.zip$",
+        "000400000017FD00": "JPN\\.zip$"
+      },
+      "notes": "Needs the game's update 1.9.19 installed. The Classic texture pack needs the DLC. The pack's optional plugin part is for Luma on a real 3DS and isn't used here.",
+      "tags": [
+        "textures",
+        "enhancement"
+      ]
+    },
+    {
+      "id": "puyo-puyo-tetris-en",
+      "system": "3ds",
+      "name": "English translation",
+      "game": "Puyo Puyo Tetris (Japan)",
+      "titleIds": [
+        "0004000000101200"
+      ],
+      "author": "Akoi89",
+      "summary": "Sega's official English text and voices carried onto the Japanese 3DS release.",
+      "repo": "Akoi89/puyopuyotetris-3ds-english-patch",
+      "asset": "^PuyoPuyoTetris-LayeredFS\\.zip$",
+      "notes": "The page also has a Japanese-voices version and patched DLC; install the game's Japanese update before playing.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "saiki-k-en",
+      "system": "3ds",
+      "kind": "xdelta",
+      "name": "English translation",
+      "game": "The Disastrous Life of Saiki K.: Shijou Saidai no Psi Nan (Japan)",
+      "titleIds": [
+        "00040000001A0D00"
+      ],
+      "author": "omarxi",
+      "summary": "A full English translation: quests, menus and system text.",
+      "repo": "omarxi/saiki-k-historys-greatest-disaster-en",
+      "asset": "\\.xdelta$",
+      "base": "a decrypted .3ds of the Japanese game",
+      "resultSHA256": "47882bb391e00779f51098a7a33caf46465b1c006d48f2abaae28f24a7419dd6",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "rocket-slime-3ds-en",
+      "system": "3ds",
+      "kind": "xdelta",
+      "name": "English translation (fix-up)",
+      "game": "Slime MoriMori Dragon Quest 3 (Rocket Slime 3DS, Japan)",
+      "titleIds": [
+        "000400000005C300"
+      ],
+      "author": "Akoi89 (on Team Rocket Slime's translation)",
+      "summary": "The fan English translation of the 3DS Rocket Slime, with fixes on top.",
+      "repo": "Akoi89/rocketslime-3ds-english-fixup",
+      "asset": "fixup\\d+\\.xdelta$",
+      "base": "a decrypted .cci of the Japanese game, 393,957,376 bytes (made with Batch CIA 3DS Decryptor)",
+      "resultSHA256": "0bcba4cd443993b71238204142f549c9ee6649aa3799b1a5d08e9a5d6e878dce",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "dqxi-3ds-en",
+      "system": "3ds",
+      "name": "English patch",
+      "game": "Dragon Quest XI (3DS, Japan)",
+      "titleIds": [
+        "0004000000199200"
+      ],
+      "author": "Exhilo62",
+      "summary": "An unofficial English patch for the Japanese 3DS Dragon Quest XI, with an optional HD texture pack for emulators.",
+      "repo": "Exhilo62/DQXI-3DS-English-Patch",
+      "install": false,
+      "notes": "Made with the project's own patcher (Windows, Linux, macOS or Android) from a decrypted Japanese copy; the patched game it makes can then be imported.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "tgaa-3ds-en",
+      "system": "3ds",
+      "name": "English (official text and voices)",
+      "game": "Dai Gyakuten Saiban 1 & 2 (The Great Ace Attorney, Japan)",
+      "titleIds": [],
+      "author": "Akoi89",
+      "summary": "Capcom's official English text, voices and art from The Great Ace Attorney Chronicles, on the Japanese 3DS games, DLC included.",
+      "repo": "Akoi89/tgaa-3ds-english-patch",
+      "install": false,
+      "notes": "Several parts (base, update and DLC for each game): follow the README on its page. The patches apply with Hinoki's patcher; the .cia files install from the library's + button.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "dqmj3p-en",
+      "system": "3ds",
+      "name": "English translation (fixed)",
+      "game": "Dragon Quest Monsters: Joker 3 Professional (Japan)",
+      "titleIds": [],
+      "author": "Akoi89",
+      "summary": "A corrected rebuild of the 2021 fan English translation.",
+      "repo": "Akoi89/DQMJ3P-english-fixed",
+      "install": false,
+      "notes": "Two patches, one for the game and one for its update: apply each with Hinoki's patcher as its page explains.",
+      "tags": [
+        "translation"
+      ]
     },
     {
       "id": "eve-burst-error-r-en",
       "system": "vita",
       "name": "English translation",
       "game": "EVE burst error R",
-      "titleIds": ["PCSG00817"],
+      "titleIds": [
+        "PCSG00817"
+      ],
       "author": "fiksr",
       "summary": "A complete English translation of the Japan-only remake.",
       "repo": "fiksr/eve-burst-error-r-vita-english-patch",
       "asset": "rePatch\\.zip$",
-      "tags": ["translation"]
+      "tags": [
+        "translation"
+      ]
     },
     {
       "id": "gnosia-en",
       "system": "vita",
       "name": "English translation (beta)",
       "game": "Gnosia",
-      "titleIds": ["PCSG01277"],
+      "titleIds": [
+        "PCSG01277"
+      ],
       "author": "fiksr",
       "summary": "An English translation of the original Vita release of Gnosia. Still in beta.",
       "repo": "fiksr/gnosia-vita-english-patch",
       "asset": "rePatch\\.zip$",
       "prerelease": true,
-      "tags": ["translation"]
+      "tags": [
+        "translation"
+      ]
     },
     {
       "id": "our-world-is-ended-en",
       "system": "vita",
       "name": "English translation (beta)",
       "game": "Our World Is Ended",
-      "titleIds": ["PCSG01076"],
+      "titleIds": [
+        "PCSG01076"
+      ],
       "author": "fiksr",
       "summary": "An English translation of the Japanese Vita release, with the chapter and ending title cards translated too.",
       "repo": "fiksr/our-world-is-ended-vita-english-patch",
       "asset": "rePatch_Full\\.zip$",
       "prerelease": true,
-      "tags": ["translation"]
+      "tags": [
+        "translation"
+      ]
     },
     {
       "id": "battride-war-genesis-en",
       "system": "vita",
       "name": "English translation",
       "game": "Kamen Rider: Battride War Genesis",
-      "titleIds": ["PCSG00675"],
+      "titleIds": [
+        "PCSG00675"
+      ],
       "author": "irxd",
       "summary": "An English translation for update 1.02.",
       "repo": "irxd/battride-vita-en",
       "install": false,
       "notes": "Applied to your own decrypted game files with the project's web patcher on a computer; the result goes on the game's Mods page.",
-      "tags": ["translation"]
+      "tags": [
+        "translation"
+      ]
     },
     {
       "id": "nisekoi-yomeiri-en",
       "system": "vita",
       "name": "English translation",
       "game": "Nisekoi: Yomeiri!?",
-      "titleIds": ["PCSG00397"],
+      "titleIds": [
+        "PCSG00397"
+      ],
       "author": "LevelHeadDeveloper",
       "summary": "An English translation of the Nisekoi visual novel.",
       "repo": "LevelHeadDeveloper/YomeiriEnglishPatch",
       "install": false,
       "notes": "The release on GitHub is an xdelta patch for a decrypted dump; the project's page links a rePatch version, which goes on the game's Mods page.",
-      "tags": ["translation"]
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "desire-remaster-en",
+      "system": "vita",
+      "name": "English translation",
+      "game": "DESIRE remaster ver.",
+      "titleIds": [
+        "PCSG00959"
+      ],
+      "author": "fiksr",
+      "summary": "An English translation of the Vita remaster.",
+      "repo": "fiksr/desire-remaster-vita-english-patch",
+      "asset": "data1_rePatch\\.zip$",
+      "notes": "For the game's update 1.01 (install the update first).",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "tokyo-ghoul-jail-en",
+      "system": "vita",
+      "name": "English translation",
+      "game": "Tokyo Ghoul: Jail",
+      "titleIds": [
+        "PCSG00615"
+      ],
+      "author": "AshnageNarnesfugen",
+      "summary": "An English fan translation for version 1.00 of the Japanese release.",
+      "repo": "AshnageNarnesfugen/tokyo-ghoul-jail-english",
+      "install": false,
+      "notes": "Applied to the game's files with the included script on a computer; the result goes on the game's Mods page.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "cross-ange-en",
+      "system": "vita",
+      "name": "English translation",
+      "game": "Cross Ange: Rondo of Angel and Dragon",
+      "titleIds": [
+        "PCSG00597"
+      ],
+      "author": "retro-trans",
+      "summary": "An English translation of the Japanese Vita release (v1.00).",
+      "repo": "retro-trans/Cross-Ange",
+      "install": false,
+      "notes": "Applied with the project's Retro Trans Tools or xdelta patches on a computer; see its page.",
+      "tags": [
+        "translation"
+      ]
     }
   ]
 }

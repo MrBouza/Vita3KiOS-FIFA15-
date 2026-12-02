@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include "vita3k_bridge.h"
+#include "../patcher/archive_7z.h"
 
 #include "../cheats.h"
 #include "../controls/virtual_pad.h"
@@ -2190,6 +2191,23 @@ char *v3k_mod_info_json(const char *title_id) {
 }
 
 bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) {
+    // A .7z: unpacked to a temporary folder, which is then installed like a folder
+    if (zip_path && v3k_is_7z(zip_path)) {
+        std::error_code temp_ec;
+        const fs::path unpacked = fs::temp_directory_path(temp_ec) / fmt::format("vita-mod-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+        char *problem = nullptr;
+        if (!v3k_un7z(zip_path, fs_utils::path_to_utf8(unpacked).c_str(), &problem)) {
+            const std::string text = problem ? problem : "That .7z couldn't be read.";
+            std::free(problem);
+            fs::remove_all(unpacked, temp_ec);
+            if (message)
+                *message = dup_string(text);
+            return false;
+        }
+        const bool ok = v3k_import_mod(title_id, fs_utils::path_to_utf8(unpacked).c_str(), message);
+        fs::remove_all(unpacked, temp_ec);
+        return ok;
+    }
     auto *emuenv = ios::get_emuenv();
     const auto result = [&](bool ok, const std::string &text) {
         if (message)

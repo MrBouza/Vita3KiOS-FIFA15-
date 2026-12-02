@@ -70,6 +70,8 @@ add_executable(vita3k MACOSX_BUNDLE
 	ios/n3ds/ctr_crypto.h
 	ios/patcher/xdelta_patch.cpp
 	ios/patcher/xdelta_patch.h
+	ios/patcher/archive_7z.cpp
+	ios/patcher/archive_7z.h
 	${VITA3K_IOS_SWIFT_SOURCES}
 	interface.cpp
 	performance.cpp
@@ -79,6 +81,7 @@ target_include_directories(vita3k PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(vita3k PRIVATE
 	net
 	hinoki_xdelta
+	hinoki_7z
 	SDL3::SDL3
 	pugixml::pugixml
 	moltenvk_static

@@ -250,7 +250,7 @@ struct HinokiFilePicker: View {
                 usable = name == "seeddb.bin" || name.hasSuffix(".txt")
             case .mod:
                 let ext = url.pathExtension.lowercased()
-                usable = isFolder || ext == "zip" || ext == "ips" || ext == "bps"
+                usable = isFolder || ext == "zip" || ext == "7z" || ext == "ips" || ext == "bps"
             case .save:
                 usable = isFolder || url.pathExtension.lowercased() == "zip"
             case .cheat:
