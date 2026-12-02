@@ -218,6 +218,7 @@ struct N3DSSettingsView: View {
                 }
                 Picker("Control layout", selection: $controlStyle) {
                     Text("Comfort").tag("comfort")
+                    Text("PS Vita style").tag("vita")
                     Text("Classic").tag("classic")
                 }
                 .onChange(of: controlStyle) { _, style in N3DSSettings.controlStyle = style }

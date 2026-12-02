@@ -794,3 +794,4 @@
 "Matches the checksum the patch's makers give" = "Corrisponde al checksum indicato dagli autori della patch";
 "Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "Non corrisponde al checksum indicato dagli autori della patch: il file originale era probabilmente un altro dump. Non usarlo.";
 "Downloaded" = "Scaricata";
+"PS Vita style" = "Stile PS Vita";

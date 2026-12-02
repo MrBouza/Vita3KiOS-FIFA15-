@@ -799,3 +799,4 @@
 "Matches the checksum the patch's makers give" = "与补丁作者给出的校验值一致";
 "Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "与补丁作者给出的校验值不一致：原始文件可能是另一个转储。请不要使用。";
 "Downloaded" = "已下载";
+"PS Vita style" = "PS Vita 风格";

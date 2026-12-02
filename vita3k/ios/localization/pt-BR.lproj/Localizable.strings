@@ -793,3 +793,4 @@
 "Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "Não bate com o checksum informado pelos autores do patch: o arquivo original provavelmente era outro dump. Não use.";
 "Downloaded" = "Baixado";
 "Patches" = "Patches";
+"PS Vita style" = "Estilo PS Vita";

@@ -798,3 +798,4 @@
 "Matches the checksum the patch's makers give" = "パッチ作者が示すチェックサムと一致";
 "Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "パッチ作者が示すチェックサムと一致しません。元のファイルが別のダンプだった可能性があります。使わないでください。";
 "Downloaded" = "ダウンロード済み";
+"PS Vita style" = "PS Vita 風";

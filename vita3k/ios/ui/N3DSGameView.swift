@@ -157,8 +157,8 @@ enum N3DSSettings {
     static var portraitTouchSize: CGFloat { CGFloat(min(max(double("n3ds.portraitTouchSize", 1), 0.5), 1.25)) }
     static let screenSizeKeys = ["n3ds.bigScreenSize", "n3ds.smallScreenSize", "n3ds.portraitTopSize", "n3ds.portraitTouchSize"]
 
-    /// "comfort" (the controls placed along the thumbs' reach, off the edges) or "classic" (the layout
-    /// before it). Anyone who had already moved controls keeps classic, so nothing of theirs shifts;
+    /// "comfort" (the controls placed along the thumbs' reach, off the edges), "classic" (the layout
+    /// before it) or "vita" (a traditional controller layout, as on a PS Vita). Anyone who had already moved controls keeps classic, so nothing of theirs shifts;
     /// everyone else starts on comfort. Each style keeps its own moves.
     static var controlStyle: String {
         get {
@@ -1144,6 +1144,8 @@ final class N3DSGameViewController: UIViewController {
 
         if comfortStyle {
             circleFrame = layoutComfort(plan: plan, u: u, newMode: newMode)
+        } else if vitaStyle {
+            circleFrame = layoutVita(plan: plan, u: u, newMode: newMode)
         } else if isPortrait {
             let left = safe.left + 14 * u, right = bounds.width - safe.right - 14 * u
             let bottom = bounds.height - max(safe.bottom, 10) - 6 * u
@@ -1486,6 +1488,136 @@ final class N3DSGameViewController: UIViewController {
         return circleFrame
     }
 
+    // MARK: PS Vita style
+
+    /// A traditional controller layout, as on a PS Vita: the D-pad and A B X Y up top on each side, the
+    /// Circle Pad and C-stick below them towards the middle (where a Vita's sticks are), the C-stick as
+    /// big as a stick. Returns where the Circle Pad goes.
+    private func layoutVita(plan: ScreenPlan?, u: CGFloat, newMode: Bool) -> CGRect {
+        let bounds = view.bounds, safe = view.safeAreaInsets
+        if isPortrait {
+            let left = safe.left + 14 * u, right = bounds.width - safe.right - 14 * u
+            let top = gameView.frame.maxY + 8 * u
+            let shoulderW = 70 * u, shoulderH = 38 * u
+            placeShoulders(left: left, right: right, top: top, width: shoulderW, height: shoulderH)
+            let small = 28 * u
+            let bottom = bounds.height - max(safe.bottom, 10) - 6 * u
+            let rowY = bottom - small
+            placeSystemRow(center: CGPoint(x: bounds.midX, y: rowY + small / 2), pillW: 62 * u, height: small, withIcons: false)
+
+            let areaTop = top + shoulderH + 10 * u, areaBottom = rowY - 10 * u
+            let space = max(areaBottom - areaTop, 120)
+            let half = (right - left) / 2
+            var dpadSize = min(110 * u, half * 0.72), stick = min(118 * u, half * 0.76)
+            let fit = min(1, space / (dpadSize * 0.92 + stick))
+            dpadSize *= fit
+            stick *= fit
+            // left: the D-pad up by the edge, the Circle Pad below it towards the middle
+            dpad.frame = CGRect(x: left, y: areaTop, width: dpadSize, height: dpadSize)
+            let circleFrame = CGRect(x: min(left + half - stick - 4 * u, left + dpadSize * 0.62), y: areaTop + dpadSize * 0.92,
+                                     width: stick, height: stick)
+            // right: A B X Y up by the edge, the C-stick below them towards the middle
+            let face = min(54 * u, half * 0.74 / 3.1, dpadSize / 2.9)
+            let faceCenter = CGPoint(x: right - face * 1.55, y: areaTop + dpadSize / 2)
+            layoutFace(center: faceCenter, size: face)
+            let cSize = newMode ? stick * 0.86 : 0
+            cstick.frame = CGRect(x: max(right - half + 4 * u, right - face * 3.1 * 0.62 - cSize), y: circleFrame.midY - cSize / 2,
+                                  width: cSize, height: cSize)
+            return circleFrame
+        }
+
+        if let strip = plan?.strip {
+            // the side-by-side band: [D-pad][Circle Pad]  SELECT HOME START  [C-stick][A B X Y], the
+            // D-pad and buttons a little higher, the sticks a little lower
+            let left = strip.minX + max(safe.left * 0.45, 10), right = strip.maxX - max(safe.right * 0.45, 10)
+            let height = strip.height
+            let gap = 10 * u
+            var dpadSize = min(height * 0.86, 110 * u), stick = min(height * 0.9, 118 * u)
+            var face = min(height / 3.2, 50 * u)
+            var cSize = newMode ? stick * 0.86 : 0
+            let pillW = 58 * u, small = 26 * u
+            let needed = dpadSize + stick + face * 3.1 + cSize + pillW * 3 + 12 + gap * 6
+            let fit = min(1, (right - left) / needed)
+            if fit < 1 {
+                dpadSize *= fit
+                stick *= fit
+                face *= fit
+                cSize *= fit
+            }
+            let slope = min(max(height - stick, 0) / 2, 12 * u)
+            let midY = strip.midY
+            let screens = plan.map { $0.top.union($0.bottom) } ?? .zero
+            let margin = screens.minX - left
+            let top = max(safe.top, 6)
+            if margin >= 50 {
+                let w = min(margin - 6, 70 * u), h = min(40 * u, (screens.height - 12) / 2)
+                place(.l, CGRect(x: left, y: top, width: w, height: h))
+                place(.zl, CGRect(x: left, y: top + h + 6, width: w, height: h))
+                place(.r, CGRect(x: right - w, y: top, width: w, height: h))
+                place(.zr, CGRect(x: right - w, y: top + h + 6, width: w, height: h))
+            } else {
+                placeShoulders(left: left, right: right, top: top, width: 64 * u, height: 32 * u)
+            }
+            dpad.frame = CGRect(x: left, y: midY - dpadSize / 2 - slope, width: dpadSize, height: dpadSize)
+            let circleFrame = CGRect(x: dpad.frame.maxX + gap, y: midY - stick / 2 + slope, width: stick, height: stick)
+            let faceCenter = CGPoint(x: right - face * 1.55, y: midY - slope)
+            layoutFace(center: faceCenter, size: face)
+            cstick.frame = CGRect(x: faceCenter.x - face * 1.55 - gap - cSize, y: midY - cSize / 2 + slope, width: cSize, height: cSize)
+            let centreX = (circleFrame.maxX + (newMode ? cstick.frame.minX : faceCenter.x - face * 1.55)) / 2
+            let rowY = strip.maxY - small
+            place(.select, CGRect(x: centreX - pillW * 1.5 - 6, y: rowY, width: pillW, height: small))
+            place(.home, CGRect(x: centreX - pillW / 2, y: rowY, width: pillW, height: small))
+            place(.start, CGRect(x: centreX + pillW / 2 + 6, y: rowY, width: pillW, height: small))
+            return circleFrame
+        }
+
+        // two columns, beside the screens (Hinoki's layout) or over their edges (the overlay layouts)
+        let gutter = plan?.gutter ?? min(max(bounds.width * 0.2, 130), 230) * CGFloat(min(max(N3DSSettings.controlsScale, 0.8), 1.25))
+        let leftX = max(safe.left * 0.45, 10), rightEdge = bounds.width - max(safe.right * 0.45, 10)
+        let column = gutter - leftX - 8
+        let top = max(safe.top, 6)
+        let bottom = bounds.height - max(safe.bottom, 8) - 6 * u
+        let shoulderH = 36 * u
+        placeShoulders(left: leftX, right: rightEdge, top: top, width: newMode ? column * 0.56 : column, height: shoulderH, columnWidth: column)
+
+        // left: the D-pad up by the edge, the Circle Pad below it, towards the screen
+        let leftTop = top + shoulderH + 10 * u
+        let room = bottom - leftTop
+        var dpadSize = min(column * 0.86, 110 * u), stick = min(column * 0.86, 120 * u)
+        let fit = min(1, room / (dpadSize * 0.94 + stick))
+        dpadSize *= fit
+        stick *= fit
+        let blockTop = leftTop + max((room - dpadSize * 0.94 - stick) * 0.35, 0)
+        dpad.frame = CGRect(x: leftX, y: blockTop, width: dpadSize, height: dpadSize)
+        let circleFrame = CGRect(x: leftX + column - stick, y: blockTop + dpadSize * 0.94, width: stick, height: stick)
+
+        // right: (the small screen,) A B X Y up by the edge, the C-stick below them, towards the screen
+        var rightTop = leftTop
+        if let mini = plan?.mini {
+            miniScreenButton.isHidden = false
+            miniScreenButton.frame = mini
+            miniScreenButton.viewWithTag(1)?.frame = CGRect(x: mini.width - 20, y: 2, width: 18, height: 18)
+            rightTop = mini.maxY + 8
+        }
+        let cWanted = newMode ? stick * 0.86 : 0
+        let face = min(column / 3.1, 54 * u, (bottom - rightTop - cWanted * 0.8) / 3.2)
+        // level with the D-pad when there's room, lower under a tall small screen
+        let faceCenter = CGPoint(x: rightEdge - face * 1.55, y: max(dpad.frame.midY, rightTop + face * 1.55))
+        layoutFace(center: faceCenter, size: face)
+        let faceBottom = faceCenter.y + face * 1.55
+        let cSize = newMode ? max(min(cWanted, bottom - faceBottom + cWanted * 0.15), 36 * u) : 0
+        cstick.frame = CGRect(x: rightEdge - column, y: min(faceBottom - cSize * 0.15, bottom - cSize), width: cSize, height: cSize)
+
+        // SELECT HOME START across the top, between the shoulder buttons
+        var rowY = top + 15
+        if let plan {
+            let centralTop = plan.mini == nil ? min(plan.top.minY, plan.bottom.minY) : (bottomScreenBig ? plan.bottom.minY : plan.top.minY)
+            if centralTop > 30 { rowY = centralTop / 2 }
+        }
+        placeSystemRow(center: CGPoint(x: bounds.midX, y: max(rowY, 15)), pillW: 60 * u, height: 26 * u, withIcons: true)
+        return circleFrame
+    }
+
     // MARK: Edit controls (move and resize, kept per screen layout)
 
     enum ControlGroup: String, CaseIterable {
@@ -1506,10 +1638,11 @@ final class N3DSGameViewController: UIViewController {
     private var editor: N3DSControlEditor?
 
     private var placementsKey: String {
-        "n3ds.controls." + (comfortStyle ? "comfort." : "") + (isPortrait ? "portrait" : N3DSSettings.landscapeLayout)
+        "n3ds.controls." + (comfortStyle ? "comfort." : vitaStyle ? "vita." : "") + (isPortrait ? "portrait" : N3DSSettings.landscapeLayout)
     }
 
     private var comfortStyle: Bool { N3DSSettings.controlStyle == "comfort" }
+    private var vitaStyle: Bool { N3DSSettings.controlStyle == "vita" }
 
     private func loadPlacementsIfNeeded() {
         guard placementsLoadedFor != placementsKey else { return }
