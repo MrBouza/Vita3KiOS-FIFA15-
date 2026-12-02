@@ -1573,8 +1573,9 @@ final class N3DSGameViewController: UIViewController {
 
         // two columns, beside the screens (Hinoki's layout) or over their edges (the overlay layouts)
         let gutter = plan?.gutter ?? min(max(bounds.width * 0.2, 130), 230) * CGFloat(min(max(N3DSSettings.controlsScale, 0.8), 1.25))
-        let leftX = max(safe.left * 0.45, 10), rightEdge = bounds.width - max(safe.right * 0.45, 10)
-        let column = gutter - leftX - 8
+        // (a little in from the edges: the rounded corners and a case's lip)
+        let leftX = max(safe.left * 0.45, 10) + 6 * u, rightEdge = bounds.width - max(safe.right * 0.45, 10) - 6 * u
+        let column = gutter - leftX - 4
         let top = max(safe.top, 6)
         let bottom = bounds.height - max(safe.bottom, 8) - 6 * u
         let shoulderH = 36 * u
@@ -1599,14 +1600,18 @@ final class N3DSGameViewController: UIViewController {
             miniScreenButton.viewWithTag(1)?.frame = CGRect(x: mini.width - 20, y: 2, width: 18, height: 18)
             rightTop = mini.maxY + 8
         }
-        let cWanted = newMode ? stick * 0.86 : 0
-        let face = min(column / 3.1, 54 * u, (bottom - rightTop - cWanted * 0.8) / 3.2)
-        // level with the D-pad when there's room, lower under a tall small screen
-        let faceCenter = CGPoint(x: rightEdge - face * 1.55, y: max(dpad.frame.midY, rightTop + face * 1.55))
+        // the buttons and the C-stick share what's left under the small screen, the C-stick never
+        // smaller than a thumb, the buttons never over it
+        let rightRoom = bottom - rightTop
+        let gapBelow = 6 * u
+        let cSize = newMode ? max(min(stick * 0.86, rightRoom * 0.42), 44 * u) : 0
+        let face = min(column / 3.1, 54 * u, (rightRoom - cSize - (newMode ? gapBelow : 0)) / 3.1)
+        // level with the D-pad when there's room, lower under a tall small screen, but always above the C-stick
+        let lowestFace = bottom - (newMode ? cSize + gapBelow : 0) - face * 1.55
+        let faceCenter = CGPoint(x: rightEdge - face * 1.55, y: min(max(dpad.frame.midY, rightTop + face * 1.55), lowestFace))
         layoutFace(center: faceCenter, size: face)
         let faceBottom = faceCenter.y + face * 1.55
-        let cSize = newMode ? max(min(cWanted, bottom - faceBottom + cWanted * 0.15), 36 * u) : 0
-        cstick.frame = CGRect(x: rightEdge - column, y: min(faceBottom - cSize * 0.15, bottom - cSize), width: cSize, height: cSize)
+        cstick.frame = CGRect(x: rightEdge - column, y: min(faceBottom + gapBelow, bottom - cSize), width: cSize, height: cSize)
 
         // SELECT HOME START across the top, between the shoulder buttons
         var rowY = top + 15
