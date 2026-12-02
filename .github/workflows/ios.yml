@@ -35,9 +35,14 @@ on:
         description: 'Version for a test build that is not published (e.g. 1.4.1). Ignored with release.'
         required: false
         default: ''
+      runner:
+        description: 'macOS machine to build on (e.g. macos-15, macos-26). Empty: the MAC_RUNNER variable, else macos-latest.'
+        required: false
+        default: ''
 
 concurrency:
-  group: ios-${{ github.ref }}-${{ inputs.release }}
+  # (a build on a chosen machine runs beside the usual one: whichever gets a Mac first)
+  group: ios-${{ github.ref }}-${{ inputs.release }}-${{ inputs.runner }}
   cancel-in-progress: true
 
 permissions:
@@ -53,7 +58,7 @@ jobs:
   # change; otherwise the last one is reused from the cache.
   core3ds:
     name: Build 3DS core
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || vars.MAC_RUNNER || 'macos-latest' }}
     timeout-minutes: 150
 
     steps:
@@ -118,11 +123,12 @@ jobs:
 
   ipa:
     name: Build IPA
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || vars.MAC_RUNNER || 'macos-latest' }}
     timeout-minutes: 150
     needs: core3ds
-    # the IPA is built even if the 3DS core failed (the app then says the core is missing)
-    if: ${{ !cancelled() }}
+    # the IPA is built even if the 3DS core failed (the app then says the core is missing), but not
+    # when the core job never got a machine: that build would just lack the core
+    if: ${{ !cancelled() && needs.core3ds.result != 'cancelled' }}
 
     steps:
       - uses: actions/checkout@v7
