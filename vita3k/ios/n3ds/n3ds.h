@@ -120,6 +120,9 @@ int v3k_n3ds_convert(const char *id, bool compress, void (*progress)(void *conte
     char **message);
 // Adds play time when a session ends
 void v3k_n3ds_session_ended(const char *id, double seconds);
+// Adds play time to a game while it runs (saved every 30 seconds, so a game closed from the app
+// switcher keeps its time)
+void v3k_n3ds_add_play_time(const char *id, double seconds);
 
 #ifdef __cplusplus
 }

@@ -33,6 +33,7 @@
 #include "jit/ios_jit.h"
 #include "ramhelper/ram_helpers.h"
 
+#include <app/functions.h>
 #include <app/session_controller.h>
 #include <audio/state.h>
 #include <cpu/functions.h>
@@ -278,7 +279,7 @@ int main(int argc, char *argv[]) {
         // Watchdog: logs memory headroom and stalls, and makes sure Quit always gets you out even if the
         // game is stuck (iOS has no other way to leave a hung game except the app switcher)
         std::atomic_bool session_over{ false };
-        std::thread watchdog([emuenv, &session_over] {
+        std::thread watchdog([emuenv, &session_over, title_id] {
             using namespace std::chrono_literals;
             // (display.frames_set counts every frame shown since boot; emuenv->frame_count is reset to 0
             // every second by the FPS counter, so it was no measure of progress or speed)
@@ -306,9 +307,22 @@ int main(int argc, char *argv[]) {
                     warned_about_memory ? ", iOS memory warning" : "",
                     thermal::phone_is_hot() ? ", phone hot" : ""));
             };
+            auto last_time_credit = last_progress;
+            const uint64_t frames_at_start = last_frames;
             while (!session_over.load()) {
                 std::this_thread::sleep_for(500ms);
                 const auto now = std::chrono::steady_clock::now();
+                // Play time is saved every 30 seconds, not only when the game is quit: a game closed from
+                // the app switcher (or ended by iOS) kept none of the time played. Paused or off screen
+                // doesn't count.
+                // (once the game shows frames: its launch has recorded it by then)
+                if (now - last_time_credit >= 30s && emuenv->display.frames_set.load() != frames_at_start) {
+                    last_time_credit = now;
+                    if (session_paused() || ios::app_in_background())
+                        app::update_last_time_app_used(*emuenv, title_id);
+                    else
+                        app::update_app_time_used(*emuenv, title_id);
+                }
                 if (ios::app_in_background() != background) {
                     background = !background;
                     ios::crash::session_backgrounded(background);

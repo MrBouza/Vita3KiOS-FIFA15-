@@ -487,8 +487,18 @@ void save_app_times(EmuEnvState &emuenv) {
     }
 
     const auto time_path{ emuenv.vita_fs_path / "ux0/user/time.xml" };
-    if (!doc.save_file(time_path.c_str()))
+    // Written next to it and swapped in: an app closed mid-write (iOS ends apps at any moment) used to
+    // leave a cut-off file, which the next start found corrupted and deleted with all play times in it
+    auto temp_path = time_path;
+    temp_path += ".tmp";
+    if (!doc.save_file(temp_path.c_str())) {
         LOG_ERROR("Failed to write {}", time_path);
+        return;
+    }
+    std::error_code ec;
+    fs::rename(temp_path, time_path, ec);
+    if (ec)
+        LOG_ERROR("Failed to write {}: {}", time_path, ec.message());
 }
 
 void update_last_time_app_used(EmuEnvState &emuenv, const std::string &app_path) {

@@ -190,6 +190,10 @@ bool initialize(const fs::path &storage_path) {
             LOG_ERROR("Failed to initialize active user.");
             return false;
         }
+        // Play time and when each game was last played (ux0/user/time.xml). Never read at startup before:
+        // the library showed no play time after every launch (so after every update), the home screen's
+        // recent order was lost, and the first game played wrote the file again with only itself in it.
+        app::load_app_times(*emuenv);
         compat::load_from_disk(emuenv->compat, std::filesystem::path(emuenv->cache_path.string()));
 
         session.root_paths = std::move(root_paths);

@@ -1755,7 +1755,26 @@ final class N3DSGameViewController: UIViewController {
 
     private var perfTicks = 0
 
+    /// Play time not yet saved: counted while the game runs on screen (not in the menu), saved every
+    /// 30 seconds so a game closed from the app switcher keeps it
+    private var unsavedPlayTime: Double = 0
+    private var lastTickTime: CFTimeInterval = 0
+
+    private func countPlayTime(_ link: CADisplayLink?) {
+        guard let link else { return }
+        let now = link.timestamp
+        defer { lastTickTime = now }
+        guard lastTickTime > 0, running, !menuOpen, !finished else { return }
+        // (a gap of more than a few frames is the app away or the phone asleep: not play)
+        unsavedPlayTime += min(max(now - lastTickTime, 0), 0.1)
+        if unsavedPlayTime >= 30 {
+            v3k_n3ds_add_play_time(app.titleId, unsavedPlayTime.rounded(.down))
+            unsavedPlayTime -= unsavedPlayTime.rounded(.down)
+        }
+    }
+
     @objc private func tick() {
+        countPlayTime(displayLink)
         let (padMask, padLeft, padRight) = controllerState()
         v3k_n3ds_set_buttons(touchMask | dpadMask | padMask | (holdA ? N3DSKey.a.rawValue : 0))
         let circleX = abs(padLeft.x) + abs(padLeft.y) > 0.05 ? padLeft : circleStick
@@ -2110,7 +2129,9 @@ final class N3DSGameViewController: UIViewController {
         displayLink = nil
         motion.stopDeviceMotionUpdates()
         UIApplication.shared.isIdleTimerDisabled = false
-        v3k_n3ds_session_ended(app.titleId, Date().timeIntervalSince(startedAt))
+        // what was played since the last 30-second save
+        v3k_n3ds_session_ended(app.titleId, unsavedPlayTime)
+        unsavedPlayTime = 0
         N3DSSettings.currentGame = nil
         let end = onEnd
         let title = app.title

@@ -633,6 +633,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         int judge_seconds = 0;
         double judge_fps = 0;
         int ceiling_seconds = 0;     // how long the ceiling has held
+        int steady_seconds = 0;      // at 60 FPS with the clock raised: a step back down is tried
+        int since_trim = 1000;       // seconds since that step down
+        int trim_blocked = 0;        // seconds left before trying again (the last try made it slower)
     } boost;
     const auto set_clock = [&](int percent, const char* why, double fps, double busy_ms) {
         boost.percent = percent;
@@ -750,6 +753,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                         boost.ceiling = 200;
                         boost.ceiling_seconds = 0;
                     }
+                    boost.since_trim = std::min(boost.since_trim + 1, 1000);
+                    if (boost.trim_blocked > 0)
+                        boost.trim_blocked--;
                     if (speed < 97.0 || busy_ms > budget_ms * 0.88) {
                         // the phone is falling behind: one step down after 2 such seconds
                         boost.up_seconds = 0;
@@ -782,15 +788,31 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                         // under 60 FPS with time to spare: one step up after 3 such seconds
                         boost.down_seconds = 0;
                         boost.fps_sum += fps;
+                        boost.steady_seconds = 0;
                         if (++boost.up_seconds >= 3) {
                             boost.fps_before = boost.fps_sum / boost.up_seconds;
                             boost.up_seconds = 0;
                             boost.fps_sum = 0;
+                            // a step down for less heat that cost frames: not tried again for 3 minutes
+                            if (boost.since_trim <= 15)
+                                boost.trim_blocked = 180;
                             set_clock(boost.percent + 25, "game under 60 FPS, phone has time to spare", fps, busy_ms);
                         }
                     } else {
                         boost.up_seconds = boost.down_seconds = 0;
                         boost.fps_sum = 0;
+                        // A steady 60 with the clock raised: a lighter part of the game may not need it all.
+                        // One step down after 30 such seconds keeps the phone cooler; if frames drop, the
+                        // step up above puts it back.
+                        if (fps >= 59.0 && boost.percent > 100 && boost.trim_blocked == 0) {
+                            if (++boost.steady_seconds >= 30) {
+                                boost.steady_seconds = 0;
+                                boost.since_trim = 0;
+                                set_clock(boost.percent - 25, "steady 60 FPS, trying lower for less heat", fps, busy_ms);
+                            }
+                        } else {
+                            boost.steady_seconds = 0;
+                        }
                     }
                 }
             }

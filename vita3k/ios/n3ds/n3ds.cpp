@@ -1436,7 +1436,11 @@ char *v3k_n3ds_save_states_json(void) {
 
 void v3k_n3ds_session_ended(const char *id, double seconds) {
     ios::game_audio_ended();
-    if (!id || !valid_id(id) || seconds <= 0)
+    v3k_n3ds_add_play_time(id, seconds);
+}
+
+void v3k_n3ds_add_play_time(const char *id, double seconds) {
+    if (!id || !valid_id(id) || seconds < 1)
         return;
     std::lock_guard lock(g_mutex);
     Fields fields = read_fields(library_dir() / id / "info.txt");
