@@ -29,6 +29,9 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
     /// xdelta: the SHA-256 the patched file should have, and what the patch must be applied to
     let resultSHA256: String?
     let base: String?
+    /// "patchfile" mods: Vita3K patch files (.txt) by the game version they're for ("1.03", or "*"
+    /// for any), straight from a link (no releases)
+    let patchFiles: [String: String]?
     /// a page with its own instructions (the GitHub page otherwise)
     let page: String?
     /// false: no one-tap install (a patch for a prepared file, an archive Hinoki can't open); a link only
@@ -39,7 +42,22 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
     let tags: [String]?
 
     var isPatch: Bool { kind == "xdelta" }
-    var installable: Bool { install != false && repo != nil && (asset != nil || assets != nil) }
+    var isPatchFile: Bool { kind == "patchfile" }
+    var installable: Bool {
+        if isPatchFile { return install != false && patchFiles != nil }
+        return install != false && repo != nil && (asset != nil || assets != nil)
+    }
+
+    /// The patch file for a game version ("01.03" and "1.03" are the same), or the one for any version
+    func patchFile(for version: String?) -> URL? {
+        guard let patchFiles else { return nil }
+        let number = { (text: String) in Double(text.trimmingCharacters(in: .whitespaces)) }
+        if let version, let wanted = number(version),
+           let match = patchFiles.first(where: { $0.key != "*" && number($0.key) == wanted }) {
+            return URL(string: match.value)
+        }
+        return patchFiles["*"].flatMap { URL(string: $0) }
+    }
 
     /// The download pattern for one game (its region's file when there is one per region)
     func pattern(for titleId: String?) -> String? {
@@ -172,7 +190,7 @@ final class ModCatalog: ObservableObject {
     /// The newest release of a mod from GitHub (asked at most every 30 minutes per mod: GitHub allows
     /// 60 questions an hour without an account)
     func checkRelease(_ mod: CatalogMod) async {
-        guard let repo = mod.repo else { return }
+        guard let repo = mod.repo, !mod.isPatchFile else { return }
         if let checked = releaseChecked[mod.id], Date().timeIntervalSince(checked) < 1800, releases[mod.id] != nil { return }
         releaseChecked[mod.id] = Date()
         let address = mod.prerelease == true
@@ -245,6 +263,9 @@ final class ModCatalog: ObservableObject {
     /// Downloads the mod's newest release and puts it on the game's Mods page. Returns what to tell the
     /// player.
     func install(_ mod: CatalogMod, for game: GameApp) async -> String {
+        if mod.isPatchFile {
+            return await installPatchFile(mod, for: game)
+        }
         await checkRelease(mod)
         guard let release = releases[mod.id], let asset = release.file(matching: mod.pattern(for: game.titleId)) else {
             return L("The mod's download couldn't be found. Open its page to get it.")
@@ -285,6 +306,35 @@ final class ModCatalog: ObservableObject {
             v3k_log_ui("Mod catalog: installed \(mod.id) \(release.tag) for \(game.titleId)")
         }
         return message
+    }
+
+    /// A Vita3K patch file for the game's version, added to its patches (Game settings › Patches)
+    private func installPatchFile(_ mod: CatalogMod, for game: GameApp) async -> String {
+        guard let url = mod.patchFile(for: game.version) else {
+            return L("This patch isn't made for your version of the game.") + " (" + game.version + ")"
+        }
+        let file: URL
+        do {
+            file = try await download(mod, file: .init(name: url.lastPathComponent, url: url, size: 0),
+                                      to: FileManager.default.temporaryDirectory.appendingPathComponent("patch-\(UUID().uuidString)"))
+        } catch {
+            return L("The download didn't finish:") + " " + error.localizedDescription
+        }
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let path = file.path, titleId = game.titleId
+        let (ok, message): (Bool, String) = await Task.detached {
+            var text: UnsafeMutablePointer<CChar>?
+            let done = v3k_import_patch_file(titleId, path, &text)
+            return (done, takeString(text) ?? "")
+        }.value
+        if ok {
+            installs[mod.id] = CatalogInstall(tag: url.lastPathComponent, titleId: game.titleId, date: Date())
+            if let data = try? JSONEncoder().encode(installs) {
+                UserDefaults.standard.set(data, forKey: Self.installsKey)
+            }
+            v3k_log_ui("Mod catalog: added patch \(mod.id) (\(url.lastPathComponent)) for \(game.titleId)")
+        }
+        return message.isEmpty ? (ok ? L("Patch added. It applies the next time the game starts.") : L("The patch couldn't be added.")) : message
     }
 
     /// Forgets that the catalog installed a mod (after the game's mods were removed)
@@ -497,8 +547,14 @@ struct ModDetailView: View {
                     if let file, file.size > 0 {
                         LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))
                     }
-                } else if mod.repo != nil {
+                } else if mod.repo != nil && !mod.isPatchFile {
                     HStack { ProgressView(); Text("Checking the newest version…").foregroundStyle(.secondary) }
+                }
+                if mod.isPatchFile, let game {
+                    LabeledContent("Your version", value: game.version)
+                    if mod.patchFile(for: game.version) == nil {
+                        Text("This patch isn't made for your version of the game.").foregroundStyle(.orange)
+                    }
                 }
                 if let installed = catalog.installs[mod.id] {
                     LabeledContent(mod.isPatch ? "Downloaded" : "Installed", value: installed.tag)
@@ -547,6 +603,8 @@ struct ModDetailView: View {
             } footer: {
                 if mod.installable && mod.isPatch {
                     Text("The patch is saved in Files › Hinoki › Patches, and the patcher opens with it: choose the original file, and the result can go into your library.")
+                } else if mod.installable && mod.isPatchFile, let game {
+                    Text(verbatim: L("Added to the patches of") + " " + game.title + " (" + game.titleId + "): " + L("turn it off there (Game settings › Patches) if you don't want it."))
                 } else if mod.installable, let game {
                     Text(verbatim: L("Installs onto the Mods page of") + " " + game.title + " (" + game.titleId + "). " + L("It loads the next time the game starts. To take it off, remove the mods there."))
                 }

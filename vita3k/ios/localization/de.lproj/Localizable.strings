@@ -772,3 +772,11 @@
 "Downloaded" = "Heruntergeladen";
 "Patches" = "Patches";
 "PS Vita style" = "PS-Vita-Stil";
+
+/* catalog patch files */
+"This patch isn't made for your version of the game." = "Dieser Patch ist nicht für deine Version des Spiels.";
+"Patch added. It applies the next time the game starts." = "Patch hinzugefügt. Er gilt ab dem nächsten Spielstart.";
+"The patch couldn't be added." = "Der Patch konnte nicht hinzugefügt werden.";
+"Your version" = "Deine Version";
+"Added to the patches of" = "Hinzugefügt zu den Patches von";
+"turn it off there (Game settings › Patches) if you don't want it." = "schalte ihn dort aus (Spieleinstellungen › Patches), wenn du ihn nicht willst.";

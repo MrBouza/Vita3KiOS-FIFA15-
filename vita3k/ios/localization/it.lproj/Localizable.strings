@@ -795,3 +795,11 @@
 "Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "Non corrisponde al checksum indicato dagli autori della patch: il file originale era probabilmente un altro dump. Non usarlo.";
 "Downloaded" = "Scaricata";
 "PS Vita style" = "Stile PS Vita";
+
+/* catalog patch files */
+"This patch isn't made for your version of the game." = "Questa patch non è fatta per la tua versione del gioco.";
+"Patch added. It applies the next time the game starts." = "Patch aggiunta. Si applica al prossimo avvio del gioco.";
+"The patch couldn't be added." = "Impossibile aggiungere la patch.";
+"Your version" = "La tua versione";
+"Added to the patches of" = "Aggiunta alle patch di";
+"turn it off there (Game settings › Patches) if you don't want it." = "disattivala lì (Impostazioni gioco › Patch) se non la vuoi.";

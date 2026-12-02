@@ -800,3 +800,11 @@
 "Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "与补丁作者给出的校验值不一致：原始文件可能是另一个转储。请不要使用。";
 "Downloaded" = "已下载";
 "PS Vita style" = "PS Vita 风格";
+
+/* catalog patch files */
+"This patch isn't made for your version of the game." = "此补丁不适用于你的游戏版本。";
+"Patch added. It applies the next time the game starts." = "已添加补丁，下次启动游戏时生效。";
+"The patch couldn't be added." = "无法添加补丁。";
+"Your version" = "你的版本";
+"Added to the patches of" = "已添加到以下游戏的补丁：";
+"turn it off there (Game settings › Patches) if you don't want it." = "不需要的话可以在那里关闭（游戏设置 › 补丁）。";

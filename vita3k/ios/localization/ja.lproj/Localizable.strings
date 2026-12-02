@@ -799,3 +799,11 @@
 "Doesn't match the checksum the patch's makers give: the original file was probably a different dump. Don't use it." = "パッチ作者が示すチェックサムと一致しません。元のファイルが別のダンプだった可能性があります。使わないでください。";
 "Downloaded" = "ダウンロード済み";
 "PS Vita style" = "PS Vita 風";
+
+/* catalog patch files */
+"This patch isn't made for your version of the game." = "このパッチはお使いのゲームのバージョン用ではありません。";
+"Patch added. It applies the next time the game starts." = "パッチを追加しました。次にゲームを起動したときに適用されます。";
+"The patch couldn't be added." = "パッチを追加できませんでした。";
+"Your version" = "お使いのバージョン";
+"Added to the patches of" = "追加先のパッチ：";
+"turn it off there (Game settings › Patches) if you don't want it." = "不要ならそこでオフにできます（ゲーム設定 › パッチ）。";

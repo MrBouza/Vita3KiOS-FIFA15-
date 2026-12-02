@@ -140,8 +140,36 @@ final class N3DSExtrasModel: ObservableObject {
         } catch {
             return "The mod couldn't be copied: \(error.localizedDescription)"
         }
+        // Some mods bring textures too (load/textures/<ID>/, e.g. a HUD mod's own graphics): they go
+        // where Azahar reads custom textures, and custom textures are turned on for this game
+        var texturesNote = ""
+        if let textures = Self.textureFolder(in: source, titleId: app.titleId), let user = n3dsUserFolder {
+            let target = user.appendingPathComponent("load/textures/\(app.titleId.uppercased())", isDirectory: true)
+            if (try? fm.createDirectory(at: target, withIntermediateDirectories: true)) != nil, (try? merge(textures, into: target)) != nil {
+                v3k_n3ds_set_game_setting(app.titleId, "custom_textures", "1")
+                texturesNote = " Its textures were added too, and custom textures are on for this game."
+            }
+        }
         v3k_log_ui("3DS: added a mod to \(app.titleId) from \(picked.lastPathComponent)")
-        return "Mod added. It loads the next time \(app.title) starts.\(restart)"
+        return "Mod added. It loads the next time \(app.title) starts.\(texturesNote)\(restart)"
+    }
+
+    /// textures/<this game's title ID>/ anywhere in a mod (load/textures/<ID>/ as Azahar keeps them)
+    static func textureFolder(in source: URL, titleId: String) -> URL? {
+        let fm = FileManager.default
+        let ownId = titleId.uppercased()
+        var queue: [(URL, Int)] = [(source, 0)]
+        while !queue.isEmpty {
+            let (folder, depth) = queue.removeFirst()
+            let entries = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            for entry in entries where (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                if folder.lastPathComponent.lowercased() == "textures" && entry.lastPathComponent.uppercased() == ownId {
+                    return entry
+                }
+                if depth < 5 { queue.append((entry, depth + 1)) }
+            }
+        }
+        return nil
     }
 
     /// The folder holding the mod's romfs/, exefs/ or code patch. Packs often wrap it (load/mods/<ID>/,

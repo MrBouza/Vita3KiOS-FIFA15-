@@ -181,6 +181,50 @@
       ]
     },
     {
+      "id": "ocarina-reframed-dual",
+      "system": "3ds",
+      "name": "Ocarina ReFramed (two screens)",
+      "game": "The Legend of Zelda: Ocarina of Time 3D",
+      "titleIds": [
+        "0004000000033500",
+        "0004000000033600",
+        "0004000000033400",
+        "000400000008F900",
+        "000400000008F800"
+      ],
+      "author": "OTPR26",
+      "summary": "A controller-friendly HUD with its own graphics and an Options menu on the top screen, keeping the 3DS's two-screen layout.",
+      "repo": "OTPR26/OOT3DHud",
+      "asset": "Dual-Screen-Mods\\.zip$",
+      "notes": "Brings its own HUD textures: Hinoki turns custom textures on for the game. Start from a normal boot (not a save state made before) and don't combine it with another code patch for the game.",
+      "tags": [
+        "enhancement",
+        "hud"
+      ]
+    },
+    {
+      "id": "ocarina-reframed-single",
+      "system": "3ds",
+      "name": "Ocarina ReFramed (one screen)",
+      "game": "The Legend of Zelda: Ocarina of Time 3D",
+      "titleIds": [
+        "0004000000033500",
+        "0004000000033600",
+        "0004000000033400",
+        "000400000008F900",
+        "000400000008F800"
+      ],
+      "author": "OTPR26",
+      "summary": "The same controller-friendly HUD made for playing on one screen: items, gear, map, save and options in one pause menu.",
+      "repo": "OTPR26/OOT3DHud",
+      "asset": "Single-Screen-Mods\\.zip$",
+      "notes": "Pick this or the two-screen version, not both. Brings its own HUD textures: Hinoki turns custom textures on for the game. Start from a normal boot, not an older save state.",
+      "tags": [
+        "enhancement",
+        "hud"
+      ]
+    },
+    {
       "id": "eve-burst-error-r-en",
       "system": "vita",
       "name": "English translation",
@@ -313,6 +357,86 @@
       "notes": "Applied with the project's Retro Trans Tools or xdelta patches on a computer; see its page.",
       "tags": [
         "translation"
+      ]
+    },
+    {
+      "id": "dungeon-travelers-2-2-en",
+      "system": "vita",
+      "name": "English translation (beta)",
+      "game": "Dungeon Travelers 2-2",
+      "titleIds": [
+        "PCSG00841"
+      ],
+      "author": "fiksr",
+      "summary": "An English localization backport for the Japanese Vita release.",
+      "repo": "fiksr/dungeon-travelers-2-2-vita-english-patch",
+      "asset": "EN_Patch_Lite\\.zip$",
+      "prerelease": true,
+      "notes": "This is the Lite version (scripts, fonts and menus). The Full version on the mod's page also replaces the English banners in the CGs (about 540 MB).",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "pso-nova-60fps",
+      "system": "vita",
+      "kind": "patchfile",
+      "name": "60 FPS",
+      "game": "Phantasy Star Nova",
+      "titleIds": [
+        "PCSG00351"
+      ],
+      "author": "stiben7",
+      "summary": "Unlocks 60 FPS (the game caps itself at 30).",
+      "repo": "stiben7/psn-vita3k-patches",
+      "patchFiles": {
+        "1.05": "https://raw.githubusercontent.com/stiben7/psn-vita3k-patches/main/patches/PCSG00351_60FPS.txt"
+      },
+      "notes": "For the game's version 1.05 only. Pairs with the camera patch below.",
+      "tags": [
+        "60 fps",
+        "performance"
+      ]
+    },
+    {
+      "id": "pso-nova-camera",
+      "system": "vita",
+      "kind": "patchfile",
+      "name": "Camera sensitivity for 60 FPS",
+      "game": "Phantasy Star Nova",
+      "titleIds": [
+        "PCSG00351"
+      ],
+      "author": "stiben7",
+      "summary": "Sets the right-stick camera to 65% so it doesn't swing too fast at 60 FPS.",
+      "repo": "stiben7/psn-vita3k-patches",
+      "patchFiles": {
+        "1.05": "https://raw.githubusercontent.com/stiben7/psn-vita3k-patches/main/patches/PCSG00351_CAMERA.txt"
+      },
+      "notes": "For version 1.05, with the 60 FPS patch.",
+      "tags": [
+        "60 fps"
+      ]
+    },
+    {
+      "id": "catherine-fb-fogfix",
+      "system": "vita",
+      "kind": "patchfile",
+      "name": "Night 3 and Stage 6 freeze fix",
+      "game": "Catherine: Full Body",
+      "titleIds": [
+        "PCSG01179"
+      ],
+      "author": "gabew100",
+      "summary": "Fixes the freezes on the Stage 3 Torture Chamber card at the start of night 3 and when Stage 6 (Clock Tower) loads.",
+      "repo": "gabew100/catherine-full-body-vita3k-patch",
+      "patchFiles": {
+        "1.03": "https://raw.githubusercontent.com/gabew100/catherine-full-body-vita3k-patch/main/v1.03/PCSG01179_fogfix_v103.txt",
+        "1.00": "https://raw.githubusercontent.com/gabew100/catherine-full-body-vita3k-patch/main/v1.00/PCSG01179_fogfix_v100.txt"
+      },
+      "notes": "Picks the file for your version (1.00, or 1.03 which the English patch is built on).",
+      "tags": [
+        "fix"
       ]
     }
   ]
