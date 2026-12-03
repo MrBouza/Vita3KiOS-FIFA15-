@@ -4,6 +4,7 @@
 enable_language(Swift)
 
 set(VITA3K_IOS_SWIFT_SOURCES
+	ios/ui/Compat.swift
 	ios/ui/LibraryHost.swift
 	ios/ui/JITEnabler.swift
 	ios/ui/HinokiBrand.swift
