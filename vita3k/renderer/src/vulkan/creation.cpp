@@ -15,6 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <algorithm>
 #include <xxh3.h>
 
 #include <renderer/types.h>
@@ -185,10 +186,12 @@ VKContext::~VKContext() {
 
 VKRenderTarget::VKRenderTarget(VKState &state, const SceGxmRenderTargetParams &params)
     : device(state.device)
-    , color(static_cast<uint32_t>(params.width * state.res_multiplier), static_cast<uint32_t>(params.height * state.res_multiplier), vk::Format::eR8G8B8A8Unorm)
-    , depthstencil(static_cast<uint32_t>(params.width * state.res_multiplier), static_cast<uint32_t>(params.height * state.res_multiplier), state.deep_stencil_use) {
-    width = static_cast<uint32_t>(params.width * state.res_multiplier);
-    height = static_cast<uint32_t>(params.height * state.res_multiplier);
+    // A tiny render target (1 or 2 pixels on a side) scaled below 1x would come out 0 pixels wide,
+    // and Vulkan can't create a 0-sized image: keep every side at least 1 pixel
+    , color(std::max(1U, static_cast<uint32_t>(params.width * state.res_multiplier)), std::max(1U, static_cast<uint32_t>(params.height * state.res_multiplier)), vk::Format::eR8G8B8A8Unorm)
+    , depthstencil(std::max(1U, static_cast<uint32_t>(params.width * state.res_multiplier)), std::max(1U, static_cast<uint32_t>(params.height * state.res_multiplier)), state.deep_stencil_use) {
+    width = color.width;
+    height = color.height;
 
     vk::ImageUsageFlags color_usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eInputAttachment;
     if (state.features.support_shader_interlock)

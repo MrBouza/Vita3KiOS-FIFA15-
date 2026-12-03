@@ -19,6 +19,7 @@
 
 #include "vkutil/vkutil.h"
 
+#include <algorithm>
 #include <util/align.h>
 #include <util/log.h>
 
@@ -87,6 +88,10 @@ Image::~Image() {
 }
 
 void Image::init_image(vk::ImageUsageFlags usage, vk::ComponentMapping mapping, const vk::ImageCreateFlags image_create_flags, const void *pNext) {
+    // Vulkan (and VMA) refuse 0-sized images with an initialization error that would end the game;
+    // a side that scaled down to 0 is drawn 1 pixel big instead
+    width = std::max(width, 1U);
+    height = std::max(height, 1U);
     vk::ImageCreateInfo image_info{
         .pNext = pNext,
         .flags = image_create_flags,
