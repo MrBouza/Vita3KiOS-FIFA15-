@@ -1629,12 +1629,16 @@ final class N3DSGameViewController: UIViewController {
             top + max((bottom - top - dpadSize - gapV - lower) * 0.3, 0)
         }
         let leftBlock = blockTop(from: level ? sharedTop : leftTop, lower: stick)
-        dpad.frame = CGRect(x: leftX, y: leftBlock, width: dpadSize, height: dpadSize)
+        // The D-pad's side arm sits about halfway up, where the Dynamic Island is when the phone is
+        // sideways: it moves clear of it (the column has room), as do A B X Y on the other side
+        let dpadX = min(max(leftX, safe.left + 2 * u), leftX + column - dpadSize)
+        dpad.frame = CGRect(x: dpadX, y: leftBlock, width: dpadSize, height: dpadSize)
         let circleFrame = CGRect(x: leftX + column - stick, y: dpad.frame.maxY + gapV, width: stick, height: stick)
 
         let face = dpadSize / 3.1
         let rightBlock = level ? leftBlock : blockTop(from: rightTop, lower: cSize)
-        let faceCenter = CGPoint(x: rightEdge - face * 1.55, y: rightBlock + dpadSize / 2)
+        let faceRight = max(min(rightEdge, bounds.width - safe.right - 2 * u), rightEdge - column + dpadSize)
+        let faceCenter = CGPoint(x: faceRight - face * 1.55, y: rightBlock + dpadSize / 2)
         layoutFace(center: faceCenter, size: face)
         cstick.frame = CGRect(x: rightEdge - column + (stick - cSize) / 2,
                               y: min(rightBlock + dpadSize + gapV + (stick - cSize) / 2, bottom - cSize),
