@@ -90,7 +90,7 @@ AltStore push hit a GitHub 500, so `dist/altstore/source.json` was updated by ha
   CI. Mind declaration order: a helper used before it is defined broke a build once.
 - **MoltenVK:** v1.4.1, linked statically. It is downloaded by `external/CMakeLists.txt`
   (`MoltenVK-ios.tar`).
-- **Deployment target:** iOS 17.4.
+- **Deployment target:** iOS 16.0 (iOS 16 is experimental; iOS 17-only SwiftUI goes through ui/Compat.swift, and vcpkg builds with .ci/vcpkg-triplets/arm64-ios.cmake at 16.0).
 
 ---
 

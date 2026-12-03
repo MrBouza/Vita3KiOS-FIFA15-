@@ -13,7 +13,7 @@
 <p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/oledz-i/Hinoki?include_prereleases&label=release&color=6c5ce7" alt="Latest release"></a>
   <a href="../../actions/workflows/ios.yml"><img src="https://img.shields.io/github/actions/workflow/status/oledz-i/Hinoki/ios.yml?branch=main&label=build" alt="Build status"></a>
-  <img src="https://img.shields.io/badge/iOS-17.4%2B-0a84ff" alt="iOS 17.4+">
+  <img src="https://img.shields.io/badge/iOS-16%2B-0a84ff" alt="iOS 16+">
   <img src="https://img.shields.io/badge/systems-PS%20Vita%20%C2%B7%203DS-ff7a59" alt="PS Vita and 3DS">
   <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-lightgrey" alt="GPL-2.0-or-later">
   <a href="https://discord.gg/pZyQDPHKF"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Join the Discord"></a>
@@ -61,12 +61,12 @@ Every game you add lands in one library, and Hinoki starts the right emulator fo
 |  |  |
 |---|---|
 | 🧩 **Mod catalog** | A built-in catalog of hand-picked mods, fan translations and patches for both systems, with the newest release fetched straight from each project. One tap installs it into the right game; xdelta patches open in the patcher with the file they expect. The list ([`dist/mods.json`](dist/mods.json)) updates without a new release. |
-| 🩹 **xdelta patcher** | Patch a game file on the device: pick the original and the `.xdelta`, and Hinoki writes the patched file, checks it, and can add it to the library or share it. |
+| 🩹 **Patcher** | Patch a game file on the device with an **xdelta, IPS, UPS or BPS** patch (Settings → Patch a game file): Hinoki writes the patched file, checks it (UPS and BPS checksums too), and can add it to the library or share it. |
 | 🗜 **`.7z` support** | Mods packed as `.7z` install just like zips, on both systems. |
 | ⚡ **JIT on iOS 26** | Through StikDebug's `universal.js` (from Tsubomi), or with one tap: **Enable JIT** opens StikDebug (or StosDebug / TrollStore) with everything filled in. |
 | 🧠 **RAM helpers** | Helper processes lend their memory to the game, so big games fit on phones with less RAM (optional, Settings → Memory, with a RAM checker). |
 | 🌡 **Keeps cool** | *Keep the phone cool* (on by default) keeps background work off the top CPU clocks and eases off at the first sign of warmth, before iOS reports the phone as hot. |
-| 🎯 **Controls your way** | Drag and pinch the touch controls into your own layout, up to **10 macro buttons**, adjustable **stick dead zones** with a live tester (touch sticks and controllers), and an optional touch reach that never steals taps meant for the 3DS touch screen. Any MFi, Xbox, PlayStation or Switch controller works, with remapping. |
+| 🎯 **Controls your way** | Drag and pinch the touch controls into your own layout (with an optional **snap-to-grid**), up to **10 macro buttons** shared by every game or **per game**, adjustable **stick dead zones** with a live tester (touch sticks and controllers), and an optional touch reach that never steals taps meant for the 3DS touch screen. Any MFi, Xbox, PlayStation or Switch controller works, with remapping. |
 | 📊 **Performance overlay** | FPS, frame time, CPU, memory, thermals, battery, resolution (and on 3DS, the CPU clock). Move it anywhere on its own, apart from the other controls. |
 | ⏱ **Play time** | Counted for every game on both systems and kept across app updates, along with the order of your recent games. |
 | 🗜 **Game compression** | Shrink a game and keep playing it: Vita games are packed file by file, 3DS games use Azahar's compressed formats. Decompress brings everything back. |
@@ -78,9 +78,9 @@ Every game you add lands in one library, and Hinoki starts the right emulator fo
 
 ## Requirements
 
-- iPhone or iPad with an **A12 chip or newer**, on **iOS 17.4 or later**
+- iPhone or iPad with an **A12 chip or newer**, on **iOS 16 or later** (iOS 16 support is experimental)
 - A way to sideload an unsigned `.ipa`: AltStore, SideStore, LiveContainer or TrollStore
-- [StikDebug](https://github.com/StephenDev0/StikDebug) for JIT
+- JIT: [StikDebug](https://github.com/StephenDev0/StikDebug) or the built-in JIT on iOS 17.4 and later; on iOS 16, SideStore, AltStore with AltServer (AltJIT), Jitterbug, TrollStore's "Open with JIT" or LiveContainer
 - Your own PS Vita firmware and game dumps, and for encrypted 3DS games, the keys from your own console
 
 ## Install
@@ -112,6 +112,8 @@ The status pill turns green (**JIT ready**) once Hinoki has set up its JIT memor
 
 **iOS 17.4–18, or older chips.** Enabling JIT in StikDebug, or LiveContainer's "Launch with JIT", is enough.
 
+**iOS 16 (experimental).** StikDebug and the built-in JIT need iOS 17.4, so enable JIT from the app that installed Hinoki: SideStore (My Apps → press and hold Hinoki → Enable JIT), AltStore with AltServer (AltJIT), Jitterbug, TrollStore's "Open with JIT", or LiveContainer. Hinoki notices JIT by itself.
+
 ## Getting started
 
 1. **Firmware.** For PS Vita games, download the Vita firmware (`PSVUPDAT.PUP`) and fonts (`PSP2UPDAT.PUP`) from PlayStation's site. Tap **+** → **Files** and pick them.
@@ -131,7 +133,7 @@ Long-press a game for its settings, patches, cheats, mods, updates & DLC, and sa
 - **Cheats** use the VitaCheat `.psv` format. The community database is built in, and you can import your own.
 - **Vita mods** use the rePatch layout (`ux0:rePatch/<TITLEID>`), so most mods work unchanged. Install them from a `.zip` or `.7z` in the game's sheet.
 - **3DS mods** use LayeredFS (`romfs` and `exefs` folders), installed from a `.zip` or `.7z` in the game's sheet. Texture packs inside a mod are copied over and custom textures switched on for that game.
-- **xdelta patches** (fan translations and the like) go through **Patch a game file** in the 3DS settings. A patch is made for one exact file: same game, version, region and format (a `.cci` and a `.cia` of the same game are different files).
+- **xdelta, IPS, UPS and BPS patches** (fan translations and the like) go through **Settings → Patch a game file**. A patch is made for one exact file: same game, version, region and format (a `.cci` and a `.cia` of the same game are different files).
 
 ### External storage
 
