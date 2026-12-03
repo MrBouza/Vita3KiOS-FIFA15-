@@ -817,3 +817,12 @@
 "This isn't a patch Hinoki can read. It applies xdelta (.xdelta, .vcdiff), IPS, UPS and BPS patches." = "Hinoki 无法读取这个补丁。它支持 xdelta（.xdelta、.vcdiff）、IPS、UPS 和 BPS 补丁。";
 "Applies a patch (xdelta, IPS, UPS or BPS: translations, restorations, enhanced versions) to the original game file, right on the phone, and checks the result. The patched file can go straight into the library." = "直接在手机上把补丁（xdelta、IPS、UPS 或 BPS：汉化/翻译、修复、增强版）打到原始游戏文件上，并检查结果。打好补丁的文件可以直接加入游戏库。";
 "xdelta, IPS, UPS and BPS patches, applied on the phone" = "xdelta、IPS、UPS 和 BPS 补丁，在手机上直接应用";
+
+/* iOS 16, per-game macros, layout grid */
+"On iOS 16, enable JIT for Hinoki from SideStore (My Apps › press and hold Hinoki › Enable JIT), AltStore with AltServer (AltJIT), Jitterbug, or open Hinoki through LiveContainer with JIT. Hinoki notices JIT by itself." = "在 iOS 16 上，请通过 SideStore（我的 App › 按住 Hinoki › Enable JIT）、配合 AltServer 的 AltStore（AltJIT）、Jitterbug，或用 LiveContainer 以 JIT 方式打开 Hinoki 来开启 JIT。Hinoki 会自动检测 JIT。";
+"Macros for this game only" = "仅此游戏使用的宏";
+"Grid" = "网格";
+"Snap to grid" = "对齐网格";
+"Shared" = "共用";
+"This game has its own macro buttons. Turn this off to go back to the ones every game shares (this game's own are removed)." = "此游戏有自己的宏按钮。关闭后会恢复为所有游戏共用的宏按钮（此游戏自己的会被删除）。";
+"This game uses the macro buttons every game shares. Turn this on to give it its own, starting from a copy of those." = "此游戏使用所有游戏共用的宏按钮。打开后可为它单独设置，起始为共用按钮的副本。";

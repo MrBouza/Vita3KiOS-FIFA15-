@@ -805,3 +805,12 @@
 "This isn't a patch Hinoki can read. It applies xdelta (.xdelta, .vcdiff), IPS, UPS and BPS patches." = "Hinoki ne sait pas lire ce patch. Il applique les patchs xdelta (.xdelta, .vcdiff), IPS, UPS et BPS.";
 "Applies a patch (xdelta, IPS, UPS or BPS: translations, restorations, enhanced versions) to the original game file, right on the phone, and checks the result. The patched file can go straight into the library." = "Applique un patch (xdelta, IPS, UPS ou BPS : traductions, restaurations, versions améliorées) au fichier original du jeu, directement sur le téléphone, et vérifie le résultat. Le fichier patché peut aller directement dans la bibliothèque.";
 "xdelta, IPS, UPS and BPS patches, applied on the phone" = "Patchs xdelta, IPS, UPS et BPS, appliqués sur le téléphone";
+
+/* iOS 16, per-game macros, layout grid */
+"On iOS 16, enable JIT for Hinoki from SideStore (My Apps › press and hold Hinoki › Enable JIT), AltStore with AltServer (AltJIT), Jitterbug, or open Hinoki through LiveContainer with JIT. Hinoki notices JIT by itself." = "Sous iOS 16, activez le JIT de Hinoki depuis SideStore (Mes apps › appui long sur Hinoki › Enable JIT), AltStore avec AltServer (AltJIT), Jitterbug, ou ouvrez Hinoki avec le JIT via LiveContainer. Hinoki détecte le JIT tout seul.";
+"Macros for this game only" = "Macros pour ce jeu seulement";
+"Grid" = "Grille";
+"Snap to grid" = "Aimanter à la grille";
+"Shared" = "Partagés";
+"This game has its own macro buttons. Turn this off to go back to the ones every game shares (this game's own are removed)." = "Ce jeu a ses propres boutons macro. Désactivez ceci pour revenir à ceux que tous les jeux partagent (ceux de ce jeu sont supprimés).";
+"This game uses the macro buttons every game shares. Turn this on to give it its own, starting from a copy of those." = "Ce jeu utilise les boutons macro partagés par tous les jeux. Activez ceci pour lui donner les siens, en partant d'une copie de ceux-là.";
