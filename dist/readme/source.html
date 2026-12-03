@@ -1,0 +1,244 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,sans-serif;background:#000;color:#fff;-webkit-font-smoothing:antialiased}
+.canvas{width:1200px;height:675px;position:relative;overflow:hidden;
+  background:radial-gradient(900px 500px at 15% 0%,#2a1f55 0%,transparent 60%),
+             radial-gradient(800px 500px at 100% 100%,#40122a 0%,transparent 60%),#0b0b14}
+.cap{position:absolute;font-size:14px;color:#b9b9cc;text-align:center;font-weight:500}
+.cap b{color:#fff;font-weight:600}
+.phone{position:absolute;border-radius:44px;background:#1a1a22;padding:9px;box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 0 1.5px #3a3a48}
+.scr{width:100%;height:100%;border-radius:36px;overflow:hidden;position:relative}
+.island{position:absolute;background:#000;border-radius:20px;z-index:5}
+.p .island{width:88px;height:26px;top:10px;left:50%;transform:translateX(-50%)}
+.l .island{width:26px;height:88px;left:10px;top:50%;transform:translateY(-50%)}
+/* library */
+.lib{background:linear-gradient(170deg,#3b2a78,#1b1440 55%,#120d26);padding:56px 18px 0}
+.lib h1{font-size:30px;font-weight:800;letter-spacing:-.5px}
+.pills{display:flex;gap:6px;margin:10px 0 14px}
+.pill{font-size:10.5px;font-weight:600;padding:4px 9px;border-radius:20px;background:rgba(52,199,89,.18);color:#7ee69a}
+.pill.b{background:rgba(255,255,255,.1);color:#ddd}
+.seg{display:flex;background:rgba(255,255,255,.08);border-radius:10px;padding:3px;margin-bottom:12px}
+.seg div{flex:1;text-align:center;font-size:12px;font-weight:600;padding:6px 0;border-radius:8px;color:#bbb}
+.seg .on{background:rgba(255,255,255,.18);color:#fff}
+.sect{font-size:10.5px;letter-spacing:.8px;color:#a9a3cc;font-weight:700;margin:4px 0 8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{height:92px;border-radius:14px;position:relative;padding:8px;display:flex;align-items:flex-end;font-weight:700;font-size:13px;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+.tile small{position:absolute;top:7px;right:8px;font-size:9px;font-weight:700;background:rgba(0,0,0,.35);padding:2px 6px;border-radius:6px}
+.meta{font-size:9.5px;color:#a9a3cc;margin-top:3px;font-family:"DejaVu Sans Mono",monospace}
+/* 3DS game */
+.g3{background:#000}
+.top3,.bot3{position:absolute;border-radius:3px;overflow:hidden}
+.sky{background:linear-gradient(#5fb6ff,#bfe6ff 60%);width:100%;height:100%;position:relative}
+.sun{position:absolute;width:46px;height:46px;border-radius:50%;background:#fff6b0;box-shadow:0 0 30px #fff6b0;right:40px;top:24px}
+.hill{position:absolute;border-radius:50% 50% 0 0;background:#3fae4f}
+.hill.b{background:#2f8f3f}
+.cube{position:absolute;width:26px;height:26px;background:#c47a3c;border:2px solid #8a4f22}
+.hero{position:absolute;width:18px;height:30px;border-radius:9px 9px 4px 4px;background:#ff5a5f;border:2px solid #b8323a}
+.bot3 .menu{background:linear-gradient(#26324a,#1a2236);width:100%;height:100%;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bot3 .menu div{border-radius:8px;background:rgba(255,255,255,.1);font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;color:#dfe6ff}
+.btn{position:absolute;border-radius:50%;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.pb{position:absolute;border-radius:14px;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px}
+.stick{position:absolute;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.05)}
+.stick:after{content:"";position:absolute;left:27%;top:27%;width:46%;height:46%;border-radius:50%;background:rgba(255,255,255,.55)}
+.dpad{position:absolute}
+.dpad div{position:absolute;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;font-size:9px}
+.hud{position:absolute;font:600 9.5px "DejaVu Sans Mono",monospace;background:rgba(0,0,0,.55);padding:5px 7px;border-radius:6px;line-height:1.45;color:#e6e6e6}
+.hud em{color:#7ee69a;font-style:normal}
+/* lists */
+.ios{background:#000;padding:52px 14px 0;font-size:12.5px}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.nav b{font-size:15px}.nav span{color:#0a84ff;font-size:13px}
+.search{background:#1c1c1e;border-radius:10px;padding:8px 10px;color:#8e8e93;font-size:12px;margin-bottom:10px}
+.chips{display:flex;gap:6px;margin-bottom:12px}
+.chip{font-size:11px;font-weight:600;padding:5px 10px;border-radius:14px;background:#1c1c1e;color:#ccc}
+.chip.on{background:#0a84ff;color:#fff}
+.group{background:#1c1c1e;border-radius:12px;margin-bottom:12px;overflow:hidden}
+.row{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #2c2c2e}
+.row:last-child{border-bottom:none}
+.ic{width:34px;height:34px;border-radius:9px;flex:none}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-size:12.5px;font-weight:600}
+.row .t span{font-size:10.5px;color:#8e8e93}
+.get{font-size:11px;font-weight:700;color:#0a84ff;background:rgba(10,132,255,.15);padding:5px 12px;border-radius:14px}
+.get.done{color:#8e8e93;background:#2c2c2e}
+.hd{font-size:10.5px;color:#8e8e93;letter-spacing:.6px;margin:2px 4px 6px;font-weight:600}
+/* vita home */
+.home{background:linear-gradient(165deg,#3a7bd5,#1d4fa8 60%,#163d86);}
+.bar{position:absolute;top:0;left:0;right:0;height:34px;background:rgba(0,0,0,.35);display:flex;align-items:center;padding:0 60px;gap:10px;font-size:12px;font-weight:600}
+.bubble{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;
+  box-shadow:inset 0 -6px 14px rgba(0,0,0,.25),0 4px 10px rgba(0,0,0,.25);border:2px solid rgba(255,255,255,.8)}
+.bubble:before{content:"";position:absolute;top:6%;left:18%;width:64%;height:34%;border-radius:50%;background:linear-gradient(rgba(255,255,255,.75),rgba(255,255,255,0))}
+.bl{position:absolute;font-size:10.5px;font-weight:600;text-align:center;width:120px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.orb{position:absolute;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.35),rgba(255,255,255,.04))}
+.title{position:absolute;left:50px;top:40px}
+.title h2{font-size:34px;font-weight:800;letter-spacing:-.8px}
+.title p{font-size:15px;color:#b9b9cc;margin-top:6px;max-width:420px;line-height:1.45}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;margin-right:6px;margin-top:14px}
+.pill,.chip,.row .t b,.row .t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pill{padding:4px 7px;font-size:10px}.chip{padding:5px 8px;font-size:10.5px}.chips{gap:5px}.row{gap:8px;padding:9px 10px}
+</style></head><body>
+
+<!-- ================= HERO ================= -->
+<div class="canvas" id="hero">
+  <!-- library phone -->
+  <div class="phone p" style="left:42px;top:52px;width:262px;height:540px">
+    <div class="scr lib"><div class="island"></div>
+      <h1>Hinoki</h1>
+      <div class="pills"><span class="pill">⚡ JIT ready</span><span class="pill b">Firmware</span><span class="pill b">Keys</span></div>
+      <div class="seg"><div class="on">All</div><div>PS Vita</div><div>3DS</div></div>
+      <div class="sect">PS VITA</div>
+      <div class="grid">
+        <div><div class="tile" style="background:linear-gradient(135deg,#ff9a5a,#ff4f6d)">Sunrise Racer</div><div class="meta">HMBR00001 · 12 h</div></div>
+        <div><div class="tile" style="background:linear-gradient(135deg,#21d4c4,#2f7cf6)">Deep Blue</div><div class="meta">HMBR00002 · 4 h</div></div>
+      </div>
+      <div class="sect" style="margin-top:12px">NINTENDO 3DS</div>
+      <div class="grid">
+        <div><div class="tile" style="background:linear-gradient(135deg,#7ee36b,#1f9d55)"><small>NEW</small>Block Island</div><div class="meta">0004000000ABC100</div></div>
+        <div><div class="tile" style="background:linear-gradient(135deg,#b07bff,#5b3bd6)">Star Courier</div><div class="meta">0004000000ABC200</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap" style="left:42px;width:262px;top:612px"><b>One library</b> · PS Vita and 3DS</div>
+
+  <!-- 3DS landscape phone -->
+  <div class="phone l" style="left:330px;top:150px;width:560px;height:268px">
+    <div class="scr g3"><div class="island"></div>
+      <!-- top screen 400x240 -> 250x150 -->
+      <div class="top3" style="left:150px;top:10px;width:250px;height:150px">
+        <div class="sky"><div class="sun"></div>
+          <div class="hill b" style="left:-30px;bottom:-40px;width:200px;height:110px"></div>
+          <div class="hill" style="left:90px;bottom:-50px;width:240px;height:110px"></div>
+          <div class="cube" style="left:150px;bottom:44px"></div><div class="cube" style="left:176px;bottom:44px"></div><div class="cube" style="left:163px;bottom:70px"></div>
+          <div class="hero" style="left:96px;bottom:40px"></div>
+        </div>
+      </div>
+      <!-- bottom screen 320x240 -> 200x150? use 120x90 mini on right -->
+      <div class="bot3" style="left:175px;top:166px;width:200px;height:84px"><div class="menu" style="grid-template-columns:1fr 1fr 1fr"><div>Map</div><div>Items</div><div>Craft</div></div></div>
+      <div class="hud" style="left:155px;top:16px">60 FPS · <em>CPU 150%</em><br>New 3DS mode</div>
+      <!-- left side PS Vita style -->
+      <div class="pb" style="left:44px;top:12px;width:60px;height:24px">L</div>
+      <div class="pb" style="left:448px;top:12px;width:60px;height:24px">R</div>
+      <div class="dpad" style="left:50px;top:52px;width:78px;height:78px">
+        <div style="left:26px;top:0;width:26px;height:26px;border-radius:5px 5px 0 0">▲</div>
+        <div style="left:26px;top:52px;width:26px;height:26px;border-radius:0 0 5px 5px">▼</div>
+        <div style="left:0;top:26px;width:26px;height:26px;border-radius:5px 0 0 5px">◀</div>
+        <div style="left:52px;top:26px;width:26px;height:26px;border-radius:0 5px 5px 0">▶</div>
+      </div>
+      <div class="stick" style="left:52px;top:150px;width:80px;height:80px"></div>
+      <div class="btn" style="left:466px;top:46px;width:30px;height:30px;color:#7aa2ff">X</div>
+      <div class="btn" style="left:436px;top:76px;width:30px;height:30px;color:#6ee08a">Y</div>
+      <div class="btn" style="left:496px;top:76px;width:30px;height:30px;color:#ff6b6b">A</div>
+      <div class="btn" style="left:466px;top:106px;width:30px;height:30px;color:#ffd24a">B</div>
+      <div class="stick" style="left:440px;top:150px;width:80px;height:80px"></div>
+      <div class="pb" style="left:394px;top:226px;width:44px;height:20px;font-size:9px">START</div>
+      <div class="pb" style="left:112px;top:226px;width:48px;height:20px;font-size:9px">SELECT</div>
+    </div>
+  </div>
+  <div class="cap" style="left:330px;width:560px;top:438px"><b>Nintendo 3DS</b> · Azahar core · PS Vita–style controls · New 3DS clock boost</div>
+
+  <!-- mod catalog phone -->
+  <div class="phone p" style="left:908px;top:52px;width:262px;height:540px">
+    <div class="scr ios"><div class="island"></div>
+      <div class="nav"><span>‹ Settings</span><b>Mod catalog</b><span>↻</span></div>
+      <div class="search">⌕ Search mods</div>
+      <div class="chips"><span class="chip on">All</span><span class="chip">PS Vita</span><span class="chip">3DS</span><span class="chip">Installed</span></div>
+      <div class="hd">NEW RELEASES</div>
+      <div class="group">
+        <div class="row"><div class="ic" style="background:linear-gradient(135deg,#ff9a5a,#ff4f6d)"></div><div class="t"><b>HD Texture Pack</b><span>3DS · 38 MB</span></div><span class="get">Get</span></div>
+        <div class="row"><div class="ic" style="background:linear-gradient(135deg,#21d4c4,#2f7cf6)"></div><div class="t"><b>Translation</b><span>PS Vita · v1.4</span></div><span class="get">Get</span></div>
+        <div class="row"><div class="ic" style="background:linear-gradient(135deg,#b07bff,#5b3bd6)"></div><div class="t"><b>60 FPS Patch</b><span>PS Vita · patch</span></div><span class="get done">Added</span></div>
+      </div>
+      <div class="hd">TRANSLATIONS</div>
+      <div class="group">
+        <div class="row"><div class="ic" style="background:linear-gradient(135deg,#7ee36b,#1f9d55)"></div><div class="t"><b>Fan Patch</b><span>3DS · xdelta</span></div><span class="get">Patch</span></div>
+        <div class="row"><div class="ic" style="background:linear-gradient(135deg,#ffd24a,#ff8a3d)"></div><div class="t"><b>Restored Cut</b><span>link · 3DS</span></div><span class="get">Open</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap" style="left:908px;width:262px;top:612px"><b>Mod catalog</b> · built-in xdelta patcher</div>
+
+  <div class="title" style="left:360px;top:476px;width:500px;text-align:center">
+    <h2 style="font-size:30px">PS Vita &amp; Nintendo 3DS</h2>
+    <p style="margin:6px auto 0">Two emulators in one native app for iPhone and iPad.</p>
+  </div>
+</div>
+
+<!-- ================= FEATURES ================= -->
+<div class="canvas" id="features">
+  <!-- vita home landscape -->
+  <div class="phone l" style="left:40px;top:60px;width:600px;height:286px">
+    <div class="scr home"><div class="island"></div>
+      <div class="bar"><span>⌂</span><span>⌕</span><span>⚙</span><span>🎨</span><span style="margin-left:auto">9:41</span></div>
+      <div class="orb" style="left:470px;top:60px;width:90px;height:90px"></div>
+      <div class="orb" style="left:70px;top:190px;width:50px;height:50px"></div>
+      <div class="bubble" style="left:120px;top:48px;width:76px;height:76px;background:radial-gradient(circle at 50% 70%,#2b8fe6,#1462b8)">⬇</div><div class="bl" style="left:98px;top:128px">Content Manager</div>
+      <div class="bubble" style="left:250px;top:48px;width:76px;height:76px;background:radial-gradient(circle at 50% 70%,#ff8a5c,#e8455a)">SR</div><div class="bl" style="left:228px;top:128px">Sunrise Racer</div>
+      <div class="bubble" style="left:380px;top:48px;width:76px;height:76px;background:radial-gradient(circle at 50% 70%,#2fd6c9,#1b84d6)">DB</div><div class="bl" style="left:358px;top:128px">Deep Blue</div>
+      <div class="bubble" style="left:185px;top:150px;width:76px;height:76px;background:radial-gradient(circle at 50% 70%,#57d66b,#1f9d55)">GQ</div><div class="bl" style="left:163px;top:230px">Grove Quest</div>
+      <div class="bubble" style="left:315px;top:150px;width:76px;height:76px;background:radial-gradient(circle at 50% 70%,#b07bff,#6b3be0)">N9</div><div class="bl" style="left:293px;top:230px">Nebula 9</div>
+    </div>
+  </div>
+  <div class="cap" style="left:40px;width:600px;top:362px"><b>PS Vita</b> · Vita3K core · home screen, LiveAreas, themes</div>
+
+  <!-- 3DS portrait -->
+  <div class="phone p" style="left:672px;top:40px;width:240px;height:500px">
+    <div class="scr g3"><div class="island"></div>
+      <div class="top3" style="left:0;top:58px;width:222px;height:133px">
+        <div class="sky" style="background:linear-gradient(#ffb36b,#ffe0b8 60%)"><div class="sun" style="right:30px;top:18px;width:36px;height:36px;background:#fff1c9"></div>
+          <div class="hill b" style="left:-30px;bottom:-40px;width:170px;height:100px;background:#6a4bb8"></div>
+          <div class="hill" style="left:80px;bottom:-50px;width:200px;height:100px;background:#4a3394"></div>
+          <div class="hero" style="left:96px;bottom:34px;background:#5fd0ff;border-color:#2a8cc0"></div>
+        </div>
+      </div>
+      <div class="bot3" style="left:22px;top:195px;width:178px;height:133px"><div class="menu"><div>Journal</div><div>Map</div><div>Party</div><div>Save</div></div></div>
+      <div class="pb" style="left:10px;top:340px;width:50px;height:22px">L</div>
+      <div class="pb" style="left:162px;top:340px;width:50px;height:22px">R</div>
+      <div class="dpad" style="left:14px;top:372px;width:60px;height:60px">
+        <div style="left:20px;top:0;width:20px;height:20px">▲</div><div style="left:20px;top:40px;width:20px;height:20px">▼</div>
+        <div style="left:0;top:20px;width:20px;height:20px">◀</div><div style="left:40px;top:20px;width:20px;height:20px">▶</div>
+      </div>
+      <div class="stick" style="left:18px;top:438px;width:50px;height:50px"></div>
+      <div class="btn" style="left:162px;top:372px;width:24px;height:24px;font-size:11px;color:#7aa2ff">X</div>
+      <div class="btn" style="left:140px;top:394px;width:24px;height:24px;font-size:11px;color:#6ee08a">Y</div>
+      <div class="btn" style="left:184px;top:394px;width:24px;height:24px;font-size:11px;color:#ff6b6b">A</div>
+      <div class="btn" style="left:162px;top:416px;width:24px;height:24px;font-size:11px;color:#ffd24a">B</div>
+      <div class="stick" style="left:150px;top:446px;width:42px;height:42px"></div>
+      <div class="pb" style="left:88px;top:400px;width:46px;height:18px;font-size:8px">HOME</div>
+    </div>
+  </div>
+  <div class="cap" style="left:650px;width:284px;top:556px"><b>Upright play</b> · resizable screens</div>
+
+  <!-- settings / tools -->
+  <div class="phone p" style="left:938px;top:40px;width:240px;height:500px">
+    <div class="scr ios" style="font-size:11.5px"><div class="island"></div>
+      <div class="nav"><span>‹ Back</span><b>Screen &amp; sticks</b><span></span></div>
+      <div class="hd">SCREEN SIZE</div>
+      <div class="group" style="padding:10px 12px">
+        <div style="display:flex;justify-content:space-between"><span>Top screen</span><span style="color:#8e8e93">90%</span></div>
+        <div style="height:4px;background:#3a3a3c;border-radius:2px;margin:8px 0 12px"><div style="width:80%;height:100%;background:#0a84ff;border-radius:2px"></div></div>
+        <div style="display:flex;justify-content:space-between"><span>Touch screen</span><span style="color:#8e8e93">110%</span></div>
+        <div style="height:4px;background:#3a3a3c;border-radius:2px;margin-top:8px"><div style="width:55%;height:100%;background:#0a84ff;border-radius:2px"></div></div>
+      </div>
+      <div class="hd">STICK DEAD ZONES</div>
+      <div class="group" style="padding:12px;display:flex;justify-content:space-around">
+        <svg width="70" height="70" viewBox="0 0 70 70"><circle cx="35" cy="35" r="32" fill="#2c2c2e" stroke="#0a84ff" stroke-dasharray="3 3"/><circle cx="35" cy="35" r="8" fill="none" stroke="#8e8e93"/><circle cx="50" cy="26" r="4" fill="#555"/><circle cx="54" cy="23" r="5" fill="#0a84ff"/></svg>
+        <svg width="70" height="70" viewBox="0 0 70 70"><circle cx="35" cy="35" r="32" fill="#2c2c2e" stroke="#0a84ff" stroke-dasharray="3 3"/><circle cx="35" cy="35" r="8" fill="none" stroke="#8e8e93"/><circle cx="37" cy="36" r="4" fill="#555"/><circle cx="35" cy="35" r="5" fill="#0a84ff"/></svg>
+      </div>
+      <div class="hd">TOOLS</div>
+      <div class="group">
+        <div class="row"><div class="t"><b>Patch a game file</b><span>xdelta · checks the result</span></div><span style="color:#8e8e93">›</span></div>
+        <div class="row"><div class="t"><b>Control layout</b><span>PS Vita style</span></div><span style="color:#8e8e93">›</span></div>
+        <div class="row"><div class="t"><b>Macro buttons</b><span>up to 10</span></div><span style="color:#8e8e93">›</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap" style="left:938px;width:240px;top:556px"><b>Tune it</b> · sizes, dead zones, patcher</div>
+
+  <div class="title" style="left:50px;top:420px">
+    <h2>Made for the phone in your hand</h2>
+    <p>JIT on iOS 26, RAM helpers, a performance overlay, play time that survives updates, and mods for both systems in one place.</p>
+    <span class="tag" style="background:rgba(108,92,231,.25);color:#c8bfff">iOS 17.4+</span><span class="tag" style="background:rgba(52,199,89,.18);color:#7ee69a">iPhone &amp; iPad</span><span class="tag" style="background:rgba(255,94,91,.18);color:#ff9a98">GPL-2.0</span>
+  </div>
+</div>
+</body></html>
