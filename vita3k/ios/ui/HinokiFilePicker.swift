@@ -337,7 +337,7 @@ private struct HinokiImporter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: isPresented) { _, requested in
+            .onValueChange(of: isPresented) { _, requested in
                 guard requested else { return }
                 isPresented = false
                 if preferBuiltInPicker || !SystemDocumentPicker.present(types: types, multiple: multiple, onPick: picked) {

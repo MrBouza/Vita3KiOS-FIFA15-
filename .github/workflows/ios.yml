@@ -170,7 +170,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vcpkg-binary-cache
-          key: vcpkg-ios-${{ steps.paths.outputs.image }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-ios-${{ steps.paths.outputs.image }}-${{ hashFiles('vcpkg.json', '.ci/vcpkg-triplets/*') }}
           restore-keys: vcpkg-ios-${{ steps.paths.outputs.image }}-
 
       # Results of CMake's feature checks (each is a slow Xcode try-compile): saves about 9 minutes
@@ -178,8 +178,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/cmake-checks
-          key: cmake-checks-ios-${{ steps.paths.outputs.image }}-${{ github.sha }}
-          restore-keys: cmake-checks-ios-${{ steps.paths.outputs.image }}-
+          key: cmake-checks-ios16-${{ steps.paths.outputs.image }}-${{ github.sha }}
+          restore-keys: cmake-checks-ios16-${{ steps.paths.outputs.image }}-
 
       - name: Set up ccache
         id: ccache
@@ -233,7 +233,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/cmake-checks
-          key: cmake-checks-ios-${{ steps.paths.outputs.image }}-${{ github.sha }}
+          key: cmake-checks-ios16-${{ steps.paths.outputs.image }}-${{ github.sha }}
 
       - name: Publish release
         if: steps.paths.outputs.release != ''

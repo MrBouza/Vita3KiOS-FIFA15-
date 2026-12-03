@@ -221,7 +221,7 @@ struct N3DSSettingsView: View {
                     Text("PS Vita style").tag("vita")
                     Text("Classic").tag("classic")
                 }
-                .onChange(of: controlStyle) { _, style in N3DSSettings.controlStyle = style }
+                .onValueChange(of: controlStyle) { _, style in N3DSSettings.controlStyle = style }
                 Picker("Button touch area", selection: $touchReach) {
                     Text("On the button").tag("exact")
                     Text("Near the button").tag("near")

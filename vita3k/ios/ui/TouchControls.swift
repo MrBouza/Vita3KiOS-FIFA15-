@@ -520,7 +520,7 @@ final class ControlsOverlayView: UIView {
     private let hud = PerformanceHUDView(frame: .zero)
 
     override init(frame: CGRect) {
-        macroButtons = TouchMacro.load().map { MacroButtonView(macro: $0, tint: ControllerTheme.current.tint) }
+        macroButtons = TouchMacro.load(for: VitaSession.titleId).map { MacroButtonView(macro: $0, tint: ControllerTheme.current.tint) }
         super.init(frame: frame)
         backgroundColor = .clear
         isMultipleTouchEnabled = true
@@ -1469,12 +1469,14 @@ final class LayoutEditorView: UIView {
     private var pinchGroup: ControlGroup?
     private var lastGroup: ControlGroup?
     private var scaleAtStart: CGFloat = 1
+    private let grid = LayoutGrid.makeLayer()
 
     init(overlay: ControlsOverlayView) {
         self.overlay = overlay
         super.init(frame: .zero)
         backgroundColor = UIColor.black.withAlphaComponent(0.35)
         isMultipleTouchEnabled = true
+        layer.addSublayer(grid)
 
         for group in ControlGroup.allCases {
             let outline = CAShapeLayer()
@@ -1498,7 +1500,10 @@ final class LayoutEditorView: UIView {
         gameOnly.addTarget(self, action: #selector(gameOnlyTapped), for: .touchUpInside)
         updateGameOnly()
         gameOnly.isHidden = VitaSession.titleId == nil
-        [hint, gameOnly, reset, cancel, done].forEach { bar.addArrangedSubview($0) }
+        let gridButton = LayoutGrid.makeButton { [weak self] in self?.refresh() }
+        // (no room for the hint upright)
+        hint.isHidden = overlay.bounds.height > overlay.bounds.width
+        [hint, gridButton, gameOnly, reset, cancel, done].forEach { bar.addArrangedSubview($0) }
         bar.axis = .horizontal
         bar.spacing = 10
         bar.alignment = .center
@@ -1528,6 +1533,7 @@ final class LayoutEditorView: UIView {
         super.layoutSubviews()
         let size = bar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         bar.frame = CGRect(x: bounds.midX - size.width / 2, y: safeAreaInsets.top + 8, width: size.width, height: max(size.height, 40))
+        grid.frame = bounds
         refresh()
     }
 
@@ -1535,6 +1541,7 @@ final class LayoutEditorView: UIView {
         guard let overlay else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        grid.path = LayoutGrid.path(in: overlay.layoutArea)
         for (group, outline) in outlines {
             guard overlay.isShown(group) else {
                 outline.path = nil
@@ -1566,7 +1573,20 @@ final class LayoutEditorView: UIView {
         placement.dx += (point.x - dragStart.x) / max(area.width, 1)
         placement.dy += (point.y - dragStart.y) / max(area.height, 1)
         overlay.setPlacement(placement, of: group)
+        snapToGrid(group)
         refresh()
+    }
+
+    /// With the grid on: the group's corner onto the grid
+    private func snapToGrid(_ group: ControlGroup) {
+        guard let overlay, LayoutGrid.size > 0 else { return }
+        let area = overlay.layoutArea
+        let offset = LayoutGrid.snapOffset(for: overlay.frame(of: group), in: area)
+        guard offset != .zero else { return }
+        var placement = overlay.placement(of: group)
+        placement.dx += offset.x / max(area.width, 1)
+        placement.dy += offset.y / max(area.height, 1)
+        overlay.setPlacement(placement, of: group)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { endDrag() }
@@ -1588,6 +1608,12 @@ final class LayoutEditorView: UIView {
             var placement = overlay.placement(of: pinchGroup)
             placement.scale = min(max(scaleAtStart * recognizer.scale, 0.6), 1.8)
             overlay.setPlacement(placement, of: pinchGroup)
+            // with the grid on: whole grid steps wide, the corner on the grid
+            if LayoutGrid.size > 0, pinchGroup != .hud {
+                placement.scale = min(max(LayoutGrid.snappedScale(width: overlay.frame(of: pinchGroup).width, scale: placement.scale), 0.6), 1.8)
+                overlay.setPlacement(placement, of: pinchGroup)
+                snapToGrid(pinchGroup)
+            }
         default:
             pinchGroup = nil
             activeGroup = nil

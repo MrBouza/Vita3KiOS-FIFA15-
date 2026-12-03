@@ -119,7 +119,7 @@ struct SetupGuideView: View {
         .sheet(isPresented: $showingBuiltInPicker) {
             HinokiFilePicker { model.enqueue($0) }
         }
-        .onChange(of: model.packageNeedingLicense != nil) { _, needed in
+        .onValueChange(of: model.packageNeedingLicense != nil) { _, needed in
             // A .pkg asking for its license: the library's prompt can't show over the guide
             if needed { close() }
         }

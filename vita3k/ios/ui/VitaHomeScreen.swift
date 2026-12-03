@@ -383,12 +383,31 @@ struct VitaHomeView: View {
         .sheet(item: $infoApp) { app in GameInfoView(app: app).environmentObject(LibraryHost.model) }
         .onAppear(perform: applyPreview)
         // Deleting games can leave fewer pages than the one being shown
-        .onChange(of: pages.count) { _, count in
+        .onValueChange(of: pages.count) { _, count in
             if page >= count { page = max(count - 1, 0) }
         }
     }
 
+    @ViewBuilder
     private func homePages(space: VitaSpace) -> some View {
+        if #available(iOS 17.0, *) {
+            pagedScroll(space: space)
+        } else {
+            // iOS 16: a paged TabView does the same, one page at a time
+            TabView(selection: $page) {
+                ForEach(Array(pages.enumerated()), id: \.offset) { index, items in
+                    VitaHomePage(items: items, space: space, tap: tap, menu: menu)
+                        .frame(width: space.size.width, height: space.size.height)
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .animation(.easeOut(duration: 0.25), value: page)
+        }
+    }
+
+    @available(iOS 17.0, *)
+    private func pagedScroll(space: VitaSpace) -> some View {
         // The home pages scroll sideways, one page at a time
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
@@ -866,7 +885,7 @@ private struct VitaBubbleButtonStyle: ButtonStyle {
             .brightness(configuration.isPressed ? 0.06 : 0)
             .shadow(color: .white.opacity(configuration.isPressed ? 0.55 : 0), radius: configuration.isPressed ? 14 : 0)
             .animation(configuration.isPressed ? .easeOut(duration: 0.12) : .spring(response: 0.36, dampingFraction: 0.45), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { _, pressed in
+            .onValueChange(of: configuration.isPressed) { _, pressed in
                 if pressed { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.8) }
             }
     }
@@ -1039,7 +1058,7 @@ private struct VitaBarButtonStyle: ButtonStyle {
             .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.3 : 0)))
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.55), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { _, pressed in
+            .onValueChange(of: configuration.isPressed) { _, pressed in
                 if pressed { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7) }
             }
     }

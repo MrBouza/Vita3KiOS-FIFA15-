@@ -128,7 +128,7 @@ struct TrophiesView: View {
         List {
             if let collections {
                 if collections.isEmpty {
-                    ContentUnavailableView("No trophies yet", systemImage: "trophy",
+                    EmptyStateView("No trophies yet", systemImage: "trophy",
                                            description: Text("A game's trophies show up here once it has been started in Hinoki."))
                 } else {
                     Section {

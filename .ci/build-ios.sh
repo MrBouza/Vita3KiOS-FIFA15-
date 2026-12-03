@@ -30,6 +30,7 @@ cmake ${seed_args[@]+"${seed_args[@]}"} -S "$repo_root" -B "$build_dir" -G Xcode
     -DCMAKE_SYSTEM_PROCESSOR=arm64 \
     -DCMAKE_TOOLCHAIN_FILE="${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" \
     -DVCPKG_TARGET_TRIPLET=arm64-ios \
+    -DVCPKG_OVERLAY_TRIPLETS="$repo_root/.ci/vcpkg-triplets" \
     -DUSE_LTO=NEVER \
     -DCMAKE_XCODE_ATTRIBUTE_LLVM_LTO=YES_THIN \
     -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
@@ -120,7 +121,7 @@ pb=/usr/libexec/PlistBuddy
 if xcrun actool "$repo_root/dist/image/Hinoki.icon" \
         --compile "$app_path" \
         --platform iphoneos \
-        --minimum-deployment-target 17.4 \
+        --minimum-deployment-target 16.0 \
         --target-device iphone --target-device ipad \
         --app-icon Hinoki \
         --output-partial-info-plist "$icon_work/partial.plist" > "$icon_work/actool.log" 2>&1; then

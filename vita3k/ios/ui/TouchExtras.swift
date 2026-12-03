@@ -425,16 +425,45 @@ struct TouchMacro: Codable, Identifiable, Equatable {
 
     static let limit = 10
     private static let key = "v3k.touchMacros"
+    /// A game's own list (it then ignores the shared one)
+    private static func gameKey(_ titleId: String) -> String { key + ".game." + titleId }
 
-    static func load() -> [TouchMacro] {
+    private static func decode(_ key: String) -> [TouchMacro]? {
         guard let data = UserDefaults.standard.data(forKey: key),
-              let macros = try? JSONDecoder().decode([TouchMacro].self, from: data) else { return [] }
+              let macros = try? JSONDecoder().decode([TouchMacro].self, from: data) else { return nil }
         return Array(macros.prefix(limit))
     }
 
-    static func save(_ macros: [TouchMacro]) {
-        if let data = try? JSONEncoder().encode(Array(macros.prefix(limit))) {
+    /// Whether this game has macros of its own
+    static func gameHasOwn(_ titleId: String?) -> Bool {
+        guard let titleId, !titleId.isEmpty else { return false }
+        return UserDefaults.standard.data(forKey: gameKey(titleId)) != nil
+    }
+
+    /// The macros a game uses: its own if it has them, otherwise the shared ones (no game: the shared ones)
+    static func load(for titleId: String? = nil) -> [TouchMacro] {
+        if gameHasOwn(titleId), let titleId, let own = decode(gameKey(titleId)) { return own }
+        return decode(key) ?? []
+    }
+
+    /// Saves the game's own list when it has one, otherwise the shared list
+    static func save(_ macros: [TouchMacro], for titleId: String? = nil) {
+        guard let data = try? JSONEncoder().encode(Array(macros.prefix(limit))) else { return }
+        if gameHasOwn(titleId), let titleId {
+            UserDefaults.standard.set(data, forKey: gameKey(titleId))
+        } else {
             UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    /// Gives a game its own list (starting as a copy of the shared one) or takes it away (back to the shared one)
+    static func setGameHasOwn(_ own: Bool, for titleId: String) {
+        if own {
+            guard !gameHasOwn(titleId) else { return }
+            let data = (try? JSONEncoder().encode(decode(key) ?? [])) ?? Data("[]".utf8)
+            UserDefaults.standard.set(data, forKey: gameKey(titleId))
+        } else {
+            UserDefaults.standard.removeObject(forKey: gameKey(titleId))
         }
     }
 
@@ -582,10 +611,35 @@ final class MacroButtonView: UIView {
 // MARK: - Settings › Controls › Macro buttons
 
 struct MacroButtonsView: View {
-    @State private var macros = TouchMacro.load()
+    /// A game's macros (from its settings or in game); nil: the shared list every other game uses
+    var titleId: String?
+    var gameName: String?
+    @State private var macros: [TouchMacro]
+    @State private var ownList: Bool
+
+    init(titleId: String? = nil, gameName: String? = nil) {
+        self.titleId = titleId
+        self.gameName = gameName
+        _macros = State(initialValue: TouchMacro.load(for: titleId))
+        _ownList = State(initialValue: TouchMacro.gameHasOwn(titleId))
+    }
 
     var body: some View {
         Form {
+            if let titleId {
+                Section {
+                    Toggle("Macros for this game only", isOn: Binding(get: { ownList }, set: { on in
+                        TouchMacro.setGameHasOwn(on, for: titleId)
+                        ownList = on
+                        macros = TouchMacro.load(for: titleId)
+                    }))
+                } header: {
+                    if let gameName { Text(verbatim: gameName) }
+                } footer: {
+                    Text(ownList ? "This game has its own macro buttons. Turn this off to go back to the ones every game shares (this game's own are removed)."
+                         : "This game uses the macro buttons every game shares. Turn this on to give it its own, starting from a copy of those.")
+                }
+            }
             Section {
                 ForEach($macros) { $macro in
                     NavigationLink {
@@ -626,7 +680,7 @@ struct MacroButtonsView: View {
         }
         .navigationTitle("Macro buttons")
         .toolbar { if !macros.isEmpty { EditButton() } }
-        .onChange(of: macros) { _, updated in TouchMacro.save(updated) }
+        .onValueChange(of: macros) { _, updated in TouchMacro.save(updated, for: titleId) }
     }
 }
 
@@ -780,7 +834,7 @@ struct AdvancedTouchView: View {
             if inGame {
                 Section {
                     NavigationLink {
-                        MacroButtonsView()
+                        MacroButtonsView(titleId: VitaSession.titleId)
                     } label: {
                         Label("Macro buttons", systemImage: "square.grid.2x2")
                     }
@@ -1030,5 +1084,93 @@ private struct StickTester: View {
             .frame(width: size, height: size)
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+// MARK: - Snap to grid (both systems' layout editors)
+
+/// Edit layout's grid: moving a control snaps its corner to the grid, resizing snaps its width to
+/// whole grid steps. The size is the player's (Off, or 8 to 48 points), the same for both systems.
+@MainActor
+enum LayoutGrid {
+    static let sizes = [0, 8, 12, 16, 24, 32, 48]
+    private static let key = "hinoki.layoutGrid"
+
+    static var size: CGFloat {
+        get { CGFloat(UserDefaults.standard.integer(forKey: key)) }
+        set { UserDefaults.standard.set(Int(newValue), forKey: key) }
+    }
+
+    /// How far a frame has to move for its top-left corner to sit on the grid (counted from the area's corner)
+    static func snapOffset(for frame: CGRect, in area: CGRect) -> CGPoint {
+        let g = size
+        guard g > 0, !frame.isNull, !frame.isEmpty else { return .zero }
+        let x = frame.minX - area.minX, y = frame.minY - area.minY
+        return CGPoint(x: (x / g).rounded() * g - x, y: (y / g).rounded() * g - y)
+    }
+
+    /// The scale that makes a group's width a whole number of grid steps (width: its width at `scale`)
+    static func snappedScale(width: CGFloat, scale: CGFloat) -> CGFloat {
+        let g = size
+        guard g > 0, width > 0, scale > 0 else { return scale }
+        let base = width / scale
+        let snapped = max((width / g).rounded() * g, g)
+        return snapped / base
+    }
+
+    /// The grid's lines over the area
+    static func path(in area: CGRect) -> CGPath? {
+        let g = size
+        guard g > 0, !area.isEmpty else { return nil }
+        let path = UIBezierPath()
+        var x = area.minX
+        while x <= area.maxX + 0.5 {
+            path.move(to: CGPoint(x: x, y: area.minY))
+            path.addLine(to: CGPoint(x: x, y: area.maxY))
+            x += g
+        }
+        var y = area.minY
+        while y <= area.maxY + 0.5 {
+            path.move(to: CGPoint(x: area.minX, y: y))
+            path.addLine(to: CGPoint(x: area.maxX, y: y))
+            y += g
+        }
+        return path.cgPath
+    }
+
+    static func makeLayer() -> CAShapeLayer {
+        let layer = CAShapeLayer()
+        layer.strokeColor = UIColor.white.withAlphaComponent(0.13).cgColor
+        layer.lineWidth = 0.5
+        layer.fillColor = nil
+        return layer
+    }
+
+    private static func title() -> String {
+        L("Grid") + ": " + (size > 0 ? "\(Int(size))" : L("Off"))
+    }
+
+    /// The editor bar's Grid button: a menu of sizes. changed runs after a new size is picked.
+    static func makeButton(changed: @escaping () -> Void) -> UIButton {
+        var config = UIButton.Configuration.gray()
+        config.cornerStyle = .capsule
+        config.buttonSize = .small
+        config.image = UIImage(systemName: "grid")
+        config.imagePadding = 4
+        config.title = title()
+        let button = UIButton(configuration: config)
+        func menu() -> UIMenu {
+            UIMenu(title: L("Snap to grid"), children: sizes.map { value in
+                UIAction(title: value == 0 ? L("Off") : "\(value) pt", state: Int(size) == value ? .on : .off) { [weak button] _ in
+                    size = CGFloat(value)
+                    button?.configuration?.title = title()
+                    button?.menu = menu()
+                    changed()
+                }
+            })
+        }
+        button.menu = menu()
+        button.showsMenuAsPrimaryAction = true
+        return button
     }
 }

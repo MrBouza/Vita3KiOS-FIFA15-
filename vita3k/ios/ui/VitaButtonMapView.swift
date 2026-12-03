@@ -113,7 +113,7 @@ struct VitaButtonMapView: View {
             pad.start()
         }
         .onDisappear { pad.stop() }
-        .onChange(of: pad.lastPressed) { _, pressed in
+        .onValueChange(of: pad.lastPressed) { _, pressed in
             guard listening, let pressed, let slot = selected else { return }
             assign(slot, pressed)
             listening = false
@@ -305,7 +305,7 @@ struct VitaDrawing: View {
     private func dpadKey(_ id: Int32, at p: CGPoint, k: CGFloat, line: CGFloat, rotation: Double) -> some View {
         let c = look(id)
         // one key: rounded outer end, pointed toward the centre
-        let key = UnevenRoundedRectangle(topLeadingRadius: 1.4 * k, bottomLeadingRadius: 0.6 * k, bottomTrailingRadius: 0.6 * k, topTrailingRadius: 1.4 * k)
+        let key = CornerRoundedRectangle(topLeadingRadius: 1.4 * k, bottomLeadingRadius: 0.6 * k, bottomTrailingRadius: 0.6 * k, topTrailingRadius: 1.4 * k)
         return key.fill(c.fill).overlay(key.stroke(c.stroke, lineWidth: line * c.width))
             .overlay(Triangle().stroke(lit.contains(id) ? Color.white : ink, lineWidth: line * 0.8)
                 .frame(width: 2.6 * k, height: 2 * k).offset(y: -0.4 * k))
@@ -375,7 +375,7 @@ struct VitaDrawing: View {
     private func shoulder(_ id: Int32, rect: CGRect, k: CGFloat) -> some View {
         let c = look(id)
         let line = max(1, 0.4 * k)
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 2.5 * k, bottomLeadingRadius: 0.5 * k, bottomTrailingRadius: 0.5 * k, topTrailingRadius: 2.5 * k)
+        let shape = CornerRoundedRectangle(topLeadingRadius: 2.5 * k, bottomLeadingRadius: 0.5 * k, bottomTrailingRadius: 0.5 * k, topTrailingRadius: 2.5 * k)
         return shape.fill(c.fill).overlay(shape.stroke(c.stroke, lineWidth: line * c.width))
             .overlay(Text(VitaButtonMapView.buttons[id]?.glyph ?? "").font(.system(size: 3 * k, weight: .bold))
                 .foregroundStyle(lit.contains(id) ? Color.white : ink).offset(y: -0.9 * k))

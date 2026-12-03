@@ -2568,11 +2568,13 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
     private var pinching: N3DSGameViewController.ControlGroup?
     private var pinchStart: CGFloat = 1
     private var last: N3DSGameViewController.ControlGroup?
+    private let grid = LayoutGrid.makeLayer()
 
     init(owner: N3DSGameViewController) {
         self.owner = owner
         super.init(frame: .zero)
         backgroundColor = UIColor.black.withAlphaComponent(0.3)
+        layer.addSublayer(grid)
         for group in N3DSGameViewController.ControlGroup.allCases {
             let outline = CAShapeLayer()
             outline.fillColor = UIColor.white.withAlphaComponent(0.08).cgColor
@@ -2586,7 +2588,8 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
         hint.text = "Drag to move · pinch to resize"
         hint.font = .systemFont(ofSize: 13, weight: .medium)
         hint.textColor = .white
-        [hint, button("Reset", #selector(reset), filled: false), button("Cancel", #selector(cancel), filled: false),
+        let gridButton = LayoutGrid.makeButton { [weak self] in self?.refresh() }
+        [hint, gridButton, button("Reset", #selector(reset), filled: false), button("Cancel", #selector(cancel), filled: false),
          button("Done", #selector(done), filled: true)].forEach { bar.addArrangedSubview($0) }
         bar.axis = .horizontal
         bar.spacing = 10
@@ -2622,8 +2625,11 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // (upright there's no room for the hint)
+        bar.arrangedSubviews.first?.isHidden = bounds.height > bounds.width
         let size = bar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         bar.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - 20, width: size.width, height: max(size.height, 40))
+        grid.frame = bounds
         refresh()
     }
 
@@ -2631,6 +2637,7 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
         guard let owner else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        grid.path = LayoutGrid.path(in: bounds)
         for (group, outline) in outlines {
             let box = owner.groupFrame(group)
             outline.path = box.isNull ? nil : UIBezierPath(roundedRect: box.insetBy(dx: -6, dy: -6), cornerRadius: 12).cgPath
@@ -2653,6 +2660,7 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
             placement.dx += move.x / max(bounds.width, 1)
             placement.dy += move.y / max(bounds.height, 1)
             owner.setPlacement(placement, for: dragging)
+            snapToGrid(dragging)
         default:
             dragging = nil
         }
@@ -2670,10 +2678,27 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
             var placement = owner.placement(pinching)
             placement.scale = min(max(pinchStart * recognizer.scale, 0.6), 1.8)
             owner.setPlacement(placement, for: pinching)
+            // with the grid on: whole grid steps wide, the corner on the grid
+            if LayoutGrid.size > 0 {
+                placement.scale = min(max(LayoutGrid.snappedScale(width: owner.groupFrame(pinching).width, scale: placement.scale), 0.6), 1.8)
+                owner.setPlacement(placement, for: pinching)
+                snapToGrid(pinching)
+            }
         default:
             pinching = nil
         }
         refresh()
+    }
+
+    /// With the grid on: the group's corner onto the grid
+    private func snapToGrid(_ group: N3DSGameViewController.ControlGroup) {
+        guard let owner, LayoutGrid.size > 0 else { return }
+        let offset = LayoutGrid.snapOffset(for: owner.groupFrame(group), in: bounds)
+        guard offset != .zero else { return }
+        var placement = owner.placement(group)
+        placement.dx += offset.x / max(bounds.width, 1)
+        placement.dy += offset.y / max(bounds.height, 1)
+        owner.setPlacement(placement, for: group)
     }
 
     @objc private func reset() {

@@ -20,11 +20,12 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-	# iOS port (Vita3KiOS). 17.4 is the oldest iOS that StikDebug can enable JIT on.
+	# iOS port (Hinoki). iOS 16 and later: JIT through a debugger (StikDebug, SideStore/AltStore's JIT,
+	# TrollStore's "Open with JIT", LiveContainer); the built-in JIT needs iOS 17.4 and checks for it.
 	set(IOS 1)
 	set(VITA3K_PLATFORM_IOS 1)
 	add_compile_definitions(VITA3K_PLATFORM_IOS=1)
-	set(CMAKE_OSX_DEPLOYMENT_TARGET 17.4)
+	set(CMAKE_OSX_DEPLOYMENT_TARGET 16.0)
 else()
 	set(CMAKE_OSX_DEPLOYMENT_TARGET 13.3)
 endif()

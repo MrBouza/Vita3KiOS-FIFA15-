@@ -46,9 +46,11 @@ enum JITProvider: String, CaseIterable, Identifiable {
         return UIApplication.shared.canOpenURL(url)
     }
 
-    /// The JIT apps found on this device; StikDebug always (iOS can hide other apps' schemes)
+    /// The JIT apps found on this device; StikDebug always (iOS can hide other apps' schemes). Before
+    /// iOS 17.4 StikDebug can't enable JIT: only the apps actually found (TrollStore's "Open with JIT")
     static var available: [JITProvider] {
         let found = allCases.filter { $0.isInstalled }
+        guard #available(iOS 17.4, *) else { return found.filter { $0 != .stikDebug } }
         return found.contains(.stikDebug) ? found : [.stikDebug] + found
     }
 }
@@ -635,7 +637,7 @@ struct BuiltinJITSection: View {
                 hasPairing = BuiltinJIT.hasPairingFile
             }
         }
-        .onChange(of: jit.busy) { _, busy in
+        .onValueChange(of: jit.busy) { _, busy in
             if !busy { model.reload() }
         }
     }
@@ -644,6 +646,12 @@ struct BuiltinJITSection: View {
 /// Buttons that enable JIT with each JIT app found on the device
 struct EnableJITButtons: View {
     var body: some View {
+        if JITProvider.available.isEmpty {
+            // iOS 16 without TrollStore: JIT comes from the app that installed Hinoki
+            Text("On iOS 16, enable JIT for Hinoki from SideStore (My Apps › press and hold Hinoki › Enable JIT), AltStore with AltServer (AltJIT), Jitterbug, or open Hinoki through LiveContainer with JIT. Hinoki notices JIT by itself.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
         ForEach(JITProvider.available) { provider in
             Button {
                 JITEnabler.enable(with: provider)

@@ -467,7 +467,7 @@ struct N3DSCheatsView: View {
         .navigationTitle("Cheats")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { cheats = N3DSCheatFile.load(app.titleId) }
-        .onChange(of: cheats) { _, updated in N3DSCheatFile.save(updated, for: app.titleId) }
+        .onValueChange(of: cheats) { _, updated in N3DSCheatFile.save(updated, for: app.titleId) }
         .sheet(item: $editing) { cheat in
             N3DSCheatEditor(cheat: cheat) { saved in
                 if let index = cheats.firstIndex(where: { $0.id == saved.id }) {

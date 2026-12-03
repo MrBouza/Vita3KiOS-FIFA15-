@@ -141,6 +141,7 @@ struct GameSettingsView: View {
                 patchesSection
                 cheatsSection
                 modsSection
+                if app.category != "3ds" { macrosSection }
                 storageSection
                 GameCompressionSection(model: compression) { model.reload() }
                 Section {
@@ -531,6 +532,22 @@ struct GameSettingsView: View {
             Text(cheats.isEmpty ? "Cheats" : "Cheats (\(cheats.filter(\.supported).count))")
         } footer: {
             Text("Cheats run while the game plays and apply the next time it starts. Back up your save first: a wrong cheat can corrupt it.")
+        }
+    }
+
+    /// Macro buttons: the shared ones, or this game's own
+    private var macrosSection: some View {
+        Section {
+            NavigationLink {
+                MacroButtonsView(titleId: app.titleId, gameName: app.title)
+            } label: {
+                HStack {
+                    Label("Macro buttons", systemImage: "square.grid.2x2")
+                    Spacer()
+                    Text(TouchMacro.gameHasOwn(app.titleId) ? "This game only" : "Shared")
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
