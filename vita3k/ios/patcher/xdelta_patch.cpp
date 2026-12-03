@@ -109,7 +109,7 @@ extern "C" int v3k_xdelta_apply(const char *source_path, const char *patch_path,
     Fd patch(open(patch_path, O_RDONLY | O_CLOEXEC));
     if (patch.fd < 0)
         return fail(message, std::string("The patch can't be opened: ") + strerror(errno));
-    struct stat patch_info {};
+    struct stat patch_info = {};
     fstat(patch.fd, &patch_info);
     const uint64_t patch_size = static_cast<uint64_t>(patch_info.st_size);
 
@@ -118,7 +118,7 @@ extern "C" int v3k_xdelta_apply(const char *source_path, const char *patch_path,
         return fail(message, std::string("The original file can't be opened: ") + strerror(errno));
     uint64_t source_size = 0;
     if (source.fd >= 0) {
-        struct stat source_info {};
+        struct stat source_info = {};
         fstat(source.fd, &source_info);
         source_size = static_cast<uint64_t>(source_info.st_size);
     }

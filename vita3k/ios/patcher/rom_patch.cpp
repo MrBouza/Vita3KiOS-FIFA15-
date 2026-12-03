@@ -68,7 +68,7 @@ void open_mapped(Mapped &m, const char *path) {
     m.fd = open(path, O_RDONLY);
     if (m.fd < 0)
         throw Failure{ "The patch file couldn't be opened." };
-    struct stat st {};
+    struct stat st = {};
     if (fstat(m.fd, &st) != 0 || st.st_size <= 0)
         throw Failure{ "The patch file is empty." };
     m.size = static_cast<size_t>(st.st_size);
@@ -115,7 +115,7 @@ struct Job {
         source = open(source_path, O_RDONLY);
         if (source < 0)
             throw Failure{ "The original file couldn't be opened." };
-        struct stat st {};
+        struct stat st = {};
         fstat(source, &st);
         source_size = static_cast<uint64_t>(st.st_size);
         output = open(output_path, O_RDWR | O_CREAT | O_TRUNC, 0644);
