@@ -24,9 +24,25 @@ struct GameApp: Codable, Identifiable, Hashable {
 
     var compatibility: Compatibility? { Compatibility(rawValue: compat) }
 
+    /// Read and decoded once, then kept: the library, home screen and pages asked for it on every
+    /// redraw (each time the library changed), decoding the PNG from storage each time. A new picture at
+    /// the same path (artwork fetched again) is told apart by its date.
     var icon: UIImage? {
-        iconPath.isEmpty ? nil : UIImage(contentsOfFile: iconPath)
+        guard !iconPath.isEmpty else { return nil }
+        let date = (try? FileManager.default.attributesOfItem(atPath: iconPath)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let key = "\(iconPath)|\(date)" as NSString
+        if let cached = Self.iconCache.object(forKey: key) { return cached }
+        guard let image = UIImage(contentsOfFile: iconPath) else { return nil }
+        let ready = image.preparingForDisplay() ?? image
+        Self.iconCache.setObject(ready, forKey: key)
+        return ready
     }
+
+    private static let iconCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 400
+        return cache
+    }()
 }
 
 /// States of the Vita3K compatibility list (github.com/Vita3K/compatibility)

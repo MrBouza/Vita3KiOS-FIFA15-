@@ -142,11 +142,13 @@ enum TouchReach: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The same as the 3DS's Button touch area: a game's own touch screen sits right next to the
+    /// buttons, and a wider reach took taps meant for it
     var share: CGFloat {
         switch self {
         case .exact: 0
-        case .larger: 0.35
-        case .largest: 0.6
+        case .larger: 0.2
+        case .largest: 0.4
         }
     }
 

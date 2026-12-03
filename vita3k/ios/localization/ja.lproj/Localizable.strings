@@ -807,3 +807,5 @@
 "Your version" = "お使いのバージョン";
 "Added to the patches of" = "追加先のパッチ：";
 "turn it off there (Game settings › Patches) if you don't want it." = "不要ならそこでオフにできます（ゲーム設定 › パッチ）。";
+"Added." = "追加しました。";
+"The address could not be used." = "そのアドレスは使用できません。";

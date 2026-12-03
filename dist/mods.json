@@ -497,6 +497,40 @@
         "quality of life",
         "mod support"
       ]
+    },
+    {
+      "id": "shin-gundam-musou-en",
+      "system": "vita",
+      "name": "English translation",
+      "game": "Shin Gundam Musou",
+      "titleIds": [
+        "PCSG00278"
+      ],
+      "author": "irxd",
+      "summary": "An English translation of the Japanese Vita release, DLC included.",
+      "repo": "irxd/shin-gundam-musou-en",
+      "install": false,
+      "notes": "For game version 1.00 or 1.02. The patches are applied to your own game files with the project's web patcher on a computer; the patched files then go on the game's Mods page.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "gundam-breaker-en",
+      "system": "vita",
+      "name": "English translation (early)",
+      "game": "Gundam Breaker",
+      "titleIds": [
+        "PCSG00126"
+      ],
+      "author": "irxd",
+      "summary": "An early English translation of the Japanese Vita release.",
+      "repo": "irxd/gundam-breaker-vita-en",
+      "install": false,
+      "notes": "For version 1.00 or the 1.02 update. Applied to your own game files with the project's web patcher on a computer; the result goes on the game's Mods page.",
+      "tags": [
+        "translation"
+      ]
     }
   ]
 }

@@ -800,7 +800,10 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                             // a step down for less heat that cost frames: not tried again for 3 minutes
                             if (boost.since_trim <= 15)
                                 boost.trim_blocked = 180;
-                            set_clock(boost.percent + 25, "game under 60 FPS, phone has time to spare", fps, busy_ms);
+                            // far from 60 with the phone mostly idle: two steps at once
+                            const int step = (fps < 45.0 && busy_ms < budget_ms * 0.5) ? 50 : 25;
+                            set_clock(std::min(boost.percent + step, boost.ceiling), "game under 60 FPS, phone has time to spare", fps,
+                                      busy_ms);
                         }
                     } else {
                         boost.up_seconds = boost.down_seconds = 0;
