@@ -658,7 +658,8 @@ final class ControlsOverlayView: UIView {
         for view in controls where !view.isHidden && view.alpha > 0.01 && view.isUserInteractionEnabled {
             if let stick = view as? StickView, stick.style != .fixed { continue }
             let frame = view.frame
-            let reach = min(frame.width, frame.height) * touchReach.share
+            // (never further than a fingertip past the edge)
+            let reach = min(min(frame.width, frame.height) * touchReach.share, 14)
             let dx = max(frame.minX - point.x, 0, point.x - frame.maxX)
             let dy = max(frame.minY - point.y, 0, point.y - frame.maxY)
             let distance = sqrt(dx * dx + dy * dy)

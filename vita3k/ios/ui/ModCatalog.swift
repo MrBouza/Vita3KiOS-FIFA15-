@@ -41,7 +41,8 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
     let notes: String?
     let tags: [String]?
 
-    var isPatch: Bool { kind == "xdelta" }
+    /// a patch for the game file, applied with the patcher ("xdelta" also covers IPS, UPS and BPS)
+    var isPatch: Bool { kind == "xdelta" || kind == "patch" }
     var isPatchFile: Bool { kind == "patchfile" }
     var installable: Bool {
         if isPatchFile { return install != false && patchFiles != nil }

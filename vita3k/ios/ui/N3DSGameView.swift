@@ -187,9 +187,9 @@ enum N3DSSettings {
     static var touchReach: CGFloat {
         switch UserDefaults.standard.string(forKey: "n3ds.touchReach") ?? "near" {
         case "exact": 0
-        case "generous": 0.4
-        // (was 0.35: taps meant for the touch screen beside a button went to the button)
-        default: 0.2
+        case "generous": 0.25
+        // (was 0.35, then 0.2: taps meant for the touch screen beside a button still went to the button)
+        default: 0.12
         }
     }
     /// Fast forward speed in percent, 0 = as fast as the phone can
@@ -355,6 +355,8 @@ final class N3DSFacePad: UIView {
     /// The button each finger landed on (held for that finger's whole touch when keepFirst is on)
     private var anchors: [ObjectIdentifier: N3DSKey] = [:]
     private let keepFirst = N3DSSettings.slideKeepsFirst
+    /// Settings › 3DS › Button touch area
+    var reach = N3DSSettings.touchReach
     private var shown: Set<N3DSKey> = []
     private let feedback = UISelectionFeedbackGenerator()
 
@@ -376,8 +378,9 @@ final class N3DSFacePad: UIView {
         let ranked = centers.map { (key: $0.0, distance: hypot(p.x - $0.1.x, p.y - $0.1.y), size: $0.2) }
             .sorted { $0.distance < $1.distance }
         guard let first = ranked.first else { return [] }
-        // Far outside the cluster: nothing (the area is a little larger than the buttons)
-        if first.distance > first.size * 1.15 { return [] }
+        // Outside the buttons: nothing. Just past their edge still counts (a thumb is wide), a little
+        // further with a wider Button touch area
+        if first.distance > first.size * (0.62 + reach) { return [] }
         var result: Set<N3DSKey> = [first.key]
         if ranked.count > 1 {
             let second = ranked[1]
@@ -455,7 +458,7 @@ final class N3DSFacePad: UIView {
         let visible = buttons.filter { !$0.isHidden }
         let box = visible.map(\.frame).reduce(CGRect.null) { $0.union($1) }
         guard !box.isNull, let size = visible.first?.frame.width else { return }
-        frame = box.insetBy(dx: -size * 0.3, dy: -size * 0.3)
+        frame = box.insetBy(dx: -size * (0.12 + reach), dy: -size * (0.12 + reach))
     }
 }
 
@@ -734,7 +737,7 @@ final class N3DSIconButton: UIButton {
 /// Passes touches that miss every control through to the game view below (the touch screen); a tap
 /// just beside a button presses it (Settings › 3DS › Button touch area)
 final class N3DSOverlay: UIView {
-    var reach: CGFloat = 0.2
+    var reach: CGFloat = 0.12
     /// Where the 3DS touch screen is drawn (in this view): a tap there that misses every control goes
     /// to the game, never to a button nearby or the floating Circle Pad's landing area
     var touchScreen = CGRect.null
@@ -755,8 +758,13 @@ final class N3DSOverlay: UIView {
         var best: (UIView, CGFloat)?
         for view in subviews where !view.isHidden && view.isUserInteractionEnabled && view.alpha > 0.01 {
             if let stick = view as? N3DSStick, stick.floating { continue }
+            // (A B X Y's touch area already reaches past the buttons by that much)
+            if view is N3DSFacePad { continue }
             let frame = view.frame
-            let limit = min(frame.width, frame.height) * reach
+            // measured from one arm of the D-pad, not the whole cross (three arms wide, it reached a whole
+            // arm's length past its edge), and never further than a fingertip
+            let unit = view is N3DSDpad ? min(frame.width, frame.height) / 3 : min(frame.width, frame.height)
+            let limit = min(unit * reach, 14)
             let dx = max(frame.minX - point.x, 0, point.x - frame.maxX)
             let dy = max(frame.minY - point.y, 0, point.y - frame.maxY)
             let distance = hypot(dx, dy)
@@ -1568,9 +1576,10 @@ final class N3DSGameViewController: UIViewController {
             } else {
                 placeShoulders(left: left, right: right, top: top, width: 64 * u, height: 32 * u)
             }
-            dpad.frame = CGRect(x: left, y: midY - dpadSize / 2 - slope, width: dpadSize, height: dpadSize)
+            // (the D-pad and buttons never reach up over the screens)
+            dpad.frame = CGRect(x: left, y: max(midY - dpadSize / 2 - slope, strip.minY + 4), width: dpadSize, height: dpadSize)
             let circleFrame = CGRect(x: dpad.frame.maxX + gap, y: midY - stick / 2 + slope, width: stick, height: stick)
-            let faceCenter = CGPoint(x: right - face * 1.55, y: midY - slope)
+            let faceCenter = CGPoint(x: right - face * 1.55, y: max(midY - slope, strip.minY + face * 1.55 + 4))
             layoutFace(center: faceCenter, size: face)
             cstick.frame = CGRect(x: faceCenter.x - face * 1.55 - gap - cSize, y: midY - cSize / 2 + slope, width: cSize, height: cSize)
             let centreX = (circleFrame.maxX + (newMode ? cstick.frame.minX : faceCenter.x - face * 1.55)) / 2
@@ -1591,18 +1600,11 @@ final class N3DSGameViewController: UIViewController {
         let shoulderH = 36 * u
         placeShoulders(left: leftX, right: rightEdge, top: top, width: newMode ? column * 0.56 : column, height: shoulderH, columnWidth: column)
 
-        // left: the D-pad up by the edge, the Circle Pad below it, towards the screen
+        // A PS Vita's face: the two sides mirror each other. The D-pad and A B X Y sit level by the
+        // edges, the Circle Pad and C-stick level below them towards the screen, the same sizes on
+        // both sides, with a gap between each pair (they used to touch, and the sides sat at different
+        // heights around the small screen, which looked lopsided)
         let leftTop = top + shoulderH + 10 * u
-        let room = bottom - leftTop
-        var dpadSize = min(column * 0.86, 110 * u), stick = min(column * 0.86, 120 * u)
-        let fit = min(1, room / (dpadSize * 0.94 + stick))
-        dpadSize *= fit
-        stick *= fit
-        let blockTop = leftTop + max((room - dpadSize * 0.94 - stick) * 0.35, 0)
-        dpad.frame = CGRect(x: leftX, y: blockTop, width: dpadSize, height: dpadSize)
-        let circleFrame = CGRect(x: leftX + column - stick, y: blockTop + dpadSize * 0.94, width: stick, height: stick)
-
-        // right: (the small screen,) A B X Y up by the edge, the C-stick below them, towards the screen
         var rightTop = leftTop
         if let mini = plan?.mini {
             miniScreenButton.isHidden = false
@@ -1610,18 +1612,33 @@ final class N3DSGameViewController: UIViewController {
             miniScreenButton.viewWithTag(1)?.frame = CGRect(x: mini.width - 20, y: 2, width: 18, height: 18)
             rightTop = mini.maxY + 8
         }
-        // the buttons and the C-stick share what's left under the small screen, the C-stick never
-        // smaller than a thumb, the buttons never over it
-        let rightRoom = bottom - rightTop
-        let gapBelow = 6 * u
-        let cSize = newMode ? max(min(stick * 0.86, rightRoom * 0.42), 44 * u) : 0
-        let face = min(column / 3.1, 54 * u, (rightRoom - cSize - (newMode ? gapBelow : 0)) / 3.1)
-        // level with the D-pad when there's room, lower under a tall small screen, but always above the C-stick
-        let lowestFace = bottom - (newMode ? cSize + gapBelow : 0) - face * 1.55
-        let faceCenter = CGPoint(x: rightEdge - face * 1.55, y: min(max(dpad.frame.midY, rightTop + face * 1.55), lowestFace))
+        let gapV = 8 * u
+        var dpadSize = min(column * 0.8, 108 * u), stick = min(column * 0.8, 116 * u)
+        // the right side's pair has to fit under the small screen: when that's too tight to keep both
+        // sides level, the left side keeps its own height rather than everything shrinking
+        let sharedTop = max(leftTop, rightTop)
+        let sharedFit = min(1, (bottom - sharedTop - gapV) / (dpadSize + stick))
+        let level = sharedFit >= 0.82
+        let leftFit = min(1, (bottom - leftTop - gapV) / (dpadSize + stick))
+        let rightFit = min(1, (bottom - rightTop - gapV) / (dpadSize + (newMode ? stick * 0.9 : 0)))
+        let fit = level ? sharedFit : max(min(leftFit, rightFit), 0.55)
+        dpadSize *= fit
+        stick *= fit
+        let cSize = newMode ? stick * 0.9 : 0
+        func blockTop(from top: CGFloat, lower: CGFloat) -> CGFloat {
+            top + max((bottom - top - dpadSize - gapV - lower) * 0.3, 0)
+        }
+        let leftBlock = blockTop(from: level ? sharedTop : leftTop, lower: stick)
+        dpad.frame = CGRect(x: leftX, y: leftBlock, width: dpadSize, height: dpadSize)
+        let circleFrame = CGRect(x: leftX + column - stick, y: dpad.frame.maxY + gapV, width: stick, height: stick)
+
+        let face = dpadSize / 3.1
+        let rightBlock = level ? leftBlock : blockTop(from: rightTop, lower: cSize)
+        let faceCenter = CGPoint(x: rightEdge - face * 1.55, y: rightBlock + dpadSize / 2)
         layoutFace(center: faceCenter, size: face)
-        let faceBottom = faceCenter.y + face * 1.55
-        cstick.frame = CGRect(x: rightEdge - column, y: min(faceBottom + gapBelow, bottom - cSize), width: cSize, height: cSize)
+        cstick.frame = CGRect(x: rightEdge - column + (stick - cSize) / 2,
+                              y: min(rightBlock + dpadSize + gapV + (stick - cSize) / 2, bottom - cSize),
+                              width: cSize, height: cSize)
 
         // SELECT HOME START across the top, between the shoulder buttons
         var rowY = top + 15
@@ -1793,6 +1810,21 @@ final class N3DSGameViewController: UIViewController {
                 guard let self else { return }
                 N3DSSettings.controlStyle = value
                 placementsLoadedFor = ""
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+                closeMenu()
+                showToast(L(name))
+            })
+        }
+        // how far past a button a tap still presses it, changed right here while playing
+        let current = UserDefaults.standard.string(forKey: "n3ds.touchReach") ?? "near"
+        for (value, name) in [("exact", "On the button"), ("near", "Near the button"), ("generous", "Generous")] {
+            let title = (current == value ? "✓ " : "") + L("Button touch area") + ": " + L(name)
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                guard let self else { return }
+                UserDefaults.standard.set(value, forKey: "n3ds.touchReach")
+                overlay.reach = N3DSSettings.touchReach
+                facePad.reach = N3DSSettings.touchReach
                 view.setNeedsLayout()
                 view.layoutIfNeeded()
                 closeMenu()

@@ -147,8 +147,8 @@ enum TouchReach: String, CaseIterable, Identifiable {
     var share: CGFloat {
         switch self {
         case .exact: 0
-        case .larger: 0.2
-        case .largest: 0.4
+        case .larger: 0.12
+        case .largest: 0.25
         }
     }
 

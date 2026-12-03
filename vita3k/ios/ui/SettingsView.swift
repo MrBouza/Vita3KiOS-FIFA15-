@@ -129,6 +129,10 @@ struct SettingsPage: Identifiable {
                  "mods mod catalog library download install translation english patch enhancement restoration rom hack layeredfs repatch luma") {
                 AnyView(ModCatalogView())
             },
+            page("patcher", "Patch a game file", "xdelta, IPS, UPS and BPS patches, applied on the phone", "bandage.fill", .teal,
+                 "patch patcher xdelta vcdiff ips ups bps rom hack translation apply file checksum sha") {
+                AnyView(PatcherPage())
+            },
             page("cloud", "Cloud saves", "", "icloud.fill", .blue,
                  "icloud drive cloud sync saves backup google drive onedrive dropbox other device ipad") {
                 AnyView(CloudSavesView())
@@ -1385,4 +1389,10 @@ func described(_ title: String, _ detail: String) -> some View {
         Text(L(title))
         Text(L(detail)).font(.caption).foregroundStyle(.secondary)
     }
+}
+
+/// Settings › Patch a game file (the same patcher as Settings › Nintendo 3DS, for files of either system)
+private struct PatcherPage: View {
+    @EnvironmentObject var model: LibraryModel
+    var body: some View { XdeltaPatcherView(model: model) }
 }

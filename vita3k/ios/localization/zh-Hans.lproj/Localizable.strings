@@ -810,3 +810,10 @@
 "turn it off there (Game settings › Patches) if you don't want it." = "不需要的话可以在那里关闭（游戏设置 › 补丁）。";
 "Added." = "已添加。";
 "The address could not be used." = "无法使用该地址。";
+
+/* more patch formats */
+"Pick a patch" = "选择补丁";
+"Put the patch (.xdelta, .vcdiff, .ips, .ups, .bps) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "把补丁（.xdelta、.vcdiff、.ips、.ups、.bps）放到 Hinoki 的文件夹（“文件”App › 我的 iPhone › Hinoki › Import），然后在这里选择。";
+"This isn't a patch Hinoki can read. It applies xdelta (.xdelta, .vcdiff), IPS, UPS and BPS patches." = "Hinoki 无法读取这个补丁。它支持 xdelta（.xdelta、.vcdiff）、IPS、UPS 和 BPS 补丁。";
+"Applies a patch (xdelta, IPS, UPS or BPS: translations, restorations, enhanced versions) to the original game file, right on the phone, and checks the result. The patched file can go straight into the library." = "直接在手机上把补丁（xdelta、IPS、UPS 或 BPS：汉化/翻译、修复、增强版）打到原始游戏文件上，并检查结果。打好补丁的文件可以直接加入游戏库。";
+"xdelta, IPS, UPS and BPS patches, applied on the phone" = "xdelta、IPS、UPS 和 BPS 补丁，在手机上直接应用";

@@ -531,6 +531,89 @@
       "tags": [
         "translation"
       ]
+    },
+    {
+      "id": "time-travelers-en",
+      "system": "3ds",
+      "name": "English Translation",
+      "game": "Time Travelers (JP)",
+      "titleIds": [
+        "000400000008C600"
+      ],
+      "author": "Fan Translators International",
+      "summary": "A full English translation of Level-5's cinematic time-travel adventure, never released outside Japan.",
+      "repo": "Time-Travelers-Translation/Patch-Release",
+      "install": false,
+      "notes": "Comes with its own patching tool (TimePatchApply) that turns your .3ds or .cia copy into a LayeredFS folder. Run it on a computer, then add the folder it makes to the game's Mods page.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "appli-monsters-en",
+      "system": "3ds",
+      "name": "English Translation",
+      "game": "Digimon Universe: Appli Monsters (JP)",
+      "titleIds": [],
+      "author": "Geo, Romsstar",
+      "summary": "The first English translation of the 3DS Appli Monsters RPG: story, menus and graphics.",
+      "repo": "geoku/appmon_en",
+      "page": "https://geoku.github.io/appmon/",
+      "install": false,
+      "notes": "Needs the full game (not the demo) as a decrypted, untrimmed .3ds. The project's page has an online patcher that makes a .cci for emulators: add that to your library.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "yokai-blasters-2-en",
+      "system": "3ds",
+      "name": "English Translation",
+      "game": "Yo-kai Watch Blasters 2 (JP)",
+      "titleIds": [
+        "00040000001C9C00",
+        "00040000001C9400"
+      ],
+      "author": "DrgnMasterKota",
+      "summary": "Translates both versions of the Japan-only sequel to Yo-kai Watch Blasters.",
+      "page": "https://gbatemp.net/threads/yo-kai-watch-blasters-2-english-translation.624365/",
+      "install": false,
+      "notes": "A LayeredFS mod for the game's update 1.5. Download it from the thread, then add the title ID folder inside to the game's Mods page.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "ex-troopers-en",
+      "system": "3ds",
+      "name": "English Translation",
+      "game": "E.X. Troopers (JP)",
+      "titleIds": [],
+      "author": "Fan Translators International",
+      "summary": "A full English translation of Capcom's manga-styled shooter, Japan-only on 3DS.",
+      "page": "https://fantranslators.info/projects/e-x-troopers/",
+      "install": false,
+      "notes": "Installs as an update CIA: add it with the + button like any game update.",
+      "tags": [
+        "translation"
+      ]
+    },
+    {
+      "id": "steins-gate-elite-en",
+      "system": "vita",
+      "name": "English Translation",
+      "game": "Steins;Gate Elite (JP)",
+      "titleIds": [
+        "PCSG01166"
+      ],
+      "author": "DanOl98",
+      "summary": "An English patch for the Japanese Vita release of Steins;Gate Elite.",
+      "page": "https://gamebrew.org/wiki/SteinsGate_Elite_PSVita_English_Translation_Patch_Vita",
+      "install": false,
+      "notes": "Beta. Comes as xdelta patches for the game's .mpk files: patch each one with Settings › Patch a game file, then add the patched files as a rePatch mod.",
+      "tags": [
+        "translation"
+      ]
     }
   ]
 }

@@ -61,10 +61,10 @@ struct N3DSSettingsView: View {
                 NavigationLink {
                     XdeltaPatcherView(model: model)
                 } label: {
-                    Label("Patch a game file (xdelta)", systemImage: "bandage")
+                    Label("Patch a game file", systemImage: "bandage")
                 }
             } footer: {
-                Text("Applies an xdelta patch (translations, restorations, enhanced versions) to the original game file, right on the phone. The patched file can go straight into the library.")
+                Text("Applies a patch (xdelta, IPS, UPS or BPS: translations, restorations, enhanced versions) to the original game file, right on the phone, and checks the result. The patched file can go straight into the library.")
             }
 
             Section {

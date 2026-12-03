@@ -804,3 +804,10 @@
 "turn it off there (Game settings › Patches) if you don't want it." = "desligue lá (Ajustes do jogo › Patches) se não quiser.";
 "Added." = "Adicionado.";
 "The address could not be used." = "Não foi possível usar o endereço.";
+
+/* more patch formats */
+"Pick a patch" = "Escolher um patch";
+"Put the patch (.xdelta, .vcdiff, .ips, .ups, .bps) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here." = "Coloque o patch (.xdelta, .vcdiff, .ips, .ups, .bps) na pasta do Hinoki (app Arquivos › No Meu iPhone › Hinoki › Import) e escolha-o aqui.";
+"This isn't a patch Hinoki can read. It applies xdelta (.xdelta, .vcdiff), IPS, UPS and BPS patches." = "O Hinoki não consegue ler este patch. Ele aplica patches xdelta (.xdelta, .vcdiff), IPS, UPS e BPS.";
+"Applies a patch (xdelta, IPS, UPS or BPS: translations, restorations, enhanced versions) to the original game file, right on the phone, and checks the result. The patched file can go straight into the library." = "Aplica um patch (xdelta, IPS, UPS ou BPS: traduções, restaurações, versões melhoradas) ao arquivo original do jogo, no próprio celular, e confere o resultado. O arquivo com patch pode ir direto para a biblioteca.";
+"xdelta, IPS, UPS and BPS patches, applied on the phone" = "Patches xdelta, IPS, UPS e BPS, aplicados no celular";

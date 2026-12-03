@@ -636,6 +636,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         int steady_seconds = 0;      // at 60 FPS with the clock raised: a step back down is tried
         int since_trim = 1000;       // seconds since that step down
         int trim_blocked = 0;        // seconds left before trying again (the last try made it slower)
+        int trim_failures = 0;       // tries that made it slower: each waits twice as long, 3 end them
+        int ceiling_hold = 60;       // how long a lowered ceiling holds (doubles each time it's hit again)
+        int since_lift = 1000;       // seconds since the ceiling was last lifted
     } boost;
     const auto set_clock = [&](int percent, const char* why, double fps, double busy_ms) {
         boost.percent = percent;
@@ -749,10 +752,12 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                 } else {
                     if (boost.percent != 100) // a loaded state may have reset the clock
                         system.CoreTiming().UpdateClockSpeed(static_cast<u32>(boost.percent));
-                    if (boost.ceiling < 200 && ++boost.ceiling_seconds >= 60) {
+                    if (boost.ceiling < 200 && ++boost.ceiling_seconds >= boost.ceiling_hold) {
                         boost.ceiling = 200;
                         boost.ceiling_seconds = 0;
+                        boost.since_lift = 0;
                     }
+                    boost.since_lift = std::min(boost.since_lift + 1, 1000);
                     boost.since_trim = std::min(boost.since_trim + 1, 1000);
                     if (boost.trim_blocked > 0)
                         boost.trim_blocked--;
@@ -764,7 +769,11 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                         boost.fps_before = 0;
                         if (++boost.down_seconds >= 2 && boost.percent > 100) {
                             boost.down_seconds = 0;
-                            // and not back up for a minute: no see-saw between two steps
+                            // and not back up for a minute: no see-saw between two steps. Each
+                            // time it comes to this again, the wait doubles (up to 8 minutes): every
+                            // round trip costs a few slow seconds, a hitch the player sees
+                            if (boost.since_lift <= 45)
+                                boost.ceiling_hold = std::min(boost.ceiling_hold * 2, 480);
                             boost.ceiling = boost.percent - 25;
                             boost.ceiling_seconds = 0;
                             set_clock(boost.percent - 25, "the phone fell behind", fps, busy_ms);
@@ -798,8 +807,12 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                             boost.up_seconds = 0;
                             boost.fps_sum = 0;
                             // a step down for less heat that cost frames: not tried again for 3 minutes
-                            if (boost.since_trim <= 15)
-                                boost.trim_blocked = 180;
+                            // (twice as long after each such try; after three, none this session:
+                            // every try is a few slower seconds)
+                            if (boost.since_trim <= 15) {
+                                boost.trim_failures++;
+                                boost.trim_blocked = boost.trim_failures >= 3 ? 1 << 30 : 180 << (boost.trim_failures - 1);
+                            }
                             // far from 60 with the phone mostly idle: two steps at once
                             const int step = (fps < 45.0 && busy_ms < budget_ms * 0.5) ? 50 : 25;
                             set_clock(std::min(boost.percent + step, boost.ceiling), "game under 60 FPS, phone has time to spare", fps,

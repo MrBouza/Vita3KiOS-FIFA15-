@@ -712,8 +712,8 @@ final class N3DSScreenSizePanel: UIView {
 
 // MARK: - xdelta patcher
 
-/// Settings › Nintendo 3DS › Patch a game file: an xdelta patch (fan translations, restorations,
-/// "enhanced" mods) applied to the original file on the phone. The patched file lands in Hinoki's
+/// Settings › Nintendo 3DS › Patch a game file: a patch (xdelta, IPS, UPS or BPS: fan translations,
+/// restorations, "enhanced" mods) applied to the original file on the phone. The patched file lands in Hinoki's
 /// folder (Files › Hinoki › Patched), from where it can go into the library or be shared.
 struct XdeltaPatcherView: View {
     @ObservedObject var model: LibraryModel
@@ -730,6 +730,8 @@ struct XdeltaPatcherView: View {
 
     @State private var original: Source?
     @State private var patch: URL?
+    /// "xdelta", "IPS", "IPS32", "UPS" or "BPS"
+    @State private var patchFormat: String?
     private struct LibraryFile: Hashable {
         let title: String
         let url: URL
@@ -782,7 +784,7 @@ struct XdeltaPatcherView: View {
                 Button {
                     pick(.patch)
                 } label: {
-                    row(title: "Patch", value: patch?.lastPathComponent, symbol: "bandage")
+                    row(title: "Patch", value: patch.map { $0.lastPathComponent + (patchFormat.map { " · \($0)" } ?? "") }, symbol: "bandage")
                 }
             } footer: {
                 Text("A patch is made for one exact file: the same game, version and region, in the same form (a .cci and a .cia of the same game are different files). If the patch's page names a file or a checksum, start from that one. Compressed games (.zcci, .zcia) can't be patched: use the original dump.")
@@ -853,7 +855,7 @@ struct XdeltaPatcherView: View {
         .navigationTitle("Patch a game file")
         .onAppear {
             findLibraryFiles()
-            if patch == nil, let initialPatch { patch = initialPatch }
+            if patch == nil, let initialPatch { use(initialPatch, for: .patch) }
         }
         .fileImporter(isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
                       allowedContentTypes: [.item]) { picked in
@@ -893,7 +895,15 @@ struct XdeltaPatcherView: View {
         result = nil
         switch target {
         case .original: original = Source(url: url, name: url.lastPathComponent, picked: true)
-        case .patch: patch = url
+        case .patch:
+            patch = url
+            // the kind of patch, from its first bytes (not its name)
+            let access = url.startAccessingSecurityScopedResource()
+            patchFormat = v3k_patch_format(url.path).map { String(cString: $0) }
+            if access { url.stopAccessingSecurityScopedResource() }
+            if patchFormat == nil {
+                message = L("This isn't a patch Hinoki can read. It applies xdelta (.xdelta, .vcdiff), IPS, UPS and BPS patches.")
+            }
         case nil: break
         }
     }
@@ -997,7 +1007,7 @@ struct XdeltaPatcherView: View {
             }
             var error: UnsafeMutablePointer<CChar>?
             let context = Unmanaged.passRetained(box).toOpaque()
-            let status = v3k_xdelta_apply(original.url.path, patch.path, output.path, { context, done, total in
+            let status = v3k_patch_apply(original.url.path, patch.path, output.path, { context, done, total in
                 guard let context, total > 0 else { return }
                 Unmanaged<Progress>.fromOpaque(context).takeUnretainedValue().report(Double(done) / Double(total))
             }, context, flag, &error)

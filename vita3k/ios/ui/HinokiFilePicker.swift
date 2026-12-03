@@ -113,7 +113,7 @@ struct HinokiFilePicker: View {
         case .save: return L("Pick a save")
         case .cheat: return L("Pick a cheat file")
         case .patch: return L("Pick a patch file")
-        case .xdelta: return L("Pick an xdelta patch")
+        case .xdelta: return L("Pick a patch")
         case .xdeltaSource: return L("Pick the original file")
         case .install: return L("Pick files")
         }
@@ -136,7 +136,7 @@ struct HinokiFilePicker: View {
         case .patch:
             return L("Put the patch file (.txt, Vita3K patch format) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
         case .xdelta:
-            return L("Put the patch (.xdelta, .vcdiff) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
+            return L("Put the patch (.xdelta, .vcdiff, .ips, .ups, .bps) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
         case .xdeltaSource:
             return L("Put the original game file (the one the patch was made for) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
         case .install:
@@ -260,7 +260,7 @@ struct HinokiFilePicker: View {
                 usable = !isFolder && url.pathExtension.lowercased() == "txt"
             case .xdelta:
                 let ext = url.pathExtension.lowercased()
-                usable = !isFolder && (ext == "xdelta" || ext == "vcdiff" || ext == "xdelta3" || ext == "delta")
+                usable = !isFolder && ["xdelta", "vcdiff", "xdelta3", "delta", "ips", "ups", "bps"].contains(ext)
             case .xdeltaSource:
                 usable = !isFolder
             }

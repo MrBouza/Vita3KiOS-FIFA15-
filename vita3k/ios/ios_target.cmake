@@ -70,6 +70,8 @@ add_executable(vita3k MACOSX_BUNDLE
 	ios/n3ds/ctr_crypto.h
 	ios/patcher/xdelta_patch.cpp
 	ios/patcher/xdelta_patch.h
+	ios/patcher/rom_patch.cpp
+	ios/patcher/rom_patch.h
 	ios/patcher/archive_7z.cpp
 	ios/patcher/archive_7z.h
 	${VITA3K_IOS_SWIFT_SOURCES}
