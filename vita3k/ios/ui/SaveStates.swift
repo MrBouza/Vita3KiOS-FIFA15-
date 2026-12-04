@@ -62,11 +62,13 @@ enum SaveStates {
     }
 
     /// Which Hinoki made a state (shown when it can't be loaded)
+    @MainActor
     static var build: String {
         Updater.isReleaseBuild ? Updater.currentVersion : "test \(Updater.commit ?? "")"
     }
 
     /// Saves the running game into a slot, off the main thread; done gets nil or why it failed
+    @MainActor
     static func save(_ titleId: String, slot: Int, done: @escaping (String?) -> Void) {
         let file = path(titleId, slot: slot)
         let buildName = build
@@ -83,6 +85,7 @@ enum SaveStates {
     }
 
     /// While playing: keeps the game as it is in "Undo load", then starts it again from the slot
+    @MainActor
     static func loadNow(_ titleId: String, slot: Int) {
         let target = path(titleId, slot: slot)
         guard slot != 0 else {
@@ -95,6 +98,7 @@ enum SaveStates {
     }
 
     /// From the library: the game starts from the slot
+    @MainActor
     static func launch(_ app: GameApp, slot: Int, model: LibraryModel) {
         v3k_savestate_restore_on_launch(path(app.titleId, slot: slot))
         model.launch(app)
