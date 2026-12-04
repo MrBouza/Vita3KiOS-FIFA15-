@@ -876,7 +876,7 @@ void ThreadState::save_snapshot(state::Writer &out) const {
         if (const CallbackPtr cb = weak_cb.lock())
             callback_ids.push_back(cb->uid);
     }
-    out.u32(static_cast<uint32_t>(callback_ids.size()));
+    out.count(callback_ids.size());
     for (const SceUID uid : callback_ids)
         out.i32(uid);
 }

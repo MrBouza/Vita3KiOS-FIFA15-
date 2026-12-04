@@ -786,8 +786,25 @@ final class ControlsOverlayView: UIView {
             .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: hud.active) { [weak self] in
                 self?.togglePerformanceOverlay()
             },
-            .init(symbol: "square.stack.3d.forward.dottedline.fill", title: L("Frame generation"), active: v3k_frame_generation_enabled()) {
-                FrameGeneration.set(!v3k_frame_generation_enabled(), for: VitaSession.titleId ?? "")
+            .init(symbol: "square.stack.3d.forward.dottedline.fill",
+                  title: v3k_frame_generation_enabled() && v3k_frame_generation_continuous() ? L("Frame gen: continuous") : L("Frame generation"),
+                  active: v3k_frame_generation_enabled()) { [weak self] in
+                // Off -> on -> continuous -> off
+                let titleId = VitaSession.titleId ?? ""
+                let message: String
+                if !v3k_frame_generation_enabled() {
+                    FrameGeneration.setContinuous(false, for: titleId)
+                    FrameGeneration.set(true, for: titleId)
+                    message = L("Frame generation on")
+                } else if !v3k_frame_generation_continuous() {
+                    FrameGeneration.setContinuous(true, for: titleId)
+                    message = L("Frame generation: continuous")
+                } else {
+                    FrameGeneration.set(false, for: titleId)
+                    FrameGeneration.setContinuous(false, for: titleId)
+                    message = L("Frame generation off")
+                }
+                self?.showToast(message, duration: 2.0)
             },
             .init(symbol: "square.and.arrow.down.on.square.fill", title: L("Save state")) { [weak self] in self?.showSaveStates(.save) },
             .init(symbol: "clock.arrow.circlepath", title: L("Load state")) { [weak self] in self?.showSaveStates(.load) },

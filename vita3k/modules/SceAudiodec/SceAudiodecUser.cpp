@@ -482,12 +482,12 @@ void audiodec_save(EmuEnvState &emuenv, state::Writer &out) {
     if (!state)
         return;
     const std::lock_guard<std::mutex> lock(state->mutex);
-    out.u32(static_cast<uint32_t>(state->codecs.size()));
+    out.count(state->codecs.size());
     for (const auto &[codec, handles] : state->codecs) {
         out.u32(static_cast<uint32_t>(codec));
         out.pods(std::vector<SceUID>(handles.begin(), handles.end()));
     }
-    out.u32(static_cast<uint32_t>(state->recipes.size()));
+    out.count(state->recipes.size());
     for (const auto &[handle, recipe] : state->recipes) {
         out.i32(handle);
         out.u32(static_cast<uint32_t>(recipe.codec));

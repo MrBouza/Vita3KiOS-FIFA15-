@@ -152,6 +152,9 @@ void v3k_set_fast_cpu(bool enabled);
 // played, from the next frame
 void v3k_set_frame_generation(bool enabled);
 bool v3k_frame_generation_enabled(void);
+// Continuous frame generation: an in-between frame for every game frame, even when the phone is hot
+void v3k_set_frame_generation_continuous(bool continuous);
+bool v3k_frame_generation_continuous(void);
 // In-between frames shown since Hinoki started
 uint64_t v3k_frame_generation_count(void);
 

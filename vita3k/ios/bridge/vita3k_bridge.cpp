@@ -2372,6 +2372,15 @@ bool v3k_frame_generation_enabled(void) {
     return renderer::vulkan::frame_generation_enabled().load(std::memory_order_relaxed);
 }
 
+void v3k_set_frame_generation_continuous(bool continuous) {
+    renderer::vulkan::frame_generation_continuous().store(continuous, std::memory_order_relaxed);
+    LOG_INFO("Frame generation mode: {}", continuous ? "continuous" : "adaptive");
+}
+
+bool v3k_frame_generation_continuous(void) {
+    return renderer::vulkan::frame_generation_continuous().load(std::memory_order_relaxed);
+}
+
 uint64_t v3k_frame_generation_count(void) {
     return renderer::vulkan::frame_generation_count().load(std::memory_order_relaxed);
 }

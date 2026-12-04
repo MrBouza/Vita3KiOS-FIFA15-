@@ -38,6 +38,8 @@ struct Viewport;
 
 // Turned on for the game being played (Swift sets it at launch and from the game menu)
 std::atomic<bool> &frame_generation_enabled();
+// Continuous: an in-between frame for every game frame, whatever the game's pace and the phone's heat
+std::atomic<bool> &frame_generation_continuous();
 // In-between frames shown so far (for the performance overlay)
 std::atomic<uint64_t> &frame_generation_count();
 

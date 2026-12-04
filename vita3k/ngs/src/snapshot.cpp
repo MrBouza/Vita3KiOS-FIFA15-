@@ -57,7 +57,7 @@ T *host_pointer(Address address, const MemState &mem) {
 }
 
 void save_blocks(const MemspaceBlockAllocator &allocator, state::Writer &out) {
-    out.u32(static_cast<uint32_t>(allocator.blocks.size()));
+    out.count(allocator.blocks.size());
     for (const auto &block : allocator.blocks) {
         out.u32(block.size);
         out.u32(block.offset);
@@ -185,17 +185,17 @@ void save_voice(const Voice &voice, const MemState &mem, state::Writer &out) {
     out.b(voice.is_keyed_off);
     out.u32(voice.frame_count);
     for (const auto &port : voice.patches) {
-        out.u32(static_cast<uint32_t>(port.size()));
+        out.count(port.size());
         for (const Ptr<Patch> &patch : port)
             out.u32(patch.address());
     }
-    out.u32(static_cast<uint32_t>(voice.inputs.inputs.size()));
+    out.count(voice.inputs.inputs.size());
     for (const auto &input : voice.inputs.inputs)
         out.bytes(input);
     out.u32(voice.finished_callback.address());
     out.u32(voice.finished_callback_user_data.address());
 
-    out.u32(static_cast<uint32_t>(voice.datas.size()));
+    out.count(voice.datas.size());
     for (const ModuleData &data : voice.datas) {
         out.u32(data.callback.address());
         out.u32(data.user_data.address());
@@ -282,7 +282,7 @@ void save_snapshot(State &ngs, const MemState &mem, state::Writer &out) {
     out.u32(sizeof(Patch));
     out.u32(ngs.definitions.address());
 
-    out.u32(static_cast<uint32_t>(ngs.systems.size()));
+    out.count(ngs.systems.size());
     for (System *system : ngs.systems) {
         const std::lock_guard<std::recursive_mutex> lock(system->voice_scheduler.mutex);
         out.u32(guest_address(system, mem));
@@ -293,7 +293,7 @@ void save_snapshot(State &ngs, const MemState &mem, state::Writer &out) {
         out.i32(system->sample_rate);
 
         // Racks (some slots are empty)
-        out.u32(static_cast<uint32_t>(system->racks.size()));
+        out.count(system->racks.size());
         for (Rack *rack : system->racks) {
             out.u32(guest_address(rack, mem));
             if (!rack)
@@ -304,7 +304,7 @@ void save_snapshot(State &ngs, const MemState &mem, state::Writer &out) {
             out.i32(rack->channels_per_voice);
             out.i32(rack->max_patches_per_input);
             out.i32(rack->patches_per_output);
-            out.u32(static_cast<uint32_t>(rack->voices.size()));
+            out.count(rack->voices.size());
             for (const Ptr<Voice> &voice : rack->voices) {
                 out.u32(voice.address());
                 save_voice(*voice.get(mem), mem, out);
@@ -312,7 +312,7 @@ void save_snapshot(State &ngs, const MemState &mem, state::Writer &out) {
         }
 
         // The voices queued to play, in their order
-        out.u32(static_cast<uint32_t>(system->voice_scheduler.queue.size()));
+        out.count(system->voice_scheduler.queue.size());
         for (Voice *voice : system->voice_scheduler.queue)
             out.u32(guest_address(voice, mem));
     }

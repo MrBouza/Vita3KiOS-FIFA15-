@@ -46,7 +46,7 @@ void save_audio(EmuEnvState &emuenv, state::Writer &out) {
     AudioState &audio = emuenv.audio;
     const std::lock_guard<std::mutex> lock(audio.mutex);
     out.i32(audio.next_port_id);
-    out.u32(static_cast<uint32_t>(audio.out_ports.size()));
+    out.count(audio.out_ports.size());
     for (const auto &[id, port] : audio.out_ports) {
         out.i32(id);
         out.i32(port->type);
@@ -106,7 +106,7 @@ void save_display(EmuEnvState &emuenv, state::Writer &out) {
         out.pod(display.next_rendered_frame);
     }
     out.u32(display.current_sync_object.load());
-    out.u32(static_cast<uint32_t>(display.vblank_callbacks.size()));
+    out.count(display.vblank_callbacks.size());
     for (const auto &[uid, cb] : display.vblank_callbacks)
         out.i32(uid);
 }

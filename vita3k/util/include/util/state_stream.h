@@ -63,6 +63,8 @@ public:
     void i64(int64_t v) { pod(v); }
     void f32(float v) { pod(v); }
     void b(bool v) { u8(v ? 1 : 0); }
+    // How many items follow (Reader::count reads it back): always 64 bits
+    void count(uint64_t n) { u64(n); }
 
     void str(const std::string &s) {
         u32(static_cast<uint32_t>(s.size()));

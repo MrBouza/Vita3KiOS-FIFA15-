@@ -40,6 +40,26 @@ enum FrameGeneration {
         UserDefaults.standard.set(on, forKey: key(titleId))
         if VitaSession.titleId == titleId { v3k_set_frame_generation(on) }
     }
+
+    /// Continuous: a frame between every two the game draws, whatever its pace, even when the phone
+    /// is hot. Off: it adapts (waits for a steady 30-ish FPS, pauses when the phone is hot).
+    static func continuousKey(_ titleId: String) -> String { "v3k.frameGenContinuous.\(titleId)" }
+
+    static func isContinuous(for titleId: String) -> Bool {
+        UserDefaults.standard.bool(forKey: continuousKey(titleId))
+    }
+
+    static func setContinuous(_ on: Bool, for titleId: String) {
+        guard !titleId.isEmpty else { return }
+        UserDefaults.standard.set(on, forKey: continuousKey(titleId))
+        if VitaSession.titleId == titleId { v3k_set_frame_generation_continuous(on) }
+    }
+
+    /// Applies the game's two settings (at launch)
+    static func apply(for titleId: String) {
+        v3k_set_frame_generation_continuous(isContinuous(for: titleId))
+        v3k_set_frame_generation(isOn(for: titleId))
+    }
 }
 
 struct GamePatch: Codable, Identifiable {
@@ -114,6 +134,7 @@ struct GameSettingsView: View {
 
     @State private var preciseMath = false
     @State private var frameGeneration = false
+    @State private var frameGenerationContinuous = false
     @State private var vertexRealignOff = false
     @State private var pstvChoice = 0
     @State private var gameFix: GameFixInfo?
@@ -385,6 +406,18 @@ struct GameSettingsView: View {
                     Text("Frame generation (experimental)")
                     Text("For games that run at 30 FPS: Hinoki makes a frame between each two the game draws, so motion looks like 60 FPS. Adds about half a frame of delay, and fast motion can smear at the edges. Needs V-Sync on. Also in the game menu.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if frameGeneration {
+                Toggle(isOn: Binding(get: { frameGenerationContinuous }, set: { on in
+                    frameGenerationContinuous = on
+                    FrameGeneration.setContinuous(on, for: app.titleId)
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Continuous frame generation")
+                        Text("Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             Toggle(isOn: Binding(get: { preciseMath }, set: { on in
@@ -666,6 +699,7 @@ struct GameSettingsView: View {
         }
         preciseMath = UserDefaults.standard.bool(forKey: "v3k.preciseMath.\(app.titleId)")
         frameGeneration = FrameGeneration.isOn(for: app.titleId)
+        frameGenerationContinuous = FrameGeneration.isContinuous(for: app.titleId)
         vertexRealignOff = UserDefaults.standard.bool(forKey: "v3k.vertexRealignOff.\(app.titleId)")
         pstvChoice = UserDefaults.standard.integer(forKey: "v3k.pstv.\(app.titleId)")
         if let json = takeString(v3k_game_settings_json(app.titleId)), let data = json.data(using: .utf8),

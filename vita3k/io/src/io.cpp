@@ -1158,12 +1158,12 @@ void io_snapshot_save(IOState &io, state::Writer &out) {
 
     const std::lock_guard lock(io.fd_mutex);
     out.i32(io.next_fd);
-    out.u32(static_cast<uint32_t>(io.tty_files.size()));
+    out.count(io.tty_files.size());
     for (const auto &[fd, type] : io.tty_files) {
         out.i32(fd);
         out.u8(type);
     }
-    out.u32(static_cast<uint32_t>(io.std_files.size()));
+    out.count(io.std_files.size());
     for (const auto &[fd, file] : io.std_files) {
         const std::lock_guard file_lock(file->mutex);
         out.i32(fd);
@@ -1174,7 +1174,7 @@ void io_snapshot_save(IOState &io, state::Writer &out) {
         out.b(file->closed);
         out.i64(file->closed ? 0 : file->tell());
     }
-    out.u32(static_cast<uint32_t>(io.dir_entries.size()));
+    out.count(io.dir_entries.size());
     for (const auto &[fd, dir] : io.dir_entries) {
         out.i32(fd);
         out.str(dir->get_vita_loc());
@@ -1184,7 +1184,7 @@ void io_snapshot_save(IOState &io, state::Writer &out) {
 
     const std::lock_guard overlay_lock(io.overlay_mutex);
     out.i32(io.next_overlay_id);
-    out.u32(static_cast<uint32_t>(io.overlays.size()));
+    out.count(io.overlays.size());
     for (const FiosOverlay &overlay : io.overlays) {
         out.i32(overlay.id);
         out.u32(static_cast<uint32_t>(overlay.type));

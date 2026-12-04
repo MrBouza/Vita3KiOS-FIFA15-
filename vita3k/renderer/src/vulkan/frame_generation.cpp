@@ -31,6 +31,11 @@ std::atomic<bool> &frame_generation_enabled() {
     return enabled;
 }
 
+std::atomic<bool> &frame_generation_continuous() {
+    static std::atomic<bool> continuous{ false };
+    return continuous;
+}
+
 std::atomic<uint64_t> &frame_generation_count() {
     static std::atomic<uint64_t> count{ 0 };
     return count;
@@ -283,6 +288,13 @@ bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
     interval_ms = interval_ms == 0.0 ? dt : interval_ms * 0.9 + sample * 0.1;
     last_interval_ms = dt;
 
+    // Continuous: every game frame gets its in-between frame, whatever the pace (the player asked
+    // for it to never switch off)
+    if (frame_generation_continuous().load(std::memory_order_relaxed)) {
+        active = true;
+        return true;
+    }
+
     const bool pace_in_range = interval_ms >= min_interval_ms && interval_ms <= max_interval_ms;
     if (pace_in_range) {
         out_of_range_run = 0;
@@ -296,9 +308,10 @@ bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
     if (!active)
         return false;
     // Once on, every frame gets its in-between frame, hitches included (the motion search falls back
-    // to the newer frame where it isn't sure). Only a frame right after the last one is skipped: there
-    // is no time to show anything between them.
-    return dt >= interval_ms * 0.4;
+    // to the newer frame where it isn't sure). Games hand frames over unevenly (two close together,
+    // then a gap: Gravity Rush at 30 made only 5 to 20 a second when close pairs were skipped), so only
+    // a frame right on top of the last one is skipped.
+    return dt >= interval_ms * 0.2;
 }
 
 std::chrono::nanoseconds FrameGenerator::half_interval() const {

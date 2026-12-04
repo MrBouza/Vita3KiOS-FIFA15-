@@ -5946,7 +5946,7 @@ void gxm_save(EmuEnvState &emuenv, state::Writer &out) {
     out.u32(gxm.notification_region.address());
     out.u32(gxm.last_immediate_context);
 
-    out.u32(static_cast<uint32_t>(gxm.memory_mapped_regions.size()));
+    out.count(gxm.memory_mapped_regions.size());
     for (const auto &[address, info] : gxm.memory_mapped_regions) {
         out.u32(info.offset);
         out.u32(info.size);
@@ -5960,7 +5960,7 @@ void gxm_save(EmuEnvState &emuenv, state::Writer &out) {
     for (const auto &[context, address] : gxm.deferred_contexts)
         contexts.emplace_back(address, SCE_GXM_CONTEXT_TYPE_DEFERRED);
     std::sort(contexts.begin(), contexts.end());
-    out.u32(static_cast<uint32_t>(contexts.size()));
+    out.count(contexts.size());
     for (const auto &[address, type] : contexts) {
         out.u32(address);
         out.u32(static_cast<uint32_t>(type));
@@ -5969,7 +5969,7 @@ void gxm_save(EmuEnvState &emuenv, state::Writer &out) {
     }
 
     // Render targets
-    out.u32(static_cast<uint32_t>(gxm.render_target_params.size()));
+    out.count(gxm.render_target_params.size());
     for (const auto &[address, params] : gxm.render_target_params) {
         out.u32(address);
         out.pod(params);
@@ -5986,12 +5986,12 @@ void gxm_save(EmuEnvState &emuenv, state::Writer &out) {
     out.pods(syncs);
 
     // Shader patchers and their programs
-    out.u32(static_cast<uint32_t>(gxm.shader_patchers.size()));
+    out.count(gxm.shader_patchers.size());
     for (const Address patcher_address : gxm.shader_patchers) {
         const SceGxmShaderPatcher *patcher = Ptr<SceGxmShaderPatcher>(patcher_address).get(mem);
         out.u32(patcher_address);
 
-        out.u32(static_cast<uint32_t>(patcher->vertex_program_cache.size()));
+        out.count(patcher->vertex_program_cache.size());
         for (const auto &[key, program_ptr] : patcher->vertex_program_cache) {
             const SceGxmVertexProgram *program = program_ptr.get(mem);
             out.u32(key.vertex_program.program.address());
@@ -6001,7 +6001,7 @@ void gxm_save(EmuEnvState &emuenv, state::Writer &out) {
             out.pods(program->attributes);
         }
 
-        out.u32(static_cast<uint32_t>(patcher->fragment_program_cache.size()));
+        out.count(patcher->fragment_program_cache.size());
         for (const auto &[key, program_ptr] : patcher->fragment_program_cache) {
             out.u32(key.program.address());
             out.raw(key.vertex_output_mapping.data(), key.vertex_output_mapping.size());

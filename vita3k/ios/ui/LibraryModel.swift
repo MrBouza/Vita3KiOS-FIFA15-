@@ -355,7 +355,7 @@ final class LibraryModel: ObservableObject {
         // Per-game "Vertex realignment" (on unless the player turned it off for this game)
         setenv("V3K_VERTEX_REALIGN_USER_OFF", UserDefaults.standard.bool(forKey: "v3k.vertexRealignOff.\(app.titleId)") ? "1" : "0", 1)
         // Per-game frame generation (the game menu can change it while playing)
-        v3k_set_frame_generation(FrameGeneration.isOn(for: app.titleId))
+        FrameGeneration.apply(for: app.titleId)
         let pstv = UserDefaults.standard.integer(forKey: "v3k.pstv.\(app.titleId)")
         setenv("V3K_PSTV_GAME", pstv == 1 ? "1" : pstv == 2 ? "0" : "", 1)
         VitaSession.title = app.title

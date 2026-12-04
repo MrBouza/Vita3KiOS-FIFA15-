@@ -913,3 +913,9 @@
 "The game is busy right now. Try again in a moment." = "ゲームは今処理中です。少ししてからもう一度お試しください。";
 "Save states" = "ステートセーブ";
 "Experimental: save a PS Vita game at any moment and come back to it later, with six slots per game and an undo for the last load. Open the game menu and choose Save state." = "試験的機能: PS Vitaのゲームをいつでも保存して、あとでその場面に戻れます。ゲームごとに6つのスロットと、直前のロードを取り消す機能つき。ゲームメニューを開いて「ステートを保存」を選んでください。";
+"Frame gen: continuous" = "フレーム生成: 常時";
+"Frame generation on" = "フレーム生成オン";
+"Frame generation: continuous" = "フレーム生成: 常時";
+"Frame generation off" = "フレーム生成オフ";
+"Continuous frame generation" = "常時フレーム生成";
+"Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer." = "ゲームが描く2枚のフレームの間に常に1枚のフレームを作ります。安定した30 FPSを待たず、本体が熱くなっても止まりません。最もなめらかですが、本体が熱くなりやすくなります。";

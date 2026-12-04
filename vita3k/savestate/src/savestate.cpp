@@ -56,7 +56,9 @@ namespace {
 
 constexpr char MAGIC[8] = { 'H', 'N', 'K', 'S', 'T', 'A', 'T', 'E' };
 // The file's own layout; each part also has a version of its own (state::Writer sections)
-constexpr uint32_t FORMAT_VERSION = 1;
+// 2: counts are 64 bits throughout, and the modules come before GXM (states from version 1 can't
+// be read: their counts and section order didn't match what the loader reads)
+constexpr uint32_t FORMAT_VERSION = 2;
 constexpr uint32_t CHUNK_META = 1;
 constexpr uint32_t CHUNK_MEMORY = 2;
 constexpr uint32_t CHUNK_END = 3;
@@ -204,7 +206,7 @@ bool read_header(File &file, Header &header, std::string &error) {
         return false;
     }
     if (version != FORMAT_VERSION) {
-        error = "this state was made by a different version of Hinoki";
+        error = "this state was made by a different version of Hinoki. Save it again with this one";
         return false;
     }
     std::vector<uint8_t> data(size);
@@ -371,8 +373,9 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
     meta.i32(emuenv.main_thread_id);
     mem_snapshot::write_layout(meta, layout);
     kernel.save_snapshot(meta, mem);
-    modules_snapshot::gxm_save(emuenv, meta);
+    // In the order restore() reads them: kernel, modules, GXM
     modules_snapshot::modules_save(emuenv, meta);
+    modules_snapshot::gxm_save(emuenv, meta);
 
     // The file, written next to its final place, then moved there in one step
     fs::create_directories(path.parent_path());

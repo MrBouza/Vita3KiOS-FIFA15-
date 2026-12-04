@@ -485,7 +485,7 @@ void fiber_save(EmuEnvState &emuenv, state::Writer &out) {
     if (!state)
         return;
     const std::lock_guard<std::mutex> lock(state->mutex);
-    out.u32(static_cast<uint32_t>(state->fibers.size()));
+    out.count(state->fibers.size());
     for (const Address address : state->fibers) {
         const SceFiber *fiber = Ptr<SceFiber>(address).get(emuenv.mem);
         out.u32(address);
@@ -493,12 +493,12 @@ void fiber_save(EmuEnvState &emuenv, state::Writer &out) {
         if (fiber->cpu)
             write_context(out, *fiber->cpu);
     }
-    out.u32(static_cast<uint32_t>(state->thread_fibers.size()));
+    out.count(state->thread_fibers.size());
     for (const auto &[tid, fiber] : state->thread_fibers) {
         out.i32(tid);
         out.u32(fiber ? Ptr<SceFiber>(fiber, emuenv.mem).address() : 0);
     }
-    out.u32(static_cast<uint32_t>(state->thread_contexts.size()));
+    out.count(state->thread_contexts.size());
     for (const auto &[tid, context] : state->thread_contexts) {
         out.i32(tid);
         write_context(out, context);

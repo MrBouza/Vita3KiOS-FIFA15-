@@ -106,7 +106,7 @@ void KernelState::save_snapshot(state::Writer &out, MemState &mem) {
     for (const auto &handler : exception_handlers)
         out.u32(handler.load());
 
-    out.u32(static_cast<uint32_t>(codec_blocks.size()));
+    out.count(codec_blocks.size());
     for (const auto &[uid, block] : codec_blocks) {
         out.i32(uid);
         out.u32(block.size);
@@ -116,53 +116,53 @@ void KernelState::save_snapshot(state::Writer &out, MemState &mem) {
     // Modules
     {
         const std::lock_guard<std::mutex> lock(mutex);
-        out.u32(static_cast<uint32_t>(loaded_modules.size()));
+        out.count(loaded_modules.size());
         for (const auto &[uid, module] : loaded_modules) {
             out.i32(uid);
             out.pod(module->info);
             out.u32(module->info_segment_address.address());
             out.u32(module->info_offset);
         }
-        out.u32(static_cast<uint32_t>(loaded_sysmodules.size()));
+        out.count(loaded_sysmodules.size());
         for (const auto &[id, uids] : loaded_sysmodules) {
             out.u32(static_cast<uint32_t>(id));
             out.pods(std::vector<SceUID>(uids.begin(), uids.end()));
         }
-        out.u32(static_cast<uint32_t>(loaded_internal_sysmodules.size()));
+        out.count(loaded_internal_sysmodules.size());
         for (const auto id : loaded_internal_sysmodules)
             out.u32(static_cast<uint32_t>(id));
     }
     {
         const std::lock_guard<std::mutex> lock(export_nids_mutex);
-        out.u32(static_cast<uint32_t>(export_nids.size()));
+        out.count(export_nids.size());
         for (const auto &[nid, address] : export_nids) {
             out.u32(nid);
             out.u32(address);
         }
-        out.u32(static_cast<uint32_t>(export_nids_by_lib.size()));
+        out.count(export_nids_by_lib.size());
         for (const auto &[key, address] : export_nids_by_lib) {
             out.u64(key);
             out.u32(address);
         }
-        out.u32(static_cast<uint32_t>(export_nid_owners.size()));
+        out.count(export_nid_owners.size());
         for (const auto &[nid, owner] : export_nid_owners) {
             out.u32(nid);
             out.u32(owner);
         }
-        out.u32(static_cast<uint32_t>(func_binding_infos.size()));
+        out.count(func_binding_infos.size());
         for (const auto &[nid, info] : func_binding_infos) {
             out.u32(nid);
             out.u32(info.entry_address);
             out.u32(info.library_nid);
         }
-        out.u32(static_cast<uint32_t>(var_binding_infos.size()));
+        out.count(var_binding_infos.size());
         for (const auto &[nid, info] : var_binding_infos) {
             out.u32(nid);
             out.u32(guest_address_of(mem, info.entries));
             out.u32(info.size);
             out.u32(info.module_nid);
         }
-        out.u32(static_cast<uint32_t>(module_uid_by_nid.size()));
+        out.count(module_uid_by_nid.size());
         for (const auto &[nid, uid] : module_uid_by_nid) {
             out.u32(nid);
             out.u32(uid);
@@ -179,13 +179,13 @@ void KernelState::save_snapshot(state::Writer &out, MemState &mem) {
                 list.push_back(thread);
         }
     }
-    out.u32(static_cast<uint32_t>(list.size()));
+    out.count(list.size());
     for (const ThreadStatePtr &thread : list)
         thread->save_snapshot(out);
 
     // Objects, in UID order: what each is made with, then what it holds
     const auto all = objects.all();
-    out.u32(static_cast<uint32_t>(all.size()));
+    out.count(all.size());
     for (const auto &object : all) {
         out.i32(object->uid);
         const UidClass uid_class = object->get_uid_class();

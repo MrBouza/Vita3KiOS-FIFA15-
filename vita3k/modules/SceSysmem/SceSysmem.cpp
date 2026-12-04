@@ -442,7 +442,7 @@ void sysmem_save(EmuEnvState &emuenv, state::Writer &out) {
     if (!state)
         return;
     const std::lock_guard<std::mutex> lock(state->mutex);
-    out.u32(static_cast<uint32_t>(state->blocks.size()));
+    out.count(state->blocks.size());
     for (const auto &[uid, block] : state->blocks) {
         out.i32(uid);
         out.pod(*block);
@@ -451,7 +451,7 @@ void sysmem_save(EmuEnvState &emuenv, state::Writer &out) {
     out.u32(state->allocated_user);
     out.u32(state->allocated_cdram);
     out.u32(state->allocated_phycont);
-    out.u32(static_cast<uint32_t>(state->vm_blocks.size()));
+    out.count(state->vm_blocks.size());
     for (const auto &[uid, range] : state->vm_blocks) {
         out.i32(uid);
         out.pod(range);

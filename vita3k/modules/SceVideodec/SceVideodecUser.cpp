@@ -634,7 +634,7 @@ void videodec_save(EmuEnvState &emuenv, state::Writer &out) {
     if (!state)
         return;
     const std::lock_guard<std::mutex> lock(state->mutex);
-    out.u32(static_cast<uint32_t>(state->sizes.size()));
+    out.count(state->sizes.size());
     for (const auto &[handle, size] : state->sizes) {
         out.i32(handle);
         out.u32(size.first);

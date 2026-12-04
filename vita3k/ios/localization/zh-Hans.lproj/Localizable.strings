@@ -913,3 +913,9 @@
 "The game is busy right now. Try again in a moment." = "游戏现在正忙，请稍后再试。";
 "Save states" = "即时存档";
 "Experimental: save a PS Vita game at any moment and come back to it later, with six slots per game and an undo for the last load. Open the game menu and choose Save state." = "实验功能：随时保存 PS Vita 游戏，之后可以回到那一刻。每个游戏有六个存档位，还能撤销上一次读取。打开游戏菜单并选择“保存状态”。";
+"Frame gen: continuous" = "帧生成：持续";
+"Frame generation on" = "帧生成已开启";
+"Frame generation: continuous" = "帧生成：持续";
+"Frame generation off" = "帧生成已关闭";
+"Continuous frame generation" = "持续帧生成";
+"Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer." = "始终在游戏绘制的每两帧之间生成一帧：不等待稳定的 30 FPS，手机发热时也不会暂停。最流畅，但手机可能会更热。";

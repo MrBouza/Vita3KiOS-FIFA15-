@@ -1478,7 +1478,8 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
         // (not under overlays: they are drawn for one screen image only; nor while the phone cools down)
         bool cooling = false;
 #if defined(VITA3K_PLATFORM_IOS)
-        cooling = phone_runs_hot();
+        // (continuous frame generation keeps going however hot the phone is: the player chose it)
+        cooling = phone_runs_hot() && !frame_generation_continuous().load(std::memory_order_relaxed);
 #endif
         screen_renderer.frame_gen_allowed = new_game_frame && !has_overlays && !cooling;
         screen_renderer.render(surface_handle, layout, viewport);

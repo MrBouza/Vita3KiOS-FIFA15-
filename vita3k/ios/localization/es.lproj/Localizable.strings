@@ -913,3 +913,9 @@
 "The game is busy right now. Try again in a moment." = "El juego está ocupado ahora mismo. Inténtalo de nuevo en un momento.";
 "Save states" = "Estados guardados";
 "Experimental: save a PS Vita game at any moment and come back to it later, with six slots per game and an undo for the last load. Open the game menu and choose Save state." = "Experimental: guarda un juego de PS Vita en cualquier momento y vuelve a él más tarde, con seis ranuras por juego y una forma de deshacer la última carga. Abre el menú del juego y elige Guardar estado.";
+"Frame gen: continuous" = "Gen. de fotogramas: continua";
+"Frame generation on" = "Generación de fotogramas activada";
+"Frame generation: continuous" = "Generación de fotogramas: continua";
+"Frame generation off" = "Generación de fotogramas desactivada";
+"Continuous frame generation" = "Generación de fotogramas continua";
+"Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer." = "Crea un fotograma entre cada dos que dibuja el juego, todo el tiempo: no espera a unos 30 FPS estables ni se pausa cuando el teléfono se calienta. Lo más fluido, pero el teléfono puede calentarse más.";
