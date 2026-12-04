@@ -82,7 +82,7 @@ FOOT = """</main>
     <div>
       <h2>Community</h2>
       <ul>
-        <li><a href="https://discord.gg/pZyQDPHKF">Discord</a></li>
+        <li><a href="https://discord.gg/qSRVgWz4q">Discord</a></li>
         <li><a href="https://github.com/oledz-i/Hinoki">Source code</a></li>
         <li><a href="https://github.com/oledz-i/Hinoki/issues">Report a problem</a></li>
         <li><a href="https://ko-fi.com/Oledz">Support on Ko-fi</a></li>

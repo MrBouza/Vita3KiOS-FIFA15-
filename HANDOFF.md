@@ -27,7 +27,7 @@ AltStore push hit a GitHub 500, so `dist/altstore/source.json` was updated by ha
 - **Test device:** the owner uses an iPhone 16 (`iPhone17,3`, A18 GPU, iOS 26.5.2), with SideStore +
   LiveContainer and StikDebug.
 - **Community and support:**
-  - Discord: https://discord.gg/pZyQDPHKF
+  - Discord: https://discord.gg/qSRVgWz4q
   - Ko-fi: https://ko-fi.com/Oledz
   - Both are in the README badges and Support section, in Settings › About, and in
     `.github/FUNDING.yml`, which also keeps upstream Vita3K's Ko-fi.

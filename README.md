@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/systems-PS%20Vita%20%C2%B7%203DS-ff7a59" alt="PS Vita and 3DS">
   <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-lightgrey" alt="GPL-2.0-or-later">
   <a href="https://oledz-i.github.io/Hinoki/"><img src="https://img.shields.io/badge/website-hinoki-22392E" alt="Website"></a>
-  <a href="https://discord.gg/pZyQDPHKF"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Join the Discord"></a>
+  <a href="https://discord.gg/qSRVgWz4q"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Join the Discord"></a>
   <a href="https://ko-fi.com/Oledz"><img src="https://img.shields.io/badge/Ko--fi-support%20Hinoki-ff5e5b?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
@@ -157,7 +157,7 @@ Go to **Settings → Storage → Choose folder or drive…** to keep games, save
 - 3DS compatibility follows Azahar. Heavy New 3DS games can still run below full speed on older iPhones.
 - iOS can close the app under heavy memory pressure. Close other apps before demanding games.
 
-Send `vita3k.log` (PS Vita) or the 3DS log (**Settings → About → Share log**) when you report a problem, on the [Discord](https://discord.gg/pZyQDPHKF) or in [Issues](../../issues).
+Send `vita3k.log` (PS Vita) or the 3DS log (**Settings → About → Share log**) when you report a problem, on the [Discord](https://discord.gg/qSRVgWz4q) or in [Issues](../../issues).
 
 ## Building
 
@@ -177,7 +177,7 @@ The iOS code lives in `vita3k/ios/`: the app target, SwiftUI frontend, C bridge 
 
 ## Support
 
-**Need help or found a bug?** Join the **[Discord](https://discord.gg/pZyQDPHKF)**. When reporting a problem, say which game and where it broke, and attach the crash report and `vita3k.log` (**Settings → About → Share log**).
+**Need help or found a bug?** Join the **[Discord](https://discord.gg/qSRVgWz4q)**. When reporting a problem, say which game and where it broke, and attach the crash report and `vita3k.log` (**Settings → About → Share log**).
 
 If Hinoki is useful to you, you can buy me a coffee on **[Ko-fi](https://ko-fi.com/Oledz)**. Thank you!
 

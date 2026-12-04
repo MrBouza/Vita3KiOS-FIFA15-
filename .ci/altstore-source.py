@@ -30,7 +30,7 @@ description = (
     "\n"
     "You need your own PS Vita firmware and games.\n"
     "\n"
-    "Discord (help and bug reports): https://discord.gg/pZyQDPHKF"
+    "Discord (help and bug reports): https://discord.gg/qSRVgWz4q"
 )
 
 if os.path.exists(source_path):
