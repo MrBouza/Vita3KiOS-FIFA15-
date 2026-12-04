@@ -85,6 +85,8 @@ struct GxmState {
     // parts can be made again when a state is restored
     std::map<Address, SceGxmRenderTargetParams> render_target_params;
     std::map<Address, SceUID> context_creators;
+    std::mutex visibility_buffers_mutex;
+    std::map<Address, std::pair<Address, uint32_t>> visibility_buffers;
     std::set<Address> shader_patchers;
     std::set<Address> mask_programs;
 

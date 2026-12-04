@@ -145,21 +145,17 @@ void set_context(VKContext &context, MemState &mem, VKRenderTarget *rt, const Fe
     context.state.texture_cache.current_scene_timestamp = context.scene_timestamp;
 
     SceGxmColorSurface *color_surface_fin = &context.record.color_surface;
-    // set these values for the pipeline cache
-    context.record.color_base_format = gxm::get_base_format(color_surface_fin->colorFormat);
-    context.record.is_gamma_corrected = static_cast<bool>(color_surface_fin->gamma);
-    vk::Format vk_format = color::translate_surface_format(context.record.color_base_format,
-        context.state.support_native_rgba4_surface, features.support_shader_interlock);
-
-    if (color_surface_fin->gamma && vk_format == vk::Format::eR8G8B8A8Unorm) {
-        vk_format = vk::Format::eR8G8B8A8Srgb;
-    }
-
-    if (color_surface_fin->data.address() == 0) {
+    vk::Format vk_format = vk::Format::eR8G8B8A8Unorm;
+    if (color_surface_fin->data) {
+        context.record.color_base_format = gxm::get_base_format(color_surface_fin->colorFormat);
+        context.record.is_gamma_corrected = static_cast<bool>(color_surface_fin->gamma);
+        vk_format = color::translate_surface_format(context.record.color_base_format,
+            context.state.support_native_rgba4_surface, features.support_shader_interlock);
+        if (color_surface_fin->gamma && vk_format == vk::Format::eR8G8B8A8Unorm)
+            vk_format = vk::Format::eR8G8B8A8Srgb;
+    } else {
+        // Depth-only scenes use a transient color attachment. The unused guest format may be garbage.
         color_surface_fin = nullptr;
-
-        // set back default values
-        vk_format = vk::Format::eR8G8B8A8Unorm;
         context.record.color_surface.downscale = static_cast<bool>(rt->multisample_mode);
         context.record.is_gamma_corrected = false;
         context.record.is_maskupdate = false;

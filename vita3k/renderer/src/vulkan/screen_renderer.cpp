@@ -230,16 +230,15 @@ bool ScreenRenderer::setup() {
         if (mode == vk::PresentModeKHR::eMailbox)
             vsync_off_mode = mode;
     }
-    if (!vsync)
+    if (ordered_presentation)
+        present_mode = vk::PresentModeKHR::eFifo;
+    else if (!vsync)
         present_mode = vsync_off_mode;
     LOG_INFO("Present mode: {} (V-Sync off: {})", vk::to_string(present_mode), vk::to_string(vsync_off_mode));
 
     create_render_pass();
 
     create_swapchain();
-
-    // these functions do not need to be called when the swapchain is resized
-    create_surface_image();
 
     filter = std::make_unique<BilinearScreenFilter>(*this);
     filter->init();
@@ -363,6 +362,10 @@ void ScreenRenderer::create_swapchain() {
     }
 
     create_layout_sync();
+    if (vita_surface.size() < swapchain_size) {
+        vita_surface.resize(swapchain_size);
+        vita_surface_staging.resize(swapchain_size);
+    }
 }
 
 void ScreenRenderer::destroy_swapchain() {
@@ -390,10 +393,7 @@ void ScreenRenderer::cleanup() {
         img.destroy();
     vita_surface.clear();
 
-    if (vita_surface_staging) {
-        state.allocator.destroyBuffer(vita_surface_staging, vita_surface_staging_alloc);
-        vita_surface_staging = nullptr;
-    }
+    vita_surface_staging.clear();
 
     for (vk::Framebuffer fb : swapchain_framebuffers)
         state.device.destroy(fb);
@@ -450,16 +450,17 @@ static constexpr uint64_t next_image_timeout = 1'000'000'000ULL;
 static constexpr uint64_t next_image_timeout = std::numeric_limits<uint64_t>::max();
 #endif
 
-void ScreenRenderer::set_vsync(bool enabled) {
-    if (vsync == enabled)
+void ScreenRenderer::set_vsync(bool enabled, bool ordered) {
+    if (vsync == enabled && ordered_presentation == ordered)
         return;
     vsync = enabled;
+    ordered_presentation = ordered;
     // before create() the modes are not known yet: create() applies the choice
     if (vsync_on_mode == vsync_off_mode && present_mode == vsync_on_mode && !swapchain) {
         LOG_INFO("V-Sync: {}", enabled ? "on" : "off");
         return;
     }
-    const vk::PresentModeKHR wanted = enabled ? vsync_on_mode : vsync_off_mode;
+    const vk::PresentModeKHR wanted = ordered ? vk::PresentModeKHR::eFifo : (enabled ? vsync_on_mode : vsync_off_mode);
     if (wanted != present_mode) {
         present_mode = wanted;
         need_rebuild = true;
@@ -508,7 +509,8 @@ bool ScreenRenderer::acquire_swapchain_image() {
     // screen takes one image per refresh (60 Hz assumed: a faster screen only empties the queue sooner).
     // On a TV (presentation::low_latency) at most one frame waits for the display, whatever V-Sync says:
     // each queued frame was one more refresh of lag behind the phone's controls
-    const bool low_latency = presentation::low_latency().load(std::memory_order_relaxed);
+    const bool low_latency = presentation::low_latency().load(std::memory_order_relaxed)
+        && !continuous_frame_generation_enabled();
     if ((!vsync || low_latency) && swapchain && swapchain_size > 1) {
         // TV: one frame waiting for the display (counted from real presentation when the driver tells us,
         // where a frame the TV is still being sent counts too, so allow one more)
@@ -610,17 +612,23 @@ void ScreenRenderer::begin_default_render_pass() {
     current_cmd_buffer.beginRenderPass(pass_info, vk::SubpassContents::eInline);
 }
 
-void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport) {
+void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport, const std::function<void(bool)> &overlay) {
     if (swapchain_image_idx == ~0 && !acquire_swapchain_image())
         return;
 
-    // Frame generation: keep this frame, and if the game runs at about 30 FPS, first show the frame
-    // between the previous one and this one, then this one half a frame later. Only with V-Sync on
-    // (otherwise a frame can be skipped, and it could be the real one), and not on a TV (latency)
     const bool allowed = frame_gen_allowed;
     frame_gen_allowed = false;
-    if (allowed && frame_generation_enabled().load(std::memory_order_relaxed) && vsync
-        && !presentation::low_latency().load(std::memory_order_relaxed)) {
+    const bool continuous = continuous_frame_generation_enabled();
+    const bool enabled = frame_generation_enabled().load(std::memory_order_relaxed);
+    const auto draw = [&](vk::ImageView view, vk::ImageLayout image_layout, const Viewport &area) {
+        if (overlay)
+            overlay(true);
+        draw_through_filter(view, image_layout, area);
+        if (overlay)
+            overlay(false);
+    };
+
+    if (allowed && enabled && (continuous || (vsync && !presentation::low_latency().load(std::memory_order_relaxed)))) {
         if (!frame_gen)
             frame_gen = std::make_unique<FrameGenerator>(state);
         if (frame_gen->ready()) {
@@ -635,19 +643,22 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
                     .texture_width = frame_gen->width(),
                     .texture_height = frame_gen->height(),
                 };
-                draw_through_filter(between, vk::ImageLayout::eGeneral, whole);
-                swap_window();
-                present_not_before = std::chrono::steady_clock::now() + frame_gen->half_interval();
-                if (!acquire_swapchain_image())
+                draw(between, vk::ImageLayout::eGeneral, whole);
+                if (swap_window()) {
+                    frame_generation_count().fetch_add(1, std::memory_order_relaxed);
+                    present_not_before = std::chrono::steady_clock::now() + frame_gen->half_interval();
+                }
+                if (!acquire_swapchain_image()) {
+                    present_not_before = {};
                     return;
+                }
             }
         }
-    } else if (frame_gen && allowed) {
-        // off, or not usable now: start over when it is
+    } else if (frame_gen && (!enabled || allowed)) {
         frame_gen->reset();
     }
 
-    draw_through_filter(image_view, layout, viewport);
+    draw(image_view, layout, viewport);
 }
 
 void ScreenRenderer::draw_through_filter(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport) {
@@ -683,10 +694,10 @@ void ScreenRenderer::draw_through_filter(vk::ImageView image_view, vk::ImageLayo
 #endif
 }
 
-void ScreenRenderer::swap_window() {
+bool ScreenRenderer::swap_window() {
     if (!current_cmd_buffer) {
         swapchain_image_idx = ~0;
-        return;
+        return false;
     }
 
     // first submit the command buffer
@@ -776,19 +787,20 @@ void ScreenRenderer::swap_window() {
         LOG_ERROR("Could not present KHR.");
         swapchain_image_idx = ~0;
         current_cmd_buffer = nullptr;
-        return;
+        return false;
     }
 
     presentation::counters().shown++;
     if (state.support_present_wait && (result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR))
         last_present_id = present_id;
-    if (!vsync || presentation::low_latency().load(std::memory_order_relaxed)) {
+    if (!vsync || (presentation::low_latency().load(std::memory_order_relaxed) && !continuous_frame_generation_enabled())) {
         constexpr auto refresh = std::chrono::nanoseconds(16'666'667);
         screen_busy_until = std::max(screen_busy_until, std::chrono::steady_clock::now()) + refresh;
     }
 
     swapchain_image_idx = ~0;
     current_cmd_buffer = nullptr;
+    return result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR;
 }
 
 void ScreenRenderer::follow_thermal_filter(bool warm, bool hot) {
@@ -958,18 +970,6 @@ void ScreenRenderer::create_render_pass() {
         stock_adreno_pass = state.device.createRenderPass(pass_info);
     }
 #endif
-}
-
-void ScreenRenderer::create_surface_image() {
-    vita_surface.resize(swapchain_size);
-
-    vk::BufferCreateInfo buffer_info{
-        // make sure it is big enough
-        .size = 1024 * 720 * sizeof(uint32_t),
-        .usage = vk::BufferUsageFlagBits::eTransferSrc,
-        .sharingMode = vk::SharingMode::eExclusive
-    };
-    std::tie(vita_surface_staging, vita_surface_staging_alloc) = state.allocator.createBuffer(buffer_info, vkutil::vma_mapped_alloc, vita_surface_staging_info);
 }
 
 bool ScreenRenderer::ensure_swapchain() {

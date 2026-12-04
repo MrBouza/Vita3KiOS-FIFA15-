@@ -25,6 +25,7 @@
 #include "screen_filters.h"
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -53,7 +54,8 @@ public:
     vk::PresentModeKHR vsync_on_mode{};
     vk::PresentModeKHR vsync_off_mode{};
     bool vsync = true;
-    void set_vsync(bool enabled);
+    bool ordered_presentation = false;
+    void set_vsync(bool enabled, bool ordered);
     // V-Sync off: when the frames already handed to the screen will keep it busy until (MoltenVK takes
     // no timeout and would block in nextDrawable once every drawable is queued)
     std::chrono::steady_clock::time_point screen_busy_until{};
@@ -92,6 +94,7 @@ public:
     std::unique_ptr<FrameGenerator> frame_gen;
     // set by render_frame for a new game frame without overlays: render() may show an in-between frame first
     bool frame_gen_allowed = false;
+    bool game_vsync = true;
     // a timeline semaphore value the frame's last submit also waits for (set by a filter that ran work
     // outside Vulkan, MetalFX), for this frame only
     vk::Semaphore extra_wait_semaphore;
@@ -100,9 +103,7 @@ public:
     std::chrono::steady_clock::time_point present_not_before{};
 
     std::vector<vkutil::Image> vita_surface;
-    vma::Allocation vita_surface_staging_alloc;
-    vma::AllocationInfo vita_surface_staging_info;
-    vk::Buffer vita_surface_staging;
+    std::vector<vkutil::Buffer> vita_surface_staging;
 
     vk::CommandBuffer current_cmd_buffer;
 
@@ -124,8 +125,8 @@ public:
 
     bool acquire_swapchain_image();
     void begin_default_render_pass();
-    void render(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport);
-    void swap_window();
+    void render(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport, const std::function<void(bool)> &overlay = {});
+    bool swap_window();
     void set_filter(const std::string_view &filter);
     // While the phone is hot: the costly upscalers (FSR, Bicubic, FXAA) give way to bilinear, and come back
     // once it has cooled down
@@ -143,7 +144,6 @@ private:
     vk::Pipeline create_graphics_pipeline_impl(std::array<vk::PipelineShaderStageCreateInfo, 2> &shader_stages);
     bool create_graphics_pipelines();
     void copy_to_vao(const void *data);
-    void create_surface_image();
     void draw_through_filter(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport);
     void destroy_swapchain();
     // Destroys the surface through whatever made it

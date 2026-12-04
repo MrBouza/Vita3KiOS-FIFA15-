@@ -260,6 +260,9 @@ private:
     vk::Semaphore timeline;
     uint64_t timeline_value = 0;
     bool output_exported = false;
+    bool output_needs_transition = false;
+    bool draw_fallback = false;
+    BilinearScreenFilter fallback;
     vkutil::Image input;
     vkutil::Image output;
     // the commands after the MetalFX pass, one per swapchain image
@@ -302,7 +305,7 @@ public:
         return "MetalFX";
     }
     bool need_post_processing_render_pass() override {
-        return true;
+        return !draw_fallback;
     }
 };
 #endif

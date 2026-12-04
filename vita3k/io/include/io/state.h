@@ -95,8 +95,13 @@ public:
         file_info.access_mode = SCE_S_IFDIR | SCE_S_IRUSR;
     }
 
-    auto get_dir_ptr() const {
-        return get_system_dir_ptr(dir_ptr);
+    uint64_t entries_read = 0;
+
+    auto next_entry() {
+        auto entry = get_system_dir_ptr(dir_ptr);
+        if (entry)
+            ++entries_read;
+        return entry;
     }
 
     bool is_directory() const {

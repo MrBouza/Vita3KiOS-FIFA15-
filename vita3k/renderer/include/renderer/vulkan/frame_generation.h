@@ -40,6 +40,7 @@ struct Viewport;
 std::atomic<bool> &frame_generation_enabled();
 // Continuous: an in-between frame for every game frame, whatever the game's pace and the phone's heat
 std::atomic<bool> &frame_generation_continuous();
+bool continuous_frame_generation_enabled();
 // In-between frames shown so far (for the performance overlay)
 std::atomic<uint64_t> &frame_generation_count();
 
@@ -74,6 +75,8 @@ public:
     // Forget the history (a pause, a size change): the next frames start over
     void reset() {
         history_valid = false;
+        last_frame = {};
+        interval_ms = 0.0;
         active = false;
         in_range_run = 0;
         out_of_range_run = 0;
@@ -107,7 +110,7 @@ private:
 
     std::chrono::steady_clock::time_point last_frame{};
     double interval_ms = 0.0; // smoothed
-    double last_interval_ms = 0.0;
+    bool repeat_current = false;
     // Whether in-between frames are being made (with hysteresis, see new_frame)
     bool active = false;
     int in_range_run = 0;

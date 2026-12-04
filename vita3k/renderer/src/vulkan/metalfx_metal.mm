@@ -27,6 +27,9 @@
 
 #include "metalfx_metal.h"
 
+#include <atomic>
+#include <memory>
+
 namespace renderer::vulkan::metalfx {
 
 struct Context {
@@ -37,6 +40,8 @@ struct Context {
     id<MTLSharedEvent> event = nil;
     id<MTLTexture> input = nil;
     id<MTLTexture> output = nil;
+    MTLSharedEventListener *listener = nil;
+    std::shared_ptr<std::atomic_bool> failed = std::make_shared<std::atomic_bool>(false);
     id scaler = nil; // id<MTLFXSpatialScaler> (iOS 16+)
 };
 
@@ -106,6 +111,12 @@ Context *create(VkDevice device, PFN_vkGetDeviceProcAddr get_proc, VkSemaphore t
     context->mtl_device = device_info.mtlDevice;
     context->event = event_info.mtlSharedEvent;
     context->queue = [context->mtl_device newCommandQueue];
+    context->listener = [[MTLSharedEventListener alloc] init];
+    if (!context->queue || !context->listener) {
+        *error = "could not create the Metal command queue or event listener";
+        delete context;
+        return nullptr;
+    }
     context->queue.label = @"Hinoki MetalFX";
     return context;
 }
@@ -160,31 +171,49 @@ bool make_scaler(Context *context, uint32_t in_w, uint32_t in_h, uint32_t out_w,
 }
 
 bool has_scaler(Context *context) {
-    return context && context->scaler != nil;
+    return context && context->scaler != nil && !context->failed->load();
 }
 
 void drop_scaler(Context *context) {
     context->scaler = nil;
 }
 
-void encode(Context *context, uint64_t wait, uint64_t signal, uint32_t in_w, uint32_t in_h) {
+bool encode(Context *context, uint64_t wait, uint64_t signal, uint32_t in_w, uint32_t in_h) {
     if (@available(iOS 16.0, macOS 13.0, *)) {
         @autoreleasepool {
-            id<MTLFXSpatialScaler> scaler = context->scaler;
             id<MTLCommandBuffer> metal_cmd = [context->queue commandBuffer];
-            [metal_cmd encodeWaitForEvent:context->event value:wait];
-            if (scaler) {
-                scaler.inputContentWidth = in_w;
-                scaler.inputContentHeight = in_h;
-                scaler.colorTexture = context->input;
-                scaler.outputTexture = context->output;
-                [scaler encodeToCommandBuffer:metal_cmd];
+            if (!metal_cmd) {
+                context->failed->store(true);
+                return false;
             }
-            // signalled even without a scaler, so Vulkan's wait always ends
-            [metal_cmd encodeSignalEvent:context->event value:signal];
+            id<MTLSharedEvent> event = context->event;
+            MTLSharedEventListener *listener = context->listener;
+            const auto failed = context->failed;
+            id<MTLFXSpatialScaler> scaler = context->scaler;
+            [metal_cmd encodeWaitForEvent:event value:wait];
+            scaler.inputContentWidth = in_w;
+            scaler.inputContentHeight = in_h;
+            scaler.colorTexture = context->input;
+            scaler.outputTexture = context->output;
+            [scaler encodeToCommandBuffer:metal_cmd];
+            [metal_cmd encodeSignalEvent:event value:signal];
+            [metal_cmd addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
+                if (buffer.status != MTLCommandBufferStatusError)
+                    return;
+                failed->store(true);
+                NSLog(@"Hinoki MetalFX command failed: %@", buffer.error);
+                // A failed command can miss its encoded signal. Wait for the Vulkan copy
+                // before releasing the dependent submit so timeline values stay ordered.
+                [event notifyListener:listener atValue:wait block:^(id<MTLSharedEvent> ready_event, uint64_t reached) {
+                    if (reached < signal && ready_event.signaledValue < signal)
+                        ready_event.signaledValue = signal;
+                }];
+            }];
             [metal_cmd commit];
+            return true;
         }
     }
+    return false;
 }
 
 } // namespace renderer::vulkan::metalfx

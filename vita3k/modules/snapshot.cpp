@@ -40,7 +40,7 @@ namespace modules_snapshot {
 
 namespace {
 
-constexpr uint32_t MODULES_SNAPSHOT_VERSION = 2;
+constexpr uint32_t MODULES_SNAPSHOT_VERSION = 3;
 
 void save_audio(EmuEnvState &emuenv, state::Writer &out) {
     AudioState &audio = emuenv.audio;
@@ -191,6 +191,10 @@ bool modules_ready(EmuEnvState &emuenv, std::string &why) {
         why = "a video is playing";
         return false;
     }
+    if (!parts::videodec_ready(emuenv)) {
+        why = "the video decoder history is too large to save";
+        return false;
+    }
     if (!emuenv.net.socks.empty() || !emuenv.net.epolls.empty()) {
         why = "the game has a network connection open";
         return false;
@@ -234,17 +238,17 @@ void modules_save(EmuEnvState &emuenv, state::Writer &out) {
 
 bool modules_load(EmuEnvState &emuenv, state::Reader &in) {
     const auto section = in.next_section();
-    if (!section || section->tag != state::tag("MODS") || section->version != MODULES_SNAPSHOT_VERSION) {
+    if (!section || section->tag != state::tag("MODS") || (section->version != 2 && section->version != MODULES_SNAPSHOT_VERSION)) {
         in.fail("the state has no module part this version can read");
         return false;
     }
     const bool ok = parts::sysmem_load(emuenv, in)
         && parts::fiber_load(emuenv, in)
         && parts::audiodec_load(emuenv, in)
-        && parts::videodec_load(emuenv, in)
+        && parts::videodec_load(emuenv, in, section->version >= 3)
         && parts::sharedfb_load(emuenv, in)
         && parts::mjpeg_load(emuenv, in)
-        && io_snapshot_load(emuenv.io, in)
+        && io_snapshot_load(emuenv.io, in, section->version >= 3)
         && load_audio(emuenv, in)
         && load_display(emuenv, in)
         && load_input(emuenv, in)

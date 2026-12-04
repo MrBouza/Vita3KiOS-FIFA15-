@@ -199,13 +199,16 @@ EXPORT(int, sceAvcdecCscInternal) {
 EXPORT(int, sceAvcdecDecode, SceAvcdecCtrl *decoder, const SceAvcdecAu *au, SceAvcdecArrayPicture *picture) {
     TRACY_FUNC(sceAvcdecDecode, decoder, au, picture);
 
-    if (!decoder)
+    if (!decoder || !au || !picture || !picture->pPicture || !au->es.pBuf)
         return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
 
-    if (decoder->handle == 0)
+    picture->numOfOutput = 0;
+    if (decoder->handle == 0 || picture->numOfElm == 0)
         return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_PARAM);
 
-    const auto state = emuenv.kernel.obj_store.get<VideodecState>();
+    const auto state = emuenv.kernel.obj_store.find<VideodecState>();
+    if (!state)
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_PARAM);
     const H264DecoderPtr &decoder_info = lock_and_find(decoder->handle, state->decoders, state->mutex);
     if (!decoder_info)
         return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_PARAM);
@@ -218,6 +221,8 @@ EXPORT(int, sceAvcdecDecode, SceAvcdecCtrl *decoder, const SceAvcdecAu *au, SceA
 
     // This is quite long...
     SceAvcdecPicture *pPicture = picture->pPicture.get(emuenv.mem)[0].get(emuenv.mem);
+    if (!pPicture || !pPicture->frame.pPicture[0])
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
     uint8_t *output = pPicture->frame.pPicture[0].cast<uint8_t>().get(emuenv.mem);
 
     if ((pPicture->frame.pixelType & (SCE_AVCDEC_PIXEL_YUV420_RASTER | SCE_AVCDEC_PIXEL_YUV420_PACKED_RASTER)) == 0) {
@@ -622,11 +627,23 @@ EXPORT(int, sceVideodecTermLibrary) {
     return 0;
 }
 
-// Save states: decoders start over at the next key frame
+// Save states rebuild the decoder's references and queued pictures from the guest's access units.
 #include <modules/snapshot.h>
 #include <util/state_stream.h>
 
 namespace modules_snapshot::parts {
+
+bool videodec_ready(EmuEnvState &emuenv) {
+    auto *state = emuenv.kernel.obj_store.find<VideodecState>();
+    if (!state)
+        return true;
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    for (const auto &[handle, decoder] : state->decoders) {
+        if (!decoder->snapshot_ready())
+            return false;
+    }
+    return true;
+}
 
 void videodec_save(EmuEnvState &emuenv, state::Writer &out) {
     auto *state = emuenv.kernel.obj_store.find<VideodecState>();
@@ -639,10 +656,11 @@ void videodec_save(EmuEnvState &emuenv, state::Writer &out) {
         out.i32(handle);
         out.u32(size.first);
         out.u32(size.second);
+        state->decoders.at(handle)->save_snapshot(out);
     }
 }
 
-bool videodec_load(EmuEnvState &emuenv, state::Reader &in) {
+bool videodec_load(EmuEnvState &emuenv, state::Reader &in, bool has_history) {
     if (!in.b())
         return in.ok();
     if (!emuenv.kernel.obj_store.find<VideodecState>())
@@ -656,7 +674,14 @@ bool videodec_load(EmuEnvState &emuenv, state::Reader &in) {
         const SceUID handle = in.i32();
         const uint32_t width = in.u32();
         const uint32_t height = in.u32();
-        state->decoders[handle] = std::make_shared<H264DecoderState>(width, height);
+        if (!in.ok() || width > 1920 || height > 1088 || width * height > 1280 * 720) {
+            in.fail("the state has invalid video decoder dimensions");
+            return false;
+        }
+        auto decoder = std::make_shared<H264DecoderState>(width, height);
+        if (has_history && !decoder->load_snapshot(in))
+            return false;
+        state->decoders[handle] = std::move(decoder);
         state->sizes[handle] = { width, height };
     }
     return in.ok();

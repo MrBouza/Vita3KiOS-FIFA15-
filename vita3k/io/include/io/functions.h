@@ -44,7 +44,7 @@ class Reader;
 } // namespace state
 // Save states: the open files (reopened at their place), directories, mounts and overlays
 void io_snapshot_save(IOState &io, state::Writer &out);
-bool io_snapshot_load(IOState &io, state::Reader &in);
+bool io_snapshot_load(IOState &io, state::Reader &in, bool has_dir_position);
 
 bool find_case_isens_path(IOState &io, VitaIoDevice &device, const fs::path &translated_path, const fs::path &system_path);
 fs::path find_in_cache(IOState &io, const std::string &system_path);

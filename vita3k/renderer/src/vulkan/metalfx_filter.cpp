@@ -50,7 +50,8 @@ bool MetalFXScreenFilter::supported(ScreenRenderer &screen_renderer) {
 }
 
 MetalFXScreenFilter::MetalFXScreenFilter(ScreenRenderer &screen_renderer)
-    : ScreenFilter(screen_renderer) {}
+    : ScreenFilter(screen_renderer)
+    , fallback(screen_renderer) {}
 
 MetalFXScreenFilter::~MetalFXScreenFilter() {
     vk::Device device = screen.state.device;
@@ -89,6 +90,7 @@ MetalFXScreenFilter::~MetalFXScreenFilter() {
 }
 
 void MetalFXScreenFilter::init() {
+    fallback.init();
     vk::Device device = screen.state.device;
 
     copy_shader = vkutil::load_shader(device, screen.state.static_assets / "shaders-builtin/vulkan/fg_prepare.comp.spv");
@@ -265,6 +267,7 @@ void MetalFXScreenFilter::on_resize() {
     output.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eColorAttachment,
         vkutil::default_comp_mapping, vk::ImageCreateFlags(), &export_texture);
     output_exported = metalfx::set_output(mtl, static_cast<VkImage>(output.image));
+    output_needs_transition = true;
     sharpened.destroy();
     if (rcas_pipeline) {
         sharpened = vkutil::Image(output_size.width, output_size.height, vk::Format::eR8G8B8A8Unorm);
@@ -282,6 +285,8 @@ void MetalFXScreenFilter::on_resize() {
 }
 
 bool MetalFXScreenFilter::make_scaler() {
+    if (input_width >= output_size.width || input_height >= output_size.height)
+        return false;
     if (!metalfx::make_scaler(mtl, input_width, input_height, output_size.width, output_size.height)) {
         LOG_WARN("MetalFX: no scaler for {}x{} -> {}x{}, shown without upscaling", input_width, input_height, output_size.width, output_size.height);
         return false;
@@ -291,14 +296,17 @@ bool MetalFXScreenFilter::make_scaler() {
 }
 
 void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::ImageLayout src_layout, const Viewport &viewport) {
+    if (is_pre_renderpass)
+        draw_fallback = !usable || !output_exported || viewport.width == 0 || viewport.height == 0;
+    if (draw_fallback) {
+        fallback.render(is_pre_renderpass, src_img, src_layout, viewport);
+        return;
+    }
     if (!is_pre_renderpass)
         return;
     vk::Device device = screen.state.device;
     const uint32_t idx = screen.swapchain_image_idx;
     vk::CommandBuffer cmd = screen.current_cmd_buffer;
-    if (!usable || !output_exported || viewport.width == 0 || viewport.height == 0)
-        return;
-
     // the frame's own copy, at its size
     if (viewport.width != input_width || viewport.height != input_height) {
         tolerate_device_lost("a GPU idle wait", [&] { device.waitIdle(); });
@@ -315,7 +323,10 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
         if (metalfx::set_input(mtl, static_cast<VkImage>(input.image)))
             make_scaler();
         input.transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
+    }
+    if (output_needs_transition) {
         output.transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
+        output_needs_transition = false;
     }
 
     const vk::DescriptorImageInfo src_info{ .imageView = src_img, .imageLayout = src_layout };
@@ -349,9 +360,7 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
     };
     cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eAllCommands, vk::DependencyFlags(), written, {}, {});
 
-    const bool scale = metalfx::has_scaler(mtl);
-    const bool sharpen = scale && rcas_pipeline && sharpened.image;
-    vkutil::Image &shown = sharpen ? sharpened : (scale ? output : input);
+    bool scale = metalfx::has_scaler(mtl);
     if (scale) {
         // hand the copy over: Vulkan signals the event, MetalFX waits for it and signals the next value
         cmd.end();
@@ -362,21 +371,34 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
         vk::SubmitInfo submit{ .pNext = &timeline_info };
         submit.setCommandBuffers(cmd);
         submit.setSignalSemaphores(timeline);
+        bool submitted;
         {
             std::lock_guard<std::mutex> lock(screen.state.queue_mutex);
-            tolerate_device_lost("the MetalFX hand-over", [&] { screen.state.general_queue.submit(submit); });
+            submitted = tolerate_device_lost("the MetalFX hand-over", [&] {
+                screen.state.general_queue.submit(submit);
+                return true;
+            });
         }
-        metalfx::encode(mtl, ready, scaled, input_width, input_height);
+        scale = submitted && metalfx::encode(mtl, ready, scaled, input_width, input_height);
         // the rest of the frame (the blit, the overlays) in a command buffer of its own, whose submit
         // waits for MetalFX
         cmd = after_buffers[idx];
         cmd.reset();
         cmd.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
         screen.current_cmd_buffer = cmd;
-        screen.extra_wait_semaphore = timeline;
-        screen.extra_wait_value = scaled;
+        if (submitted) {
+            screen.extra_wait_semaphore = timeline;
+            screen.extra_wait_value = scale ? scaled : ready;
+        } else {
+            // The copy did not reach the GPU. Draw the original image in this command buffer.
+            draw_fallback = true;
+            fallback.render(true, src_img, src_layout, viewport);
+            return;
+        }
     }
 
+    const bool sharpen = scale && rcas_pipeline && sharpened.image;
+    vkutil::Image &shown = sharpen ? sharpened : (scale ? output : input);
     if (sharpen) {
         // MetalFX's picture, sharpened into an image of its own (the submit waits for MetalFX before
         // the compute stage too)

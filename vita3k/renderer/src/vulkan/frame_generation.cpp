@@ -36,6 +36,11 @@ std::atomic<bool> &frame_generation_continuous() {
     return continuous;
 }
 
+bool continuous_frame_generation_enabled() {
+    return frame_generation_enabled().load(std::memory_order_relaxed)
+        && frame_generation_continuous().load(std::memory_order_relaxed);
+}
+
 std::atomic<uint64_t> &frame_generation_count() {
     static std::atomic<uint64_t> count{ 0 };
     return count;
@@ -274,26 +279,29 @@ bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
     const bool first = last_frame == std::chrono::steady_clock::time_point{};
     const double dt = first ? 0.0 : std::chrono::duration<double, std::milli>(now - last_frame).count();
     last_frame = now;
-    if (first || dt <= 0.0 || dt > 250.0) {
-        // a pause or a loading screen: the previous frame is too old to move from
-        interval_ms = 0.0;
+    const bool discontinuity = first || dt <= 0.0 || dt > 250.0;
+    repeat_current = false;
+    if (discontinuity) {
         history_valid = false;
-        active = false;
         in_range_run = 0;
         out_of_range_run = 0;
-        return false;
-    }
-    // The average follows the game's pace, not its hitches: one long or short frame moves it little
-    const double sample = interval_ms == 0.0 ? dt : std::clamp(dt, interval_ms * 0.5, interval_ms * 2.0);
-    interval_ms = interval_ms == 0.0 ? dt : interval_ms * 0.9 + sample * 0.1;
-    last_interval_ms = dt;
-
-    // Continuous: every game frame gets its in-between frame, whatever the pace (the player asked
-    // for it to never switch off)
-    if (frame_generation_continuous().load(std::memory_order_relaxed)) {
-        active = true;
+        active = false;
+        if (!continuous_frame_generation_enabled()) {
+            interval_ms = 0.0;
+            return false;
+        }
+        // The old frame is too far away to interpolate. Keep the pair's cadence by
+        // showing the new frame twice, including at startup and after a loading screen.
+        interval_ms = interval_ms > 0.0 ? interval_ms : 1000.0 / 30.0;
+        repeat_current = true;
         return true;
     }
+    // One hitch or burst does not change the presentation interval abruptly.
+    const double sample = interval_ms == 0.0 ? dt : std::clamp(dt, interval_ms * 0.5, interval_ms * 2.0);
+    interval_ms = interval_ms == 0.0 ? dt : interval_ms * 0.9 + sample * 0.1;
+
+    if (continuous_frame_generation_enabled())
+        return true;
 
     const bool pace_in_range = interval_ms >= min_interval_ms && interval_ms <= max_interval_ms;
     if (pace_in_range) {
@@ -375,8 +383,8 @@ vk::ImageView FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, v
     const int older = newest;
     newest = target;
     history_valid = true;
-    if (!make)
-        return {};
+    if (!make || repeat_current)
+        return generate && continuous_frame_generation_enabled() ? hist[target].view : vk::ImageView{};
 
     // motion: coarse, then finer from it
     write_set(sets[3], { luma0[older].view, luma0[target].view, luma0[target].view }, field0.view);
@@ -407,7 +415,6 @@ vk::ImageView FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, v
     };
     dispatch(cmd, synth_pipeline, sets[6], hist_w, hist_h, &params);
 
-    frame_generation_count().fetch_add(1, std::memory_order_relaxed);
     return mid.view;
 }
 

@@ -21,6 +21,12 @@
 #include <mutex>
 #include <queue>
 #include <string>
+#include <vector>
+
+namespace state {
+class Reader;
+class Writer;
+} // namespace state
 
 struct AVFrame;
 struct AVPacket;
@@ -104,11 +110,15 @@ struct H264DecoderState : public DecoderState {
     uint64_t pts_out = ~0ull;
 
     // true means the output format is yuv420p3, false means it is yuv420p2
-    bool output_yuvp3;
+    bool output_yuvp3 = false;
 
     bool is_stopped = true;
 
     static uint32_t buffer_size(DecoderSize size);
+    bool snapshot_ready() const { return replay_available; }
+    void save_snapshot(state::Writer &out) const;
+    bool load_snapshot(state::Reader &in);
+    void flush() override;
 
     uint32_t get(DecoderQuery query) override;
 
@@ -122,6 +132,18 @@ struct H264DecoderState : public DecoderState {
 
     H264DecoderState(uint32_t width, uint32_t height);
     ~H264DecoderState() override;
+
+private:
+    struct AccessUnit {
+        std::vector<uint8_t> bytes;
+        uint64_t pts;
+        uint64_t dts;
+    };
+
+    std::vector<AccessUnit> replay;
+    size_t replay_size = 0;
+    bool replay_available = true;
+    void remember(const uint8_t *data, uint32_t size);
 };
 
 struct MJpegPitch {

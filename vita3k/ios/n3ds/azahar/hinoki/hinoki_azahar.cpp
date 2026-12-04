@@ -416,6 +416,15 @@ std::mutex g_session_mutex; // boot and stop
 std::thread g_emu_thread;
 std::unique_ptr<EmuWindow_Hinoki> g_window;
 std::mutex g_window_mutex; // the window between the UI thread and the emulation thread
+struct SurfaceChange {
+    int width;
+    int height;
+    float scale;
+    bool portrait;
+};
+std::optional<SurfaceChange> g_surface_change;
+bool g_layout_update = false;
+std::atomic<bool> g_window_update_pending{false};
 std::atomic<bool> g_stop{false};
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_paused{false};
@@ -528,6 +537,30 @@ void HandleStateRequest(Core::System& system, azh_event_fn events, void* context
     }
 }
 
+void UpdateGameWindow(Core::System& system) {
+    if (!g_window_update_pending.exchange(false))
+        return;
+    std::scoped_lock lock{g_window_mutex};
+    if (g_surface_change) {
+        const auto change = *g_surface_change;
+        g_window->Resize(change.width, change.height, change.scale, change.portrait);
+        g_surface_change.reset();
+    }
+    if (g_layout_update) {
+        g_layout_update = false;
+        if (system.IsPoweredOn())
+            system.GPU().Renderer().UpdateCurrentFramebufferLayout(g_window->Portrait());
+    }
+}
+
+void EndGameWindow() {
+    std::scoped_lock lock{g_window_mutex};
+    g_window.reset();
+    g_surface_change.reset();
+    g_layout_update = false;
+    g_window_update_pending = false;
+}
+
 void EmulationThread(std::string path, azh_event_fn events, void* context) {
     // The CPU, the 3DS GPU and the frame pacing all run here: a performance core (common/thread.cpp)
     Common::SetCurrentThreadName("Azahar");
@@ -552,6 +585,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     system.RegisterSoftwareKeyboard(g_keyboard);
 
     // (the window lives until this thread has ended: no lock, so the UI thread never waits on a boot)
+    UpdateGameWindow(system);
     Core::System::ResultStatus result = system.Load(*g_window, path);
     // A New 3DS-only game started in Old 3DS mode: start it again as a New 3DS (for this session; the
     // setting the player chose stays as it is for their other games)
@@ -566,6 +600,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         send(AZH_EVENT_ERROR, static_cast<int>(result), 0,
              StatusText(result, system.GetStatusDetails()));
         system.Shutdown();
+        EndGameWindow();
         g_running = false;
         ReleaseKeyboard();
         send(AZH_EVENT_STOPPED, static_cast<int>(result), 0, nullptr);
@@ -654,6 +689,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     bool motion_wanted = false;
     g_motion_read_ns = 0;
     while (!g_stop) {
+        UpdateGameWindow(system);
         HandleStateRequest(system, events, context, state_waiting_since);
         if (g_paused) {
             const float volume = Settings::values.volume.GetValue();
@@ -670,7 +706,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
             }
             {
                 std::unique_lock lock{g_pause_mutex};
-                g_pause_cv.wait(lock, [] { return !g_paused || g_stop || g_state_request != 0; });
+                g_pause_cv.wait(lock, [] {
+                    return !g_paused || g_stop || g_state_request != 0 || g_window_update_pending;
+                });
             }
             Settings::values.volume = volume;
             was_paused = true;
@@ -867,6 +905,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     g_state_request = 0;
     Settings::ResetTemporaryFrameLimit();
     system.Shutdown();
+    EndGameWindow();
     g_running = false;
     ReleaseKeyboard();
     send(AZH_EVENT_STOPPED, exit_status == Core::System::ResultStatus::ShutdownRequested
@@ -1450,14 +1489,22 @@ void azh_set_setting(const char* key_c, const char* value_c) {
     // While a game runs, only what the change needs. System::ApplySettings recreated the audio
     // output, reloaded every input device and rebuilt the screen shaders on every call: a layout
     // change (eight settings at once) or a rotation made the game hitch and the sound cut out.
+    if (layout_changed) {
+        {
+            std::scoped_lock lock{g_window_mutex};
+            if (!g_window)
+                return;
+            g_layout_update = true;
+            g_window_update_pending = true;
+        }
+        std::scoped_lock pause_lock{g_pause_mutex};
+        g_pause_cv.notify_all();
+        return;
+    }
     auto& system = Core::System::GetInstance();
     if (!g_running || !system.IsPoweredOn())
         return;
-    if (layout_changed) {
-        std::scoped_lock lock{g_window_mutex};
-        if (g_window)
-            system.GPU().Renderer().UpdateCurrentFramebufferLayout(g_window->Portrait());
-    } else if (key == "cpu_clock_percentage") {
+    if (key == "cpu_clock_percentage") {
         system.CoreTiming().UpdateClockSpeed(v.cpu_clock_percentage.GetValue());
     } else if (key == "enable_audio_stretching") {
         system.DSP().EnableStretching(v.enable_audio_stretching.GetValue());
@@ -1502,13 +1549,19 @@ bool azh_boot(const char* path, void* layer, int width, int height, float scale,
 }
 
 void azh_surface_changed(int width, int height, float scale, bool portrait) {
-    std::scoped_lock lock{g_window_mutex};
-    if (!g_window)
+    if (width <= 0 || height <= 0 || scale <= 0)
         return;
-    g_window->Resize(width, height, scale, portrait);
-    auto& system = Core::System::GetInstance();
-    if (g_running && system.IsPoweredOn())
-        system.GPU().Renderer().UpdateCurrentFramebufferLayout(portrait);
+    {
+        std::scoped_lock lock{g_window_mutex};
+        if (!g_window)
+            return;
+        g_surface_change = SurfaceChange{width, height, scale, portrait};
+        g_layout_update = true;
+        g_window_update_pending = true;
+    }
+    // Wake the emulation thread even if the game is paused. Only that thread touches the renderer.
+    std::scoped_lock pause_lock{g_pause_mutex};
+    g_pause_cv.notify_all();
 }
 
 void azh_set_paused(bool paused) {
@@ -1527,14 +1580,8 @@ void azh_stop(void) {
         g_paused = false;
     }
     g_pause_cv.notify_all();
-    // The thread ends by itself (AZH_EVENT_STOPPED); it is joined at the next boot
-    std::thread([] {
-        std::scoped_lock lock{g_session_mutex};
-        if (g_emu_thread.joinable())
-            g_emu_thread.join();
-        std::scoped_lock window_lock{g_window_mutex};
-        g_window.reset();
-    }).detach();
+    // The emulation thread shuts down its renderer and window, then sends AZH_EVENT_STOPPED.
+    // The next boot joins this thread before it creates the next session.
 }
 
 void azh_keyboard_result(const char* text, int button) {

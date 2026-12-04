@@ -48,6 +48,6 @@ bool has_scaler(Context *context);
 void drop_scaler(Context *context);
 
 // On the Metal queue: wait for the event to reach `wait`, scale input into output, signal `signal`
-void encode(Context *context, uint64_t wait, uint64_t signal, uint32_t in_w, uint32_t in_h);
+bool encode(Context *context, uint64_t wait, uint64_t signal, uint32_t in_w, uint32_t in_h);
 
 } // namespace renderer::vulkan::metalfx

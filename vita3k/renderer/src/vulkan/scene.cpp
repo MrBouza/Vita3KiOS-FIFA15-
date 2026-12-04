@@ -553,6 +553,10 @@ static void framebuffer_fetch_barrier(VKContext &context) {
 
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
     Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config, int32_t base_vertex) {
+    if (!context.record.vertex_program || !context.record.fragment_program) {
+        LOG_WARN_ONCE("Ignoring a Vulkan draw with no bound vertex or fragment program");
+        return;
+    }
     const SceGxmFragmentProgram &gxm_fragment_program = *context.record.fragment_program.get(mem);
 
     void *indices_ptr = indices.get(mem);

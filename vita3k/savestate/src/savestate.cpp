@@ -64,6 +64,18 @@ constexpr uint32_t CHUNK_MEMORY = 2;
 constexpr uint32_t CHUNK_END = 3;
 // The memory is written in pieces of this size, so it's never all copied at once
 constexpr size_t MEMORY_PIECE = 8 * 1024 * 1024;
+constexpr size_t MAX_METADATA_SIZE = 128 * 1024 * 1024;
+
+size_t chunk_limit(uint32_t kind) {
+    switch (kind) {
+    case CHUNK_META:
+        return MAX_METADATA_SIZE;
+    case CHUNK_MEMORY:
+        return MEMORY_PIECE;
+    default:
+        return 0;
+    }
+}
 
 std::atomic<bool> saving{ false };
 
@@ -142,8 +154,11 @@ bool read_chunk(File &file, uint32_t &kind, std::vector<uint8_t> &out, std::stri
         error = "the state file is cut short";
         return false;
     }
-    if (raw_size > (uint64_t(1) << 33) || stored_size > (uint64_t(1) << 33)) {
-        error = "the state file is damaged";
+    if (kind < CHUNK_META || kind > CHUNK_END || raw_size > chunk_limit(kind)
+        || stored_size > raw_size || compressed > 1
+        || (compressed == 0 && stored_size != raw_size)
+        || (compressed != 0 && (stored_size == 0 || stored_size >= raw_size))) {
+        error = "the state file has an invalid chunk";
         return false;
     }
     out.resize(raw_size);
@@ -376,6 +391,8 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
     // In the order restore() reads them: kernel, modules, GXM
     modules_snapshot::modules_save(emuenv, meta);
     modules_snapshot::gxm_save(emuenv, meta);
+    if (meta.data.size() > MAX_METADATA_SIZE)
+        return fail("The saved device state is too large.");
 
     // The file, written next to its final place, then moved there in one step
     fs::create_directories(path.parent_path());
@@ -542,7 +559,7 @@ Result restore(EmuEnvState &emuenv, const fs::path &path) {
         LOG_ERROR("Save state: modules: {}", in.error());
         return fail("The state couldn't be loaded (modules).");
     }
-    if (!modules_snapshot::gxm_load(emuenv, in)) {
+    if (!modules_snapshot::gxm_load(emuenv, in) || !in.at_end()) {
         LOG_ERROR("Save state: GXM: {}", in.error());
         return fail("The state couldn't be loaded (graphics).");
     }

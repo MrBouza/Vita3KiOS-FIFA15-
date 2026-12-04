@@ -986,7 +986,7 @@ SceUID read_dir(IOState &io, const SceUID fd, SceIoDirent *dent, const fs::path 
     {
         std::lock_guard lock(dir->mutex);
         do {
-            const auto d = dir->get_dir_ptr();
+            const auto d = dir->next_entry();
             if (!d)
                 return 0;
             d_name_utf8 = get_file_in_dir(d);
@@ -1179,7 +1179,9 @@ void io_snapshot_save(IOState &io, state::Writer &out) {
         out.i32(fd);
         out.str(dir->get_vita_loc());
         out.str(dir->get_translated_path());
+        const std::lock_guard dir_lock(dir->mutex);
         out.str(fs_utils::path_to_utf8(dir->get_system_location()));
+        out.u64(dir->entries_read);
     }
 
     const std::lock_guard overlay_lock(io.overlay_mutex);
@@ -1195,7 +1197,7 @@ void io_snapshot_save(IOState &io, state::Writer &out) {
     }
 }
 
-bool io_snapshot_load(IOState &io, state::Reader &in) {
+bool io_snapshot_load(IOState &io, state::Reader &in, bool has_dir_position) {
     io.device_paths.app0 = in.str();
     io.device_paths.savedata0 = in.str();
     io.device_paths.savedata1 = in.str();
@@ -1248,10 +1250,15 @@ bool io_snapshot_load(IOState &io, state::Reader &in) {
         const std::string vita = in.str();
         const std::string translated = in.str();
         const fs::path system_path = fs_utils::utf8_to_path(in.str());
-        // A directory starts over from its first entry
-        const DirPtr opened = create_shared_dir(system_path);
-        if (opened)
-            io.dir_entries.emplace(fd, std::make_shared<DirStats>(vita.c_str(), translated, system_path, opened));
+        const uint64_t position = has_dir_position ? in.u64() : 0;
+        if (!in.ok())
+            return false;
+        if (const DirPtr opened = create_shared_dir(system_path)) {
+            auto dir = std::make_shared<DirStats>(vita.c_str(), translated, system_path, opened);
+            while (dir->entries_read < position && dir->next_entry()) {
+            }
+            io.dir_entries.emplace(fd, std::move(dir));
+        }
     }
 
     const std::lock_guard overlay_lock(io.overlay_mutex);

@@ -1378,9 +1378,11 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
     if (!frame.base && !has_overlays)
         return;
 
-    // V-Sync (game settings, applied at launch): Vulkan reads it here, on the render thread
+    // Continuous needs FIFO presentation so the generated frame cannot replace its real partner.
+    const bool continuous = continuous_frame_generation_enabled();
     if (const int vsync_request = pending_vsync.exchange(-1, std::memory_order_relaxed); vsync_request >= 0)
-        screen_renderer.set_vsync(vsync_request != 0);
+        screen_renderer.game_vsync = vsync_request != 0;
+    screen_renderer.set_vsync(screen_renderer.game_vsync || continuous, continuous);
 
     if (!screen_renderer.acquire_swapchain_image())
         return;
@@ -1418,11 +1420,18 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
         }
     }
 
-    if (has_overlays && screen_renderer.current_cmd_buffer) {
-        overlay_renderer.prepare(screen_renderer.current_cmd_buffer,
-            *overlay_manager,
-            display.viewport_w, display.viewport_h,
-            screen_renderer.swapchain_image_idx);
+    std::function<void(bool)> overlay;
+    if (has_overlays) {
+        overlay = [&](bool prepare) {
+            const auto cmd = screen_renderer.current_cmd_buffer;
+            if (prepare) {
+                overlay_renderer.prepare(cmd, *overlay_manager, display.viewport_w, display.viewport_h,
+                    screen_renderer.swapchain_image_idx);
+            } else {
+                overlay_renderer.render(cmd, screen_renderer.default_render_pass, screen_renderer.extent,
+                    display.viewport_x, display.viewport_y, display.viewport_w, display.viewport_h);
+            }
+        };
     }
 
     if (frame.base) {
@@ -1445,8 +1454,13 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
             }
 
             // copy surface to staging buffer
-            const vk::DeviceSize texture_data_size = frame.pitch * frame.image_size.y * 4;
-            memcpy(screen_renderer.vita_surface_staging_info.pMappedData, frame.base.get(mem), texture_data_size);
+            const vk::DeviceSize texture_data_size = vk::DeviceSize(frame.pitch) * frame.image_size.y * sizeof(uint32_t);
+            auto &staging = screen_renderer.vita_surface_staging[screen_renderer.swapchain_image_idx];
+            if (staging.size < texture_data_size) {
+                staging = vkutil::Buffer(texture_data_size);
+                staging.init_buffer(vk::BufferUsageFlagBits::eTransferSrc, vkutil::vma_mapped_alloc);
+            }
+            memcpy(staging.mapped_data, frame.base.get(mem), texture_data_size);
 
             // copy staging buffer to image
             auto &cmd_buffer = screen_renderer.current_cmd_buffer;
@@ -1459,7 +1473,7 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
                 .imageOffset = { 0, 0, 0 },
                 .imageExtent = { static_cast<uint32_t>(frame.image_size.x), static_cast<uint32_t>(frame.image_size.y), 1 }
             };
-            cmd_buffer.copyBufferToImage(screen_renderer.vita_surface_staging, vita_surface.image, vk::ImageLayout::eTransferDstOptimal, region);
+            cmd_buffer.copyBufferToImage(staging.buffer, vita_surface.image, vk::ImageLayout::eTransferDstOptimal, region);
 
             vita_surface.transition_to(cmd_buffer, vkutil::ImageLayout::SampledImage);
 
@@ -1475,24 +1489,16 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
             layout = vk::ImageLayout::eShaderReadOnlyOptimal;
         }
 
-        // (not under overlays: they are drawn for one screen image only; nor while the phone cools down)
         bool cooling = false;
 #if defined(VITA3K_PLATFORM_IOS)
-        // (continuous frame generation keeps going however hot the phone is: the player chose it)
-        cooling = phone_runs_hot() && !frame_generation_continuous().load(std::memory_order_relaxed);
+        cooling = phone_runs_hot();
 #endif
-        screen_renderer.frame_gen_allowed = new_game_frame && !has_overlays && !cooling;
-        screen_renderer.render(surface_handle, layout, viewport);
-    } else if (has_overlays) {
+        screen_renderer.frame_gen_allowed = new_game_frame && (continuous || (!has_overlays && !cooling));
+        screen_renderer.render(surface_handle, layout, viewport, overlay);
+    } else if (overlay) {
+        overlay(true);
         screen_renderer.begin_default_render_pass();
-    }
-
-    if (has_overlays && screen_renderer.current_cmd_buffer) {
-        overlay_renderer.render(screen_renderer.current_cmd_buffer,
-            screen_renderer.default_render_pass,
-            screen_renderer.extent,
-            display.viewport_x, display.viewport_y,
-            display.viewport_w, display.viewport_h);
+        overlay(false);
     }
 }
 

@@ -1026,6 +1026,7 @@ struct SceGxmContext {
     uint32_t command_allocator_size = 0;
 
     bool last_precomputed = false;
+    bool restore_renderer_state = false;
 
     // this is used for deferred contexts
     Ptr<uint8_t> alloc_space_start{};
@@ -1294,6 +1295,10 @@ static int destroy_gxm_context(EmuEnvState &emuenv, SceGxmContext *context, cons
 
         if (emuenv.gxm.last_immediate_context == immediate_context->second) {
             emuenv.gxm.last_immediate_context = 0;
+        }
+        {
+            const std::lock_guard lock(emuenv.gxm.visibility_buffers_mutex);
+            emuenv.gxm.visibility_buffers.erase(immediate_context->second);
         }
         emuenv.gxm.immediate_contexts.erase(immediate_context);
     } else if (context->state.type == SCE_GXM_CONTEXT_TYPE_DEFERRED) {
@@ -1589,7 +1594,7 @@ EXPORT(void, sceGxmSetDefaultRegionClipAndViewport, SceGxmContext *context, uint
     }
 }
 
-static void gxmContextStateRestore(renderer::State &state, SceGxmContext *context, const bool sync_viewport_and_clip) {
+static void gxmContextStateRestore(renderer::State &state, SceGxmContext *context, const bool sync_viewport_and_clip, bool restore_visibility = false) {
     if (sync_viewport_and_clip) {
         renderer::set_region_clip(state, context->renderer.get(), SCE_GXM_REGION_CLIP_OUTSIDE,
             context->state.region_clip_min.x, context->state.region_clip_max.x, context->state.region_clip_min.y,
@@ -1610,6 +1615,8 @@ static void gxmContextStateRestore(renderer::State &state, SceGxmContext *contex
     renderer::set_polygon_mode(state, context->renderer.get(), true, context->state.front_polygon_mode);
     renderer::set_polygon_mode(state, context->renderer.get(), false, context->state.back_polygon_mode);
     renderer::set_two_sided_enable(state, context->renderer.get(), context->state.two_sided);
+    renderer::set_side_fragment_program_enable(state, context->renderer.get(), true, context->state.front_side_fragment_program_mode);
+    renderer::set_side_fragment_program_enable(state, context->renderer.get(), false, context->state.back_side_fragment_program_mode);
     renderer::set_stencil_func(state, context->renderer.get(), true, context->state.front_stencil.func, context->state.front_stencil.stencil_fail,
         context->state.front_stencil.depth_fail, context->state.front_stencil.depth_pass, context->state.front_stencil.compare_mask,
         context->state.front_stencil.write_mask);
@@ -1620,10 +1627,13 @@ static void gxmContextStateRestore(renderer::State &state, SceGxmContext *contex
     renderer::set_stencil_ref(state, context->renderer.get(), false, context->state.back_stencil.ref);
 
     if (state.features.enable_memory_mapping) {
-        context->state.visibility_enable = false;
-        context->state.visibility_index = 0;
-        context->state.visibility_is_increment = true;
-        renderer::set_visibility_index(state, context->renderer.get(), false, 0, true);
+        if (!restore_visibility) {
+            context->state.visibility_enable = false;
+            context->state.visibility_index = 0;
+            context->state.visibility_is_increment = true;
+        }
+        renderer::set_visibility_index(state, context->renderer.get(), context->state.visibility_enable,
+            context->state.visibility_index, context->state.visibility_is_increment);
     }
 
     if (context->state.vertex_program) {
@@ -1769,6 +1779,23 @@ EXPORT(int, sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceG
     const std::uint32_t ymax = (validRegion ? validRegion->yMax : renderTarget->height - 1);
 
     CALL_EXPORT(sceGxmSetDefaultRegionClipAndViewport, context, xmax, ymax);
+    if (context->restore_renderer_state) {
+        // The new backend has no bound programs or draw state. Games can reuse all of it
+        // across scenes without calling the setters again after a cold restore.
+        if (emuenv.renderer->features.enable_memory_mapping) {
+            const auto address = Ptr<SceGxmContext>(context, emuenv.mem).address();
+            std::pair<Address, uint32_t> buffer{};
+            {
+                const std::lock_guard lock(emuenv.gxm.visibility_buffers_mutex);
+                if (const auto found = emuenv.gxm.visibility_buffers.find(address); found != emuenv.gxm.visibility_buffers.end())
+                    buffer = found->second;
+            }
+            if (buffer.first)
+                renderer::set_visibility_buffer(*emuenv.renderer, context->renderer.get(), Ptr<uint32_t>(buffer.first), buffer.second);
+        }
+        gxmContextStateRestore(*emuenv.renderer, context, false, true);
+        context->restore_renderer_state = false;
+    }
     return 0;
 }
 
@@ -4509,9 +4536,14 @@ EXPORT(int, sceGxmSetVisibilityBuffer, SceGxmContext *immediateContext, Ptr<void
     if (bufferBase.address() & (SCE_GXM_VISIBILITY_ALIGNMENT - 1))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
 
+    const auto address = Ptr<SceGxmContext>(immediateContext, emuenv.mem).address();
+    {
+        const std::lock_guard lock(emuenv.gxm.visibility_buffers_mutex);
+        emuenv.gxm.visibility_buffers[address] = { bufferBase.address(), stridePerCore };
+    }
     if (emuenv.renderer->features.enable_memory_mapping) {
         renderer::set_visibility_buffer(*emuenv.renderer, immediateContext->renderer.get(), bufferBase.cast<uint32_t>(), stridePerCore);
-    } else {
+    } else if (bufferBase) {
         STUBBED("Set all visible");
         memset(bufferBase.get(emuenv.mem), 0xFF, SCE_GXM_GPU_CORE_COUNT * stridePerCore);
     }
@@ -5862,7 +5894,7 @@ namespace modules_snapshot {
 
 namespace {
 
-constexpr uint32_t GXM_SNAPSHOT_VERSION = 1;
+constexpr uint32_t GXM_SNAPSHOT_VERSION = 2;
 
 template <typename T>
 Address guest_of(EmuEnvState &emuenv, T *host) {
@@ -5966,6 +5998,9 @@ void gxm_save(EmuEnvState &emuenv, state::Writer &out) {
         out.u32(static_cast<uint32_t>(type));
         const auto creator = gxm.context_creators.find(address);
         out.i32(creator != gxm.context_creators.end() ? creator->second : 0);
+        const auto buffer = gxm.visibility_buffers.find(address);
+        out.u32(buffer != gxm.visibility_buffers.end() ? buffer->second.first : 0);
+        out.u32(buffer != gxm.visibility_buffers.end() ? buffer->second.second : 0);
     }
 
     // Render targets
@@ -6022,7 +6057,7 @@ bool gxm_load(EmuEnvState &emuenv, state::Reader &in) {
     MemState &mem = emuenv.mem;
     renderer::State &renderer = *emuenv.renderer;
     const auto section = in.next_section();
-    if (!section || section->tag != state::tag("GXM ") || section->version != GXM_SNAPSHOT_VERSION) {
+    if (!section || section->tag != state::tag("GXM ") || (section->version != 1 && section->version != GXM_SNAPSHOT_VERSION)) {
         in.fail("the state has no GXM part this version can read");
         return false;
     }
@@ -6049,11 +6084,22 @@ bool gxm_load(EmuEnvState &emuenv, state::Reader &in) {
 
     // Contexts: made again over their guest bytes, which keep their state
     static_assert(std::is_trivially_copyable_v<GxmContextState>);
-    const uint32_t context_count = static_cast<uint32_t>(in.count(12));
+    const bool has_visibility = section->version >= 2;
+    const uint32_t context_count = static_cast<uint32_t>(in.count(has_visibility ? 20 : 12));
     for (uint32_t i = 0; i < context_count && in.ok(); i++) {
         const Address address = in.u32();
         const auto type = static_cast<SceGxmContextType>(in.u32());
         const SceUID creator = in.i32();
+        if (has_visibility) {
+            const Address buffer = in.u32();
+            const uint32_t stride = in.u32();
+            if (buffer)
+                gxm.visibility_buffers.emplace(address, std::pair{ buffer, stride });
+        }
+        if (!in.ok() || !address) {
+            in.fail("the state has an invalid GXM context address");
+            return false;
+        }
         SceGxmContext *ctx = Ptr<SceGxmContext>(address).get(mem);
         ContextGuestPart guest;
         std::memcpy(&guest.state, &ctx->state, sizeof(GxmContextState));
@@ -6100,6 +6146,7 @@ bool gxm_load(EmuEnvState &emuenv, state::Reader &in) {
             ctx->renderer->free_func = [ctx](renderer::Command *cmd) {
                 return ctx->free_new_command(cmd);
             };
+            ctx->restore_renderer_state = true;
             gxm.immediate_contexts.emplace(ctx, address);
         } else {
             ctx->renderer = std::make_unique<renderer::Context>();

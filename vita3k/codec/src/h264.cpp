@@ -18,6 +18,7 @@
 #include <codec/state.h>
 
 #include <util/log.h>
+#include <util/state_stream.h>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -25,6 +26,7 @@ extern "C" {
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 
 void copy_yuv_data_from_frame(AVFrame *frame, uint8_t *dest, const uint32_t width, const uint32_t height, bool is_p3) {
     // The buffer can be larger than the picture (games pass their maximum size until a picture reports
@@ -70,9 +72,90 @@ uint32_t H264DecoderState::get(DecoderQuery query) {
     }
 }
 
+namespace {
+
+constexpr size_t max_replay_size = 8 * 1024 * 1024;
+constexpr size_t replay_entry_size = 3 * sizeof(uint64_t);
+
+} // namespace
+
+void H264DecoderState::remember(const uint8_t *data, uint32_t size) {
+    if (!replay_available)
+        return;
+    const size_t cost = replay_entry_size + size;
+    if (cost > max_replay_size - replay_size) {
+        replay_available = false;
+        replay.clear();
+        return;
+    }
+    auto &entry = replay.emplace_back(AccessUnit{ {}, pts, dts });
+    if (size)
+        entry.bytes.assign(data, data + size);
+    replay_size += cost;
+}
+
+void H264DecoderState::save_snapshot(state::Writer &out) const {
+    out.count(replay.size());
+    for (const auto &entry : replay) {
+        out.u64(entry.pts);
+        out.u64(entry.dts);
+        out.bytes(entry.bytes);
+    }
+    out.u32(width_in);
+    out.u32(height_in);
+    out.u32(width_out);
+    out.u32(height_out);
+    out.u64(pts_out);
+    out.b(output_yuvp3);
+    out.b(is_stopped);
+}
+
+bool H264DecoderState::load_snapshot(state::Reader &in) {
+    const uint64_t count = in.count(replay_entry_size);
+    if (count > max_replay_size / replay_entry_size) {
+        in.fail("the video decoder has too many saved access units");
+        return false;
+    }
+    for (uint64_t i = 0; i < count && in.ok(); ++i) {
+        pts = in.u64();
+        dts = in.u64();
+        const auto bytes = in.bytes();
+        if (!in.ok())
+            break;
+        const size_t cost = replay_entry_size + bytes.size();
+        if (cost > max_replay_size - replay_size) {
+            in.fail("the video decoder history is too large");
+            return false;
+        }
+        if (bytes.empty())
+            flush();
+        else if (send(bytes.data(), static_cast<uint32_t>(bytes.size())))
+            receive(nullptr);
+    }
+    width_in = in.u32();
+    height_in = in.u32();
+    width_out = in.u32();
+    height_out = in.u32();
+    pts_out = in.u64();
+    output_yuvp3 = in.b();
+    is_stopped = in.b();
+    return in.ok();
+}
+
+void H264DecoderState::flush() {
+    std::lock_guard<std::mutex> lock(codec_mutex);
+    avcodec_flush_buffers(context);
+    // FFmpeg retains parameter sets over a flush. Keep the earlier access units
+    // and replay the flush in order so later frames still see those parameter sets.
+    remember(nullptr, 0);
+}
+
 bool H264DecoderState::send(const uint8_t *data, uint32_t size) {
     std::lock_guard<std::mutex> lock(codec_mutex);
+    if (!data || size == 0 || size > std::numeric_limits<int>::max() - AV_INPUT_BUFFER_PADDING_SIZE)
+        return false;
 
+    remember(data, size);
     int error = 0;
 
     std::vector<uint8_t> au_frame(size + AV_INPUT_BUFFER_PADDING_SIZE);
@@ -114,11 +197,15 @@ bool H264DecoderState::send(const uint8_t *data, uint32_t size) {
 }
 
 bool H264DecoderState::receive(uint8_t *data, DecoderSize *size) {
+    std::lock_guard<std::mutex> lock(codec_mutex);
     AVFrame *frame = av_frame_alloc();
+    if (!frame)
+        return false;
 
-    int error = avcodec_receive_frame(context, frame);
+    const int error = avcodec_receive_frame(context, frame);
     if (error < 0) {
-        LOG_WARN("Error receiving H264 frame: {}.", codec_error_name(error));
+        if (error != AVERROR(EAGAIN) && error != AVERROR_EOF)
+            LOG_WARN("Error receiving H264 frame: {}.", codec_error_name(error));
         av_frame_free(&frame);
         return false;
     }
