@@ -276,11 +276,9 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
         cmd.end();
         const uint64_t ready = ++timeline_value;
         const uint64_t scaled = ++timeline_value;
-        const uint64_t wait_value = 0;
-        vk::TimelineSemaphoreSubmitInfo timeline{};
-        timeline.setSignalSemaphoreValues(ready);
-        timeline.setWaitSemaphoreValues(wait_value);
-        vk::SubmitInfo submit{ .pNext = &timeline };
+        vk::TimelineSemaphoreSubmitInfo timeline_info{};
+        timeline_info.setSignalSemaphoreValues(ready);
+        vk::SubmitInfo submit{ .pNext = &timeline_info };
         submit.setCommandBuffers(cmd);
         submit.setSignalSemaphores(timeline);
         {
