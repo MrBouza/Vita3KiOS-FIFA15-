@@ -196,8 +196,7 @@ bool KernelState::delete_callback(SceUID id, SceUID deleter) {
     return objects.remove<Callback>(id, deleter);
 }
 
-ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr) {
-    const SceUID id = get_next_uid();
+CPUStatePtr KernelState::make_thread_cpu(MemState &mem, SceUID id, const char *name) {
     int core_num = corenum_allocator.new_corenum();
     if (core_num < 0) {
         LOG_ERROR("Out of core number to allocate, use 0");
@@ -238,14 +237,18 @@ ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<c
     cpu->return_pc = halt_instruction.get() | 1;
     set_log_code(*cpu, debugger.watch_code);
     set_log_mem(*cpu, debugger.watch_memory);
-    ThreadStatePtr thread = std::make_shared<ThreadState>(id, *this, mem, std::move(cpu), name, entry_point.address(), init_priority, affinity_mask, stack_size, attr);
+    return cpu;
+}
 
+void KernelState::launch_host_thread(const ThreadStatePtr &thread) {
     {
         const std::lock_guard<std::mutex> lock(mutex);
         threads.emplace(thread->id, thread);
         // A new thread starts with the holds every thread has
         thread->set_paused(threads_paused);
         thread->set_suspended(threads_suspended);
+        if (snapshot_hold_all)
+            thread->set_snapshot_hold(true, snapshot_freeze_all);
         if (process_exiting)
             thread->remove();
     }
@@ -258,7 +261,25 @@ ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<c
     SDL_DetachThread(SDL_CreateThread(&thread_function, thread->name.c_str(), &params));
     SDL_WaitSemaphore(params.host_may_destroy_params);
     SDL_DestroySemaphore(params.host_may_destroy_params);
+}
 
+ThreadStatePtr KernelState::create_thread(MemState &mem, const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr) {
+    const SceUID id = get_next_uid();
+    CPUStatePtr cpu = make_thread_cpu(mem, id, name);
+    if (!cpu)
+        return nullptr;
+    ThreadStatePtr thread = std::make_shared<ThreadState>(id, *this, mem, std::move(cpu), name, entry_point.address(), init_priority, affinity_mask, stack_size, attr);
+    launch_host_thread(thread);
+    return thread;
+}
+
+ThreadStatePtr KernelState::restore_thread(MemState &mem, const ThreadState::SnapshotIdentity &identity) {
+    CPUStatePtr cpu = make_thread_cpu(mem, identity.id, identity.name.c_str());
+    if (!cpu)
+        return nullptr;
+    ThreadStatePtr thread = std::make_shared<ThreadState>(ThreadState::RestoreTag{}, identity.id, *this, mem, std::move(cpu), identity.name, identity.entry_point,
+        identity.init_priority, identity.init_affinity_mask, identity.stack_size, identity.attr, identity.stack_address, identity.tls_address);
+    launch_host_thread(thread);
     return thread;
 }
 

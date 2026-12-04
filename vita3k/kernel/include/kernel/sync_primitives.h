@@ -25,14 +25,27 @@
 
 #include <expected>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <variant>
+
+namespace state {
+class Writer;
+class Reader;
+} // namespace state
 
 class SyncPrimitive : public KernelObject {
 public:
     // Returns the error for a name the guest can't use, or 0.
     static SceInt32 check_name(const char *name, SceUInt32 attr);
+
+    // Save states: what the object holds (its waiters make their calls again when restored). Only
+    // while a snapshot freezes every thread.
+    virtual void save_snapshot(state::Writer &) const {}
+    virtual void load_snapshot(state::Reader &) {}
+    // Whether the object can be saved now (a message pipe can't while a transfer is half done)
+    virtual bool snapshot_clean() const { return true; }
 
     const SceUInt32 attr;
     const std::string name;
@@ -159,6 +172,8 @@ public:
     SceInt32 get_pattern(SceUInt32 &result);
     // Fills info with what the event's info reports, or returns UNKNOWN_EVENT_ID if it was deleted.
     SceInt32 info(SceKernelEventInfo &info);
+    void save_snapshot(state::Writer &out) const override;
+    void load_snapshot(state::Reader &in) override;
 
 protected:
     Event(SceUInt32 attr, const char *name, SceUInt32 init_pattern, SceUInt64 init_user_data);
@@ -230,6 +245,8 @@ public:
     // Fills info with what the timer's info reports, with the clock time the count runs from as the
     // base of a running timer, or returns UNKNOWN_TIMER_ID if it was deleted.
     SceInt32 timer_info(SceKernelTimerInfo &info);
+    void save_snapshot(state::Writer &out) const override;
+    void load_snapshot(state::Reader &in) override;
 
 private:
     // Fires the event if it is due: sets or pulses SCE_KERNEL_EVENT_TIMER, and queues a repeating
@@ -280,6 +297,8 @@ public:
     SceInt32 cancel(SceInt32 set_count, SceUInt32 *num_wait_threads);
     // Fills info with what the semaphore's info reports, or returns UNKNOWN_SEMA_ID if it was deleted.
     SceInt32 info(SceKernelSemaInfo &info) const;
+    void save_snapshot(state::Writer &out) const override;
+    void load_snapshot(state::Reader &in) override;
 
 private:
     struct WaitEntry {
@@ -318,6 +337,8 @@ public:
     SceInt32 cancel(const ThreadStatePtr &thread, SceInt32 new_count, SceUInt32 *num_wait_threads);
     // Gives the mutex to its next waiter if thread, which is ending, owns it.
     void release_ended_owner(const ThreadState &thread);
+    void save_snapshot(state::Writer &out) const override;
+    void load_snapshot(state::Reader &in) override;
 
 protected:
     struct WaitEntry {
@@ -385,6 +406,8 @@ public:
     void release_ended_writer(const ThreadState &thread);
     // Fills info with what the rwlock's info reports, or returns UNKNOWN_RW_LOCK_ID if it was deleted.
     SceInt32 info(SceKernelRWLockInfo &info) const;
+    void save_snapshot(state::Writer &out) const override;
+    void load_snapshot(state::Reader &in) override;
 
 private:
     struct WaitEntry {
@@ -433,6 +456,8 @@ public:
     SceInt32 info(SceKernelEventFlagInfo &info) const;
     // Drops the holds of thread, which is ending.
     void release_ended_holder(const ThreadState &thread);
+    void save_snapshot(state::Writer &out) const override;
+    void load_snapshot(state::Reader &in) override;
 
 private:
     struct WaitEntry {
@@ -495,6 +520,9 @@ public:
     Condvar(SceUInt32 attr, const char *name, MutexPtr associated_mutex);
 
     SceInt32 wait(MemState &mem, const ThreadStatePtr &thread, SceUInt32 *timeout, bool callbacks);
+    // Save states: carries on a wait saved after it gave the mutex back, waiting for a signal (or
+    // only taking the mutex back, if relocking), with no timeout. Returns what wait() would.
+    SceInt32 resume_wait(MemState &mem, const ThreadStatePtr &thread, bool relocking, bool callbacks);
     SceInt32 signal(SignalTarget target);
     // Returns how many threads wait on the condition variable, 0 once it was deleted.
     SceUInt32 num_waiters() const;
@@ -554,6 +582,11 @@ public:
     // Fills info with what the message pipe's info reports, or returns UNKNOWN_MSG_PIPE_ID if it was
     // deleted.
     SceInt32 info(SceKernelMppInfo &info) const;
+    // The pipe's buffer size, for a restored pipe
+    std::size_t buffer_size() const { return data_buffer.Capacity(); }
+    void save_snapshot(state::Writer &out) const override;
+    void load_snapshot(state::Reader &in) override;
+    bool snapshot_clean() const override;
 
 private:
     // How far a send or a receive got, kept in its waiter so that whoever moves bytes carries it on

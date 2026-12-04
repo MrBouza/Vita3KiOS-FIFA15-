@@ -789,6 +789,8 @@ final class ControlsOverlayView: UIView {
             .init(symbol: "square.stack.3d.forward.dottedline.fill", title: L("Frame generation"), active: v3k_frame_generation_enabled()) {
                 FrameGeneration.set(!v3k_frame_generation_enabled(), for: VitaSession.titleId ?? "")
             },
+            .init(symbol: "square.and.arrow.down.on.square.fill", title: L("Save state")) { [weak self] in self?.showSaveStates(.save) },
+            .init(symbol: "clock.arrow.circlepath", title: L("Load state")) { [weak self] in self?.showSaveStates(.load) },
             .init(symbol: "xmark.circle.fill", title: L("Quit game"), destructive: true) { [weak self] in self?.confirmQuit() },
         ]
         let menu = GameQuickMenuView(items: items, paused: paused, resume: { [weak self] in self?.setUserPaused(false) },
@@ -805,6 +807,18 @@ final class ControlsOverlayView: UIView {
         let sheet = InGameTouchSettingsView.controller { [weak root] in
             v3k_set_game_paused(2, false)
             root?.reloadControls()
+        }
+        (root.presentedViewController ?? root).present(sheet, animated: true)
+    }
+
+    /// Quick menu › Save state / Load state: the slot list over the paused game
+    private func showSaveStates(_ mode: SaveStateSheet.Mode) {
+        guard let root = window?.rootViewController, let titleId = VitaSession.titleId, !titleId.isEmpty else { return }
+        releaseAll()
+        v3k_set_game_paused(2, true)
+        let sheet = SaveStateSheet.controller(mode: mode, titleId: titleId, gameTitle: VitaSession.title ?? titleId) { [weak self] message in
+            v3k_set_game_paused(2, false)
+            if let message { self?.showToast(message, duration: 2.5) }
         }
         (root.presentedViewController ?? root).present(sheet, animated: true)
     }

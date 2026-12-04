@@ -38,6 +38,14 @@ bool init_savedata_app_path(IOState &io, const fs::path &vita_fs_path);
 bool init(IOState &io, const fs::path &cache_path, const fs::path &log_path, const fs::path &vita_fs_path, bool redirect_stdio);
 void io_deinit(IOState &io);
 
+namespace state {
+class Writer;
+class Reader;
+} // namespace state
+// Save states: the open files (reopened at their place), directories, mounts and overlays
+void io_snapshot_save(IOState &io, state::Writer &out);
+bool io_snapshot_load(IOState &io, state::Reader &in);
+
 bool find_case_isens_path(IOState &io, VitaIoDevice &device, const fs::path &translated_path, const fs::path &system_path);
 fs::path find_in_cache(IOState &io, const std::string &system_path);
 

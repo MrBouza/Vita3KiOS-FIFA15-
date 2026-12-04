@@ -9,8 +9,10 @@ add_library(
 	include/mem/ptr.h
 	include/mem/state.h
 	include/mem/util.h
+	include/mem/snapshot.h
 	src/allocator.cpp
 	src/mem.cpp
+	src/snapshot.cpp
 )
 
 target_include_directories(mem PUBLIC include)

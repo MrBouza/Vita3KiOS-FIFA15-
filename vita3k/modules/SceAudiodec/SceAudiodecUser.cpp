@@ -49,10 +49,18 @@ typedef std::map<SceUID, DecoderPtr> DecoderStates;
 typedef std::set<SceUID> CodecDecoders;
 typedef std::map<SceAudiodecCodec, CodecDecoders> CodecDecodersMap;
 
+// Save states: what a decoder was made with (codec-specific: AT9 config; AAC rate, channels, SBR;
+// MP3 channels), so a restored state can make it again
+struct DecoderRecipe {
+    SceAudiodecCodec codec;
+    uint32_t values[3];
+};
+
 struct AudiodecState {
     std::mutex mutex;
     DecoderStates decoders;
     CodecDecodersMap codecs;
+    std::map<SceUID, DecoderRecipe> recipes;
 };
 
 struct SceAudiodecInfoAt9 {
@@ -175,6 +183,7 @@ static int create_decoder(EmuEnvState &emuenv, SceAudiodecCtrl *ctrl, SceAudiode
             return SCE_AUDIODEC_AT9_ERROR_INVALID_CONFIG;
         }
         state->decoders[handle] = decoder;
+        state->recipes[handle] = { codec, { info.config_data, 0, 0 } };
 
         info.channels = decoder->get(DecoderQuery::CHANNELS);
         info.bit_rate = decoder->get(DecoderQuery::BIT_RATE);
@@ -190,6 +199,7 @@ static int create_decoder(EmuEnvState &emuenv, SceAudiodecCtrl *ctrl, SceAudiode
         SceAudiodecInfoAac &info = ctrl->info.get(emuenv.mem)->aac;
         DecoderPtr decoder = std::make_shared<AacDecoderState>(info.sample_rate, info.channels, info.is_sbr != 0);
         state->decoders[handle] = decoder;
+        state->recipes[handle] = { codec, { info.sample_rate, info.channels, info.is_sbr } };
 
         ctrl->es_size_max = SCE_AUDIODEC_AAC_MAX_ES_SIZE;
         if (info.is_adts)
@@ -206,6 +216,7 @@ static int create_decoder(EmuEnvState &emuenv, SceAudiodecCtrl *ctrl, SceAudiode
         SceAudiodecInfoMp3 &info = ctrl->info.get(emuenv.mem)->mp3;
         DecoderPtr decoder = std::make_shared<Mp3DecoderState>(info.channels);
         state->decoders[handle] = decoder;
+        state->recipes[handle] = { codec, { info.channels, 0, 0 } };
 
         ctrl->es_size_max = SCE_AUDIODEC_MP3_MAX_ES_SIZE;
 
@@ -318,6 +329,7 @@ EXPORT(int, sceAudiodecDeleteDecoder, SceAudiodecCtrl *ctrl) {
     const auto state = emuenv.kernel.obj_store.get<AudiodecState>();
     std::lock_guard<std::mutex> lock(state->mutex);
     state->decoders.erase(ctrl->handle);
+    state->recipes.erase(ctrl->handle);
 
     // there are at most 4 different codecs, we can afford to look
     // at all of them (the handle is in one of them)
@@ -452,7 +464,79 @@ EXPORT(SceInt32, sceAudiodecTermLibrary, SceAudiodecCodec codecType) {
     // remove decoders associated with codecType
     for (auto &handle : state->codecs[codecType]) {
         state->decoders.erase(handle);
+        state->recipes.erase(handle);
     }
     state->codecs.erase(codecType);
     return 0;
 }
+
+// Save states: decoders start over (a decoder's history isn't kept: a blip at most)
+#include <modules/snapshot.h>
+#include <util/state_stream.h>
+
+namespace modules_snapshot::parts {
+
+void audiodec_save(EmuEnvState &emuenv, state::Writer &out) {
+    auto *state = emuenv.kernel.obj_store.find<AudiodecState>();
+    out.b(state != nullptr);
+    if (!state)
+        return;
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    out.u32(static_cast<uint32_t>(state->codecs.size()));
+    for (const auto &[codec, handles] : state->codecs) {
+        out.u32(static_cast<uint32_t>(codec));
+        out.pods(std::vector<SceUID>(handles.begin(), handles.end()));
+    }
+    out.u32(static_cast<uint32_t>(state->recipes.size()));
+    for (const auto &[handle, recipe] : state->recipes) {
+        out.i32(handle);
+        out.u32(static_cast<uint32_t>(recipe.codec));
+        for (const uint32_t value : recipe.values)
+            out.u32(value);
+    }
+}
+
+bool audiodec_load(EmuEnvState &emuenv, state::Reader &in) {
+    if (!in.b())
+        return in.ok();
+    if (!emuenv.kernel.obj_store.find<AudiodecState>())
+        emuenv.kernel.obj_store.create<AudiodecState>();
+    auto *state = emuenv.kernel.obj_store.find<AudiodecState>();
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    state->codecs.clear();
+    state->decoders.clear();
+    state->recipes.clear();
+    const uint32_t codec_count = static_cast<uint32_t>(in.count(4));
+    for (uint32_t i = 0; i < codec_count && in.ok(); i++) {
+        const auto codec = static_cast<SceAudiodecCodec>(in.u32());
+        const auto handles = in.pods<SceUID>();
+        state->codecs[codec] = CodecDecoders(handles.begin(), handles.end());
+    }
+    const uint32_t recipe_count = static_cast<uint32_t>(in.count(20));
+    for (uint32_t i = 0; i < recipe_count && in.ok(); i++) {
+        const SceUID handle = in.i32();
+        DecoderRecipe recipe;
+        recipe.codec = static_cast<SceAudiodecCodec>(in.u32());
+        for (uint32_t &value : recipe.values)
+            value = in.u32();
+        DecoderPtr decoder;
+        switch (recipe.codec) {
+        case SCE_AUDIODEC_TYPE_AT9:
+            decoder = std::make_shared<Atrac9DecoderState>(recipe.values[0]);
+            break;
+        case SCE_AUDIODEC_TYPE_AAC:
+            decoder = std::make_shared<AacDecoderState>(recipe.values[0], recipe.values[1], recipe.values[2] != 0);
+            break;
+        case SCE_AUDIODEC_TYPE_MP3:
+            decoder = std::make_shared<Mp3DecoderState>(recipe.values[0]);
+            break;
+        default:
+            continue;
+        }
+        state->decoders[handle] = decoder;
+        state->recipes[handle] = recipe;
+    }
+    return in.ok();
+}
+
+} // namespace modules_snapshot::parts

@@ -5,6 +5,7 @@ enable_language(Swift)
 
 set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/Compat.swift
+	ios/ui/SaveStates.swift
 	ios/ui/LibraryHost.swift
 	ios/ui/JITEnabler.swift
 	ios/ui/HinokiBrand.swift
@@ -86,6 +87,7 @@ add_executable(vita3k MACOSX_BUNDLE
 target_include_directories(vita3k PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(vita3k PRIVATE
 	net
+	savestate
 	hinoki_xdelta
 	hinoki_7z
 	SDL3::SDL3

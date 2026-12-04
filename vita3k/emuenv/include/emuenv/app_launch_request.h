@@ -33,4 +33,6 @@ struct AppLaunchRequest {
     AppLaunchReason reason = AppLaunchReason::User;
     // For ProcessExit, the code the guest exited with
     int exit_code = 0;
+    // A save state to restore instead of starting the game (empty for a normal start)
+    std::string restore_state_path{};
 };

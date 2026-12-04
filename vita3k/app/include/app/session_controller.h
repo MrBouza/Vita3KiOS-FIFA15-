@@ -68,6 +68,8 @@ public:
     void request_stop();
     void stop(AppSessionStopReason reason = AppSessionStopReason::UserRequest);
     const std::string get_active_app_title();
+    // Why the last launch from a save state failed (for the player), empty if none did
+    std::string last_restore_error;
 
     // Invoked whenever set_pause_reason() actually changes the active pause state.
     // Lets frontends (e.g. the Qt UI) react without every build needing to know about them.

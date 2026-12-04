@@ -287,6 +287,21 @@ bool v3k_apply_game_fix(const char *title_id);
 // Zips the logs, the last crash report, device info and settings for sharing; returns its path
 char *v3k_make_problem_report(char **message);
 
+// ---- Save states (PS Vita) ----
+// Folder of a game's states: Documents/savestates/<title ID>/ (free the string)
+char *v3k_savestate_folder(const char *title_id);
+// Saves the running game into path (and path.png). Blocks about a second: call off the main thread.
+// On failure, message says why in plain words (free it).
+bool v3k_savestate_save(const char *path, const char *build, char **message);
+// A save is in progress
+bool v3k_savestate_busy(void);
+// JSON {"titleId","title","appVersion","build","savedAt","size"} or {"error"} (free the string)
+char *v3k_savestate_info_json(const char *path);
+// The next launch of the game restores this state
+void v3k_savestate_restore_on_launch(const char *path);
+// While playing: closes the game and starts it again from this state
+void v3k_savestate_load_now(const char *title_id, const char *path);
+
 #ifdef __cplusplus
 }
 #endif

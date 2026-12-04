@@ -1,0 +1,514 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+#include <savestate/savestate.h>
+
+#include <display/functions.h>
+#include <display/state.h>
+#include <emuenv/state.h>
+#include <gxm/state.h>
+#include <io/state.h>
+#include <kernel/state.h>
+#include <mem/snapshot.h>
+#include <mem/state.h>
+#include <modules/snapshot.h>
+#include <packages/sfo.h>
+#include <renderer/functions.h>
+#include <renderer/state.h>
+#include <util/log.h>
+#include <util/state_stream.h>
+
+#include <stb_image_write.h>
+
+#if __has_include(<zstd.h>)
+#include <zstd.h>
+#define HINOKI_STATE_ZSTD 1
+#endif
+
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace savestate {
+
+namespace {
+
+constexpr char MAGIC[8] = { 'H', 'N', 'K', 'S', 'T', 'A', 'T', 'E' };
+// The file's own layout; each part also has a version of its own (state::Writer sections)
+constexpr uint32_t FORMAT_VERSION = 1;
+constexpr uint32_t CHUNK_META = 1;
+constexpr uint32_t CHUNK_MEMORY = 2;
+constexpr uint32_t CHUNK_END = 3;
+// The memory is written in pieces of this size, so it's never all copied at once
+constexpr size_t MEMORY_PIECE = 8 * 1024 * 1024;
+
+std::atomic<bool> saving{ false };
+
+using Clock = std::chrono::steady_clock;
+
+// Polls until done() or the time runs out
+template <typename Done>
+bool wait_for(std::chrono::milliseconds limit, Done done) {
+    const auto deadline = Clock::now() + limit;
+    while (!done()) {
+        if (Clock::now() >= deadline)
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return true;
+}
+
+Result fail(const std::string &error) {
+    return { false, error };
+}
+
+struct File {
+    FILE *f = nullptr;
+    ~File() {
+        if (f)
+            std::fclose(f);
+    }
+    bool write(const void *data, size_t size) { return std::fwrite(data, 1, size, f) == size; }
+    bool read(void *data, size_t size) { return std::fread(data, 1, size, f) == size; }
+};
+
+bool write_chunk(File &file, uint32_t kind, const uint8_t *data, size_t size) {
+    std::vector<uint8_t> packed;
+    const uint8_t *stored = data;
+    size_t stored_size = size;
+    uint8_t compressed = 0;
+#ifdef HINOKI_STATE_ZSTD
+    if (size > 0) {
+        packed.resize(ZSTD_compressBound(size));
+        const size_t result = ZSTD_compress(packed.data(), packed.size(), data, size, 1);
+        if (!ZSTD_isError(result) && result < size) {
+            stored = packed.data();
+            stored_size = result;
+            compressed = 1;
+        }
+    }
+#endif
+    const uint64_t raw_size = size;
+    const uint64_t stored_size64 = stored_size;
+    return file.write(&kind, 4) && file.write(&raw_size, 8) && file.write(&stored_size64, 8) && file.write(&compressed, 1)
+        && (stored_size == 0 || file.write(stored, stored_size));
+}
+
+// Reads the next chunk into out. false at a bad or cut file.
+bool read_chunk(File &file, uint32_t &kind, std::vector<uint8_t> &out, std::string &error) {
+    uint64_t raw_size = 0, stored_size = 0;
+    uint8_t compressed = 0;
+    if (!file.read(&kind, 4) || !file.read(&raw_size, 8) || !file.read(&stored_size, 8) || !file.read(&compressed, 1)) {
+        error = "the state file is cut short";
+        return false;
+    }
+    if (raw_size > (uint64_t(1) << 33) || stored_size > (uint64_t(1) << 33)) {
+        error = "the state file is damaged";
+        return false;
+    }
+    out.resize(raw_size);
+    if (!compressed) {
+        if (stored_size != raw_size || (raw_size && !file.read(out.data(), raw_size))) {
+            error = "the state file is cut short";
+            return false;
+        }
+        return true;
+    }
+#ifdef HINOKI_STATE_ZSTD
+    std::vector<uint8_t> packed(stored_size);
+    if (!file.read(packed.data(), stored_size)) {
+        error = "the state file is cut short";
+        return false;
+    }
+    const size_t result = ZSTD_decompress(out.data(), out.size(), packed.data(), packed.size());
+    if (ZSTD_isError(result) || result != raw_size) {
+        error = "the state file is damaged";
+        return false;
+    }
+    return true;
+#else
+    error = "this build can't read compressed states";
+    return false;
+#endif
+}
+
+struct Header {
+    std::string title_id;
+    std::string title;
+    std::string app_version;
+    std::string self_path;
+    std::string build;
+    uint64_t saved_at = 0;
+};
+
+bool write_header(File &file, const Header &header) {
+    state::Writer out;
+    out.str(header.title_id);
+    out.str(header.title);
+    out.str(header.app_version);
+    out.str(header.self_path);
+    out.str(header.build);
+    out.u64(header.saved_at);
+    const uint32_t version = FORMAT_VERSION;
+    const uint32_t size = static_cast<uint32_t>(out.data.size());
+    return file.write(MAGIC, sizeof(MAGIC)) && file.write(&version, 4) && file.write(&size, 4) && file.write(out.data.data(), out.data.size());
+}
+
+bool read_header(File &file, Header &header, std::string &error) {
+    char magic[sizeof(MAGIC)];
+    uint32_t version = 0, size = 0;
+    if (!file.read(magic, sizeof(magic)) || std::memcmp(magic, MAGIC, sizeof(MAGIC)) != 0) {
+        error = "this isn't a Hinoki save state";
+        return false;
+    }
+    if (!file.read(&version, 4) || !file.read(&size, 4) || size > 1024 * 1024) {
+        error = "the state file is damaged";
+        return false;
+    }
+    if (version != FORMAT_VERSION) {
+        error = "this state was made by a different version of Hinoki";
+        return false;
+    }
+    std::vector<uint8_t> data(size);
+    if (!file.read(data.data(), size)) {
+        error = "the state file is cut short";
+        return false;
+    }
+    state::Reader in(data);
+    header.title_id = in.str();
+    header.title = in.str();
+    header.app_version = in.str();
+    header.self_path = in.str();
+    header.build = in.str();
+    header.saved_at = in.u64();
+    if (!in.ok()) {
+        error = "the state file is damaged";
+        return false;
+    }
+    return true;
+}
+
+// A smaller copy of the screen for the slot list
+void write_thumbnail(const fs::path &path, std::vector<uint32_t> frame, uint32_t width, uint32_t height) {
+    if (frame.empty() || width == 0 || height == 0)
+        return;
+    const uint32_t scale = std::max<uint32_t>(1, width / 320);
+    const uint32_t out_w = width / scale;
+    const uint32_t out_h = height / scale;
+    std::vector<uint32_t> small(static_cast<size_t>(out_w) * out_h);
+    for (uint32_t y = 0; y < out_h; y++) {
+        for (uint32_t x = 0; x < out_w; x++) {
+            uint32_t sum[4] = {};
+            for (uint32_t dy = 0; dy < scale; dy++) {
+                for (uint32_t dx = 0; dx < scale; dx++) {
+                    const uint32_t pixel = frame[static_cast<size_t>(y * scale + dy) * width + x * scale + dx];
+                    for (int c = 0; c < 4; c++)
+                        sum[c] += (pixel >> (c * 8)) & 0xFF;
+                }
+            }
+            const uint32_t n = scale * scale;
+            small[static_cast<size_t>(y) * out_w + x] = (sum[0] / n) | ((sum[1] / n) << 8) | ((sum[2] / n) << 16) | 0xFF000000;
+        }
+    }
+    const std::string out = fs_utils::path_to_utf8(path);
+    if (stbi_write_png(out.c_str(), static_cast<int>(out_w), static_cast<int>(out_h), 4, small.data(), static_cast<int>(out_w * 4)) != 1)
+        LOG_WARN("Save state: the thumbnail could not be written");
+}
+
+// The allocations whose bytes are saved, in order
+std::vector<mem_snapshot::Allocation> content_ranges(const MemState &mem, const mem_snapshot::Layout &layout) {
+    std::vector<mem_snapshot::Allocation> ranges;
+    for (const auto &allocation : layout.allocations) {
+        if (!mem_snapshot::is_null_allocation(mem, allocation))
+            ranges.push_back(allocation);
+    }
+    return ranges;
+}
+
+// Lets the game go again however save() ends
+struct Release {
+    EmuEnvState &emuenv;
+    bool threads_were_paused;
+    bool renderer_was_paused;
+    ~Release() {
+        KernelState &kernel = emuenv.kernel;
+        kernel.snapshot_boundary_armed = false;
+        // The pause the player asked for comes back before the threads are let go
+        kernel.set_threads_paused(threads_were_paused);
+        kernel.set_snapshot_hold(false, false);
+        emuenv.renderer->paused = renderer_was_paused;
+        kernel.snapshot_active = false;
+        saving = false;
+    }
+};
+
+} // namespace
+
+bool busy() {
+    return saving.load();
+}
+
+Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build) {
+    bool expected = false;
+    if (!saving.compare_exchange_strong(expected, true))
+        return fail("a state is already being saved");
+
+    KernelState &kernel = emuenv.kernel;
+    MemState &mem = emuenv.mem;
+    const auto started = Clock::now();
+    const Release release{ emuenv, kernel.is_threads_paused(), emuenv.renderer->paused.load() };
+
+    // The screen as it is, for the slot's picture
+    uint32_t frame_w = 0, frame_h = 0;
+    std::vector<uint32_t> frame = emuenv.renderer->dump_frame(emuenv.display, frame_w, frame_h);
+
+    kernel.snapshot_active = true;
+    // A paused game (the game menu is open) runs on until the end of its scene
+    emuenv.renderer->paused = false;
+    kernel.set_threads_paused(false);
+
+    // 1. The end of a scene, where nothing of a frame is half recorded
+    if (!emuenv.gxm.immediate_contexts.empty()) {
+        kernel.snapshot_boundary_parked = 0;
+        kernel.snapshot_boundary_armed = true;
+        if (!wait_for(std::chrono::milliseconds(1500), [&] { return kernel.snapshot_boundary_parked.load() > 0; }))
+            LOG_INFO("Save state: no scene ended in time, saving between scenes");
+    }
+    // 2. The frames already handed over are shown
+    wait_for(std::chrono::milliseconds(1000), [&] { return modules_snapshot::gxm_display_idle(emuenv); });
+
+    // 3. Every thread stops where it can be saved
+    kernel.set_snapshot_hold(true, false);
+    std::string why;
+    if (!wait_for(std::chrono::milliseconds(3000), [&] { return kernel.snapshot_ready(why); })) {
+        LOG_WARN("Save state: {}", why);
+        return fail("The game is busy right now. Try again in a moment.");
+    }
+
+    // 4. The GPU finishes what it was given
+    renderer::finish(*emuenv.renderer, nullptr);
+
+    // 5. Nothing moves while the state is written
+    kernel.set_snapshot_hold(true, true);
+    if (!wait_for(std::chrono::milliseconds(1000), [&] { return kernel.snapshot_ready(why); })) {
+        LOG_WARN("Save state: {}", why);
+        return fail("The game is busy right now. Try again in a moment.");
+    }
+    if (!modules_snapshot::gxm_ready(emuenv, why) || !modules_snapshot::modules_ready(emuenv, why)) {
+        LOG_WARN("Save state: can't save now: {}", why);
+        return fail(fmt::format("Can't save right now: {}.", why.empty() ? "the game is busy" : why));
+    }
+    const auto wakes = kernel.snapshot_wakes();
+
+    // Surfaces the GPU kept to itself are written back, so the memory holds them
+    mem_snapshot::release_read_protections(mem);
+
+    // What isn't the memory's contents: layout, kernel, GXM, modules
+    const mem_snapshot::Layout layout = mem_snapshot::capture_layout(mem);
+    state::Writer meta;
+    meta.i32(emuenv.main_thread_id);
+    mem_snapshot::write_layout(meta, layout);
+    kernel.save_snapshot(meta, mem);
+    modules_snapshot::gxm_save(emuenv, meta);
+    modules_snapshot::modules_save(emuenv, meta);
+
+    // The file, written next to its final place, then moved there in one step
+    fs::create_directories(path.parent_path());
+    const fs::path temp_path = fs::path(path).concat(".tmp");
+    {
+        File file;
+        file.f = std::fopen(fs_utils::path_to_utf8(temp_path).c_str(), "wb");
+        if (!file.f)
+            return fail("The state file couldn't be created.");
+        Header header;
+        header.title_id = emuenv.io.title_id;
+        header.title = emuenv.current_app_title;
+        header.app_version = emuenv.app_info.app_version;
+        header.self_path = emuenv.self_path;
+        header.build = build;
+        header.saved_at = static_cast<uint64_t>(std::time(nullptr));
+        bool written = write_header(file, header) && write_chunk(file, CHUNK_META, meta.data.data(), meta.data.size());
+
+        std::vector<uint8_t> piece;
+        piece.reserve(MEMORY_PIECE);
+        for (const auto &range : content_ranges(mem, layout)) {
+            Address address = range.first_page * mem_snapshot::PAGE_SIZE;
+            uint64_t left = uint64_t(range.page_count) * mem_snapshot::PAGE_SIZE;
+            while (left > 0 && written) {
+                const uint32_t take = static_cast<uint32_t>(std::min<uint64_t>(left, MEMORY_PIECE - piece.size()));
+                const size_t at = piece.size();
+                piece.resize(at + take);
+                mem_snapshot::read_range(mem, address, take, piece.data() + at);
+                address += take;
+                left -= take;
+                if (piece.size() == MEMORY_PIECE) {
+                    written = write_chunk(file, CHUNK_MEMORY, piece.data(), piece.size());
+                    piece.clear();
+                }
+            }
+        }
+        if (written && !piece.empty())
+            written = write_chunk(file, CHUNK_MEMORY, piece.data(), piece.size());
+        written = written && write_chunk(file, CHUNK_END, nullptr, 0);
+        if (!written || std::fflush(file.f) != 0) {
+            std::fclose(file.f);
+            file.f = nullptr;
+            std::error_code ec;
+            fs::remove(temp_path, ec);
+            return fail("The state couldn't be written. Is the storage full?");
+        }
+    }
+
+    // A thread woken while the state was written would come back in a different place
+    if (kernel.snapshot_wakes() != wakes) {
+        std::error_code ec;
+        fs::remove(temp_path, ec);
+        LOG_WARN("Save state: a thread was woken during the capture");
+        return fail("The game was busy right now. Try again in a moment.");
+    }
+
+    std::error_code ec;
+    fs::rename(temp_path, path, ec);
+    if (ec)
+        return fail("The state couldn't be put in its slot.");
+    write_thumbnail(fs::path(path).concat(".png"), std::move(frame), frame_w, frame_h);
+
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started).count();
+    LOG_INFO("Save state: saved {} ({} allocations) in {} ms", fs_utils::path_to_utf8(path), layout.allocations.size(), ms);
+    return { true, {} };
+}
+
+std::optional<Info> read_info(const fs::path &path, std::string &error) {
+    File file;
+    file.f = std::fopen(fs_utils::path_to_utf8(path).c_str(), "rb");
+    if (!file.f) {
+        error = "the state file can't be opened";
+        return std::nullopt;
+    }
+    Header header;
+    if (!read_header(file, header, error))
+        return std::nullopt;
+    Info info;
+    info.title_id = header.title_id;
+    info.title = header.title;
+    info.app_version = header.app_version;
+    info.build = header.build;
+    info.saved_at = header.saved_at;
+    std::error_code ec;
+    info.file_size = fs::file_size(path, ec);
+    return info;
+}
+
+Result restore(EmuEnvState &emuenv, const fs::path &path) {
+    KernelState &kernel = emuenv.kernel;
+    MemState &mem = emuenv.mem;
+    const auto started = Clock::now();
+
+    File file;
+    file.f = std::fopen(fs_utils::path_to_utf8(path).c_str(), "rb");
+    if (!file.f)
+        return fail("The state file can't be opened.");
+    Header header;
+    std::string error;
+    if (!read_header(file, header, error))
+        return fail(error);
+    if (header.title_id != emuenv.io.title_id)
+        return fail("This state belongs to another game.");
+    if (header.app_version != emuenv.app_info.app_version)
+        return fail(fmt::format("This state was made with version {} of the game, this is {}.", header.app_version, emuenv.app_info.app_version));
+    if (header.self_path != emuenv.self_path)
+        return fail("This state was made in another part of the game.");
+
+    uint32_t kind = 0;
+    std::vector<uint8_t> meta;
+    if (!read_chunk(file, kind, meta, error) || kind != CHUNK_META)
+        return fail(error.empty() ? "the state file is damaged" : error);
+    state::Reader in(meta);
+    const SceUID main_thread_id = in.i32();
+    mem_snapshot::Layout layout;
+    if (!mem_snapshot::read_layout(in, layout))
+        return fail("The state file is damaged.");
+
+    kernel.snapshot_active = true;
+
+    // The memory
+    if (!mem_snapshot::apply_layout(mem, layout, error)) {
+        LOG_ERROR("Save state: {}", error);
+        return fail("The state doesn't fit this game's memory.");
+    }
+    const auto ranges = content_ranges(mem, layout);
+    size_t range_index = 0;
+    uint64_t range_offset = 0;
+    std::vector<uint8_t> piece;
+    while (true) {
+        if (!read_chunk(file, kind, piece, error))
+            return fail(error);
+        if (kind == CHUNK_END)
+            break;
+        if (kind != CHUNK_MEMORY)
+            return fail("The state file is damaged.");
+        size_t used = 0;
+        while (used < piece.size()) {
+            if (range_index >= ranges.size())
+                return fail("The state file is damaged.");
+            const auto &range = ranges[range_index];
+            const uint64_t range_size = uint64_t(range.page_count) * mem_snapshot::PAGE_SIZE;
+            const uint32_t take = static_cast<uint32_t>(std::min<uint64_t>(range_size - range_offset, piece.size() - used));
+            mem_snapshot::write_range(mem, static_cast<Address>(range.first_page * mem_snapshot::PAGE_SIZE + range_offset), take, piece.data() + used);
+            used += take;
+            range_offset += take;
+            if (range_offset == range_size) {
+                range_index++;
+                range_offset = 0;
+            }
+        }
+    }
+    if (range_index != ranges.size())
+        return fail("The state file is cut short.");
+
+    // The kernel (threads stay held), the modules, then GXM's host objects
+    if (!kernel.load_snapshot(in, mem)) {
+        LOG_ERROR("Save state: kernel: {}", in.error());
+        return fail("The state couldn't be loaded (kernel).");
+    }
+    if (!modules_snapshot::modules_load(emuenv, in)) {
+        LOG_ERROR("Save state: modules: {}", in.error());
+        return fail("The state couldn't be loaded (modules).");
+    }
+    if (!modules_snapshot::gxm_load(emuenv, in)) {
+        LOG_ERROR("Save state: GXM: {}", in.error());
+        return fail("The state couldn't be loaded (graphics).");
+    }
+    emuenv.main_thread_id = main_thread_id;
+
+    start_sync_thread(emuenv);
+    kernel.set_snapshot_hold(false, false);
+    kernel.snapshot_active = false;
+
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started).count();
+    LOG_INFO("Save state: restored {} in {} ms", fs_utils::path_to_utf8(path), ms);
+    return { true, {} };
+}
+
+} // namespace savestate

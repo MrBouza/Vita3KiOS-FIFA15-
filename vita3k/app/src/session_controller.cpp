@@ -17,6 +17,7 @@
 
 #include <app/functions.h>
 #include <app/session_controller.h>
+#include <savestate/savestate.h>
 
 #include <audio/state.h>
 #include <ctrl/state.h>
@@ -123,6 +124,22 @@ bool AppSessionController::load_and_run() {
 
     emuenv.renderer->set_app(emuenv.io.title_id.c_str(), emuenv.self_name.c_str());
     prepare_game_launch_overlay(emuenv);
+
+    if (!active_launch_request.restore_state_path.empty()) {
+        // A save state takes the place of the game's start. Its graphics objects are made again
+        // through the renderer, so the render thread runs first.
+        frame_host->get().prepare_for_render_thread();
+        renderer::start_render_thread(*emuenv.renderer, emuenv.display, emuenv.gxm, emuenv.mem, emuenv.cfg);
+        frame_host->get().finalize_render_thread_start();
+        const savestate::Result restored = savestate::restore(emuenv, fs_utils::utf8_to_path(active_launch_request.restore_state_path));
+        if (!restored.ok) {
+            LOG_ERROR("Save state could not be restored: {}", restored.error);
+            last_restore_error = restored.error;
+            return false;
+        }
+        set_phase(AppSessionPhase::Running);
+        return true;
+    }
 
     if (run_app(emuenv, main_module_id, active_launch_request) != Success)
         return false;

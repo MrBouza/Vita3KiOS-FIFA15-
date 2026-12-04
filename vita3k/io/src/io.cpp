@@ -27,6 +27,7 @@
 #include <util/compressed_file.h>
 #include <util/log.h>
 #include <util/preprocessor.h>
+#include <util/state_stream.h>
 #include <util/string_utils.h>
 
 #ifdef _WIN32
@@ -1141,4 +1142,131 @@ std::string resolve_path(IOState &io, const char *input, const SceUInt32 min_ord
     }
 
     return curr_path;
+}
+
+// Save states
+
+void io_snapshot_save(IOState &io, state::Writer &out) {
+    out.str(io.device_paths.app0);
+    out.str(io.device_paths.savedata0);
+    out.str(io.device_paths.savedata1);
+    out.str(io.device_paths.addcont0);
+    out.str(io.device_paths.cache0);
+    out.str(io.addcont);
+    out.str(io.content_id);
+    out.str(io.savedata);
+
+    const std::lock_guard lock(io.fd_mutex);
+    out.i32(io.next_fd);
+    out.u32(static_cast<uint32_t>(io.tty_files.size()));
+    for (const auto &[fd, type] : io.tty_files) {
+        out.i32(fd);
+        out.u8(type);
+    }
+    out.u32(static_cast<uint32_t>(io.std_files.size()));
+    for (const auto &[fd, file] : io.std_files) {
+        const std::lock_guard file_lock(file->mutex);
+        out.i32(fd);
+        out.str(file->get_vita_loc());
+        out.str(file->get_translated_path());
+        out.str(fs_utils::path_to_utf8(file->get_system_location()));
+        out.i32(file->get_open_mode());
+        out.b(file->closed);
+        out.i64(file->closed ? 0 : file->tell());
+    }
+    out.u32(static_cast<uint32_t>(io.dir_entries.size()));
+    for (const auto &[fd, dir] : io.dir_entries) {
+        out.i32(fd);
+        out.str(dir->get_vita_loc());
+        out.str(dir->get_translated_path());
+        out.str(fs_utils::path_to_utf8(dir->get_system_location()));
+    }
+
+    const std::lock_guard overlay_lock(io.overlay_mutex);
+    out.i32(io.next_overlay_id);
+    out.u32(static_cast<uint32_t>(io.overlays.size()));
+    for (const FiosOverlay &overlay : io.overlays) {
+        out.i32(overlay.id);
+        out.u32(static_cast<uint32_t>(overlay.type));
+        out.u8(overlay.order);
+        out.i32(overlay.process_id);
+        out.str(overlay.dst);
+        out.str(overlay.src);
+    }
+}
+
+bool io_snapshot_load(IOState &io, state::Reader &in) {
+    io.device_paths.app0 = in.str();
+    io.device_paths.savedata0 = in.str();
+    io.device_paths.savedata1 = in.str();
+    io.device_paths.addcont0 = in.str();
+    io.device_paths.cache0 = in.str();
+    io.addcont = in.str();
+    io.content_id = in.str();
+    io.savedata = in.str();
+
+    const std::lock_guard lock(io.fd_mutex);
+    io.next_fd = in.i32();
+    io.tty_files.clear();
+    const uint32_t tty_count = static_cast<uint32_t>(in.count(5));
+    for (uint32_t i = 0; i < tty_count && in.ok(); i++) {
+        const SceUID fd = in.i32();
+        io.tty_files[fd] = in.u8();
+    }
+    io.std_files.clear();
+    const uint32_t file_count = static_cast<uint32_t>(in.count(16));
+    for (uint32_t i = 0; i < file_count && in.ok(); i++) {
+        const SceUID fd = in.i32();
+        const std::string vita = in.str();
+        const std::string translated = in.str();
+        const fs::path system_path = fs_utils::utf8_to_path(in.str());
+        const int open_mode = in.i32();
+        const bool closed = in.b();
+        const int64_t position = in.i64();
+        // Opened again where it was, without the flags that would empty or make it
+        const int reopen_mode = open_mode & ~(SCE_O_TRUNC | SCE_O_CREAT | SCE_O_EXCL);
+        FilePtr stream(nullptr, std::fclose);
+        if (!closed) {
+            if (!(reopen_mode & (SCE_O_WRONLY | SCE_O_APPEND)) && fs::is_regular_file(system_path) && compressed_file::is_compressed_cached(system_path))
+                stream = FilePtr(compressed_file::open_read(system_path), std::fclose);
+            else
+                stream = create_file(system_path, reopen_mode);
+            if (!stream)
+                LOG_WARN("Save state: {} could not be opened again", vita);
+        }
+        auto file = std::make_shared<FileStats>(vita.c_str(), translated, system_path, open_mode, std::move(stream));
+        if (closed || !file->get_file_pointer())
+            file->closed = true;
+        else
+            file->seek(position, SCE_SEEK_SET);
+        io.std_files.emplace(fd, std::move(file));
+    }
+    io.dir_entries.clear();
+    const uint32_t dir_count = static_cast<uint32_t>(in.count(16));
+    for (uint32_t i = 0; i < dir_count && in.ok(); i++) {
+        const SceUID fd = in.i32();
+        const std::string vita = in.str();
+        const std::string translated = in.str();
+        const fs::path system_path = fs_utils::utf8_to_path(in.str());
+        // A directory starts over from its first entry
+        const DirPtr opened = create_shared_dir(system_path);
+        if (opened)
+            io.dir_entries.emplace(fd, std::make_shared<DirStats>(vita.c_str(), translated, system_path, opened));
+    }
+
+    const std::lock_guard overlay_lock(io.overlay_mutex);
+    io.next_overlay_id = in.i32();
+    io.overlays.clear();
+    const uint32_t overlay_count = static_cast<uint32_t>(in.count(17));
+    for (uint32_t i = 0; i < overlay_count && in.ok(); i++) {
+        FiosOverlay overlay;
+        overlay.id = in.i32();
+        overlay.type = static_cast<SceFiosOverlayType>(in.u32());
+        overlay.order = in.u8();
+        overlay.process_id = in.i32();
+        overlay.dst = in.str();
+        overlay.src = in.str();
+        io.overlays.push_back(std::move(overlay));
+    }
+    return in.ok();
 }

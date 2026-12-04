@@ -1316,6 +1316,8 @@ static int destroy_gxm_context(EmuEnvState &emuenv, SceGxmContext *context, cons
         return static_cast<int>(SCE_GXM_ERROR_INVALID_VALUE);
     }
 
+    if (context_addr != 0)
+        emuenv.gxm.context_creators.erase(context_addr);
     context->~SceGxmContext();
     return 0;
 }
@@ -1402,6 +1404,7 @@ static int destroy_gxm_render_target(EmuEnvState &emuenv, SceGxmRenderTarget *re
     }
 
     emuenv.gxm.render_targets.erase(tracked_render_target);
+    emuenv.gxm.render_target_params.erase(render_target_addr);
     free(emuenv.mem, Ptr<SceGxmRenderTarget>(render_target_addr));
     return 0;
 }
@@ -2055,6 +2058,7 @@ EXPORT(int, sceGxmCreateContext, const SceGxmContextParams *params, Ptr<SceGxmCo
     };
 
     emuenv.gxm.immediate_contexts.emplace(ctx, context->address());
+    emuenv.gxm.context_creators[context->address()] = thread_id;
     if (emuenv.gxm.last_immediate_context == 0)
         emuenv.gxm.last_immediate_context = context->address();
     return 0;
@@ -2083,6 +2087,7 @@ EXPORT(int, sceGxmCreateDeferredContext, SceGxmDeferredContextParams *params, Pt
     // Create a generic context. This is only used for storing command list
     ctx->renderer = std::make_unique<renderer::Context>();
     emuenv.gxm.deferred_contexts.emplace(ctx, deferredContext->address());
+    emuenv.gxm.context_creators[deferredContext->address()] = thread_id;
 
     return 0;
 }
@@ -2117,6 +2122,7 @@ EXPORT(int, sceGxmCreateRenderTarget, const SceGxmRenderTargetParams *params, Pt
     rt->scenesPerFrame = params->scenesPerFrame;
     rt->driverMemBlock = params->driverMemBlock;
     emuenv.gxm.render_targets.emplace(rt, renderTarget->address());
+    emuenv.gxm.render_target_params[renderTarget->address()] = *params;
 
     return 0;
 }
@@ -2714,6 +2720,10 @@ EXPORT(int, sceGxmEndScene, SceGxmContext *context, SceGxmNotification *vertexNo
         emuenv.gxm.last_immediate_context = immediate_context->second;
 
     context->state.active = false;
+    // Save states: the end of a scene is where a state is taken, with nothing of a frame half recorded
+    if (emuenv.kernel.snapshot_boundary_armed.load())
+        if (const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id))
+            thread->park_for_snapshot(0);
     return 0;
 }
 
@@ -4604,6 +4614,7 @@ EXPORT(int, sceGxmShaderPatcherCreate, const SceGxmShaderPatcherParams *params, 
         return RET_ERROR(SCE_GXM_ERROR_OUT_OF_MEMORY);
     }
     shaderPatcher->get(emuenv.mem)->params = *params;
+    emuenv.gxm.shader_patchers.insert(shaderPatcher->address());
     return 0;
 }
 
@@ -4690,6 +4701,7 @@ EXPORT(int, sceGxmShaderPatcherCreateMaskUpdateFragmentProgram, SceGxmShaderPatc
     if (!renderer::create(fp->renderer_data, *emuenv.renderer, *fp->program.get(mem), nullptr, emuenv.renderer->gxp_ptr_map)) {
         return RET_ERROR(SCE_GXM_ERROR_DRIVER);
     }
+    emuenv.gxm.mask_programs.insert(fragmentProgram->address());
 
     return 0;
 }
@@ -4753,6 +4765,7 @@ EXPORT(int, sceGxmShaderPatcherDestroy, Ptr<SceGxmShaderPatcher> shaderPatcher) 
     if (!shaderPatcher)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
+    emuenv.gxm.shader_patchers.erase(shaderPatcher.address());
     free_callbacked(emuenv, thread_id, shaderPatcher.get(emuenv.mem), shaderPatcher);
 
     return 0;
@@ -4892,6 +4905,7 @@ EXPORT(int, sceGxmShaderPatcherReleaseFragmentProgram, SceGxmShaderPatcher *shad
                 break;
             }
         }
+        emuenv.gxm.mask_programs.erase(fragmentProgram.address());
         free_callbacked(emuenv, thread_id, shaderPatcher, fragmentProgram);
     }
 
@@ -5834,3 +5848,372 @@ EXPORT(int, sceGxmWaitEvent) {
     TRACY_FUNC(sceGxmWaitEvent);
     return UNIMPLEMENTED();
 }
+
+// ***************
+// * Save states *
+// ***************
+
+#include <modules/snapshot.h>
+#include <util/state_stream.h>
+
+#include <type_traits>
+
+namespace modules_snapshot {
+
+namespace {
+
+constexpr uint32_t GXM_SNAPSHOT_VERSION = 1;
+
+template <typename T>
+Address guest_of(EmuEnvState &emuenv, T *host) {
+    return Ptr<T>(host, emuenv.mem).address();
+}
+
+// The guest bytes of a context that aren't host objects. A context is made again over them.
+struct ContextGuestPart {
+    GxmContextState state;
+    Ptr<uint8_t> alloc_space;
+    Ptr<uint8_t> alloc_space_end;
+    Ptr<uint8_t> alloc_space_start;
+    uint32_t command_allocator_size;
+    bool last_precomputed;
+    gxp::TextureInfo is_vert_texture_dirty;
+    gxp::TextureInfo is_frag_texture_dirty;
+    bool was_vert_default_uniform_reserved;
+    bool was_frag_default_uniform_reserved;
+};
+
+} // namespace
+
+bool gxm_display_idle(EmuEnvState &emuenv) {
+    if (!emuenv.gxm.display_queue_thread)
+        return true;
+    if (emuenv.gxm.display_queue.size() != 0)
+        return false;
+    const ThreadStatePtr thread = emuenv.kernel.get_thread(emuenv.gxm.display_queue_thread);
+    return !thread || thread->get_status() == ThreadStatus::dormant;
+}
+
+bool gxm_ready(EmuEnvState &emuenv, std::string &why) {
+    GxmState &gxm = emuenv.gxm;
+    if (!gxm_display_idle(emuenv)) {
+        why = "a frame is still being shown";
+        return false;
+    }
+    for (const auto &[context, address] : gxm.immediate_contexts) {
+        if (context->state.active) {
+            why = "a scene is being drawn";
+            return false;
+        }
+        if (context->renderer && context->renderer->command_list.first) {
+            why = "drawing commands are waiting to be sent";
+            return false;
+        }
+    }
+    for (const auto &[context, address] : gxm.deferred_contexts) {
+        if (context->state.active || context->curr_command_list || !context->command_list_ranges.empty()) {
+            why = "the game keeps recorded command lists (deferred contexts), which can't be saved yet";
+            return false;
+        }
+    }
+    for (const Address patcher_address : gxm.shader_patchers) {
+        const SceGxmShaderPatcher *patcher = Ptr<SceGxmShaderPatcher>(patcher_address).get(emuenv.mem);
+        for (const auto &[key, program] : patcher->vertex_program_cache) {
+            if (program.get(emuenv.mem)->compile_threads_on.load() > 0) {
+                why = "a shader is compiling";
+                return false;
+            }
+        }
+        for (const auto &[key, program] : patcher->fragment_program_cache) {
+            if (program.get(emuenv.mem)->compile_threads_on.load() > 0) {
+                why = "a shader is compiling";
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void gxm_save(EmuEnvState &emuenv, state::Writer &out) {
+    GxmState &gxm = emuenv.gxm;
+    MemState &mem = emuenv.mem;
+    const size_t section = out.begin_section(state::tag("GXM "), GXM_SNAPSHOT_VERSION);
+
+    out.pod(gxm.params);
+    out.i32(gxm.display_queue_thread);
+    out.u32(gxm.global_timestamp.load());
+    out.u32(gxm.last_display_global);
+    out.u32(gxm.notification_region.address());
+    out.u32(gxm.last_immediate_context);
+
+    out.u32(static_cast<uint32_t>(gxm.memory_mapped_regions.size()));
+    for (const auto &[address, info] : gxm.memory_mapped_regions) {
+        out.u32(info.offset);
+        out.u32(info.size);
+        out.u32(info.perm);
+    }
+
+    // Contexts
+    std::vector<std::pair<Address, SceGxmContextType>> contexts;
+    for (const auto &[context, address] : gxm.immediate_contexts)
+        contexts.emplace_back(address, SCE_GXM_CONTEXT_TYPE_IMMEDIATE);
+    for (const auto &[context, address] : gxm.deferred_contexts)
+        contexts.emplace_back(address, SCE_GXM_CONTEXT_TYPE_DEFERRED);
+    std::sort(contexts.begin(), contexts.end());
+    out.u32(static_cast<uint32_t>(contexts.size()));
+    for (const auto &[address, type] : contexts) {
+        out.u32(address);
+        out.u32(static_cast<uint32_t>(type));
+        const auto creator = gxm.context_creators.find(address);
+        out.i32(creator != gxm.context_creators.end() ? creator->second : 0);
+    }
+
+    // Render targets
+    out.u32(static_cast<uint32_t>(gxm.render_target_params.size()));
+    for (const auto &[address, params] : gxm.render_target_params) {
+        out.u32(address);
+        out.pod(params);
+    }
+
+    // Sync objects
+    std::vector<Address> syncs;
+    {
+        const std::lock_guard<std::mutex> lock(gxm.sync_objects_mutex);
+        for (SceGxmSyncObject *sync : gxm.sync_objects)
+            syncs.push_back(guest_of(emuenv, sync));
+    }
+    std::sort(syncs.begin(), syncs.end());
+    out.pods(syncs);
+
+    // Shader patchers and their programs
+    out.u32(static_cast<uint32_t>(gxm.shader_patchers.size()));
+    for (const Address patcher_address : gxm.shader_patchers) {
+        const SceGxmShaderPatcher *patcher = Ptr<SceGxmShaderPatcher>(patcher_address).get(mem);
+        out.u32(patcher_address);
+
+        out.u32(static_cast<uint32_t>(patcher->vertex_program_cache.size()));
+        for (const auto &[key, program_ptr] : patcher->vertex_program_cache) {
+            const SceGxmVertexProgram *program = program_ptr.get(mem);
+            out.u32(key.vertex_program.program.address());
+            out.u32(key.hash);
+            out.u32(program_ptr.address());
+            out.pods(program->streams);
+            out.pods(program->attributes);
+        }
+
+        out.u32(static_cast<uint32_t>(patcher->fragment_program_cache.size()));
+        for (const auto &[key, program_ptr] : patcher->fragment_program_cache) {
+            out.u32(key.program.address());
+            out.raw(key.vertex_output_mapping.data(), key.vertex_output_mapping.size());
+            out.u32(static_cast<uint32_t>(key.output_format));
+            out.b(key.blend.has_value());
+            out.u32(key.blend ? key.blend->blend_info : 0);
+            out.u32(key.blend ? static_cast<uint32_t>(key.blend->multisample_mode) : 0);
+            out.u32(program_ptr.address());
+        }
+    }
+    out.pods(std::vector<Address>(gxm.mask_programs.begin(), gxm.mask_programs.end()));
+
+    out.end_section(section);
+}
+
+bool gxm_load(EmuEnvState &emuenv, state::Reader &in) {
+    GxmState &gxm = emuenv.gxm;
+    MemState &mem = emuenv.mem;
+    renderer::State &renderer = *emuenv.renderer;
+    const auto section = in.next_section();
+    if (!section || section->tag != state::tag("GXM ") || section->version != GXM_SNAPSHOT_VERSION) {
+        in.fail("the state has no GXM part this version can read");
+        return false;
+    }
+
+    gxm.params = in.pod<SceGxmInitializeParams>();
+    gxm.display_queue_thread = in.i32();
+    gxm.global_timestamp = in.u32();
+    gxm.last_display_global = in.u32();
+    gxm.notification_region = Ptr<uint32_t>(in.u32());
+    gxm.last_immediate_context = in.u32();
+
+    // GPU memory maps: their memory is back, so the renderer copies it as it maps it again
+    gxm.memory_mapped_regions.clear();
+    const uint32_t map_count = static_cast<uint32_t>(in.count(12));
+    for (uint32_t i = 0; i < map_count && in.ok(); i++) {
+        MemoryMapInfo info;
+        info.offset = in.u32();
+        info.size = in.u32();
+        info.perm = in.u32();
+        gxm.memory_mapped_regions.emplace(info.offset, info);
+        if (renderer.features.enable_memory_mapping && info.size > 0)
+            renderer::send_single_command(renderer, nullptr, renderer::CommandOpcode::MemoryMap, true, info.offset, info.size);
+    }
+
+    // Contexts: made again over their guest bytes, which keep their state
+    static_assert(std::is_trivially_copyable_v<GxmContextState>);
+    const uint32_t context_count = static_cast<uint32_t>(in.count(12));
+    for (uint32_t i = 0; i < context_count && in.ok(); i++) {
+        const Address address = in.u32();
+        const auto type = static_cast<SceGxmContextType>(in.u32());
+        const SceUID creator = in.i32();
+        SceGxmContext *ctx = Ptr<SceGxmContext>(address).get(mem);
+        ContextGuestPart guest;
+        std::memcpy(&guest.state, &ctx->state, sizeof(GxmContextState));
+        guest.alloc_space = ctx->alloc_space;
+        guest.alloc_space_end = ctx->alloc_space_end;
+        guest.alloc_space_start = ctx->alloc_space_start;
+        guest.command_allocator_size = ctx->command_allocator_size;
+        guest.last_precomputed = ctx->last_precomputed;
+        guest.is_vert_texture_dirty = ctx->is_vert_texture_dirty;
+        guest.is_frag_texture_dirty = ctx->is_frag_texture_dirty;
+        guest.was_vert_default_uniform_reserved = ctx->was_vert_default_uniform_reserved;
+        guest.was_frag_default_uniform_reserved = ctx->was_frag_default_uniform_reserved;
+
+        // The old host parts belong to another run of the app: no destructor runs on them
+        new (ctx) SceGxmContext(gxm.callback_lock);
+        std::memcpy(&ctx->state, &guest.state, sizeof(GxmContextState));
+        ctx->alloc_space = guest.alloc_space;
+        ctx->alloc_space_end = guest.alloc_space_end;
+        ctx->alloc_space_start = guest.alloc_space_start;
+        ctx->last_precomputed = guest.last_precomputed;
+        ctx->is_vert_texture_dirty = guest.is_vert_texture_dirty;
+        ctx->is_frag_texture_dirty = guest.is_frag_texture_dirty;
+        ctx->was_vert_default_uniform_reserved = guest.was_vert_default_uniform_reserved;
+        ctx->was_frag_default_uniform_reserved = guest.was_frag_default_uniform_reserved;
+        ctx->state.active = false;
+
+        if (type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
+            if (!renderer::create_context(renderer, ctx->renderer)) {
+                in.fail(fmt::format("GXM context {} could not be made again", log_hex(address)));
+                return false;
+            }
+            // An empty command ring, as when the context was made
+            if (guest.command_allocator_size > 0) {
+                ctx->renderer->command_ring.resize(IMMEDIATE_COMMAND_RING_SLOTS);
+                ctx->command_allocator_size = IMMEDIATE_COMMAND_RING_SLOTS;
+                ctx->command_next_free_pos = 0;
+                ctx->command_last_free_pos = ctx->command_allocator_size - 1;
+            }
+            KernelState *kernel = &emuenv.kernel;
+            MemState *memory = &emuenv.mem;
+            ctx->renderer->alloc_func = [ctx, kernel, memory, creator]() {
+                return ctx->allocate_new_command(*kernel, *memory, creator);
+            };
+            ctx->renderer->free_func = [ctx](renderer::Command *cmd) {
+                return ctx->free_new_command(cmd);
+            };
+            gxm.immediate_contexts.emplace(ctx, address);
+        } else {
+            ctx->renderer = std::make_unique<renderer::Context>();
+            gxm.deferred_contexts.emplace(ctx, address);
+        }
+        gxm.context_creators[address] = creator;
+    }
+
+    // Render targets
+    const uint32_t target_count = static_cast<uint32_t>(in.count(4 + sizeof(SceGxmRenderTargetParams)));
+    for (uint32_t i = 0; i < target_count && in.ok(); i++) {
+        const Address address = in.u32();
+        const auto params = in.pod<SceGxmRenderTargetParams>();
+        SceGxmRenderTarget *rt = Ptr<SceGxmRenderTarget>(address).get(mem);
+        new (&rt->renderer) std::unique_ptr<renderer::RenderTarget>();
+        if (!renderer::create_render_target(renderer, rt->renderer, &params)) {
+            in.fail(fmt::format("GXM render target {} could not be made again", log_hex(address)));
+            return false;
+        }
+        gxm.render_targets.emplace(rt, address);
+        gxm.render_target_params[address] = params;
+    }
+
+    // Sync objects: everything they waited for is done
+    for (const Address address : in.pods<Address>()) {
+        SceGxmSyncObject *sync = Ptr<SceGxmSyncObject>(address).get(mem);
+        new (&sync->lock) std::mutex();
+        new (&sync->cond) std::condition_variable();
+        sync->timestamp_current = sync->timestamp_ahead.load();
+        sync->being_deleted = false;
+        const std::lock_guard<std::mutex> lock(gxm.sync_objects_mutex);
+        gxm.sync_objects.insert(sync);
+    }
+
+    // Shader patchers and programs
+    const uint32_t patcher_count = static_cast<uint32_t>(in.count(4));
+    for (uint32_t p = 0; p < patcher_count && in.ok(); p++) {
+        const Address patcher_address = in.u32();
+        SceGxmShaderPatcher *patcher = Ptr<SceGxmShaderPatcher>(patcher_address).get(mem);
+        new (&patcher->vertex_program_cache) VertexProgramCache();
+        new (&patcher->fragment_program_cache) FragmentProgramCache();
+        gxm.shader_patchers.insert(patcher_address);
+
+        const uint32_t vertex_count = static_cast<uint32_t>(in.count(12));
+        for (uint32_t i = 0; i < vertex_count && in.ok(); i++) {
+            VertexProgramCacheKey key{};
+            key.vertex_program.program = Ptr<const SceGxmProgram>(in.u32());
+            key.hash = in.u32();
+            const Ptr<SceGxmVertexProgram> program_ptr(in.u32());
+            const auto streams = in.pods<SceGxmVertexStream>();
+            const auto attributes = in.pods<SceGxmVertexAttribute>();
+            if (!in.ok())
+                break;
+            SceGxmVertexProgram *program = program_ptr.get(mem);
+            new (&program->streams) std::vector<SceGxmVertexStream>(streams);
+            new (&program->attributes) std::vector<SceGxmVertexAttribute>(attributes);
+            new (&program->renderer_data) std::unique_ptr<renderer::VertexProgram>();
+            program->compile_threads_on = 0;
+            if (!renderer::create(program->renderer_data, renderer, *key.vertex_program.program.get(mem), renderer.gxp_ptr_map, program->attributes)) {
+                in.fail(fmt::format("vertex program {} could not be made again", log_hex(program_ptr.address())));
+                return false;
+            }
+            patcher->vertex_program_cache.emplace(key, program_ptr);
+        }
+
+        const uint32_t fragment_count = static_cast<uint32_t>(in.count(30));
+        for (uint32_t i = 0; i < fragment_count && in.ok(); i++) {
+            FragmentProgramCacheKey key{};
+            key.program = Ptr<const SceGxmProgram>(in.u32());
+            in.raw(key.vertex_output_mapping.data(), key.vertex_output_mapping.size());
+            key.output_format = static_cast<SceGxmOutputRegisterFormat>(in.u32());
+            const bool has_blend = in.b();
+            const uint32_t blend_bits = in.u32();
+            const auto multisample = static_cast<SceGxmMultisampleMode>(in.u32());
+            const Ptr<SceGxmFragmentProgram> program_ptr(in.u32());
+            if (!in.ok())
+                break;
+            if (has_blend)
+                key.blend = FragmentBlendKey{ blend_bits, multisample };
+            const SceGxmBlendInfo blend = std::bit_cast<SceGxmBlendInfo>(blend_bits);
+            SceGxmFragmentProgram *program = program_ptr.get(mem);
+            new (&program->renderer_data) std::unique_ptr<renderer::FragmentProgram>();
+            program->compile_threads_on = 0;
+            if (!renderer::create(program->renderer_data, renderer, *key.program.get(mem), has_blend ? &blend : nullptr, renderer.gxp_ptr_map)) {
+                in.fail(fmt::format("fragment program {} could not be made again", log_hex(program_ptr.address())));
+                return false;
+            }
+            patcher->fragment_program_cache.emplace(key, program_ptr);
+        }
+    }
+    for (const Address address : in.pods<Address>()) {
+        SceGxmFragmentProgram *program = Ptr<SceGxmFragmentProgram>(address).get(mem);
+        new (&program->renderer_data) std::unique_ptr<renderer::FragmentProgram>();
+        program->compile_threads_on = 0;
+        if (!renderer::create(program->renderer_data, renderer, *program->program.get(mem), nullptr, renderer.gxp_ptr_map)) {
+            in.fail(fmt::format("mask program {} could not be made again", log_hex(address)));
+            return false;
+        }
+        gxm.mask_programs.insert(address);
+    }
+    if (!in.ok())
+        return false;
+
+    // The display queue runs again, empty, on the restored display thread
+    if (gxm.display_queue_thread) {
+        gxm.display_queue.reset();
+        gxm.display_queue.maxPendingCount_ = gxm.params.displayQueueMaxPendingCount;
+        gxm.display_queue_closed = false;
+        if (gxm.display_host_thread.joinable())
+            gxm.display_host_thread.join();
+        gxm.display_host_thread = std::thread(display_entry_thread, std::ref(emuenv));
+    }
+
+    return in.finish_section(*section);
+}
+
+} // namespace modules_snapshot

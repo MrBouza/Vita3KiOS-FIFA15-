@@ -1,5 +1,6 @@
 set(SOURCE_LIST
 	module_parent.cpp
+	snapshot.cpp
 	SceAppMgr/SceAppMgr.cpp
 	SceAppMgr/SceSharedFb.cpp
 	SceAppUtil/SceAppUtil.cpp

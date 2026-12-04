@@ -521,3 +521,18 @@ EXPORT(int, sceAvPlayerStop, SceUID player_handle) {
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_STOP, 0, Ptr<void>(0));
     return 0;
 }
+
+// Save states
+#include <modules/snapshot.h>
+
+namespace modules_snapshot::parts {
+
+bool avplayer_in_use(EmuEnvState &emuenv) {
+    auto *state = emuenv.kernel.obj_store.find<AvPlayerState>();
+    if (!state)
+        return false;
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    return !state->players.empty();
+}
+
+} // namespace modules_snapshot::parts

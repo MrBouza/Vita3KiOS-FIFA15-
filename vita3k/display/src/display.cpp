@@ -50,6 +50,11 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
     // (no thermal step-down here: this thread does almost no work, and a lower class only made the
     // 60 Hz tick late and uneven, which games felt as hitches once the phone was warm)
     while (!display.abort.load()) {
+        // Save states: no vblank happens while a state is taken or restored, so no wait ends meanwhile
+        if (emuenv.kernel.snapshot_active.load(std::memory_order_relaxed)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            continue;
+        }
         {
             const std::lock_guard<std::mutex> guard(display.mutex);
 

@@ -36,6 +36,7 @@ extern "C" void v3k_log_ui(const char *message);
 #import <UIKit/UIKit.h>
 
 #include <atomic>
+#include <utility>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -85,7 +86,24 @@ std::string get_device_model() {
 namespace {
 std::mutex pending_launch_mutex;
 std::string pending_launch;
+std::string pending_restore;
+std::string pending_relaunch;
 } // namespace
+
+void set_pending_restore(const std::string &state_path) {
+    std::lock_guard lock(pending_launch_mutex);
+    pending_restore = state_path;
+}
+
+std::string take_pending_restore() {
+    std::lock_guard lock(pending_launch_mutex);
+    return std::exchange(pending_restore, std::string());
+}
+
+void set_pending_relaunch(const std::string &title_id) {
+    std::lock_guard lock(pending_launch_mutex);
+    pending_relaunch = title_id;
+}
 
 void set_pending_launch(const std::string &title_id) {
     std::lock_guard lock(pending_launch_mutex);
@@ -96,6 +114,9 @@ std::string run_library_until_launch() {
     {
         std::lock_guard lock(pending_launch_mutex);
         pending_launch.clear();
+        // Loading a state while playing: the same game starts again at once
+        if (!pending_relaunch.empty())
+            return std::exchange(pending_relaunch, std::string());
     }
     v3k_ui_show();
     for (;;) {

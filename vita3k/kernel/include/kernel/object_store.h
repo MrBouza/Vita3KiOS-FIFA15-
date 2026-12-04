@@ -65,6 +65,14 @@ public:
         return reinterpret_cast<T *>(it->second.get());
     }
 
+    // The T, or null if none was made yet
+    template <typename T>
+    T *find() {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = objs.find(TypeInfo::registered<T>::index);
+        return it == objs.end() ? nullptr : reinterpret_cast<T *>(it->second.get());
+    }
+
     template <typename T, typename... Args>
     bool create(Args &&...args) {
         std::lock_guard<std::mutex> lock(mutex);

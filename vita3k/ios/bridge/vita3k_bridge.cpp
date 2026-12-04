@@ -50,6 +50,7 @@
 #include <patch/patch.h>
 #include <renderer/state.h>
 #include <renderer/vulkan/frame_generation.h>
+#include <savestate/savestate.h>
 #include <util/compressed_file.h>
 #include <util/log.h>
 #include <util/string_utils.h>
@@ -2629,4 +2630,55 @@ char *v3k_make_problem_report(char **message) {
     mz_zip_writer_finalize_archive(&zip);
     mz_zip_writer_end(&zip);
     return dup_string(zip_path.string());
+}
+
+// ======================================================================================
+// Save states
+// ======================================================================================
+
+char *v3k_savestate_folder(const char *title_id) {
+    const fs::path folder = fs::path(ios::get_documents_path()) / "savestates" / (title_id ? title_id : "");
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    return dup_string(fs_utils::path_to_utf8(folder));
+}
+
+bool v3k_savestate_save(const char *path, const char *build, char **message) {
+    auto *emuenv = ios::get_emuenv();
+    if (!emuenv || !path || emuenv->io.title_id.empty()) {
+        if (message)
+            *message = dup_string("No PS Vita game is running.");
+        return false;
+    }
+    const savestate::Result result = savestate::save(*emuenv, fs_utils::utf8_to_path(path), build ? build : "");
+    if (!result.ok && message)
+        *message = dup_string(result.error);
+    return result.ok;
+}
+
+bool v3k_savestate_busy(void) {
+    return savestate::busy();
+}
+
+char *v3k_savestate_info_json(const char *path) {
+    if (!path)
+        return dup_string(R"({"error":"no path"})");
+    std::string error;
+    const auto info = savestate::read_info(fs_utils::utf8_to_path(path), error);
+    if (!info)
+        return dup_string(fmt::format(R"({{"error":{}}})", json_quote(error)));
+    return dup_string(fmt::format(R"({{"titleId":{},"title":{},"appVersion":{},"build":{},"savedAt":{},"size":{}}})",
+        json_quote(info->title_id), json_quote(info->title), json_quote(info->app_version), json_quote(info->build), info->saved_at, info->file_size));
+}
+
+void v3k_savestate_restore_on_launch(const char *path) {
+    ios::set_pending_restore(path ? path : "");
+}
+
+void v3k_savestate_load_now(const char *title_id, const char *path) {
+    if (!title_id || !path)
+        return;
+    ios::set_pending_restore(path);
+    ios::set_pending_relaunch(title_id);
+    v3k_pad_request_exit();
 }

@@ -17,6 +17,7 @@
 
 #include <kernel/callback.h>
 #include <kernel/thread/thread_state.h>
+#include <util/state_stream.h>
 
 #include <mutex>
 
@@ -91,4 +92,16 @@ void Callback::reset() {
     this->num_notifications = 0;
     this->notification_arg = 0;
     this->notifier_id = SCE_UID_INVALID_UID;
+}
+
+void Callback::save_snapshot(state::Writer &out) const {
+    out.u32(num_notifications);
+    out.i32(notification_arg);
+    out.i32(notifier_id);
+}
+
+void Callback::load_snapshot(state::Reader &in) {
+    num_notifications = in.u32();
+    notification_arg = in.i32();
+    notifier_id = in.i32();
 }

@@ -18,6 +18,7 @@
 #include <cpu/functions.h>
 #include <kernel/state.h>
 #include <kernel/sync_primitives.h>
+#include <util/state_stream.h>
 
 #include <kernel/types.h>
 #include <util/align.h>
@@ -1693,4 +1694,152 @@ SceInt32 MsgPipe::info(SceKernelMppInfo &info) const {
     info.numSendWaitThreads = static_cast<SceInt32>(senders.size());
     info.numReceiveWaitThreads = static_cast<SceInt32>(receivers.size());
     return SCE_KERNEL_OK;
+}
+
+// ***************
+// * Save states *
+// ***************
+
+// Clock times (microseconds of the timer clock) are saved as offsets from the moment of the save,
+// and come back as offsets from the moment of the restore: the time in between doesn't count
+static constexpr uint64_t CLOCK_NONE = std::numeric_limits<uint64_t>::max();
+
+static void save_clock(state::Writer &out, uint64_t clock_time, uint64_t now) {
+    out.b(clock_time != 0 && clock_time != CLOCK_NONE);
+    if (clock_time == 0 || clock_time == CLOCK_NONE) {
+        out.u64(clock_time);
+        return;
+    }
+    out.i64(static_cast<int64_t>(clock_time - now));
+}
+
+static uint64_t load_clock(state::Reader &in, uint64_t now) {
+    const bool relative = in.b();
+    if (!relative)
+        return in.u64();
+    return now + static_cast<uint64_t>(in.i64());
+}
+
+void Event::save_snapshot(state::Writer &out) const {
+    out.u32(pattern);
+    out.u64(last_user_data);
+}
+
+void Event::load_snapshot(state::Reader &in) {
+    pattern = in.u32();
+    last_user_data = in.u64();
+}
+
+void Timer::save_snapshot(state::Writer &out) const {
+    Event::save_snapshot(out);
+    const uint64_t now = get_current_time();
+    out.b(is_started);
+    out.b(armed);
+    out.b(is_repeat);
+    out.b(is_pulse);
+    save_clock(out, base, now);
+    out.u64(stopped_count);
+    out.u64(schedule);
+    save_clock(out, next_event, now);
+    out.u64(event_interval);
+}
+
+void Timer::load_snapshot(state::Reader &in) {
+    Event::load_snapshot(in);
+    const uint64_t now = get_current_time();
+    is_started = in.b();
+    armed = in.b();
+    is_repeat = in.b();
+    is_pulse = in.b();
+    base = load_clock(in, now);
+    stopped_count = in.u64();
+    schedule = in.u64();
+    next_event = load_clock(in, now);
+    event_interval = in.u64();
+}
+
+void Semaphore::save_snapshot(state::Writer &out) const {
+    out.i32(val);
+}
+
+void Semaphore::load_snapshot(state::Reader &in) {
+    val = in.i32();
+}
+
+void Mutex::save_snapshot(state::Writer &out) const {
+    out.i32(lock_count);
+    out.i32(owner);
+}
+
+void Mutex::load_snapshot(state::Reader &in) {
+    lock_count = in.i32();
+    owner = in.i32();
+}
+
+void RWLock::save_snapshot(state::Writer &out) const {
+    out.i32(lock_count);
+    out.i32(write_owner);
+}
+
+void RWLock::load_snapshot(state::Reader &in) {
+    lock_count = in.i32();
+    write_owner = in.i32();
+}
+
+void EventFlag::save_snapshot(state::Writer &out) const {
+    out.u32(flags);
+    // A waiter's wait holds the flag, and makes its call again when restored, which takes the hold
+    // again: only the holds of waits that ended without one are saved
+    int saved_holds = holds;
+    if (!(attr & SCE_EVENT_WAITMULTIPLE))
+        saved_holds -= static_cast<int>(waiters.count_if([&](const auto &waiter) { return waiter.thread->id == holder; }));
+    saved_holds = std::max(saved_holds, 0);
+    out.i32(saved_holds > 0 ? holder : 0);
+    out.i32(saved_holds);
+}
+
+void EventFlag::load_snapshot(state::Reader &in) {
+    flags = in.u32();
+    holder = in.i32();
+    holds = in.i32();
+}
+
+SceInt32 Condvar::resume_wait(MemState &mem, const ThreadStatePtr &thread, bool relocking, bool callbacks) {
+    auto guard = lock();
+    if (!guard)
+        return lightweight() ? SCE_KERNEL_ERROR_UNKNOWN_LW_COND_ID : SCE_KERNEL_ERROR_UNKNOWN_COND_ID;
+    if (!relocking) {
+        const WaitResult r = wait_loop(waiters, guard, thread, { lightweight() ? SCE_KERNEL_WAITTYPE_LW_COND_SIGNAL : SCE_KERNEL_WAITTYPE_COND_SIGNAL, uid, callbacks }, std::monostate{}, nullptr, CallbacksCheck::on_delete, [](std::monostate &, SceInt32) -> std::optional<SceInt32> {
+            return std::nullopt;
+        });
+        if (r && *r == SCE_KERNEL_ERROR_WAIT_DELETE)
+            return lightweight() ? SCE_KERNEL_ERROR_WAIT_DELETE_LW_COND : SCE_KERNEL_ERROR_WAIT_DELETE_COND;
+        if (!r || *r != SCE_KERNEL_OK)
+            return guest_result(r);
+    }
+    guard.unlock();
+    const SceInt32 result = associated_mutex->relock(mem, thread, { lightweight() ? SCE_KERNEL_WAITTYPE_LW_COND_LW_MUTEX : SCE_KERNEL_WAITTYPE_COND_MUTEX, associated_mutex->uid, callbacks });
+    if (result == SCE_KERNEL_ERROR_WAIT_DELETE || result == SCE_KERNEL_ERROR_UNKNOWN_MUTEX_ID || result == SCE_KERNEL_ERROR_UNKNOWN_LW_MUTEX_ID)
+        return lightweight() ? SCE_KERNEL_ERROR_WAIT_DELETE_LW_MUTEX : SCE_KERNEL_ERROR_WAIT_DELETE_MUTEX;
+    if (result == SCE_KERNEL_ERROR_WAIT_CANCEL)
+        return SCE_KERNEL_ERROR_WAIT_CANCEL_MUTEX;
+    return result;
+}
+
+void MsgPipe::save_snapshot(state::Writer &out) const {
+    std::vector<uint8_t> bytes(data_buffer.Used());
+    data_buffer.Peek(bytes.data(), bytes.size());
+    out.bytes(bytes);
+}
+
+void MsgPipe::load_snapshot(state::Reader &in) {
+    const std::vector<uint8_t> bytes = in.bytes();
+    data_buffer.Clear();
+    data_buffer.Insert(bytes.data(), bytes.size());
+}
+
+bool MsgPipe::snapshot_clean() const {
+    // A waiting send or receive that moved part of its bytes can't be made again from the start
+    const auto untouched = [](const auto &waiter) { return waiter.entry.left == waiter.entry.total; };
+    return senders.count_if(untouched) == senders.size() && receivers.count_if(untouched) == receivers.size();
 }

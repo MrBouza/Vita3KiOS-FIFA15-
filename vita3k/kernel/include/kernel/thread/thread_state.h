@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <initializer_list>
 #include <list>
 #include <memory>
@@ -36,6 +37,10 @@
 struct ThreadState;
 using ThreadStatePtr = std::shared_ptr<ThreadState>;
 struct KernelState;
+namespace state {
+class Writer;
+class Reader;
+} // namespace state
 class Callback;
 using CallbackPtr = std::shared_ptr<Callback>;
 
@@ -81,6 +86,11 @@ struct ThreadState {
 
     // A dormant thread with its stack and TLS, which runs on cpu
     ThreadState(SceUID id, KernelState &kernel, MemState &mem, CPUStatePtr cpu, const char *name, Address entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr);
+
+    // Save states: a thread of a restored state, whose stack and TLS are already in the restored
+    // memory. It is dormant until load_snapshot() gives it its saved status and registers.
+    struct RestoreTag {};
+    ThreadState(RestoreTag, SceUID id, KernelState &kernel, MemState &mem, CPUStatePtr cpu, const std::string &name, Address entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr, Address stack_address, Address tls_address);
 
     // Lifecycle
     // Starts a dormant thread at entry_point.
@@ -185,6 +195,55 @@ struct ThreadState {
     bool stopped_at_breakpoint() const;
     // Stops the thread while the emulator is paused, or lets it run again
     void set_paused(bool paused);
+    // Save states
+    // Where the thread stands while a snapshot holds it
+    struct SnapshotPoint {
+        // It stands still where a state can be taken: dormant, gone, held before its guest code, or
+        // inside a kernel call that a restored state makes again
+        bool settled = false;
+        ThreadStatus status = ThreadStatus::dormant;
+        // Stopped inside the kernel call with this NID, at its outermost level
+        bool in_kernel_call = false;
+        uint32_t kernel_call_nid = 0;
+        // What it waits on in that call (type 0 for a host wait, like an audio output)
+        WaitTarget wait;
+        // Parked by park_for_snapshot(): the call returns boundary_result instead of being made again
+        bool at_boundary = false;
+        uint32_t boundary_result = 0;
+        // Counts the wakes the thread got, to tell whether one came during a capture
+        uint64_t wakes = 0;
+    };
+    // Holds the thread for a snapshot. While settling (freeze false), its guest code stops the next
+    // time it would run at its outermost level, callbacks still finish, and a wait nobody woke keeps
+    // waiting past its deadline. Frozen, nothing of the thread goes on, not even a woken wait.
+    void set_snapshot_hold(bool hold, bool freeze);
+    SnapshotPoint snapshot_point() const;
+    // Called by the thread inside its own kernel call (a frame boundary, like the end of a scene):
+    // waits there while a snapshot holds the thread. A state taken meanwhile returns result from the
+    // call when restored, instead of making it again.
+    void park_for_snapshot(uint32_t result);
+    // What the restore constructor takes, written first by save_snapshot()
+    struct SnapshotIdentity {
+        SceUID id = 0;
+        std::string name;
+        Address entry_point = 0;
+        SceUInt32 attr = 0;
+        int stack_size = 0;
+        Address stack_address = 0;
+        Address tls_address = 0;
+        int init_priority = 0;
+        SceInt32 init_affinity_mask = 0;
+    };
+    static SnapshotIdentity read_snapshot_identity(state::Reader &in);
+    // Writes the identity, then what load_snapshot() reads. The thread must be settled and frozen.
+    void save_snapshot(state::Writer &out) const;
+    // Gives a thread made with the restore constructor its saved status, priority and registers.
+    // A thread saved inside a kernel call makes it again first, through resume_call (or returns its
+    // boundary result). Returns false if the saved data is bad.
+    bool load_snapshot(state::Reader &in, const std::function<void(ThreadState &, const SnapshotPoint &)> &resume_call);
+    // A kernel call the thread makes before its next guest instruction (set while restoring)
+    void set_resume(std::function<void(ThreadState &)> resume);
+
     // Suspends the thread for sceKernelSuspendThreadForVM: it doesn't run guest code until as many
     // vm_resume calls. vm_suspend returns once it has stopped. Each returns the suspend count after
     // it, or an error for a dormant thread or a resume with no suspend.
@@ -294,6 +353,27 @@ private:
     // Whether the last check of the thread's guest code came right after a kernel call, which a
     // hold there reports
     bool stopped_after_kernel_call = false;
+
+    // Save states
+    // How many run_guest levels the thread is in: 1 for its own run, more inside callbacks
+    int guest_depth = 0;
+    // The kernel call the thread is in, and at which level (0 when it is in none)
+    uint32_t kernel_call_nid = 0;
+    int kernel_call_depth = 0;
+    // A snapshot holds the thread (settling), or freezes it (capturing)
+    bool snapshot_hold = false;
+    bool snapshot_freeze = false;
+    // The gate holds the thread for a snapshot right now, before its guest code at level 1
+    bool held_for_snapshot = false;
+    // Parked by park_for_snapshot() with this result
+    bool parked_at_boundary = false;
+    uint32_t boundary_result = 0;
+    // Wakes and callback notifications so far
+    uint64_t wake_count = 0;
+    // Made before the next guest instruction of a restored thread
+    std::function<void(ThreadState &)> resume;
+    // Whether a snapshot keeps the gate shut at this level. With mutex held.
+    bool snapshot_holds_gate() const { return snapshot_freeze || (snapshot_hold && guest_depth <= 1); }
 
     // Threads blocked in sceKernelWaitThreadEnd on this one, with their own lock, taken after mutex
     std::mutex end_waiters_mutex;

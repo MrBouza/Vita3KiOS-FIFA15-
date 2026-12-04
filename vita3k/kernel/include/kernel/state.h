@@ -33,6 +33,8 @@
 
 #include <emuenv/app_launch_request.h>
 
+#include <kernel/thread/thread_state.h>
+
 #include <atomic>
 #include <condition_variable>
 #include <functional>
@@ -179,6 +181,28 @@ struct KernelState {
     void load_process_param(MemState &mem, Ptr<uint32_t> ptr);
     // Creates a dormant thread with these creation arguments, attr without THREAD_ATTR_USER, or returns null
     ThreadStatePtr create_thread(MemState &mem, const char *name, Ptr<const void> entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr);
+    // Save states: makes a thread of a restored state, dormant until its saved state is loaded
+    ThreadStatePtr restore_thread(MemState &mem, const ThreadState::SnapshotIdentity &identity);
+
+    // Save states
+    // A frame boundary (the end of a scene) parks the thread there while armed
+    std::atomic<bool> snapshot_boundary_armed{ false };
+    std::atomic<int> snapshot_boundary_parked{ 0 };
+    // Set while a state is taken or restored: the vblank thread stands still meanwhile
+    std::atomic<bool> snapshot_active{ false };
+    // Holds every thread (and those created meanwhile) for a snapshot, or lets them all go
+    void set_snapshot_hold(bool hold, bool freeze);
+    // Whether every thread stands still where a state can be taken and every object can be saved.
+    // Otherwise why not, for the log.
+    bool snapshot_ready(std::string &why);
+    // The wakes each thread got, to tell whether one came during a capture
+    std::map<SceUID, uint64_t> snapshot_wakes();
+    // Writes the modules, the threads and the objects. Every thread must be settled and frozen.
+    void save_snapshot(state::Writer &out, MemState &mem);
+    // Into a kernel that loaded the game's modules and runs no thread yet: puts back the saved
+    // modules, objects and threads, which stay held until set_snapshot_hold(false, false). Threads
+    // saved inside a kernel call make it again (or carry on a condition variable wait) first.
+    bool load_snapshot(state::Reader &in, MemState &mem);
 
     ThreadStatePtr get_thread(SceUID thread_id);
 
@@ -211,7 +235,12 @@ struct KernelState {
     SceKernelModuleInfo *find_module_by_addr(Address address);
 
 private:
+    CPUStatePtr make_thread_cpu(MemState &mem, SceUID id, const char *name);
+    void launch_host_thread(const ThreadStatePtr &thread);
+
     std::atomic<SceUID> next_uid{ 1 };
+    bool snapshot_hold_all = false;
+    bool snapshot_freeze_all = false;
     bool threads_paused = false;
     bool threads_suspended = false;
     // The process is exiting, so a thread still being created ends as well

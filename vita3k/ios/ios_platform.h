@@ -38,6 +38,12 @@ bool is_jit_enabled();
 // Library UI (SwiftUI, see ui/). Shows it and runs the main run loop until the user picks a game,
 // then hides it and returns that game's title ID.
 std::string run_library_until_launch();
+// Save states: the next launch restores this state instead of starting the game (taken once)
+void set_pending_restore(const std::string &state_path);
+std::string take_pending_restore();
+// Starts this game again as soon as the running one ends, without the library in between (loading a
+// state while playing)
+void set_pending_relaunch(const std::string &title_id);
 
 // Custom storage location (a folder on the device or an external drive), chosen in Settings and
 // remembered as a security-scoped bookmark. Returns the folder's path with access started, or an

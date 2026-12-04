@@ -24,6 +24,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 // Thread manager object classes, with the values sceKernelGetThreadmgrUIDClass reports
 enum class UidClass : SceUInt32 {
@@ -164,6 +165,16 @@ public:
             if (obj->get_uid_class() == T::uid_class)
                 fn(static_cast<T &>(*obj));
         }
+    }
+
+    // Every object, in UID order (save states)
+    [[nodiscard]] std::vector<std::shared_ptr<KernelObject>> all() const {
+        const std::lock_guard<std::mutex> lock(mutex);
+        std::vector<std::shared_ptr<KernelObject>> list;
+        list.reserve(objects.size());
+        for (const auto &[_, obj] : objects)
+            list.push_back(obj);
+        return list;
     }
 
     // Removes every object.

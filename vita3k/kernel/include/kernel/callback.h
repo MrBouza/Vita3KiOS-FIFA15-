@@ -25,6 +25,10 @@
 
 struct ThreadState;
 using ThreadStatePtr = std::shared_ptr<ThreadState>;
+namespace state {
+class Writer;
+class Reader;
+} // namespace state
 
 // Lock order: a callback's lock, then its owner thread's mutex. Code that holds a thread's mutex
 // must not take the lock of a callback.
@@ -56,6 +60,10 @@ public:
 
     // Takes the pending notifications, so new ones are kept for the next run. Returns nothing if the callback was not notified.
     std::optional<Notification> take_notification();
+
+    // Save states: the pending notification
+    void save_snapshot(state::Writer &out) const;
+    void load_snapshot(state::Reader &in);
 
     const SceUID thread_id; // UID of the thread that created this callback
     const std::string name;

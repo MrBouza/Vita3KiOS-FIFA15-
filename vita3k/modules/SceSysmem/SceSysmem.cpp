@@ -429,3 +429,65 @@ EXPORT(int, sceKernelSyncVMDomain, SceUID block_uid, Address base, uint32_t size
 
     return 0;
 }
+
+// Save states
+#include <modules/snapshot.h>
+#include <util/state_stream.h>
+
+namespace modules_snapshot::parts {
+
+void sysmem_save(EmuEnvState &emuenv, state::Writer &out) {
+    auto *state = emuenv.kernel.obj_store.find<SysmemState>();
+    out.b(state != nullptr);
+    if (!state)
+        return;
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    out.u32(static_cast<uint32_t>(state->blocks.size()));
+    for (const auto &[uid, block] : state->blocks) {
+        out.i32(uid);
+        out.pod(*block);
+    }
+    out.i32(state->next_uid);
+    out.u32(state->allocated_user);
+    out.u32(state->allocated_cdram);
+    out.u32(state->allocated_phycont);
+    out.u32(static_cast<uint32_t>(state->vm_blocks.size()));
+    for (const auto &[uid, range] : state->vm_blocks) {
+        out.i32(uid);
+        out.pod(range);
+    }
+    out.u32(state->vm_space_used);
+    out.b(state->vm_domain_open);
+}
+
+bool sysmem_load(EmuEnvState &emuenv, state::Reader &in) {
+    if (!in.b())
+        return in.ok();
+    if (!emuenv.kernel.obj_store.find<SysmemState>())
+        emuenv.kernel.obj_store.create<SysmemState>();
+    auto *state = emuenv.kernel.obj_store.find<SysmemState>();
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    state->blocks.clear();
+    const uint32_t count = static_cast<uint32_t>(in.count(sizeof(KernelMemBlock)));
+    for (uint32_t i = 0; i < count && in.ok(); i++) {
+        const SceUID uid = in.i32();
+        auto block = std::make_shared<KernelMemBlock>();
+        in.pod(*block);
+        state->blocks[uid] = block;
+    }
+    state->next_uid = in.i32();
+    state->allocated_user = in.u32();
+    state->allocated_cdram = in.u32();
+    state->allocated_phycont = in.u32();
+    state->vm_blocks.clear();
+    const uint32_t vm_count = static_cast<uint32_t>(in.count(sizeof(SceKernelVARange)));
+    for (uint32_t i = 0; i < vm_count && in.ok(); i++) {
+        const SceUID uid = in.i32();
+        state->vm_blocks[uid] = in.pod<SceKernelVARange>();
+    }
+    state->vm_space_used = in.u32();
+    state->vm_domain_open = in.b();
+    return in.ok();
+}
+
+} // namespace modules_snapshot::parts

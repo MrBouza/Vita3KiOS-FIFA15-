@@ -145,3 +145,28 @@ EXPORT(int, sceSharedFbUpdateProcessBegin) {
 EXPORT(int, sceSharedFbUpdateProcessEnd) {
     return UNIMPLEMENTED();
 }
+
+// Save states
+#include <modules/snapshot.h>
+#include <util/state_stream.h>
+
+namespace modules_snapshot::parts {
+
+void sharedfb_save(EmuEnvState &emuenv, state::Writer &out) {
+    auto *state = emuenv.kernel.obj_store.find<SharedFbState>();
+    out.b(state != nullptr);
+    if (!state)
+        return;
+    out.pod(state->info);
+}
+
+bool sharedfb_load(EmuEnvState &emuenv, state::Reader &in) {
+    if (!in.b())
+        return in.ok();
+    if (!emuenv.kernel.obj_store.find<SharedFbState>())
+        emuenv.kernel.obj_store.create<SharedFbState>();
+    in.pod(emuenv.kernel.obj_store.find<SharedFbState>()->info);
+    return in.ok();
+}
+
+} // namespace modules_snapshot::parts

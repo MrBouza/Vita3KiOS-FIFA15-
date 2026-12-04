@@ -17,6 +17,7 @@ set(SOURCE_LIST
 	src/sync_primitives.cpp
 	src/relocation.cpp
 	src/callback.cpp
+	src/snapshot.cpp
 )
 
 add_library(

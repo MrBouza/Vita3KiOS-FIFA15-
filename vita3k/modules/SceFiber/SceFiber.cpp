@@ -72,6 +72,8 @@ struct FiberState {
     std::mutex mutex;
     std::map<SceUID, SceFiber *> thread_fibers;
     std::map<SceUID, CPUContext> thread_contexts;
+    // Save states: every initialized fiber, whose saved registers are a host object
+    std::set<Address> fibers;
 };
 
 LIBRARY_INIT(SceFiber) {
@@ -143,6 +145,11 @@ static void initialize_fiber(EmuEnvState &emuenv, const ThreadStatePtr &thread, 
     fiber->sizeContext = sizeContext;
     fiber->cpu = new CPUContext;
     fiber->status = FiberStatus::INIT;
+    {
+        const auto state = emuenv.kernel.obj_store.get<FiberState>();
+        const std::lock_guard<std::mutex> lock(state->mutex);
+        state->fibers.insert(Ptr<SceFiber>(fiber, emuenv.mem).address());
+    }
     *fiber->cpu = save_context(*thread->cpu);
 
     if (addrContext && sizeContext > 0) {
@@ -273,6 +280,11 @@ EXPORT(SceInt32, sceFiberFinalize, SceFiber *fiber) {
 
     delete fiber->cpu;
     fiber->cpu = nullptr;
+    {
+        const auto state = emuenv.kernel.obj_store.get<FiberState>();
+        const std::lock_guard<std::mutex> lock(state->mutex);
+        state->fibers.erase(Ptr<SceFiber>(fiber, emuenv.mem).address());
+    }
     return 0;
 }
 
@@ -440,3 +452,89 @@ EXPORT(SceUInt32, sceFiberSwitch, SceFiber *fiber, SceUInt32 argOnRunTo, Ptr<Sce
 
     return fiber->cpu->cpu_registers[0];
 }
+
+// Save states
+#include <modules/snapshot.h>
+#include <util/state_stream.h>
+
+namespace modules_snapshot::parts {
+
+static void write_context(state::Writer &out, const CPUContext &context) {
+    for (const uint32_t reg : context.cpu_registers)
+        out.u32(reg);
+    for (const float reg : context.fpu_registers)
+        out.f32(reg);
+    out.u32(context.cpsr);
+    out.u32(context.fpscr);
+}
+
+static CPUContext read_context(state::Reader &in) {
+    CPUContext context;
+    for (uint32_t &reg : context.cpu_registers)
+        reg = in.u32();
+    for (float &reg : context.fpu_registers)
+        reg = in.f32();
+    context.cpsr = in.u32();
+    context.fpscr = in.u32();
+    return context;
+}
+
+void fiber_save(EmuEnvState &emuenv, state::Writer &out) {
+    auto *state = emuenv.kernel.obj_store.find<FiberState>();
+    out.b(state != nullptr);
+    if (!state)
+        return;
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    out.u32(static_cast<uint32_t>(state->fibers.size()));
+    for (const Address address : state->fibers) {
+        const SceFiber *fiber = Ptr<SceFiber>(address).get(emuenv.mem);
+        out.u32(address);
+        out.b(fiber->cpu != nullptr);
+        if (fiber->cpu)
+            write_context(out, *fiber->cpu);
+    }
+    out.u32(static_cast<uint32_t>(state->thread_fibers.size()));
+    for (const auto &[tid, fiber] : state->thread_fibers) {
+        out.i32(tid);
+        out.u32(fiber ? Ptr<SceFiber>(fiber, emuenv.mem).address() : 0);
+    }
+    out.u32(static_cast<uint32_t>(state->thread_contexts.size()));
+    for (const auto &[tid, context] : state->thread_contexts) {
+        out.i32(tid);
+        write_context(out, context);
+    }
+}
+
+bool fiber_load(EmuEnvState &emuenv, state::Reader &in) {
+    if (!in.b())
+        return in.ok();
+    if (!emuenv.kernel.obj_store.find<FiberState>())
+        emuenv.kernel.obj_store.create<FiberState>();
+    auto *state = emuenv.kernel.obj_store.find<FiberState>();
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    state->fibers.clear();
+    state->thread_fibers.clear();
+    state->thread_contexts.clear();
+    const uint32_t count = static_cast<uint32_t>(in.count(5));
+    for (uint32_t i = 0; i < count && in.ok(); i++) {
+        const Address address = in.u32();
+        SceFiber *fiber = Ptr<SceFiber>(address).get(emuenv.mem);
+        // The pointer in guest memory is from another run of the app
+        fiber->cpu = in.b() ? new CPUContext(read_context(in)) : nullptr;
+        state->fibers.insert(address);
+    }
+    const uint32_t running = static_cast<uint32_t>(in.count(8));
+    for (uint32_t i = 0; i < running && in.ok(); i++) {
+        const SceUID tid = in.i32();
+        const Address address = in.u32();
+        state->thread_fibers[tid] = address ? Ptr<SceFiber>(address).get(emuenv.mem) : nullptr;
+    }
+    const uint32_t contexts = static_cast<uint32_t>(in.count(4));
+    for (uint32_t i = 0; i < contexts && in.ok(); i++) {
+        const SceUID tid = in.i32();
+        state->thread_contexts[tid] = read_context(in);
+    }
+    return in.ok();
+}
+
+} // namespace modules_snapshot::parts

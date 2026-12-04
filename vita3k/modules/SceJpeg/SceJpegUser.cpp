@@ -397,3 +397,31 @@ EXPORT(int, sceJpegSplitDecodeMJpeg) {
     TRACY_FUNC(sceJpegSplitDecodeMJpeg);
     return UNIMPLEMENTED();
 }
+
+// Save states: an initialized decoder starts over
+#include <modules/snapshot.h>
+#include <util/state_stream.h>
+
+namespace modules_snapshot::parts {
+
+void mjpeg_save(EmuEnvState &emuenv, state::Writer &out) {
+    auto *state = emuenv.kernel.obj_store.find<MJpegState>();
+    out.b(state != nullptr);
+    if (!state)
+        return;
+    out.b(state->initialized);
+}
+
+bool mjpeg_load(EmuEnvState &emuenv, state::Reader &in) {
+    if (!in.b())
+        return in.ok();
+    if (!emuenv.kernel.obj_store.find<MJpegState>())
+        emuenv.kernel.obj_store.create<MJpegState>();
+    auto *state = emuenv.kernel.obj_store.find<MJpegState>();
+    const std::lock_guard<std::mutex> lock(state->decoderMutex);
+    state->initialized = in.b();
+    state->decoder = state->initialized ? std::make_shared<MjpegDecoderState>() : nullptr;
+    return in.ok();
+}
+
+} // namespace modules_snapshot::parts

@@ -30,6 +30,8 @@ typedef std::map<SceUID, H264DecoderPtr> H264DecoderStates;
 struct VideodecState {
     std::mutex mutex;
     H264DecoderStates decoders;
+    // Save states: each decoder's size, to make it again
+    std::map<SceUID, std::pair<uint32_t, uint32_t>> sizes;
 };
 
 enum {
@@ -169,6 +171,7 @@ EXPORT(int, sceAvcdecCreateDecoder, uint32_t codec_type, SceAvcdecCtrl *decoder,
     decoder->handle = handle;
 
     state->decoders[handle] = std::make_shared<H264DecoderState>(query->horizontal, query->vertical);
+    state->sizes[handle] = { query->horizontal, query->vertical };
 
     return 0;
 }
@@ -384,6 +387,7 @@ EXPORT(int, sceAvcdecDeleteDecoder, SceAvcdecCtrl *decoder) {
     const auto state = emuenv.kernel.obj_store.get<VideodecState>();
     std::lock_guard<std::mutex> lock(state->mutex);
     state->decoders.erase(decoder->handle);
+    state->sizes.erase(decoder->handle);
 
     return 0;
 }
@@ -617,3 +621,45 @@ EXPORT(int, sceVideodecTermLibrary) {
     emuenv.kernel.obj_store.erase<VideodecState>();
     return 0;
 }
+
+// Save states: decoders start over at the next key frame
+#include <modules/snapshot.h>
+#include <util/state_stream.h>
+
+namespace modules_snapshot::parts {
+
+void videodec_save(EmuEnvState &emuenv, state::Writer &out) {
+    auto *state = emuenv.kernel.obj_store.find<VideodecState>();
+    out.b(state != nullptr);
+    if (!state)
+        return;
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    out.u32(static_cast<uint32_t>(state->sizes.size()));
+    for (const auto &[handle, size] : state->sizes) {
+        out.i32(handle);
+        out.u32(size.first);
+        out.u32(size.second);
+    }
+}
+
+bool videodec_load(EmuEnvState &emuenv, state::Reader &in) {
+    if (!in.b())
+        return in.ok();
+    if (!emuenv.kernel.obj_store.find<VideodecState>())
+        emuenv.kernel.obj_store.create<VideodecState>();
+    auto *state = emuenv.kernel.obj_store.find<VideodecState>();
+    const std::lock_guard<std::mutex> lock(state->mutex);
+    state->decoders.clear();
+    state->sizes.clear();
+    const uint32_t count = static_cast<uint32_t>(in.count(12));
+    for (uint32_t i = 0; i < count && in.ok(); i++) {
+        const SceUID handle = in.i32();
+        const uint32_t width = in.u32();
+        const uint32_t height = in.u32();
+        state->decoders[handle] = std::make_shared<H264DecoderState>(width, height);
+        state->sizes[handle] = { width, height };
+    }
+    return in.ok();
+}
+
+} // namespace modules_snapshot::parts

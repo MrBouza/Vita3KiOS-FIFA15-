@@ -23,6 +23,7 @@
 
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -80,6 +81,13 @@ struct GxmState {
     std::unordered_map<SceGxmContext *, Address> deferred_contexts;
     std::unordered_map<SceGxmRenderTarget *, Address> render_targets;
 
+    // Save states: what the GXM objects that live in guest memory were made with, so their host
+    // parts can be made again when a state is restored
+    std::map<Address, SceGxmRenderTargetParams> render_target_params;
+    std::map<Address, SceUID> context_creators;
+    std::set<Address> shader_patchers;
+    std::set<Address> mask_programs;
+
     void deinit() {
         if (display_host_thread.joinable())
             display_host_thread.join();
@@ -101,5 +109,9 @@ struct GxmState {
         last_immediate_context = 0;
         deferred_contexts.clear();
         render_targets.clear();
+        render_target_params.clear();
+        context_creators.clear();
+        shader_patchers.clear();
+        mask_programs.clear();
     }
 };

@@ -157,6 +157,9 @@ struct GameSettingsView: View {
                     load()
                     model.reload()
                 }
+                if app.category != "3ds" && SaveStates.hasAny(app.titleId) {
+                    SaveStatesSection(app: app)
+                }
                 settingsSection
                 contentSection
                 patchesSection

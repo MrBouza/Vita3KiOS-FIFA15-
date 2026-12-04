@@ -604,7 +604,10 @@ int main(int argc, char *argv[]) {
         const bool mapping_was_on = v3k_game_uses_memory_mapping(title_id.c_str());
         const bool async_was_on = v3k_game_uses_async_shaders(title_id.c_str());
         LOG_INFO("{}", ios::game_audio_started());
-        const int result = sdl_frontend::run(*emuenv, session_controller, AppLaunchRequest{ .app_path = title_id }, hooks);
+        const std::string restore_state = ios::take_pending_restore();
+        if (!restore_state.empty())
+            LOG_INFO("Launching {} from the save state {}", title_id, restore_state);
+        const int result = sdl_frontend::run(*emuenv, session_controller, AppLaunchRequest{ .app_path = title_id, .restore_state_path = restore_state }, hooks);
         ios::game_audio_ended();
         session_over = true;
         watchdog.join();
@@ -625,6 +628,8 @@ int main(int argc, char *argv[]) {
         if (const std::size_t released = trim_ios_jit_code_cache_pool())
             LOG_INFO("JIT: gave {} MiB of code cache memory back to iOS after the game", released / (1024 * 1024));
 #endif
+        if (!session_controller.last_restore_error.empty())
+            v3k_set_session_message(("The save state couldn't be loaded: " + session_controller.last_restore_error).c_str());
         if (gpu_errors >= renderer::vulkan::PERSISTENT_DEVICE_LOST_ERRORS) {
             // GPU memory mapping lets shaders read game memory directly, which is the usual way a
             // Vita game can fault the GPU: turn it off for this game and say so

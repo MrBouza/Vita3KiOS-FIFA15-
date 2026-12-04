@@ -25,6 +25,7 @@
 #include <util/align.h>
 
 #include <util/log.h>
+#include <util/state_stream.h>
 
 #include <algorithm>
 #include <cassert>
@@ -93,6 +94,25 @@ ThreadState::ThreadState(SceUID id, KernelState &kernel, MemState &mem, CPUState
         assert(kernel.tls_psize <= kernel.tls_msize);
         memcpy(user_tls_ptr.get(mem), kernel.tls_address.get(mem), kernel.tls_psize);
     }
+}
+
+ThreadState::ThreadState(RestoreTag, SceUID id, KernelState &kernel, MemState &mem, CPUStatePtr cpu, const std::string &name, Address entry_point, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr, Address stack_address, Address tls_address)
+    : id(id)
+    , name(name)
+    , entry_point(entry_point)
+    , attr(attr)
+    , stack_size(stack_size)
+    , stack(stack_address, [&mem](Address address) { free(mem, address); })
+    , tls(tls_address, [&mem](Address address) { free(mem, address); })
+    , cpu(std::move(cpu))
+    , init_priority(init_priority)
+    , init_affinity_mask(affinity_mask)
+    , kernel(kernel)
+    , mem(mem)
+    , priority(init_priority)
+    , affinity_mask(affinity_mask) {
+    // The stack and the TLS already hold what the thread left in them
+    write_tpidruro(*this->cpu, tls_address + KERNEL_TLS_SIZE);
 }
 
 int ThreadState::start(SceSize arglen, const Ptr<void> argp, bool run_entry_callback) {
@@ -226,6 +246,13 @@ std::optional<uint32_t> ThreadState::run_guest(std::unique_lock<std::mutex> &loc
     // Guest code runs with this CPU as the current CPU state, and a nested call puts the outer one
     // back when it returns
     const CurrentCpuState current_cpu(*cpu);
+    // The level, for save states (with mutex held on the way in and out)
+    struct DepthScope {
+        int &depth;
+        explicit DepthScope(int &depth)
+            : depth(depth) { ++depth; }
+        ~DepthScope() { --depth; }
+    } depth_scope(guest_depth);
     while (true) {
         // Park until the thread runs: dormant between starts, or busy elsewhere for a call that
         // another host thread makes
@@ -250,25 +277,52 @@ std::optional<uint32_t> ThreadState::run_guest(std::unique_lock<std::mutex> &loc
             while (!exiting()) {
                 // The guest sees the debugger's hold and a ForVM suspend as SUSPENDED, not a pause
                 const bool shown = holds.debugger || holds.vm > 0;
-                if (!shown && !holds.pause)
+                // While a snapshot settles, a pause doesn't hold a callback: it goes back to the wait
+                // or the level it was called from, where the thread can be saved
+                const bool paused = holds.pause && !(snapshot_hold && guest_depth > 1);
+                if (!shown && !paused && !snapshot_holds_gate())
                     break;
                 const ThreadStatus held_status = shown ? ThreadStatus::suspended : ThreadStatus::running;
                 if (status != held_status)
                     update_status(held_status);
+                held_for_snapshot = !shown && guest_depth == 1;
                 cv.wait(lock);
             }
+            held_for_snapshot = false;
             if (status != ThreadStatus::running)
                 update_status(ThreadStatus::running);
             if (exiting())
                 return std::nullopt;
+
+            // A restored thread first makes the kernel call it was saved in
+            if (resume) {
+                std::function<void(ThreadState &)> call = std::move(resume);
+                resume = nullptr;
+                lock.unlock();
+                call(*this);
+                clear_exclusive(*cpu);
+                lock.lock();
+                after_kernel_call = true;
+                continue;
+            }
 
             const bool stepped = std::exchange(step_requested, false);
             lock.unlock();
             const CPUStop stop = stepped ? ::step(*cpu) : ::run(*cpu);
             after_kernel_call = stop.kernel_call;
             if (stop.kernel_call) {
+                // Which call the thread is in, for save states. A callback inside it makes calls of
+                // its own, then puts the outer one back.
+                lock.lock();
+                const uint32_t outer_nid = std::exchange(kernel_call_nid, stop.nid);
+                const int outer_depth = std::exchange(kernel_call_depth, guest_depth);
+                lock.unlock();
                 kernel.call_import(*cpu, stop.nid, id);
                 clear_exclusive(*cpu);
+                lock.lock();
+                kernel_call_nid = outer_nid;
+                kernel_call_depth = outer_depth;
+                lock.unlock();
             }
             if (cpu->abort_pending.exchange(false))
                 dispatch_abort();
@@ -429,7 +483,9 @@ ThreadState::HostWait::HostWait(ThreadState &thread)
 }
 
 ThreadState::HostWait::~HostWait() {
-    const std::lock_guard<std::mutex> lock(thread.mutex);
+    std::unique_lock<std::mutex> lock(thread.mutex);
+    // A frozen thread stays in the host call: a state taken now makes it again
+    thread.cv.wait(lock, [&] { return !thread.snapshot_freeze || thread.exiting(); });
     thread.update_status(ThreadStatus::running);
 }
 
@@ -457,10 +513,20 @@ WaitResult ThreadState::wait(WaitTarget target, Deadline deadline) {
     wait_target = target;
     update_status(ThreadStatus::waiting);
     bool satisfied = true;
-    if (deadline == Deadline::max())
-        cv.wait(lock, woken);
-    else
-        satisfied = cv.wait_until(lock, deadline, woken);
+    // A snapshot keeps a wait nobody woke waiting, its deadline included, and a frozen thread keeps
+    // waiting even once woken: what it did next wouldn't be in the state
+    while (!exiting()) {
+        if (woken() && !snapshot_freeze)
+            break;
+        if (snapshot_hold || snapshot_freeze || deadline == Deadline::max()) {
+            cv.wait(lock);
+            continue;
+        }
+        if (cv.wait_until(lock, deadline) == std::cv_status::timeout && !woken() && !snapshot_hold && !snapshot_freeze) {
+            satisfied = false;
+            break;
+        }
+    }
     // A thread something holds goes on to its gate, which keeps it from its callbacks and its code
     update_status(ThreadStatus::running);
     const bool callbacks_due = callback_ends_wait();
@@ -486,6 +552,7 @@ WaitResult ThreadState::run_callbacks() {
 void ThreadState::wake() {
     const std::lock_guard<std::mutex> lock(mutex);
     wake_pending = true;
+    ++wake_count;
     cv.notify_all();
 }
 
@@ -537,6 +604,7 @@ SceUInt32 ThreadState::process_callbacks() {
 void ThreadState::add_notified_callback() {
     const std::lock_guard<std::mutex> lock(mutex);
     ++notified_callbacks;
+    ++wake_count;
     cv.notify_all();
 }
 
@@ -675,4 +743,203 @@ void ThreadState::wait_until_not_running() {
 bool ThreadState::stopped_at_breakpoint() const {
     const std::lock_guard<std::mutex> lock(mutex);
     return holds.debugger && status == ThreadStatus::suspended && hit_breakpoint(*cpu);
+}
+
+// Save states
+
+void ThreadState::set_snapshot_hold(bool hold, bool freeze) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    snapshot_hold = hold;
+    snapshot_freeze = freeze;
+    // Guest code stops at once while running, like for a pause
+    if ((hold || freeze) && status == ThreadStatus::running)
+        stop(*cpu);
+    if (!hold && !freeze)
+        parked_at_boundary = false;
+    cv.notify_all();
+}
+
+ThreadState::SnapshotPoint ThreadState::snapshot_point() const {
+    const std::lock_guard<std::mutex> lock(mutex);
+    SnapshotPoint point;
+    point.status = status;
+    point.wakes = wake_count;
+    switch (status) {
+    case ThreadStatus::dormant:
+    case ThreadStatus::deleted:
+        point.settled = true;
+        return point;
+    case ThreadStatus::suspended:
+        // The debugger or a ForVM suspend holds it, wherever that is
+        return point;
+    case ThreadStatus::running:
+        if (parked_at_boundary && kernel_call_depth == 1 && guest_depth == 1) {
+            point.settled = true;
+            point.in_kernel_call = true;
+            point.kernel_call_nid = kernel_call_nid;
+            point.at_boundary = true;
+            point.boundary_result = boundary_result;
+            return point;
+        }
+        // Held before its guest code, at its own level and in no kernel call
+        point.settled = held_for_snapshot && guest_depth == 1 && kernel_call_depth == 0 && !resume;
+        return point;
+    case ThreadStatus::waiting:
+        // Blocked in a kernel call made from its own level, by a wait nobody woke yet, or in a host
+        // wait (the call is made again on restore)
+        if (guest_depth != 1 || kernel_call_depth != 1)
+            return point;
+        if (wait_target.type != 0 && (wake_pending || callback_ends_wait() || exiting()))
+            return point;
+        point.settled = true;
+        point.in_kernel_call = true;
+        point.kernel_call_nid = kernel_call_nid;
+        point.wait = wait_target;
+        return point;
+    }
+    return point;
+}
+
+void ThreadState::park_for_snapshot(uint32_t result) {
+    std::unique_lock<std::mutex> lock(mutex);
+    if (!kernel.snapshot_boundary_armed.load())
+        return;
+    parked_at_boundary = true;
+    boundary_result = result;
+    kernel.snapshot_boundary_parked.fetch_add(1);
+    // Until the snapshot ends (set_snapshot_hold(false, false) clears it) or the thread ends
+    cv.wait(lock, [&] { return !parked_at_boundary || exiting(); });
+    parked_at_boundary = false;
+}
+
+void ThreadState::set_resume(std::function<void(ThreadState &)> call) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    resume = std::move(call);
+}
+
+ThreadState::SnapshotIdentity ThreadState::read_snapshot_identity(state::Reader &in) {
+    SnapshotIdentity identity;
+    identity.id = in.i32();
+    identity.name = in.str();
+    identity.entry_point = in.u32();
+    identity.attr = in.u32();
+    identity.stack_size = in.i32();
+    identity.stack_address = in.u32();
+    identity.tls_address = in.u32();
+    identity.init_priority = in.i32();
+    identity.init_affinity_mask = in.i32();
+    return identity;
+}
+
+void ThreadState::save_snapshot(state::Writer &out) const {
+    const SnapshotPoint point = snapshot_point();
+    const std::lock_guard<std::mutex> lock(mutex);
+    // Identity
+    out.i32(id);
+    out.str(name);
+    out.u32(entry_point);
+    out.u32(attr);
+    out.i32(stack_size);
+    out.u32(stack.get());
+    out.u32(tls.get());
+    out.i32(init_priority);
+    out.i32(init_affinity_mask);
+    // State
+    out.u32(std::to_underlying(status));
+    out.i32(priority);
+    out.i32(affinity_mask);
+    out.u32(returned_value);
+    out.b(signal_pending);
+    out.u64(last_vblank_waited);
+    out.u32(notified_callbacks);
+    // Registers
+    const CPUContext context = save_context(*cpu);
+    for (const uint32_t reg : context.cpu_registers)
+        out.u32(reg);
+    for (const float reg : context.fpu_registers)
+        out.f32(reg);
+    out.u32(context.cpsr);
+    out.u32(context.fpscr);
+    out.u32(read_tpidruro(*cpu));
+    out.u32(read_tpidrurw(*cpu));
+    // Where it stopped
+    out.b(point.in_kernel_call);
+    out.u32(point.kernel_call_nid);
+    out.u32(point.wait.type);
+    out.i32(point.wait.id);
+    out.b(point.wait.callbacks);
+    out.b(point.at_boundary);
+    out.u32(point.boundary_result);
+    // The callbacks it created, in creation order
+    std::vector<SceUID> callback_ids;
+    for (const auto &weak_cb : callbacks) {
+        if (const CallbackPtr cb = weak_cb.lock())
+            callback_ids.push_back(cb->uid);
+    }
+    out.u32(static_cast<uint32_t>(callback_ids.size()));
+    for (const SceUID uid : callback_ids)
+        out.i32(uid);
+}
+
+bool ThreadState::load_snapshot(state::Reader &in, const std::function<void(ThreadState &, const SnapshotPoint &)> &resume_call) {
+    const uint32_t saved_status = in.u32();
+    const int saved_priority = in.i32();
+    const SceInt32 saved_affinity = in.i32();
+    const uint32_t saved_returned_value = in.u32();
+    const bool saved_signal_pending = in.b();
+    const uint64_t saved_last_vblank = in.u64();
+    const uint32_t saved_notified_callbacks = in.u32();
+    CPUContext context;
+    for (uint32_t &reg : context.cpu_registers)
+        reg = in.u32();
+    for (float &reg : context.fpu_registers)
+        reg = in.f32();
+    context.cpsr = in.u32();
+    context.fpscr = in.u32();
+    const uint32_t tpidruro = in.u32();
+    const uint32_t tpidrurw = in.u32();
+    SnapshotPoint point;
+    point.in_kernel_call = in.b();
+    point.kernel_call_nid = in.u32();
+    point.wait.type = in.u32();
+    point.wait.id = in.i32();
+    point.wait.callbacks = in.b();
+    point.at_boundary = in.b();
+    point.boundary_result = in.u32();
+    const uint32_t callback_count = static_cast<uint32_t>(in.count(sizeof(SceUID)));
+    for (uint32_t i = 0; i < callback_count; i++)
+        static_cast<void>(in.i32()); // the kernel adds the callbacks themselves
+    if (!in.ok())
+        return false;
+
+    ThreadStatus restored_status;
+    switch (static_cast<ThreadStatus>(saved_status)) {
+    case ThreadStatus::dormant:
+        restored_status = ThreadStatus::dormant;
+        break;
+    case ThreadStatus::running:
+    case ThreadStatus::waiting:
+        restored_status = ThreadStatus::running;
+        break;
+    default:
+        in.fail(fmt::format("thread {} was saved in status {}", id, saved_status));
+        return false;
+    }
+
+    const std::lock_guard<std::mutex> lock(mutex);
+    load_context(*cpu, context);
+    write_tpidruro(*cpu, tpidruro);
+    write_tpidrurw(*cpu, tpidrurw);
+    priority = saved_priority;
+    affinity_mask = saved_affinity;
+    returned_value = saved_returned_value;
+    signal_pending = saved_signal_pending;
+    last_vblank_waited = saved_last_vblank;
+    notified_callbacks = saved_notified_callbacks;
+    // Held until the whole state is back
+    snapshot_hold = true;
+    if (restored_status == ThreadStatus::running && point.in_kernel_call)
+        resume = [resume_call, point](ThreadState &thread) { resume_call(thread, point); };
+    update_status(restored_status);
+    return true;
 }
