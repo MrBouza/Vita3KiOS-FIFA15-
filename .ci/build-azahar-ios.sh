@@ -6,7 +6,7 @@
 set -euo pipefail
 
 AZAHAR_REPO="https://github.com/azahar-emu/azahar.git"
-AZAHAR_COMMIT="fd4c9abd98345dbefff9cef07aadaf61ee1f683d"
+AZAHAR_COMMIT="b354888d38e94d3d0df487ffa8be5759b1741ff4"
 
 output_dir="${1:-artifacts}"
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
