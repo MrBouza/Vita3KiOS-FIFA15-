@@ -15,7 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-// The MetalFX screen filter (Apple's spatial upscaler). Built with ARC.
+// The MetalFX screen filter (Apple's spatial upscaler). The Metal calls are in metalfx_metal.mm.
 //
 // Order of the GPU work for one frame, on two queues:
 //   Vulkan (MoltenVK's queue): copy the frame into `input`, signal the timeline semaphore to N
@@ -25,8 +25,9 @@
 // committing Metal work right after a vkQueueSubmit would not put it after that submit: the shared
 // event behind the timeline semaphore orders it on the GPU instead.
 
-#import <Metal/Metal.h>
-#import <MetalFX/MetalFX.h>
+#ifdef __APPLE__
+
+#include "metalfx_metal.h"
 
 #include "renderer/display_layout.h"
 #include "renderer/vulkan/device_lost.h"
@@ -43,87 +44,24 @@
 
 namespace renderer::vulkan {
 
-struct MetalFXObjects {
-    id<MTLDevice> device;
-    id<MTLCommandQueue> queue;
-    id<MTLFXSpatialScaler> scaler;
-    id<MTLTexture> input;
-    id<MTLTexture> output;
-    id<MTLSharedEvent> event;
-    vk::Semaphore timeline;
-    uint64_t value = 0;
-};
-
-namespace {
-
-PFN_vkExportMetalObjectsEXT export_function(vk::Device device) {
-    return reinterpret_cast<PFN_vkExportMetalObjectsEXT>(
-        VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr(static_cast<VkDevice>(device), "vkExportMetalObjectsEXT"));
-}
-
-id<MTLTexture> metal_texture(vk::Device device, vk::Image image) {
-    const auto exporter = export_function(device);
-    if (!exporter)
-        return nil;
-    VkExportMetalTextureInfoEXT texture_info{
-        .sType = VK_STRUCTURE_TYPE_EXPORT_METAL_TEXTURE_INFO_EXT,
-        .pNext = nullptr,
-        .image = static_cast<VkImage>(image),
-        .imageView = VK_NULL_HANDLE,
-        .bufferView = VK_NULL_HANDLE,
-        .plane = VK_IMAGE_ASPECT_PLANE_0_BIT,
-        .mtlTexture = nil,
-    };
-    VkExportMetalObjectsInfoEXT info{
-        .sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT,
-        .pNext = &texture_info,
-    };
-    exporter(static_cast<VkDevice>(device), &info);
-    return texture_info.mtlTexture;
-}
-
-bool metalfx_available() {
-    if (@available(iOS 16.0, macOS 13.0, *)) {
-        return NSClassFromString(@"MTLFXSpatialScalerDescriptor") != nil;
-    }
-    return false;
-}
-
-} // namespace
-
 bool MetalFXScreenFilter::supported(ScreenRenderer &screen_renderer) {
-    if (!screen_renderer.state.support_metal_objects || !metalfx_available())
-        return false;
-    if (@available(iOS 16.0, macOS 13.0, *)) {
-        id<MTLDevice> device = MTLCreateSystemDefaultDevice();
-        if (!device)
-            return false;
-        if ([MTLFXSpatialScalerDescriptor respondsToSelector:@selector(supportsDevice:)])
-            return [MTLFXSpatialScalerDescriptor supportsDevice:device];
-        return true;
-    }
-    return false;
+    return screen_renderer.state.support_metal_objects && metalfx::available();
 }
 
 MetalFXScreenFilter::MetalFXScreenFilter(ScreenRenderer &screen_renderer)
-    : ScreenFilter(screen_renderer)
-    , mtl(std::make_unique<MetalFXObjects>()) {}
+    : ScreenFilter(screen_renderer) {}
 
 MetalFXScreenFilter::~MetalFXScreenFilter() {
     vk::Device device = screen.state.device;
     tolerate_device_lost("a GPU idle wait", [&] { device.waitIdle(); });
     // the Metal queue too
-    if (mtl->queue) {
-        id<MTLCommandBuffer> last = [mtl->queue commandBuffer];
-        [last commit];
-        [last waitUntilCompleted];
-    }
+    metalfx::destroy(mtl);
     input.destroy();
     output.destroy();
     if (!after_buffers.empty())
         device.freeCommandBuffers(screen.state.general_command_pool, after_buffers);
-    if (mtl->timeline)
-        device.destroy(mtl->timeline);
+    if (timeline)
+        device.destroy(timeline);
     if (copy_pipeline)
         device.destroy(copy_pipeline);
     if (pipeline_layout)
@@ -142,9 +80,8 @@ void MetalFXScreenFilter::init() {
     vk::Device device = screen.state.device;
 
     copy_shader = vkutil::load_shader(device, screen.state.static_assets / "shaders-builtin/vulkan/fg_prepare.comp.spv");
-    const auto exporter = export_function(device);
-    if (!copy_shader || !exporter) {
-        LOG_ERROR("MetalFX: {} missing, the picture is shown without upscaling", !copy_shader ? "the copy shader is" : "vkExportMetalObjectsEXT is");
+    if (!copy_shader) {
+        LOG_ERROR("MetalFX: the copy shader is missing, the picture is shown without upscaling");
         return;
     }
 
@@ -215,29 +152,13 @@ void MetalFXScreenFilter::init() {
         .exportObjectType = VK_EXPORT_METAL_OBJECT_TYPE_METAL_SHARED_EVENT_BIT_EXT,
     };
     type_info.pNext = &export_event;
-    mtl->timeline = device.createSemaphore(vk::SemaphoreCreateInfo{ .pNext = &type_info });
-    VkExportMetalSharedEventInfoEXT event_info{
-        .sType = VK_STRUCTURE_TYPE_EXPORT_METAL_SHARED_EVENT_INFO_EXT,
-        .pNext = nullptr,
-        .semaphore = static_cast<VkSemaphore>(mtl->timeline),
-        .event = VK_NULL_HANDLE,
-        .mtlSharedEvent = nil,
-    };
-    VkExportMetalDeviceInfoEXT device_info{
-        .sType = VK_STRUCTURE_TYPE_EXPORT_METAL_DEVICE_INFO_EXT,
-        .pNext = &event_info,
-        .mtlDevice = nil,
-    };
-    VkExportMetalObjectsInfoEXT objects{ .sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT, .pNext = &device_info };
-    exporter(static_cast<VkDevice>(device), &objects);
-    mtl->device = device_info.mtlDevice;
-    mtl->event = event_info.mtlSharedEvent;
-    if (!mtl->device || !mtl->event) {
-        LOG_ERROR("MetalFX: MoltenVK gave no {}, the picture is shown without upscaling", !mtl->device ? "Metal device" : "shared event for the timeline semaphore");
+    timeline = device.createSemaphore(vk::SemaphoreCreateInfo{ .pNext = &type_info });
+    const char *error = "";
+    mtl = metalfx::create(static_cast<VkDevice>(device), VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr, static_cast<VkSemaphore>(timeline), &error);
+    if (!mtl) {
+        LOG_ERROR("MetalFX: {}, the picture is shown without upscaling", error);
         return;
     }
-    mtl->queue = [mtl->device newCommandQueue];
-    mtl->queue.label = @"Hinoki MetalFX";
 
     usable = true;
     on_resize();
@@ -274,39 +195,18 @@ void MetalFXScreenFilter::on_resize() {
     output = vkutil::Image(output_size.width, output_size.height, vk::Format::eR8G8B8A8Unorm);
     output.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eColorAttachment,
         vkutil::default_comp_mapping, vk::ImageCreateFlags(), &export_texture);
-    mtl->output = metal_texture(screen.state.device, output.image);
+    output_exported = metalfx::set_output(mtl, static_cast<VkImage>(output.image));
     // the scaler is made for a size: again with the next frame
-    mtl->scaler = nil;
     input_width = input_height = 0;
 }
 
 bool MetalFXScreenFilter::make_scaler() {
-    if (@available(iOS 16.0, macOS 13.0, *)) {
-        MTLFXSpatialScalerDescriptor *descriptor = [MTLFXSpatialScalerDescriptor new];
-        descriptor.inputWidth = input_width;
-        descriptor.inputHeight = input_height;
-        descriptor.outputWidth = output_size.width;
-        descriptor.outputHeight = output_size.height;
-        descriptor.colorTextureFormat = MTLPixelFormatRGBA8Unorm;
-        descriptor.outputTextureFormat = MTLPixelFormatRGBA8Unorm;
-        descriptor.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
-        mtl->scaler = [descriptor newSpatialScalerWithDevice:mtl->device];
-        if (!mtl->scaler) {
-            LOG_WARN("MetalFX: no scaler for {}x{} -> {}x{}", input_width, input_height, output_size.width, output_size.height);
-            return false;
-        }
-        // the textures must allow what the scaler does with them
-        if (!mtl->input || !mtl->output
-            || (mtl->input.usage & mtl->scaler.colorTextureUsage) != mtl->scaler.colorTextureUsage
-            || (mtl->output.usage & mtl->scaler.outputTextureUsage) != mtl->scaler.outputTextureUsage) {
-            LOG_WARN("MetalFX: the textures can't be used by the scaler");
-            mtl->scaler = nil;
-            return false;
-        }
-        LOG_INFO("MetalFX: {}x{} -> {}x{}", input_width, input_height, output_size.width, output_size.height);
-        return true;
+    if (!metalfx::make_scaler(mtl, input_width, input_height, output_size.width, output_size.height)) {
+        LOG_WARN("MetalFX: no scaler for {}x{} -> {}x{}, shown without upscaling", input_width, input_height, output_size.width, output_size.height);
+        return false;
     }
-    return false;
+    LOG_INFO("MetalFX: {}x{} -> {}x{}", input_width, input_height, output_size.width, output_size.height);
+    return true;
 }
 
 void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::ImageLayout src_layout, const Viewport &viewport) {
@@ -315,7 +215,7 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
     vk::Device device = screen.state.device;
     const uint32_t idx = screen.swapchain_image_idx;
     vk::CommandBuffer cmd = screen.current_cmd_buffer;
-    if (!usable || !mtl->output || viewport.width == 0 || viewport.height == 0)
+    if (!usable || !output_exported || viewport.width == 0 || viewport.height == 0)
         return;
 
     // the frame's own copy, at its size
@@ -331,9 +231,8 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
         input.destroy();
         input = vkutil::Image(input_width, input_height, vk::Format::eR8G8B8A8Unorm);
         input.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled, vkutil::default_comp_mapping, vk::ImageCreateFlags(), &export_texture);
-        mtl->input = metal_texture(device, input.image);
-        mtl->scaler = nil;
-        make_scaler();
+        if (metalfx::set_input(mtl, static_cast<VkImage>(input.image)))
+            make_scaler();
         input.transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
         output.transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
     }
@@ -369,42 +268,32 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
     };
     cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eAllCommands, vk::DependencyFlags(), written, {}, {});
 
-    const bool scale = mtl->scaler != nil;
+    const bool scale = metalfx::has_scaler(mtl);
     vkutil::Image &shown = scale ? output : input;
     if (scale) {
         // hand the copy over: Vulkan signals the event, MetalFX waits for it and signals the next value
         cmd.end();
-        const uint64_t ready = ++mtl->value;
-        const uint64_t scaled = ++mtl->value;
+        const uint64_t ready = ++timeline_value;
+        const uint64_t scaled = ++timeline_value;
         const uint64_t wait_value = 0;
         vk::TimelineSemaphoreSubmitInfo timeline{};
         timeline.setSignalSemaphoreValues(ready);
         timeline.setWaitSemaphoreValues(wait_value);
         vk::SubmitInfo submit{ .pNext = &timeline };
         submit.setCommandBuffers(cmd);
-        submit.setSignalSemaphores(mtl->timeline);
+        submit.setSignalSemaphores(timeline);
         {
             std::lock_guard<std::mutex> lock(screen.state.queue_mutex);
             tolerate_device_lost("the MetalFX hand-over", [&] { screen.state.general_queue.submit(submit); });
         }
-        @autoreleasepool {
-            id<MTLCommandBuffer> metal_cmd = [mtl->queue commandBuffer];
-            [metal_cmd encodeWaitForEvent:mtl->event value:ready];
-            mtl->scaler.inputContentWidth = input_width;
-            mtl->scaler.inputContentHeight = input_height;
-            mtl->scaler.colorTexture = mtl->input;
-            mtl->scaler.outputTexture = mtl->output;
-            [mtl->scaler encodeToCommandBuffer:metal_cmd];
-            [metal_cmd encodeSignalEvent:mtl->event value:scaled];
-            [metal_cmd commit];
-        }
+        metalfx::encode(mtl, ready, scaled, input_width, input_height);
         // the rest of the frame (the blit, the overlays) in a command buffer of its own, whose submit
         // waits for MetalFX
         cmd = after_buffers[idx];
         cmd.reset();
         cmd.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
         screen.current_cmd_buffer = cmd;
-        screen.extra_wait_semaphore = mtl->timeline;
+        screen.extra_wait_semaphore = timeline;
         screen.extra_wait_value = scaled;
     }
 
@@ -445,3 +334,5 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
 }
 
 } // namespace renderer::vulkan
+
+#endif

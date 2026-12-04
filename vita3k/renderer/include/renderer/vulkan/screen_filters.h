@@ -251,10 +251,15 @@ public:
 // Apple's MetalFX spatial upscaler (iOS 16+), run on the Metal queue behind MoltenVK's: the frame is
 // copied to an image of its own, MetalFX scales it into another, which is blitted to the screen.
 // Needs VK_EXT_metal_objects; without it (or MetalFX) set_filter falls back to FSR
-struct MetalFXObjects;
+namespace metalfx {
+struct Context;
+}
 class MetalFXScreenFilter : public ScreenFilter {
 private:
-    std::unique_ptr<MetalFXObjects> mtl;
+    metalfx::Context *mtl = nullptr;
+    vk::Semaphore timeline;
+    uint64_t timeline_value = 0;
+    bool output_exported = false;
     vkutil::Image input;
     vkutil::Image output;
     // the commands after the MetalFX pass, one per swapchain image
