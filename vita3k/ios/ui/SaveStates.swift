@@ -77,7 +77,7 @@ enum SaveStates {
             let ok = v3k_savestate_save(file, buildName, &message)
             var error: String?
             if !ok {
-                error = message.map { String(cString: $0) } ?? L("The state couldn't be saved.")
+                error = message.map { L(String(cString: $0)) } ?? L("The state couldn't be saved.")
             }
             if let message { v3k_free_string(message) }
             DispatchQueue.main.async { done(error) }

@@ -63,6 +63,8 @@ void sharedfb_save(EmuEnvState &emuenv, state::Writer &out);
 bool sharedfb_load(EmuEnvState &emuenv, state::Reader &in);
 void mjpeg_save(EmuEnvState &emuenv, state::Writer &out);
 bool mjpeg_load(EmuEnvState &emuenv, state::Reader &in);
+// After a load: netctl's ad hoc thread, when the game had initialised netctl
+void netctl_restart(EmuEnvState &emuenv, int thread_id);
 // Whether a video player is open (they can't be saved yet)
 bool avplayer_in_use(EmuEnvState &emuenv);
 } // namespace parts

@@ -135,7 +135,13 @@ final class PerformanceHUDView: UIView {
             let seconds = now.timeIntervalSince(generatedAt)
             if v3k_frame_generation_enabled(), count >= generatedCount, seconds > 0 {
                 let perSecond = Int((Double(count - generatedCount) / seconds).rounded())
-                if perSecond > 0 { line("+\(perSecond) generated", color: .systemTeal) }
+                // Always a line while it's on, so the overlay keeps its size: "waiting" when the game's
+                // pace isn't one it makes frames for (a menu at 60, a loading screen)
+                if perSecond > 0 {
+                    line("+\(perSecond) generated", color: .systemTeal)
+                } else {
+                    line(L("Frame generation: waiting"), color: UIColor.systemTeal.withAlphaComponent(0.55))
+                }
             }
             generatedCount = count
             generatedAt = now

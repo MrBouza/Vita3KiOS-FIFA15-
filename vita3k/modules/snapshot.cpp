@@ -179,6 +179,8 @@ bool load_net(EmuEnvState &emuenv, state::Reader &in) {
     emuenv.netctl.inited = in.b();
     for (auto &callback : emuenv.netctl.callbacks)
         in.pod(callback);
+    if (in.ok() && emuenv.netctl.inited)
+        parts::netctl_restart(emuenv, emuenv.main_thread_id);
     return in.ok();
 }
 
@@ -193,7 +195,9 @@ bool modules_ready(EmuEnvState &emuenv, std::string &why) {
         why = "the game has a network connection open";
         return false;
     }
-    if (emuenv.netctl.adhocThread.joinable()) {
+    // sceNetCtlInit starts the ad hoc thread in every game that uses netctl; it only matters once a
+    // session was started (it then waits on nothing and has peers)
+    if (emuenv.netctl.adhocCondVarReady || emuenv.netctl.adhocState != SCE_NET_CTL_STATE_DISCONNECTED) {
         why = "the game is in an ad hoc session";
         return false;
     }

@@ -696,7 +696,7 @@ void ScreenRenderer::swap_window() {
     std::array<vk::Semaphore, 2> wait_semaphores = { image_acquired_semaphores[current_frame], extra_wait_semaphore };
     std::array<vk::PipelineStageFlags, 2> dst_masks
         = { vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eTransfer,
-              vk::PipelineStageFlagBits::eTransfer | vk::PipelineStageFlagBits::eFragmentShader };
+              vk::PipelineStageFlagBits::eTransfer | vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eComputeShader };
     // (the first value is ignored: a binary semaphore)
     const std::array<uint64_t, 2> wait_values = { 0, extra_wait_value };
     const std::array<uint64_t, 1> signal_values = { 0 };
@@ -791,22 +791,37 @@ void ScreenRenderer::swap_window() {
     current_cmd_buffer = nullptr;
 }
 
-void ScreenRenderer::follow_thermal_filter(bool cool_down) {
+void ScreenRenderer::follow_thermal_filter(bool warm, bool hot) {
     if (!filter)
         return;
-    if (cool_down && filter_before_cooling.empty()) {
+    // How long the phone stays cool before the filter comes back: it moves between "nominal" and
+    // "fair" every few seconds, and the picture went sharp / soft / sharp with it
+    constexpr auto settle = std::chrono::seconds(45);
+    const auto now = std::chrono::steady_clock::now();
+    if (filter_before_cooling.empty()) {
         const std::string name{ filter->get_name() };
-        if (name == "FSR" || name == "MetalFX" || name == "Bicubic" || name == "FXAA" || name == "SMAA") {
+        const bool heavy = name == "FSR" || name == "Bicubic" || name == "FXAA" || name == "SMAA";
+        if ((heavy && warm) || (name == "MetalFX" && hot)) {
             LOG_INFO("The phone is warming up: screen filter {} -> Bilinear until it cools down", name);
             set_filter("Bilinear");
             filter_before_cooling = name;
+            cool_since = {};
         }
-    } else if (!cool_down && !filter_before_cooling.empty()) {
-        LOG_INFO("The phone has cooled down: screen filter back to {}", filter_before_cooling);
-        const std::string name = filter_before_cooling;
-        filter_before_cooling.clear();
-        set_filter(name);
+        return;
     }
+    const bool still_hot = filter_before_cooling == "MetalFX" ? hot : warm;
+    if (still_hot) {
+        cool_since = {};
+        return;
+    }
+    if (cool_since == std::chrono::steady_clock::time_point{})
+        cool_since = now;
+    if (now - cool_since < settle)
+        return;
+    LOG_INFO("The phone has cooled down: screen filter back to {}", filter_before_cooling);
+    const std::string name = filter_before_cooling;
+    filter_before_cooling.clear();
+    set_filter(name);
 }
 
 void ScreenRenderer::set_filter(const std::string_view &filter) {

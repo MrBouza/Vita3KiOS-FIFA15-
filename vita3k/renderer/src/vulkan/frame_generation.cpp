@@ -59,9 +59,13 @@ constexpr float motion_cost = 0.002f;
 // a match whose mean brightness difference is above the first is trusted less, above the second not at all
 constexpr float trust_from = 0.04f;
 constexpr float trust_until = 0.12f;
-// game frame times frame generation is for: about 45 down to about 17 FPS
+// game frame times frame generation is for: about 45 down to about 15 FPS
 constexpr double min_interval_ms = 22.0;
-constexpr double max_interval_ms = 60.0;
+constexpr double max_interval_ms = 66.0;
+// It turns on after this many game frames in that range in a row, and off only after this many out
+// of it: a single quick or slow frame no longer switches it (that showed as smooth / not smooth / smooth)
+constexpr int frames_to_start = 4;
+constexpr int frames_to_stop = 20;
 
 uint32_t blocks(uint32_t size) {
     return std::max(1u, (size + 3) / 4);
@@ -269,16 +273,36 @@ bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
         // a pause or a loading screen: the previous frame is too old to move from
         interval_ms = 0.0;
         history_valid = false;
+        active = false;
+        in_range_run = 0;
+        out_of_range_run = 0;
         return false;
     }
-    interval_ms = interval_ms == 0.0 ? dt : interval_ms * 0.85 + dt * 0.15;
+    // The average follows the game's pace, not its hitches: one long or short frame moves it little
+    const double sample = interval_ms == 0.0 ? dt : std::clamp(dt, interval_ms * 0.5, interval_ms * 2.0);
+    interval_ms = interval_ms == 0.0 ? dt : interval_ms * 0.9 + sample * 0.1;
     last_interval_ms = dt;
-    return interval_ms >= min_interval_ms && interval_ms <= max_interval_ms
-        && dt >= interval_ms * 0.5 && dt <= interval_ms * 1.6;
+
+    const bool pace_in_range = interval_ms >= min_interval_ms && interval_ms <= max_interval_ms;
+    if (pace_in_range) {
+        out_of_range_run = 0;
+        if (!active && ++in_range_run >= frames_to_start)
+            active = true;
+    } else {
+        in_range_run = 0;
+        if (active && ++out_of_range_run >= frames_to_stop)
+            active = false;
+    }
+    if (!active)
+        return false;
+    // Once on, every frame gets its in-between frame, hitches included (the motion search falls back
+    // to the newer frame where it isn't sure). Only a frame right after the last one is skipped: there
+    // is no time to show anything between them.
+    return dt >= interval_ms * 0.4;
 }
 
 std::chrono::nanoseconds FrameGenerator::half_interval() const {
-    const double half = std::clamp(interval_ms / 2.0 - 1.0, 0.0, 25.0);
+    const double half = std::clamp(interval_ms / 2.0 - 1.0, 0.0, max_interval_ms / 2.0);
     return std::chrono::nanoseconds(static_cast<int64_t>(half * 1'000'000.0));
 }
 

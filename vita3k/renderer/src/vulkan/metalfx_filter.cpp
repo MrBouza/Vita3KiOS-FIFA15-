@@ -59,6 +59,17 @@ MetalFXScreenFilter::~MetalFXScreenFilter() {
     metalfx::destroy(mtl);
     input.destroy();
     output.destroy();
+    sharpened.destroy();
+    if (rcas_pipeline)
+        device.destroy(rcas_pipeline);
+    if (rcas_layout)
+        device.destroy(rcas_layout);
+    if (rcas_pool)
+        device.destroy(rcas_pool);
+    if (rcas_set_layout)
+        device.destroy(rcas_set_layout);
+    if (rcas_shader)
+        device.destroy(rcas_shader);
     if (!after_buffers.empty())
         device.freeCommandBuffers(screen.state.general_command_pool, after_buffers);
     if (timeline)
@@ -161,8 +172,65 @@ void MetalFXScreenFilter::init() {
         return;
     }
 
+    init_sharpening();
     usable = true;
     on_resize();
+}
+
+namespace {
+// RCAS sharpness in stops (0 is the strongest): a little softer than FSR's 0.2, as MetalFX already
+// keeps edges cleaner than FSR's EASU and more would ring around text
+constexpr float metalfx_sharpening = 0.3f;
+
+struct RcasParams {
+    uint32_t offset[2];
+    float sharpening;
+};
+} // namespace
+
+void MetalFXScreenFilter::init_sharpening() {
+    vk::Device device = screen.state.device;
+    rcas_shader = vkutil::load_shader(device, screen.state.static_assets / "shaders-builtin/vulkan/fsr_filter_rcas.comp.spv");
+    if (!rcas_shader) {
+        LOG_WARN("MetalFX: the sharpening shader is missing, MetalFX is shown without it");
+        return;
+    }
+    // FSR's bindings: 1 the picture, 2 the image written, 3 the sampler
+    const std::array<vk::DescriptorSetLayoutBinding, 3> bindings{
+        vk::DescriptorSetLayoutBinding{ .binding = 1, .descriptorType = vk::DescriptorType::eSampledImage, .descriptorCount = 1, .stageFlags = vk::ShaderStageFlagBits::eCompute },
+        vk::DescriptorSetLayoutBinding{ .binding = 2, .descriptorType = vk::DescriptorType::eStorageImage, .descriptorCount = 1, .stageFlags = vk::ShaderStageFlagBits::eCompute },
+        vk::DescriptorSetLayoutBinding{ .binding = 3, .descriptorType = vk::DescriptorType::eSampler, .descriptorCount = 1, .stageFlags = vk::ShaderStageFlagBits::eCompute, .pImmutableSamplers = &sampler },
+    };
+    vk::DescriptorSetLayoutCreateInfo layout_info{};
+    layout_info.setBindings(bindings);
+    rcas_set_layout = device.createDescriptorSetLayout(layout_info);
+
+    const std::array<vk::DescriptorPoolSize, 3> pool_sizes{
+        vk::DescriptorPoolSize{ .type = vk::DescriptorType::eSampledImage, .descriptorCount = 1 },
+        vk::DescriptorPoolSize{ .type = vk::DescriptorType::eStorageImage, .descriptorCount = 1 },
+        vk::DescriptorPoolSize{ .type = vk::DescriptorType::eSampler, .descriptorCount = 1 },
+    };
+    vk::DescriptorPoolCreateInfo pool_info{ .maxSets = 1 };
+    pool_info.setPoolSizes(pool_sizes);
+    rcas_pool = device.createDescriptorPool(pool_info);
+    vk::DescriptorSetAllocateInfo alloc_info{ .descriptorPool = rcas_pool };
+    alloc_info.setSetLayouts(rcas_set_layout);
+    rcas_set = device.allocateDescriptorSets(alloc_info)[0];
+
+    const vk::PushConstantRange push{ .stageFlags = vk::ShaderStageFlagBits::eCompute, .offset = 0, .size = sizeof(RcasParams) };
+    vk::PipelineLayoutCreateInfo pipeline_layout_info{};
+    pipeline_layout_info.setSetLayouts(rcas_set_layout);
+    pipeline_layout_info.setPushConstantRanges(push);
+    rcas_layout = device.createPipelineLayout(pipeline_layout_info);
+    const auto pipeline = device.createComputePipeline(nullptr, vk::ComputePipelineCreateInfo{
+                                                                    .stage = { .stage = vk::ShaderStageFlagBits::eCompute, .module = rcas_shader, .pName = "main" },
+                                                                    .layout = rcas_layout,
+                                                                });
+    if (pipeline.result != vk::Result::eSuccess) {
+        LOG_WARN("MetalFX: the sharpening pipeline failed, MetalFX is shown without it");
+        return;
+    }
+    rcas_pipeline = pipeline.value;
 }
 
 void MetalFXScreenFilter::on_resize() {
@@ -197,6 +265,18 @@ void MetalFXScreenFilter::on_resize() {
     output.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eColorAttachment,
         vkutil::default_comp_mapping, vk::ImageCreateFlags(), &export_texture);
     output_exported = metalfx::set_output(mtl, static_cast<VkImage>(output.image));
+    sharpened.destroy();
+    if (rcas_pipeline) {
+        sharpened = vkutil::Image(output_size.width, output_size.height, vk::Format::eR8G8B8A8Unorm);
+        sharpened.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferSrc);
+        const vk::DescriptorImageInfo picture{ .imageView = output.view, .imageLayout = vk::ImageLayout::eGeneral };
+        const vk::DescriptorImageInfo written{ .imageView = sharpened.view, .imageLayout = vk::ImageLayout::eGeneral };
+        const std::array<vk::WriteDescriptorSet, 2> writes{
+            vk::WriteDescriptorSet{ .dstSet = rcas_set, .dstBinding = 1, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eSampledImage, .pImageInfo = &picture },
+            vk::WriteDescriptorSet{ .dstSet = rcas_set, .dstBinding = 2, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eStorageImage, .pImageInfo = &written },
+        };
+        screen.state.device.updateDescriptorSets(writes, {});
+    }
     // the scaler is made for a size: again with the next frame
     input_width = input_height = 0;
 }
@@ -270,7 +350,8 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
     cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eAllCommands, vk::DependencyFlags(), written, {}, {});
 
     const bool scale = metalfx::has_scaler(mtl);
-    vkutil::Image &shown = scale ? output : input;
+    const bool sharpen = scale && rcas_pipeline && sharpened.image;
+    vkutil::Image &shown = sharpen ? sharpened : (scale ? output : input);
     if (scale) {
         // hand the copy over: Vulkan signals the event, MetalFX waits for it and signals the next value
         cmd.end();
@@ -294,6 +375,22 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
         screen.current_cmd_buffer = cmd;
         screen.extra_wait_semaphore = timeline;
         screen.extra_wait_value = scaled;
+    }
+
+    if (sharpen) {
+        // MetalFX's picture, sharpened into an image of its own (the submit waits for MetalFX before
+        // the compute stage too)
+        sharpened.transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
+        const RcasParams rcas{ { 0, 0 }, metalfx_sharpening };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, rcas_pipeline);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, rcas_layout, 0, rcas_set, {});
+        cmd.pushConstants(rcas_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(rcas), &rcas);
+        cmd.dispatch((output_size.width + 15) / 16, (output_size.height + 15) / 16, 1);
+        const vk::MemoryBarrier sharpened_written{
+            .srcAccessMask = vk::AccessFlagBits::eShaderWrite,
+            .dstAccessMask = vk::AccessFlagBits::eTransferRead,
+        };
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, vk::DependencyFlags(), sharpened_written, {}, {});
     }
 
     // clear the screen image (black bars), then blit the picture into it (it converts rgba8 to the

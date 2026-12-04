@@ -129,8 +129,11 @@ public:
     void set_filter(const std::string_view &filter);
     // While the phone is hot: the costly upscalers (FSR, Bicubic, FXAA) give way to bilinear, and come back
     // once it has cooled down
-    void follow_thermal_filter(bool cool_down);
+    // warm: the phone asks to be kept cool (the heavier filters step down to Bilinear); hot: it is hot
+    // (MetalFX steps down too, it costs little). A filter comes back once the phone stayed cool a while.
+    void follow_thermal_filter(bool warm, bool hot);
     std::string filter_before_cooling;
+    std::chrono::steady_clock::time_point cool_since{};
 
 private:
     void create_render_pass();

@@ -32,6 +32,8 @@
 #include <util/net_utils.h>
 
 #include <util/tracy.h>
+
+#include <modules/snapshot.h>
 TRACY_MODULE_NAME(SceNetCtl);
 
 #define SCE_NETCTL_INFO_SSID_LEN_MAX 32
@@ -782,6 +784,17 @@ EXPORT(int, sceNetCtlInit) {
     emuenv.netctl.adhocThread = std::thread(adhoc_thread, std::ref(emuenv), thread_id);
 
     return STUBBED("Stub");
+}
+
+// Save states: a state restored into a fresh launch comes back with netctl initialised, but without
+// the thread sceNetCtlInit started, which ad hoc play needs later on
+void modules_snapshot::parts::netctl_restart(EmuEnvState &emuenv, int thread_id) {
+    const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
+    if (!emuenv.netctl.inited || emuenv.netctl.adhocThread.joinable())
+        return;
+    emuenv.netctl.adhocCondVarReady = false;
+    emuenv.netctl.adhocThreadRun = true;
+    emuenv.netctl.adhocThread = std::thread(adhoc_thread, std::ref(emuenv), thread_id);
 }
 
 EXPORT(void, sceNetCtlTerm) {

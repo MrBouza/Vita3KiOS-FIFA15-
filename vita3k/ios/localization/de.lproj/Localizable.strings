@@ -883,3 +883,7 @@
 "No save states yet. While playing, open the game menu and choose Save state." = "Noch keine Speicherzustände. Öffne beim Spielen das Spielmenü und wähle „Zustand speichern“.";
 "Save states (experimental)" = "Speicherzustände (experimentell)";
 "A save state keeps the whole game as it was, to go back to in a moment. They can stop working after an update of Hinoki or of the game: keep saving in the game too." = "Ein Speicherzustand hält das ganze Spiel so fest, wie es war, um später dorthin zurückzukehren. Nach einem Update von Hinoki oder des Spiels können sie nicht mehr funktionieren: speichere auch weiter im Spiel.";
+"Frame generation: waiting" = "Bildgenerierung: wartet";
+"The game is busy right now. Try again in a moment." = "Das Spiel ist gerade beschäftigt. Versuche es gleich noch einmal.";
+"Save states" = "Speicherzustände";
+"Experimental: save a PS Vita game at any moment and come back to it later, with six slots per game and an undo for the last load. Open the game menu and choose Save state." = "Experimentell: Speichere ein PS-Vita-Spiel in jedem Moment und kehre später dorthin zurück, mit sechs Plätzen pro Spiel und „Laden rückgängig“ für das letzte Laden. Öffne das Spielmenü und wähle „Zustand speichern“.";

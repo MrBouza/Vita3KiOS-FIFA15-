@@ -79,6 +79,23 @@ bool wait_for(std::chrono::milliseconds limit, Done done) {
     return true;
 }
 
+// Refusals that pass within moments (the game was caught mid-frame), as opposed to the game being
+// somewhere a state can't be taken (a video, a dialog, a connection)
+bool transient_refusal(const std::string &why) {
+    static constexpr const char *passing[] = {
+        "a frame is still being shown",
+        "a scene is being drawn",
+        "drawing commands are waiting to be sent",
+        "the game's audio is updating",
+        "the game is releasing audio voices",
+    };
+    for (const char *reason : passing) {
+        if (why == reason)
+            return true;
+    }
+    return why.find("compil") != std::string::npos || why.find("busy") != std::string::npos;
+}
+
 Result fail(const std::string &error) {
     return { false, error };
 }
@@ -283,41 +300,65 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
     uint32_t frame_w = 0, frame_h = 0;
     std::vector<uint32_t> frame = emuenv.renderer->dump_frame(emuenv.display, frame_w, frame_h);
 
-    kernel.snapshot_active = true;
     // A paused game (the game menu is open) runs on until the end of its scene
     emuenv.renderer->paused = false;
     kernel.set_threads_paused(false);
 
-    // 1. The end of a scene, where nothing of a frame is half recorded
-    if (!emuenv.gxm.immediate_contexts.empty()) {
-        kernel.snapshot_boundary_parked = 0;
-        kernel.snapshot_boundary_armed = true;
-        if (!wait_for(std::chrono::milliseconds(1500), [&] { return kernel.snapshot_boundary_parked.load() > 0; }))
-            LOG_INFO("Save state: no scene ended in time, saving between scenes");
-    }
-    // 2. The frames already handed over are shown
-    wait_for(std::chrono::milliseconds(1000), [&] { return modules_snapshot::gxm_display_idle(emuenv); });
-
-    // 3. Every thread stops where it can be saved
-    kernel.set_snapshot_hold(true, false);
+    // Up to a few tries: a try that lands while a frame is being handed over lets the game run on
+    // for a moment and tries again, instead of failing
+    constexpr int TRIES = 4;
     std::string why;
-    if (!wait_for(std::chrono::milliseconds(3000), [&] { return kernel.snapshot_ready(why); })) {
-        LOG_WARN("Save state: {}", why);
-        return fail("The game is busy right now. Try again in a moment.");
-    }
+    bool captured = false;
+    for (int attempt = 1; attempt <= TRIES && !captured; attempt++) {
+        if (attempt > 1) {
+            kernel.snapshot_active = false;
+            kernel.set_snapshot_hold(false, false);
+            kernel.snapshot_boundary_armed = false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50 * attempt));
+        }
 
-    // 4. The GPU finishes what it was given
-    renderer::finish(*emuenv.renderer, nullptr);
+        // 1. The end of a scene, where nothing of a frame is half recorded
+        if (!emuenv.gxm.immediate_contexts.empty()) {
+            kernel.snapshot_boundary_parked = 0;
+            kernel.snapshot_boundary_armed = true;
+            if (!wait_for(std::chrono::milliseconds(1500), [&] { return kernel.snapshot_boundary_parked.load() > 0; }))
+                LOG_INFO("Save state: no scene ended in time, saving between scenes");
+        }
+        // 2. The frames already handed over are shown. The vblanks still run here: a game's display
+        // callback often waits for one, and stopping them now kept its frame from ever being shown.
+        wait_for(std::chrono::milliseconds(1000), [&] { return modules_snapshot::gxm_display_idle(emuenv); });
 
-    // 5. Nothing moves while the state is written
-    kernel.set_snapshot_hold(true, true);
-    if (!wait_for(std::chrono::milliseconds(1000), [&] { return kernel.snapshot_ready(why); })) {
-        LOG_WARN("Save state: {}", why);
-        return fail("The game is busy right now. Try again in a moment.");
+        // 3. Every thread stops where it can be saved
+        kernel.set_snapshot_hold(true, false);
+        if (!wait_for(std::chrono::milliseconds(3000), [&] { return kernel.snapshot_ready(why); })) {
+            LOG_INFO("Save state: try {}: {}", attempt, why);
+            continue;
+        }
+
+        // 4. The GPU finishes what it was given
+        renderer::finish(*emuenv.renderer, nullptr);
+
+        // 5. Nothing moves while the state is written: no vblank either, so no wait ends meanwhile
+        kernel.snapshot_active = true;
+        kernel.set_snapshot_hold(true, true);
+        if (!wait_for(std::chrono::milliseconds(1000), [&] { return kernel.snapshot_ready(why); })) {
+            LOG_INFO("Save state: try {}: {}", attempt, why);
+            continue;
+        }
+        if (!modules_snapshot::gxm_ready(emuenv, why) || !modules_snapshot::modules_ready(emuenv, why)) {
+            LOG_INFO("Save state: try {}: can't save now: {}", attempt, why);
+            // Only what passes on its own is worth another try
+            if (!transient_refusal(why))
+                break;
+            continue;
+        }
+        captured = true;
     }
-    if (!modules_snapshot::gxm_ready(emuenv, why) || !modules_snapshot::modules_ready(emuenv, why)) {
+    if (!captured) {
         LOG_WARN("Save state: can't save now: {}", why);
-        return fail(fmt::format("Can't save right now: {}.", why.empty() ? "the game is busy" : why));
+        if (why.empty() || transient_refusal(why))
+            return fail("The game is busy right now. Try again in a moment.");
+        return fail(fmt::format("Can't save right now: {}.", why));
     }
     const auto wakes = kernel.snapshot_wakes();
 
@@ -488,6 +529,8 @@ Result restore(EmuEnvState &emuenv, const fs::path &path) {
         return fail("The state file is cut short.");
 
     // The kernel (threads stay held), the modules, then GXM's host objects
+    // The modules (netctl's ad hoc thread) start their host threads on the game's main thread
+    emuenv.main_thread_id = main_thread_id;
     if (!kernel.load_snapshot(in, mem)) {
         LOG_ERROR("Save state: kernel: {}", in.error());
         return fail("The state couldn't be loaded (kernel).");

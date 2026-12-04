@@ -196,6 +196,23 @@ const static std::vector<const char *> required_device_extensions = {
 
 namespace renderer::vulkan {
 
+#if defined(VITA3K_PLATFORM_IOS)
+// The phone is hot ("serious", with "Keep the phone cool" on) or in Low Power Mode, and stays counted
+// as hot until 30 seconds after that ends. Frame generation and MetalFX keep going while the phone is
+// only warm ("fair"): stopping them there made them go on and off every few seconds as the phone moved
+// between "nominal" and "fair". Called from the render thread only.
+static bool phone_runs_hot() {
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point cool_until{};
+    const bool hot = (thermal::keep_cool().load(std::memory_order_relaxed) && thermal::thermal_level().load(std::memory_order_relaxed) >= 2)
+        || thermal::low_power_mode().load(std::memory_order_relaxed);
+    const auto now = Clock::now();
+    if (hot)
+        cool_until = now + std::chrono::seconds(30);
+    return now < cool_until;
+}
+#endif
+
 #if defined(__ANDROID__) && defined(USE_ADRENO_TOOLS)
 // need to avoid patching bcn per custom driver more than once
 static bool patch_bcn_once(void *function_to_patch) {
@@ -1348,7 +1365,7 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
     }
 
 #if defined(VITA3K_PLATFORM_IOS)
-    screen_renderer.follow_thermal_filter(thermal::should_step_down());
+    screen_renderer.follow_thermal_filter(thermal::should_step_down(), phone_runs_hot());
 #endif
     update_overlays();
     bool has_overlays = false;
@@ -1461,7 +1478,7 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
         // (not under overlays: they are drawn for one screen image only; nor while the phone cools down)
         bool cooling = false;
 #if defined(VITA3K_PLATFORM_IOS)
-        cooling = thermal::should_step_down();
+        cooling = phone_runs_hot();
 #endif
         screen_renderer.frame_gen_allowed = new_game_frame && !has_overlays && !cooling;
         screen_renderer.render(surface_handle, layout, viewport);

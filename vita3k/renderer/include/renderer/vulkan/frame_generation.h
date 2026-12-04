@@ -70,7 +70,12 @@ public:
     // How long half a game frame lasts (the real frame waits this long after the in-between one)
     std::chrono::nanoseconds half_interval() const;
     // Forget the history (a pause, a size change): the next frames start over
-    void reset() { history_valid = false; }
+    void reset() {
+        history_valid = false;
+        active = false;
+        in_range_run = 0;
+        out_of_range_run = 0;
+    }
 
 private:
     VKState &state;
@@ -101,6 +106,10 @@ private:
     std::chrono::steady_clock::time_point last_frame{};
     double interval_ms = 0.0; // smoothed
     double last_interval_ms = 0.0;
+    // Whether in-between frames are being made (with hysteresis, see new_frame)
+    bool active = false;
+    int in_range_run = 0;
+    int out_of_range_run = 0;
 
     void create_images(uint32_t w, uint32_t h);
     void destroy_images();

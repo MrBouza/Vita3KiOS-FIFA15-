@@ -30,6 +30,8 @@ enum WhatsNew {
 
     static let highlights: [String: [Item]] = [
         "2.0": [
+            Item(symbol: "square.and.arrow.down.on.square.fill", title: "Save states",
+                 detail: "Experimental: save a PS Vita game at any moment and come back to it later, with six slots per game and an undo for the last load. Open the game menu and choose Save state."),
             Item(symbol: "square.stack.3d.forward.dottedline.fill", title: "Frame generation",
                  detail: "Experimental: 30 FPS PS Vita games can be shown at 60, with an in-between frame made from the two latest ones. Turn it on per game, or from the game menu."),
             Item(symbol: "sparkle.magnifyingglass", title: "MetalFX upscaling",

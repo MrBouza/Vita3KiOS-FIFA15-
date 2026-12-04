@@ -273,12 +273,22 @@ private:
     vk::Pipeline copy_pipeline;
     vk::Sampler sampler;
 
+    // A light sharpening pass after MetalFX (FSR's RCAS): the spatial scaler alone comes out soft
+    vkutil::Image sharpened;
+    vk::ShaderModule rcas_shader;
+    vk::DescriptorSetLayout rcas_set_layout;
+    vk::DescriptorPool rcas_pool;
+    vk::DescriptorSet rcas_set;
+    vk::PipelineLayout rcas_layout;
+    vk::Pipeline rcas_pipeline;
+
     vk::Extent2D output_offset;
     vk::Extent2D output_size;
     uint32_t input_width = 0, input_height = 0;
     bool usable = false;
 
     bool make_scaler();
+    void init_sharpening();
 
 public:
     MetalFXScreenFilter(ScreenRenderer &screen_renderer);
