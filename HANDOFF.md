@@ -1,98 +1,246 @@
-# Vita3KiOS: handoff notes
+# Hinoki: handoff notes
 
-Everything the previous assistant knew about this project, for whoever picks it up next. Current as of
-the commit that raised the JIT pool to 64 (4 Nov 2026). Last published release: **v1.1.0** (4 Nov 2026, commit `ec155e73`). The release run's
-AltStore push hit a GitHub 500, so `dist/altstore/source.json` was updated by hand (build 76).
-- A later re-run of the release workflow (to change the notes) was cancelled mid-way. Its
-  `gh release upload --clobber` had already deleted the IPA, so the owner re-uploads
-  `Vita3KiOS-1.1.0.ipa` (build 76) by hand. The release notes were also replaced by hand, with no
-  game names in them; the owner asked for that.
-- Lessons for releases:
-  - Assistant sessions may not be able to create or edit releases through the API (403). Change
-    release notes by giving the owner the text, not by re-running the workflow.
-  - Never cancel a release run mid-way.
+Everything the previous assistant knew about this project, for whoever picks it up next.
+Current as of **4 Dec 2026**, `main` at the commit that made save states work in more games and
+steadied frame generation (`1696ed54a` and after). Last published release: **v1.7.1** (3 Dec 2026).
+The next release is **Hinoki 2.0**, not out yet.
+
+Read sections 0 to 3 before doing anything. Section 4 onward is reference.
 
 ---
 
-## 1. Project
+## 0. Where things stand right now
 
-- **What it is:** an iOS fork of Vita3K, the PS Vita emulator.
-- **Repo:** `oledz-i/Hinoki` on GitHub, branch `main`. Remotes: `origin`/`github` (this fork) and
-  `upstream` (`Vita3K/Vita3K`).
-- **Built from:** Vita3K, Tsubomi (by 125hz, an earlier iOS port; several iOS pieces come from it),
-  dynarmic/oaknut (CPU JIT), MoltenVK (Vulkan on Metal) and SDL3.
-- **JIT:** comes from StikDebug, which attaches a debugger. Apps also run inside LiveContainer or
-  SideStore. StikDebug and LiveContainer are not credited (they are tools users run, not things the
-  app is built from).
-- **Test device:** the owner uses an iPhone 16 (`iPhone17,3`, A18 GPU, iOS 26.5.2), with SideStore +
-  LiveContainer and StikDebug.
-- **Community and support:**
-  - Discord: https://discord.gg/qSRVgWz4q
-  - Ko-fi: https://ko-fi.com/Oledz
-  - Both are in the README badges and Support section, in Settings › About, and in
-    `.github/FUNDING.yml`, which also keeps upstream Vita3K's Ko-fi.
+- The owner (Jayden) is testing **test builds of 2.0** on his iPhone 16. The last log he sent was from
+  build `5a54905`: frame generation worked but went on and off, save states refused to save, and he
+  couldn't tell whether MetalFX did anything. `1696ed54a` addresses all three (see §2). **Nothing in
+  `1696ed54a` has been tested on a device yet.** Ask him for a `vita3k.log` from that build (or later)
+  with frame generation on, MetalFX picked, and a few save/load attempts in two or three games.
+- **Do not release 2.0 until the owner says so in plain words.** He decides when 2.0 ships.
+- The `docs-2.0` branch holds the README, FAQ and website changes for 2.0. **Merge it into `main` only
+  on release day** (it describes features players can't have yet).
+- Priority set by the owner: **PS Vita first for 2.0** (frame generation, MetalFX, save states, the
+  upstream sync, more Vita improvements). The 3DS side is lower priority this release.
 
-### Fixed rules from the owner
-- Bundle ID stays `org.vita3k.ios`.
-- Plain unsigned IPA built by `xcodebuild` in GitHub Actions. No TrollStore build.
-- **Never release without the owner's explicit OK.** Pushing to `main` builds a test IPA. That is fine.
-- **Releases:**
-  - Only the IPA. Versions follow the app (v1.0.0 → next would be 1.0.1 or 1.1.0, as the owner
-    chooses).
-  - The workflow updates the AltStore/SideStore source on its own.
-- **Every update should bring a noticeable performance gain**, even a small one.
-- **Landscape touch layout must stay UNTOUCHED.** Portrait has its own layout.
-- **Controller themes:** the Xbox theme uses letters (A/B/X/Y).
-- **Credits:** only what the app is built from (Vita3K, Tsubomi by 125hz, dynarmic/oaknut, MoltenVK,
-  SDL). No StikDebug or LiveContainer in credits.
-- **Commits and PRs:**
-  - No bare `@name` in commit messages or PR bodies.
-  - End commit messages with the attribution lines your own session gives you.
-- The owner's email address is not to be sent anywhere.
-- **Reporting to the owner:**
-  - The owner is direct and gets frustrated with repeated Madden failures.
-  - Be honest about what is verified (built in CI) versus untested on a device. Never claim a fix
-    works on the phone without a log showing it.
-  - Short reports work best: what was wrong, what changed, what is still unknown, what log to send.
+### What 2.0 contains (on `main`, unreleased)
+
+| Feature | Files | Status |
+|---|---|---|
+| One-tap firmware (PSVUPDAT/PSP2UPDAT from PlayStation's servers) | `ios/ui/FirmwareDownload.swift`, Info.plist ATS exception for `update.playstation.net` | CI green, owner used it |
+| Community compatibility in the app (status, latest report, recommended settings, prefilled report form) | `ios/ui/CommunityCompat.swift`, `ios/ui/GitHubReport.swift`, `.ci/site/build_compat.py`, `site/` | CI green |
+| What's New sheet after an update (and in Settings > About) | `ios/ui/WhatsNew.swift` | CI green |
+| Frame generation (per game, experimental) | `renderer/src/vulkan/frame_generation.cpp`, `shaders-builtin/vulkan/fg_*.comp`, `screen_renderer.cpp`, HUD, game menu | works on device; steadiness fix untested |
+| MetalFX screen filter (+ RCAS sharpening since `1696ed54a`) | `renderer/src/vulkan/metalfx_filter.cpp` (Vulkan side), `metalfx_metal.{h,mm}` (Metal side) | CI green; sharpening untested |
+| Save states (Vita, experimental) | see §2 | saving failed on device in `5a54905`; fixed in `1696ed54a`, untested |
+| Upstream picks: blur/bloom at high res (#4425), leak fixes (#4419), ETC1, NAT type, surface cache 64, etc. | various | CI green |
+| 3DS core on Azahar 2127.1 | `vita3k/ios/n3ds/azahar` | CI green |
+
+Release notes for 2.0 must not name any game. Credit **Vita3K Enhanced (Unofficial) by mohawku-bit** for
+the save-state groundwork (already in the README on `docs-2.0`, in code comments and commit messages).
 
 ---
 
-## 2. Build, CI, release
+## 1. Owner and rules (fixed, do not break)
 
-- **Workflows** (`.github/workflows/`):
-  - `ios.yml` builds the IPA.
-  - `format.yml` runs clang-format **22**.
-  - Also present: CodeQL, c-cpp and labeler.
-- **`ios.yml` triggers:**
-  - Push to main. paths-ignore: `**.md`, `dist/altstore/**`, `dist/readme/**`, `dist/game-fixes.txt`.
-  - Tags `v*`.
-  - `workflow_dispatch` with a `release` input (e.g. `1.0.1`) and optional notes.
-- **Release:**
-  - Run the workflow with `release=X.Y.Z`, or push tag `vX.Y.Z`.
-  - It builds, creates the GitHub release with the IPA (`Vita3KiOS-X.Y.Z.ipa`), and commits the
-    updated `dist/altstore/source.json` (via `.ci/altstore-source.py`).
-  - Release notes are generated from commit subjects since the previous tag.
-  - The app version comes from `VITA3KIOS_VERSION`. Without a release the default is 1.0.0.
-- `[skip ci]` in a commit message skips builds.
-- **CI quirks:**
-  - macOS runners sometimes never start and the run is cancelled after ~15 min. Fix:
-    `gh run rerun <id> -R oledz-i/Hinoki`.
-  - Watch a commit's runs:
-    `gh api "repos/oledz-i/Hinoki/actions/runs?head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[] | "\(.name) \(.status) \(.conclusion)"'`.
-  - Failed build errors:
-    `gh run view <id> -R oledz-i/Hinoki --log-failed | grep -E "error:"`.
-  - The GraphQL `gh release view` was blocked in the old session; the REST `gh api repos/.../releases`
-    works.
-- **Local formatting:** only clang-format 18 was available locally; CI uses 22. They disagree on
-  `struct X y {}` spacing: write `y{}` (e.g. `struct sigaction sa{}`). Check all changed files with
-  `clang-format-18 file | diff file -` before pushing.
-- **No local iOS build:** the old environment was Linux. Every change was compile-checked only by
-  CI. Mind declaration order: a helper used before it is defined broke a build once.
-- **MoltenVK:** v1.4.1, linked statically. It is downloaded by `external/CMakeLists.txt`
-  (`MoltenVK-ios.tar`).
-- **Deployment target:** iOS 16.0 (iOS 16 is experimental; iOS 17-only SwiftUI goes through ui/Compat.swift, and vcpkg builds with .ci/vcpkg-triplets/arm64-ios.cmake at 16.0).
+- **Who:** Jayden (GitHub `oledz-i`). Direct, gets frustrated by repeated failures on the same game
+  (Madden NFL 13 especially). Short reports: what was wrong, what changed, what's still unknown,
+  what log to send. Be honest about **CI-verified vs untested on a device**; never claim something
+  works on the phone without a log that shows it.
+- **When he mentions a "cool idea"**, treat it as a quick question: a short answer, not a project,
+  unless he says to build it.
+- **When he asks for a plan only** ("don't commit any code"), don't commit; report the plan.
+- **He wants real fixes**, not diagnostics-only changes, and wants big work checked and polished
+  before it's reported done.
+- **Never send his email address anywhere.** Don't ask him to paste secrets (tokens etc.) in chat.
+- Bundle ID stays `org.vita3k.ios`. Plain unsigned IPA from GitHub Actions. No TrollStore build.
+- **Never release without his explicit OK.** Pushing to `main` builds a test IPA; that's fine.
+- **"No new runs"** means the commit message carries `[skip ci]`.
+- Release notes never name games. Public docs (website, README) never tell players to grab test
+  builds: players get releases only.
+- **Landscape Vita touch layout stays untouched.** Portrait has its own layout. Xbox controller theme
+  uses letters. Leave PS Vita LiveAreas alone (the art picker is 3DS-only).
+- Don't break games that work (Uncharted is the usual canary).
+- **Credits** (README and in-app): Vita3K, Azahar (3DS), Tsubomi by 125hz, MrBouza (PRs #1 to #6, the
+  16 MB JIT fix), MeloNX by Stossy11 (RAM helper idea, JIT links), Vita3K-Plus by nckstwrt,
+  Vita3K Enhanced (Unofficial) by mohawku-bit (save states, on `docs-2.0` until release), xdelta3,
+  XZ, 7-Zip/LZMA SDK, zstd, dynarmic/oaknut, MoltenVK, SDL. StikDebug and LiveContainer are not credited.
+- **Commits/PRs:** no bare `@name`; end commit messages with the attribution lines your own session
+  gives you.
+- Decided against: Nintendo DS, Switch. Hinoki is PS Vita + 3DS.
+
+### Releasing (only after his OK)
+
+```
+gh workflow run ios.yml -R oledz-i/Hinoki -f release=2.0 -f notes="..."
+```
+
+The run builds `Hinoki-<version>.ipa`, makes the GitHub release, and updates
+`dist/altstore/source.json`. Never cancel a release run part-way (an earlier cancel deleted the IPA).
+If you can't edit a release through the API (403), give him the text instead of re-running.
 
 ---
+
+## 2. The 2.0 work in detail
+
+### 2.1 Save states (PS Vita)
+
+**Design: cold restore.** Loading never touches a running game. The game is launched again, its
+modules load, and instead of `run_app` the state is put back and its threads are let go. Saving stops
+every guest thread at a point where it can be resumed: either before its next guest instruction, or
+blocked in a kernel call, which is **made again** on restore (the RPCS3 approach). Condvar waits get a
+special resume (`Condvar::resume_wait`). Host C++ objects that games keep in guest memory (GXM contexts,
+render targets, sync objects, shader patchers/programs, fibers, NGS systems/racks/voices) are rebuilt
+with placement-new over their stale guest bytes.
+
+Groundwork: Vita3K Enhanced (Unofficial) by mohawku-bit (GPL-2.0, an older kernel, warm restore, often
+failed its GXM identity check). Taken from it: the inventory of host objects in guest memory, stopping
+at a frame boundary, the NGS payload for player/ATRAC9/envelope. The format is PPSSPP-style sections.
+
+**File:** `Documents/savestates/<TITLEID>/slotN.hnkstate` (1 to 6), `undo.hnkstate` (slot 0, "Undo
+load", written before every in-game load), thumbnail at `<file>.png`. Format: `HNKSTATE` v1 header
+(title id, title, app version, self path, build, time) then zstd chunks `META`, `MEMORY` (8 MiB
+pieces), `END`. A load checks title id, app version and self path.
+
+**Save flow** (`vita3k/savestate/src/savestate.cpp`, `save()`): dump the screen for the thumbnail;
+un-pause the game (the game menu paused it); then up to **4 tries** of:
+1. arm the frame boundary: the thread calling `sceGxmEndScene` parks (1.5 s max);
+2. wait for the display queue to drain (1 s). **Vblanks keep running here.**
+3. hold every thread (`set_snapshot_hold(true,false)`), wait for all to reach a safe point (3 s);
+4. `renderer::finish`;
+5. set `kernel.snapshot_active` (this stops the vblank thread) and freeze; check `gxm_ready` and
+   `modules_ready`. A transient refusal (frame being shown, scene drawing, audio updating, shader
+   compiling, thread busy) lets the game run 50 to 200 ms and tries again; a real one (video, dialog,
+   network) fails at once with the reason.
+
+Then: record wake counts, release read protections (GPU-only surfaces written back), write meta
+(main thread id, memory layout, kernel `KERN`, GXM, modules `MODS` incl. NGS) and memory to `.tmp`,
+check that no thread woke meanwhile, rename, write the PNG. The `Release` RAII object puts the pause
+state back however `save()` ends.
+
+**The bug fixed in `1696ed54a`:** `snapshot_active` used to be set at the very start of `save()`. It
+stops the vblank thread (`display/src/display.cpp`), so any game whose display callback waits for a
+vblank never finished showing its frame, and every save failed with "a frame is still being shown"
+(Gravity Rush, Danganronpa: Ultra Despair Girls). Also, "the game is in an ad hoc session" was raised
+for every game that calls `sceNetCtlInit` (it starts an idle ad hoc thread); now only
+`adhocCondVarReady` or a non-disconnected `adhocState` counts, and after a load
+`modules_snapshot::parts::netctl_restart` starts that thread again.
+
+**Restore flow** (`savestate::restore`): during `load_and_run` (session controller) when
+`AppLaunchRequest::restore_state_path` is set, after the render thread starts: apply the memory layout,
+stream memory back, `kernel.load_snapshot`, `modules_load`, `gxm_load`, `start_sync_thread`, release.
+
+**Where the parts are:**
+- `vita3k/util/include/util/state_stream.h`: `state::Writer`/`Reader`, sections (tag, version, length).
+- `vita3k/kernel/`: `thread_state.h`/`thread.cpp` (holds, `SnapshotPoint`, wake counts, restore
+  constructor, `wait()` honours hold/freeze), `src/snapshot.cpp` (KERN section), sync primitives'
+  `save_snapshot`/`load_snapshot`, `Callback` notifications, `KernelObjects::all()`.
+- `vita3k/mem/src/snapshot.cpp` (`mem_snapshot`): layout, page-table-aware reads/writes, protections.
+- `vita3k/modules/SceGxm/SceGxm.cpp` (bottom): `modules_snapshot::gxm_*`; registries in `gxm/state.h`.
+- `vita3k/modules/snapshot.cpp`: `modules_ready/save/load` (sysmem, fiber, audiodec, videodec,
+  sharedfb, mjpeg, io, audio ports, display, input, net, NGS). Each module's own part sits in its file.
+- `vita3k/ngs/src/snapshot.cpp`: NGS (systems, racks, voices; decoders rebuilt from logical state;
+  refuses if `sizeof` of System/Rack/Voice/Patch differs from the saving build).
+- `vita3k/io/src/io.cpp`: `io_snapshot_save/load` (files reopened without TRUNC/CREAT, then seek).
+- iOS: `ios/ui/SaveStates.swift` (sheet in Vita style, rows, Library section), quick-menu tiles in
+  `TouchControls.swift`, bridge `v3k_savestate_*` in `ios/bridge/vita3k_bridge.cpp`, pending
+  restore/relaunch in `ios_platform.mm`, `main_ios.cpp` passes the path.
+
+**Still refused (by design, for now):** a playing video (AvPlayer), open sockets/epolls, an ad hoc
+session, an open common dialog or IME, deferred GXM contexts with recorded command lists, a message
+pipe mid-transfer.
+
+**Known gaps:** with surface sync off, GPU-only surfaces aren't in memory (a render-to-texture may be
+stale for a frame after a load); directory read positions reset; audio ports reopen (a short gap).
+States from another build may fail (struct sizes, section versions). **Everything here is untested on
+a device beyond "saving refused" in `5a54905`.**
+
+Log lines to look for: `Save state: try N: ...` (a transient refusal and retry), `Save state: can't
+save now: ...`, `Save state: saved ... in N ms`, and the restore error shown in the session message.
+
+### 2.2 Frame generation
+
+`FrameGenerator` (`renderer/src/vulkan/frame_generation.cpp`): for a ~30 FPS game, an in-between frame
+is made from the two latest frames (block-matching motion on a quarter-size luma copy, coarse then
+fine, smoothed; pixels moved halfway; untrusted areas fall back to the newer frame) and shown halfway
+between them; the real frame waits half a frame (`present_not_before`). Only with V-Sync, not in TV
+low-latency mode, not under overlays. Per game: Swift `FrameGeneration` in `GameSettingsView.swift` (UserDefaults `v3k.frameGen.<TID>`), applied with `v3k_set_frame_generation`; toggle in the game menu.
+
+`1696ed54a` (untested) made it steady:
+- **Hysteresis** in `new_frame()`: on after 4 game frames at a 22 to 66 ms pace, off only after 20
+  outside it; once on, every frame gets an in-between frame unless it came less than 0.4× the pace
+  after the previous one. The pace average clamps outliers so one hitch barely moves it.
+- **Heat:** it used to stop whenever `thermal::should_step_down()` (phone merely "fair"), which flipped
+  it on and off. Now `phone_runs_hot()` in `renderer.cpp`: "serious" (with Keep cool) or Low Power
+  Mode, and it stays "hot" until 30 s after that ends.
+- HUD (`ios/ui/PerformanceHUD.swift`) always shows a frame-generation line while it's enabled ("+N
+  generated" or "Frame generation: waiting"), so the box doesn't jump.
+- Hint toast after a minute at a steady 30 FPS (`TouchControls.swift`, `checkFrameGenerationHint`).
+
+If it still flickers: check the log for "The phone is warming up" lines and the HUD line. Next levers:
+a minimum on-time, or generating at a fixed 2× cadence locked to vblanks.
+
+### 2.3 MetalFX
+
+Two queues, ordered by a timeline semaphore exported as an `MTLSharedEvent`:
+Vulkan copies the frame into `input` and signals N → Metal (`metalfx_metal.mm`, own `MTLCommandQueue`)
+waits N, runs `MTLFXSpatialScaler` `input`→`output`, signals N+1 → Vulkan's present submit waits N+1
+(compute, transfer and fragment stages), **sharpens `output` with FSR's RCAS** (`fsr_filter_rcas.comp`,
+sharpness 0.3 stops; new in `1696ed54a`) into `sharpened`, and blits it to the swapchain.
+Metal code must stay in its own `.mm` (Apple's MacTypes `Ptr` clashes with the emulator's) and
+`metalfx_metal.h` must be included **after** the vkutil/Vulkan headers (beta extensions).
+Heat: MetalFX now steps down to Bilinear only when the phone is hot; heavier filters (FSR, Bicubic,
+FXAA, SMAA) still step down when warm, and every filter comes back only after 45 s of cool
+(`ScreenRenderer::follow_thermal_filter(warm, hot)`). Log: `MetalFX: WxH -> WxH`.
+
+---
+
+## 3. Build, CI, release, local checks
+
+- **Workflows** (`.github/workflows/`): `ios.yml` (IPA), `ui-preview.yml` (builds the Swift UI and
+  takes screenshots: it catches Swift errors fastest), `format.yml` (clang-format 22), `site.yml`
+  (website on GitHub Pages), `worker.yml` (reports service), CodeQL, c-cpp, labeler, qt-ts.
+- `ios.yml` runs on pushes to `main` except `**.md`, `dist/altstore/**`, `dist/readme/**`,
+  `dist/game-fixes.txt`, `dist/mods.json`, `site/**`, `.ci/site/**`, issue templates.
+- Watch a commit: `gh run list -R oledz-i/Hinoki -c $(git rev-parse HEAD)`.
+  Errors: `gh run view <id> -R oledz-i/Hinoki --log-failed | grep -E "error:"`.
+  A macOS runner that never starts: `gh run rerun <id> -R oledz-i/Hinoki`.
+- **Swift 6 strict concurrency** is on: anything touching `@MainActor` state from a nonisolated context
+  fails `ui-preview` and `iOS` (that broke the first save-state build).
+- **No Mac.** Compile-check C++ locally with clang 18 `-fsyntax-only` and the repo's include paths
+  (`-std=c++23 -D__cpp_concepts=202002L -DVITA3K_PLATFORM_IOS=1`, plus external includes: fmt,
+  spdlog, VulkanMemoryAllocator-Hpp and its Vulkan-Headers, boost, tracy, xxHash, stb, concurrentqueue,
+  ddspp, dynarmic). Initialise the submodules VulkanMemoryAllocator-Hpp, concurrentqueue, tracy, ddspp
+  and xxHash first. Known Linux-only noise: `io/types.h` `st_atime` errors, and Apple QoS types in
+  `util/thermal.h`. For `__APPLE__` files, empty stub headers for `AvailabilityMacros.h`,
+  `TargetConditionals.h` and `mach/mach.h` are enough.
+- Format with clang-format 18 locally; CI uses 22 (write `T x{}`, not `T x {}`).
+- **Translations:** 7 languages in `vita3k/ios/localization/*.lproj/Localizable.strings` (de, es, fr,
+  it, ja, pt-BR, zh-Hans; en is the key). Every new user-facing string gets all 7. Swift uses `L("...")`
+  or `LocalizedStringKey`. Guide for human translators: `TRANSLATING.md`.
+- Deployment target iOS 16.0 (16 is experimental). MoltenVK 1.4.1 static.
+
+---
+
+## 4. Next steps (suggested order)
+
+1. Get a device log from `1696ed54a` or later: frame generation steady? MetalFX picture? save + load
+   in Gravity Rush, Danganronpa: Ultra Despair Girls, Madden NFL 13 (and Uncharted as the canary). Fix
+   what the log shows.
+2. Save states: a load-from-library flow test (GameSettingsView "Save states" section), then the
+   refusals that matter most in his games. Candidates: deferred contexts, videos (AvPlayer).
+3. More Vita improvements for 2.0 (his call): upstream picks (`git fetch upstream`; check what's
+   already in the tree first, many were), performance.
+4. 3DS items for 2.0 if he asks (lower priority).
+5. Release day only, with his OK: merge `docs-2.0`, write notes without game names, credit
+   Vita3K Enhanced (Unofficial), run the release workflow.
+
+---
+
+# Background (older notes, still accurate unless a section above says otherwise)
+
+Older notes call the project "Vita3KiOS"/"Vita3K-iOS" and the IPA `Vita3KiOS-X.Y.Z.ipa`: it is now
+Hinoki (`oledz-i/Hinoki`, `Hinoki-X.Y.Z.ipa`). The owner also runs Hinoki inside LiveContainer
+(sometimes Strata) with StikDebug for JIT; the iPhone 16 is `iPhone17,3`, A18 GPU, iOS 26.5.2.
 
 ## 3. Where things are
 
