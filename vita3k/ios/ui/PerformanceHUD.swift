@@ -59,6 +59,9 @@ final class PerformanceHUDView: UIView {
     private var timer: Timer?
     private var helperUse: UInt64 = 0
     private var helperUseCheckedAt = Date.distantPast
+    // frame generation: in-between frames counted at the last update
+    private var generatedCount: UInt64 = 0
+    private var generatedAt = Date()
     let corner = HUDSettings.position
 
     override init(frame: CGRect) {
@@ -126,6 +129,16 @@ final class PerformanceHUDView: UIView {
         if HUDSettings.isOn("fps") {
             let color: UIColor = sample.fps >= 28 ? .white : sample.fps >= 20 ? .systemYellow : .systemOrange
             line("\(sample.fps) FPS", color: color)
+            // frame generation adds frames the game didn't draw: shown apart, so the game's own rate stays honest
+            let count = v3k_frame_generation_count()
+            let now = Date()
+            let seconds = now.timeIntervalSince(generatedAt)
+            if v3k_frame_generation_enabled(), count >= generatedCount, seconds > 0 {
+                let perSecond = Int((Double(count - generatedCount) / seconds).rounded())
+                if perSecond > 0 { line("+\(perSecond) generated", color: .systemTeal) }
+            }
+            generatedCount = count
+            generatedAt = now
         }
         if HUDSettings.isOn("frametime") { line("\(sample.frameMs) ms / frame") }
         if HUDSettings.isOn("minmax") { line("\(sample.minFps) / \(sample.avgFps) / \(sample.maxFps)") }

@@ -30,6 +30,10 @@ enum WhatsNew {
 
     static let highlights: [String: [Item]] = [
         "2.0": [
+            Item(symbol: "square.stack.3d.forward.dottedline.fill", title: "Frame generation",
+                 detail: "Experimental: 30 FPS PS Vita games can be shown at 60, with an in-between frame made from the two latest ones. Turn it on per game, or from the game menu."),
+            Item(symbol: "sparkle.magnifyingglass", title: "MetalFX upscaling",
+                 detail: "Apple's own upscaler is a new screen filter: a sharper picture on the big screen of your iPhone or iPad."),
             Item(symbol: "arrow.down.circle.fill", title: "Firmware in one tap",
                  detail: "Hinoki downloads the PS Vita firmware and font package straight from PlayStation and installs them. No more hunting for PUP files."),
             Item(symbol: "person.3.fill", title: "Community compatibility",
@@ -39,7 +43,7 @@ enum WhatsNew {
             Item(symbol: "wand.and.stars", title: "Settings players recommend",
                  detail: "When someone got a game running well, use their settings for that game in one tap."),
             Item(symbol: "cpu", title: "Newer cores",
-                 detail: "The 3DS core is on Azahar 2127.1, and the PS Vita core picks up the latest rendering, texture and system fixes."),
+                 detail: "The PS Vita core picks up the latest fixes, including blur and bloom that look right at higher resolutions, and the 3DS core is on Azahar 2127.1."),
             Item(symbol: "sparkles", title: "And more",
                  detail: "This screen after every update, a setup check that fixes firmware for you, and lots of small fixes."),
         ],
