@@ -19,7 +19,8 @@ add_library(
 	src/ngs.cpp
 	src/rate_resampler.cpp
 	src/route.cpp
-	src/scheduler.cpp)
+	src/scheduler.cpp
+	src/snapshot.cpp)
 
 target_include_directories(ngs PUBLIC include)
 target_link_libraries(ngs PUBLIC codec)

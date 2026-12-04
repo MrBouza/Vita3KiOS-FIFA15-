@@ -20,6 +20,7 @@
 #include <modules/snapshot.h>
 
 #include <audio/state.h>
+#include <config/state.h>
 #include <ctrl/state.h>
 #include <dialog/state.h>
 #include <display/state.h>
@@ -29,6 +30,7 @@
 #include <io/state.h>
 #include <kernel/state.h>
 #include <net/state.h>
+#include <ngs/snapshot.h>
 #include <ngs/state.h>
 #include <touch/state.h>
 #include <util/log.h>
@@ -38,7 +40,7 @@ namespace modules_snapshot {
 
 namespace {
 
-constexpr uint32_t MODULES_SNAPSHOT_VERSION = 1;
+constexpr uint32_t MODULES_SNAPSHOT_VERSION = 2;
 
 void save_audio(EmuEnvState &emuenv, state::Writer &out) {
     AudioState &audio = emuenv.audio;
@@ -206,11 +208,7 @@ bool modules_ready(EmuEnvState &emuenv, std::string &why) {
         why = "the on-screen keyboard is open";
         return false;
     }
-    if (!emuenv.ngs.systems.empty()) {
-        why = "the game uses the NGS audio engine, which save states don't cover yet";
-        return false;
-    }
-    return true;
+    return ngs::snapshot_ready(emuenv.ngs, why);
 }
 
 void modules_save(EmuEnvState &emuenv, state::Writer &out) {
@@ -226,6 +224,7 @@ void modules_save(EmuEnvState &emuenv, state::Writer &out) {
     save_display(emuenv, out);
     save_input(emuenv, out);
     save_net(emuenv, out);
+    ngs::save_snapshot(emuenv.ngs, emuenv.mem, out);
     out.end_section(section);
 }
 
@@ -245,7 +244,8 @@ bool modules_load(EmuEnvState &emuenv, state::Reader &in) {
         && load_audio(emuenv, in)
         && load_display(emuenv, in)
         && load_input(emuenv, in)
-        && load_net(emuenv, in);
+        && load_net(emuenv, in)
+        && ngs::load_snapshot(emuenv.ngs, emuenv.mem, in, emuenv.cfg.current_config.ngs_enable);
     return ok && in.finish_section(*section);
 }
 
