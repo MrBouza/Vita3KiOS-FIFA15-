@@ -694,7 +694,7 @@ struct EmulationSections: View {
 
     private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4]
     private let anisotropy = [1, 2, 4, 8, 16]
-    private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR"]
+    private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR", "MetalFX"]
 
     var body: some View {
         Section {
@@ -720,7 +720,7 @@ struct EmulationSections: View {
             Picker(selection: binding(\.screenFilter) { model.setString("screen-filter", $0) }) {
                 ForEach(filters, id: \.self) { Text($0).tag($0) }
             } label: {
-                described("Screen filter", "How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. SMAA: smooths jagged edges more cleanly than FXAA, a little more GPU work. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost.")
+                described("Screen filter", "How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. SMAA: smooths jagged edges more cleanly than FXAA, a little more GPU work. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost. MetalFX: Apple's upscaler, made for iPhone and iPad GPUs.")
             }
             Picker(selection: binding(\.anisotropicFiltering) { model.setNumber("anisotropic-filtering", Double($0)) }) {
                 ForEach(anisotropy, id: \.self) { Text("\($0)×").tag($0) }

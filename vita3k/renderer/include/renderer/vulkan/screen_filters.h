@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include <vkutil/objects.h>
 
 #include <string_view>
@@ -244,5 +246,50 @@ public:
         return true;
     }
 };
+
+#ifdef __APPLE__
+// Apple's MetalFX spatial upscaler (iOS 16+), run on the Metal queue behind MoltenVK's: the frame is
+// copied to an image of its own, MetalFX scales it into another, which is blitted to the screen.
+// Needs VK_EXT_metal_objects; without it (or MetalFX) set_filter falls back to FSR
+struct MetalFXObjects;
+class MetalFXScreenFilter : public ScreenFilter {
+private:
+    std::unique_ptr<MetalFXObjects> mtl;
+    vkutil::Image input;
+    vkutil::Image output;
+    // the commands after the MetalFX pass, one per swapchain image
+    std::vector<vk::CommandBuffer> after_buffers;
+
+    vk::ShaderModule copy_shader;
+    vk::DescriptorSetLayout descriptor_set_layout;
+    vk::DescriptorPool descriptor_pool;
+    std::vector<vk::DescriptorSet> descriptor_sets;
+    vk::PipelineLayout pipeline_layout;
+    vk::Pipeline copy_pipeline;
+    vk::Sampler sampler;
+
+    vk::Extent2D output_offset;
+    vk::Extent2D output_size;
+    uint32_t input_width = 0, input_height = 0;
+    bool usable = false;
+
+    bool make_scaler();
+
+public:
+    MetalFXScreenFilter(ScreenRenderer &screen_renderer);
+    ~MetalFXScreenFilter();
+    // MetalFX and the Vulkan extension are there (checked before choosing this filter)
+    static bool supported(ScreenRenderer &screen_renderer);
+    void init() override;
+    void on_resize() override;
+    void render(bool is_pre_renderpass, vk::ImageView src_img, vk::ImageLayout src_layout, const Viewport &viewport) override;
+    std::string_view get_name() override {
+        return "MetalFX";
+    }
+    bool need_post_processing_render_pass() override {
+        return true;
+    }
+};
+#endif
 
 } // namespace renderer::vulkan

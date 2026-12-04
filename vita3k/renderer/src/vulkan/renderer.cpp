@@ -765,6 +765,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         bool support_shader_interlock = false;
         bool support_image_view_usage = false;
         bool support_present_id = false;
+        bool support_timeline_semaphore = false;
         const std::map<std::string_view, bool *> optional_extensions = {
             // knowing when a frame reached the screen (V-Sync off and TV mode never wait for it)
             { VK_KHR_PRESENT_ID_EXTENSION_NAME, &support_present_id },
@@ -795,6 +796,10 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 #ifdef __APPLE__
             // Needed to create the MoltenVK device
             { vk::KHRPortabilitySubsetExtensionName, &temp_bool },
+            // the Metal objects behind Vulkan ones, and a timeline semaphore to order Metal work with
+            // Vulkan's (the MetalFX screen filter)
+            { "VK_EXT_metal_objects", &support_metal_objects },
+            { "VK_KHR_timeline_semaphore", &support_timeline_semaphore },
 #endif
             // used for coherent framebuffer fetch
             { VK_EXT_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME, &support_rasterized_order_access },
@@ -825,6 +830,13 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         } else {
             support_present_wait = false;
         }
+
+        if (support_timeline_semaphore) {
+            auto timeline_features = physical_device.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceTimelineSemaphoreFeatures>();
+            support_timeline_semaphore = timeline_features.get<vk::PhysicalDeviceTimelineSemaphoreFeatures>().timelineSemaphore;
+        }
+        // MetalFX needs both
+        support_metal_objects = support_metal_objects && support_timeline_semaphore;
 
         bool support_memory_mapping = true;
         if (support_buffer_device_address) {
@@ -938,7 +950,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             vk::PhysicalDeviceFragmentShaderInterlockFeaturesEXT,
             vk::PhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT,
             vk::PhysicalDevicePresentIdFeaturesKHR,
-            vk::PhysicalDevicePresentWaitFeaturesKHR>
+            vk::PhysicalDevicePresentWaitFeaturesKHR,
+            vk::PhysicalDeviceTimelineSemaphoreFeatures>
             device_info{
                 vk::DeviceCreateInfo{
                     .pEnabledFeatures = &enabled_features },
@@ -956,7 +969,9 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                 vk::PhysicalDevicePresentIdFeaturesKHR{
                     .presentId = VK_TRUE },
                 vk::PhysicalDevicePresentWaitFeaturesKHR{
-                    .presentWait = VK_TRUE }
+                    .presentWait = VK_TRUE },
+                vk::PhysicalDeviceTimelineSemaphoreFeatures{
+                    .timelineSemaphore = VK_TRUE }
             };
         device_info.get().setQueueCreateInfos(queue_infos);
         device_info.get().setPEnabledExtensionNames(device_extensions);
@@ -980,6 +995,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             device_info.unlink<vk::PhysicalDevicePresentIdFeaturesKHR>();
             device_info.unlink<vk::PhysicalDevicePresentWaitFeaturesKHR>();
         }
+        if (!support_timeline_semaphore)
+            device_info.unlink<vk::PhysicalDeviceTimelineSemaphoreFeatures>();
         LOG_INFO("Knowing when frames reach the screen (present wait): {}", support_present_wait ? "yes" : "no, a 60 Hz screen is assumed");
 
         try {

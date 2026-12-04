@@ -127,6 +127,8 @@ struct VKState : public renderer::State {
     vkutil::Buffer default_buffer;
 
     bool support_fsr = false;
+    // VK_EXT_metal_objects (MoltenVK): needed by the MetalFX screen filter
+    bool support_metal_objects = false;
     // support for the VK_KHR_uniform_buffer_standard_layout extension, needed for memory mapping and texture viewport
     bool support_standard_layout = false;
     bool support_rasterized_order_access = false;

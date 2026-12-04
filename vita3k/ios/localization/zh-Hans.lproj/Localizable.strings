@@ -880,3 +880,4 @@
 "The 3DS core is on Azahar 2127.1, and the PS Vita core picks up the latest rendering, texture and system fixes." = "3DS 核心升级到 Azahar 2127.1，PS Vita 核心加入了最新的渲染、纹理和系统修复。";
 "And more" = "以及更多";
 "This screen after every update, a setup check that fixes firmware for you, and lots of small fixes." = "每次更新后显示此页面、能帮你解决固件问题的设置检查，以及大量小修复。";
+"How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. SMAA: smooths jagged edges more cleanly than FXAA, a little more GPU work. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost. MetalFX: Apple's upscaler, made for iPhone and iPad GPUs." = "画面如何缩放到你的屏幕。最近邻：像素清晰。双线性：平滑。双三次：更平滑。FXAA：平滑锯齿边缘。SMAA：比 FXAA 更干净地平滑锯齿边缘，GPU 开销稍多。FSR：AMD 超分辨率，比双线性更清晰，GPU 开销很小。 MetalFX：Apple 的放大技术，专为 iPhone 和 iPad 的 GPU 打造。";

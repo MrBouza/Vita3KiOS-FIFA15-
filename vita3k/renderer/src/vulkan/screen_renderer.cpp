@@ -693,11 +693,26 @@ void ScreenRenderer::swap_window() {
     current_cmd_buffer.endRenderPass();
     current_cmd_buffer.end();
     vk::SubmitInfo submit_info{};
-    std::array<vk::Semaphore, 1> wait_semaphores = { image_acquired_semaphores[current_frame] };
-    std::array<vk::PipelineStageFlags, 1> dst_masks
-        = { vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eTransfer };
-    submit_info.setWaitSemaphores(wait_semaphores);
-    submit_info.setWaitDstStageMask(dst_masks);
+    std::array<vk::Semaphore, 2> wait_semaphores = { image_acquired_semaphores[current_frame], extra_wait_semaphore };
+    std::array<vk::PipelineStageFlags, 2> dst_masks
+        = { vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eTransfer,
+              vk::PipelineStageFlagBits::eTransfer | vk::PipelineStageFlagBits::eFragmentShader };
+    // (the first value is ignored: a binary semaphore)
+    const std::array<uint64_t, 2> wait_values = { 0, extra_wait_value };
+    const std::array<uint64_t, 1> signal_values = { 0 };
+    vk::TimelineSemaphoreSubmitInfo timeline_info{};
+    if (extra_wait_semaphore) {
+        submit_info.setWaitSemaphores(wait_semaphores);
+        submit_info.setWaitDstStageMask(dst_masks);
+        timeline_info.setWaitSemaphoreValues(wait_values);
+        timeline_info.setSignalSemaphoreValues(signal_values);
+        submit_info.pNext = &timeline_info;
+        extra_wait_semaphore = nullptr;
+    } else {
+        submit_info.waitSemaphoreCount = 1;
+        submit_info.pWaitSemaphores = wait_semaphores.data();
+        submit_info.pWaitDstStageMask = dst_masks.data();
+    }
 
     // Presentation may still be waiting on this semaphore after the submit fence signals.
     // Reuse it only when the same swapchain image is acquired again.
@@ -781,7 +796,7 @@ void ScreenRenderer::follow_thermal_filter(bool cool_down) {
         return;
     if (cool_down && filter_before_cooling.empty()) {
         const std::string name{ filter->get_name() };
-        if (name == "FSR" || name == "Bicubic" || name == "FXAA" || name == "SMAA") {
+        if (name == "FSR" || name == "MetalFX" || name == "Bicubic" || name == "FXAA" || name == "SMAA") {
             LOG_INFO("The phone is warming up: screen filter {} -> Bilinear until it cools down", name);
             set_filter("Bilinear");
             filter_before_cooling = name;
@@ -805,7 +820,19 @@ void ScreenRenderer::set_filter(const std::string_view &filter) {
             this->filter = std::make_unique<BilinearScreenFilter>(*this);
         } else
             this->filter = std::make_unique<FSRScreenFilter>(*this);
-    } else if (filter == "SMAA")
+    }
+#ifdef __APPLE__
+    else if (filter == "MetalFX") {
+        if (MetalFXScreenFilter::supported(*this))
+            this->filter = std::make_unique<MetalFXScreenFilter>(*this);
+        else if (state.support_fsr) {
+            LOG_WARN("MetalFX is not available here, using FSR instead.");
+            this->filter = std::make_unique<FSRScreenFilter>(*this);
+        } else
+            this->filter = std::make_unique<BilinearScreenFilter>(*this);
+    }
+#endif
+    else if (filter == "SMAA")
         this->filter = std::make_unique<SMAAScreenFilter>(*this);
     else if (filter == "FXAA")
         this->filter = std::make_unique<FXAAScreenFilter>(*this);
