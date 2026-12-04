@@ -55,11 +55,10 @@ public:
     // false if the shaders couldn't be loaded (then it is never used)
     bool ready() const { return ok; }
 
-    // A new game frame arrives: notes its time. Returns true if an in-between frame should be made
-    bool new_frame(std::chrono::steady_clock::time_point now);
-    // Records keeping the frame (src at viewport) as the newest, and if `generate`, making the frame
-    // between it and the previous one. Returns the in-between frame's view (null if none was made)
-    vk::ImageView record(vk::CommandBuffer cmd, vk::ImageView src, vk::ImageLayout src_layout, const Viewport &viewport, bool generate);
+    // Notes a new game frame and returns how many interpolated frames fit the cadence.
+    unsigned new_frame(std::chrono::steady_clock::time_point now, unsigned refresh_hz);
+    // Keeps the latest frame and returns up to two generated image views in presentation order.
+    std::array<vk::ImageView, 2> record(vk::CommandBuffer cmd, vk::ImageView src, vk::ImageLayout src_layout, const Viewport &viewport, unsigned generated_count);
     // Its size (for the screen filter)
     uint32_t width() const { return hist_w; }
     uint32_t height() const { return hist_h; }
@@ -70,8 +69,8 @@ public:
     void fence_submitted() { fence_pending = true; }
     bool touched = false;
 
-    // How long half a game frame lasts (the real frame waits this long after the in-between one)
-    std::chrono::nanoseconds half_interval() const;
+    // Delay between presents in the group, bounded by the panel refresh period.
+    std::chrono::nanoseconds presentation_interval(unsigned frame_count, unsigned refresh_hz) const;
     // Forget the history (a pause, a size change): the next frames start over
     void reset() {
         history_valid = false;
@@ -80,6 +79,7 @@ public:
         active = false;
         in_range_run = 0;
         out_of_range_run = 0;
+        phases = 1;
     }
 
 private:
@@ -91,14 +91,15 @@ private:
     vk::PipelineLayout pipeline_layout;
     vk::DescriptorPool pool;
     // prepare, luma (2 levels), motion (2 levels), smooth, synth
-    std::array<vk::DescriptorSet, 7> sets{};
+    std::array<vk::DescriptorSet, 8> sets{};
     vk::Pipeline prepare_pipeline, luma_pipeline, motion_pipeline, smooth_pipeline, synth_pipeline;
     std::array<vk::ShaderModule, 5> modules{};
 
     std::array<vkutil::Image, 2> hist;
     std::array<vkutil::Image, 2> luma1;
     std::array<vkutil::Image, 2> luma0;
-    vkutil::Image field0, field1, field2, mid;
+    vkutil::Image field0, field1, field2;
+    std::array<vkutil::Image, 2> intermediate;
     uint32_t hist_w = 0, hist_h = 0;
     uint32_t l1_w = 0, l1_h = 0, l0_w = 0, l0_h = 0;
     int newest = 0;
@@ -111,6 +112,7 @@ private:
     std::chrono::steady_clock::time_point last_frame{};
     double interval_ms = 0.0; // smoothed
     bool repeat_current = false;
+    unsigned phases = 1;
     // Whether in-between frames are being made (with hysteresis, see new_frame)
     bool active = false;
     int in_range_run = 0;

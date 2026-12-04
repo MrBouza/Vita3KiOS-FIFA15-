@@ -53,6 +53,7 @@
 #include <savestate/savestate.h>
 #include <util/compressed_file.h>
 #include <util/log.h>
+#include <util/presentation.h>
 #include <util/string_utils.h>
 #include <util/vector_utils.h>
 
@@ -1185,14 +1186,14 @@ char *v3k_settings_json(void) {
         R"("vSync":{},"cpuOpt":{},"ngsEnable":{},"highAccuracy":{},"stretchDisplay":{},)"
         R"("performanceOverlay":{},"textureCache":{},"turboMode":{},"pstvMode":{},"memoryMapping":{},"fpsHack":{},"asyncShaders":{},)"
         R"("motion":{},"surfaceSync":{},"showCompileShaders":{},"shaderCache":{},"importTextures":{},"sysButton":{},"sysLang":{},"nativeBuffer":{},"mappingMode":{},)"
-        R"("adhocRelay":{},"adhocRelayServer":{},"adhocRelayRoom":{},"adhocRelayKey":{},"userName":{}}})",
+        R"("psnSignedIn":{},"adhocRelay":{},"adhocRelayServer":{},"adhocRelayRoom":{},"adhocRelayKey":{},"userName":{}}})",
         cfg.resolution_multiplier, cfg.anisotropic_filtering, cfg.audio_volume, json_quote(cfg.screen_filter),
         b(cfg.v_sync), b(cfg.cpu_opt), b(cfg.ngs_enable), b(cfg.high_accuracy), b(cfg.stretch_the_display_area),
         b(cfg.performance_overlay), b(cfg.texture_cache), b(cfg.turbo_mode), b(cfg.pstv_mode),
         b(cfg.memory_mapping != "disabled"), b(cfg.fps_hack), b(cfg.async_pipeline_compilation),
         b(!cfg.disable_motion), b(!cfg.disable_surface_sync), b(cfg.show_compile_shaders), b(cfg.shader_cache),
         b(cfg.import_textures), cfg.sys_button, cfg.sys_lang, b(cfg.memory_mapping == "page-table"), json_quote(mapping_mode(cfg.memory_mapping)),
-        b(cfg.adhoc_relay), json_quote(cfg.adhoc_relay_server), json_quote(cfg.adhoc_relay_room), json_quote(cfg.adhoc_relay_key), json_quote(emuenv->io.user_name));
+        b(cfg.psn_signed_in), b(cfg.adhoc_relay), json_quote(cfg.adhoc_relay_server), json_quote(cfg.adhoc_relay_room), json_quote(cfg.adhoc_relay_key), json_quote(emuenv->io.user_name));
     return dup_string(json);
 }
 
@@ -1252,6 +1253,8 @@ bool v3k_set_setting_bool(const char *key, bool value) {
         cfg.performance_overlay = value;
     } else if (k == "turbo-mode") {
         cfg.turbo_mode = value;
+    } else if (k == "psn-signed-in") {
+        cfg.psn_signed_in = cfg.current_config.psn_signed_in = value;
     } else if (k == "pstv-mode") {
         cfg.pstv_mode = value;
     } else if (k == "fps-hack") {
@@ -2365,6 +2368,7 @@ void v3k_log_ui(const char *message) {
 
 void v3k_set_frame_generation(bool enabled) {
     renderer::vulkan::frame_generation_enabled().store(enabled, std::memory_order_relaxed);
+    ios::set_vita_high_refresh(enabled);
     LOG_INFO("Frame generation: {}", enabled ? "on" : "off");
 }
 
@@ -2379,6 +2383,10 @@ void v3k_set_frame_generation_continuous(bool continuous) {
 
 bool v3k_frame_generation_continuous(void) {
     return renderer::vulkan::frame_generation_continuous().load(std::memory_order_relaxed);
+}
+
+uint64_t v3k_presented_frame_count(void) {
+    return presentation::counters().shown.load(std::memory_order_relaxed);
 }
 
 uint64_t v3k_frame_generation_count(void) {

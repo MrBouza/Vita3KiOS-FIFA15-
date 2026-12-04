@@ -40,6 +40,11 @@ inline std::atomic<uint64_t> &slept_us() {
 
 namespace presentation {
 
+inline std::atomic<unsigned> &refresh_hz() {
+    static std::atomic<unsigned> value{ 60 };
+    return value;
+}
+
 // The game is shown on a TV or other display (iOS TV mode): every frame queued for the display adds
 // latency on top of the stream to it, so at most one frame waits for the screen and a newer frame
 // replaces rather than queues behind it

@@ -404,7 +404,7 @@ struct GameSettingsView: View {
             })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Frame generation (experimental)")
-                    Text("For games that run at 30 FPS: Hinoki makes a frame between each two the game draws, so motion looks like 60 FPS. Adds about half a frame of delay, and fast motion can smear at the edges. Needs V-Sync on. Also in the game menu.")
+                    Text("Interpolates game frames. Targets 60 FPS on a 60 Hz display with a 30 FPS game. On a 120 Hz display, it can target 90 FPS from 30 or 120 FPS from 60. Adds some display delay.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -415,7 +415,7 @@ struct GameSettingsView: View {
                 })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Continuous frame generation")
-                        Text("Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer.")
+                        Text("Keeps interpolating through uneven pacing and heat whenever the display has room. Uses more power.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

@@ -614,6 +614,61 @@
       "tags": [
         "translation"
       ]
+    },
+    {
+      "id": "bl2-tweaky-blinders",
+      "system": "vita",
+      "name": "TweakyBlinders Performance Config",
+      "game": "Borderlands 2 (US)",
+      "titleIds": [
+        "PCSE00383"
+      ],
+      "author": "justalex95",
+      "summary": "Replacement configuration files aimed at smoothing frame rate.",
+      "repo": "justalex95/Borderlands-2-Vita-TweakyBlinders-config",
+      "install": false,
+      "notes": "The author distributes a 7z with individual files. Check the instructions and back up the original configuration before installing manually.",
+      "tags": [
+        "performance",
+        "configuration"
+      ]
+    },
+    {
+      "id": "fe-awakening-unit-voice",
+      "system": "3ds",
+      "name": "Unit Select Voice",
+      "game": "Fire Emblem Awakening (US, EU, JP)",
+      "titleIds": [
+        "00040000000A0500",
+        "000400000009F100",
+        "0004000000072000"
+      ],
+      "summary": "Adds voiced reactions when selecting a unit.",
+      "page": "https://gamebanana.com/mods/53962",
+      "install": false,
+      "notes": "Use the archive for your region. The author recommends installing after Premonition.",
+      "tags": [
+        "audio",
+        "code patch"
+      ]
+    },
+    {
+      "id": "tomodachi-save-editor",
+      "system": "3ds",
+      "name": "Tomodachi Life Save Editor",
+      "game": "Tomodachi Life (US)",
+      "titleIds": [
+        "000400000008C300"
+      ],
+      "author": "Brionjv",
+      "summary": "Windows utility for editing an exported island save, Miis, and items.",
+      "repo": "Brionjv/Tomodachi-Life-Save-Editor",
+      "install": false,
+      "notes": "Open a backup of savedataArc.txt in the desktop editor, then import the edited save. This does not install into the Mods folder.",
+      "tags": [
+        "save tool",
+        "customization"
+      ]
     }
   ]
 }

@@ -143,7 +143,7 @@ FrameGenerator::FrameGenerator(VKState &state)
     pool_info.setPoolSizes(pool_sizes);
     pool = device.createDescriptorPool(pool_info);
 
-    std::array<vk::DescriptorSetLayout, 7> layouts;
+    std::array<vk::DescriptorSetLayout, 8> layouts;
     layouts.fill(set_layout);
     vk::DescriptorSetAllocateInfo alloc_info{ .descriptorPool = pool };
     alloc_info.setSetLayouts(layouts);
@@ -202,7 +202,8 @@ void FrameGenerator::destroy_images() {
     field0.destroy();
     field1.destroy();
     field2.destroy();
-    mid.destroy();
+    for (auto &image : intermediate)
+        image.destroy();
     hist_w = hist_h = 0;
 }
 
@@ -227,7 +228,7 @@ void FrameGenerator::create_images(uint32_t w, uint32_t h) {
     make(field0, blocks(l0_w), blocks(l0_h), vk::Format::eR16G16B16A16Sfloat);
     make(field1, blocks(l1_w), blocks(l1_h), vk::Format::eR16G16B16A16Sfloat);
     make(field2, blocks(l1_w), blocks(l1_h), vk::Format::eR16G16B16A16Sfloat);
-    make(mid, w, h, vk::Format::eR8G8B8A8Unorm);
+    make(intermediate[0], w, h, vk::Format::eR8G8B8A8Unorm);
     images_fresh = true;
     LOG_INFO("Frame generation: {}x{} frames, motion searched at {}x{}", w, h, l1_w, l1_h);
 }
@@ -275,7 +276,7 @@ void FrameGenerator::dispatch(vk::CommandBuffer cmd, vk::Pipeline pipeline, vk::
         vk::DependencyFlags(), barrier, {}, {});
 }
 
-bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
+unsigned FrameGenerator::new_frame(std::chrono::steady_clock::time_point now, unsigned refresh_hz) {
     const bool first = last_frame == std::chrono::steady_clock::time_point{};
     const double dt = first ? 0.0 : std::chrono::duration<double, std::milli>(now - last_frame).count();
     last_frame = now;
@@ -288,22 +289,30 @@ bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
         active = false;
         if (!continuous_frame_generation_enabled()) {
             interval_ms = 0.0;
-            return false;
+            return 0;
         }
         // The old frame is too far away to interpolate. Keep the pair's cadence by
         // showing the new frame twice, including at startup and after a loading screen.
         interval_ms = interval_ms > 0.0 ? interval_ms : 1000.0 / 30.0;
         repeat_current = true;
-        return true;
+        return 1;
     }
     // One hitch or burst does not change the presentation interval abruptly.
     const double sample = interval_ms == 0.0 ? dt : std::clamp(dt, interval_ms * 0.5, interval_ms * 2.0);
     interval_ms = interval_ms == 0.0 ? dt : interval_ms * 0.9 + sample * 0.1;
 
+    // A panel has one slot per refresh. Keep enough headroom to avoid throttling
+    // native 60 FPS titles on a 60 Hz panel. Hysteresis keeps the multiplier stable.
+    const double refresh_ms = 1000.0 / refresh_hz;
+    if (refresh_hz < 100 || interval_ms < 2.75 * refresh_ms)
+        phases = 1;
+    else if (interval_ms >= 3.1 * refresh_ms)
+        phases = 2;
+    const bool has_spare_refresh = interval_ms >= 1.8 * refresh_ms;
     if (continuous_frame_generation_enabled())
-        return true;
+        return has_spare_refresh ? phases : 0;
 
-    const bool pace_in_range = interval_ms >= min_interval_ms && interval_ms <= max_interval_ms;
+    const bool pace_in_range = interval_ms >= (refresh_hz >= 100 ? 14.0 : min_interval_ms) && interval_ms <= max_interval_ms;
     if (pace_in_range) {
         out_of_range_run = 0;
         if (!active && ++in_range_run >= frames_to_start)
@@ -314,22 +323,28 @@ bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
             active = false;
     }
     if (!active)
-        return false;
+        return 0;
     // Once on, every frame gets its in-between frame, hitches included (the motion search falls back
     // to the newer frame where it isn't sure). Games hand frames over unevenly (two close together,
     // then a gap: Gravity Rush at 30 made only 5 to 20 a second when close pairs were skipped), so only
     // a frame right on top of the last one is skipped.
-    return dt >= interval_ms * 0.2;
+    return has_spare_refresh && dt >= interval_ms * 0.2 ? phases : 0;
 }
 
-std::chrono::nanoseconds FrameGenerator::half_interval() const {
-    const double half = std::clamp(interval_ms / 2.0 - 1.0, 0.0, max_interval_ms / 2.0);
-    return std::chrono::nanoseconds(static_cast<int64_t>(half * 1'000'000.0));
+std::chrono::nanoseconds FrameGenerator::presentation_interval(unsigned frame_count, unsigned refresh_hz) const {
+    const double spacing = std::clamp(interval_ms / frame_count - 0.8, 920.0 / refresh_hz, max_interval_ms / 2.0);
+    return std::chrono::nanoseconds(static_cast<int64_t>(spacing * 1'000'000.0));
 }
 
-vk::ImageView FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, vk::ImageLayout src_layout, const Viewport &viewport, bool generate) {
+std::array<vk::ImageView, 2> FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, vk::ImageLayout src_layout, const Viewport &viewport, unsigned generated_count) {
     if (!ok || !src || viewport.width == 0 || viewport.height == 0 || viewport.texture_width == 0 || viewport.texture_height == 0)
         return {};
+
+    if (!generated_count && continuous_frame_generation_enabled()) {
+        // Native frames already fill the panel. Leave its GPU budget to the game.
+        history_valid = false;
+        return {};
+    }
 
     // the images were last used by commands that may still run
     if (fence_pending) {
@@ -350,7 +365,7 @@ vk::ImageView FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, v
         for (auto *list : { &hist, &luma1, &luma0 })
             for (auto &img : *list)
                 img.transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
-        for (vkutil::Image *img : { &field0, &field1, &field2, &mid })
+        for (vkutil::Image *img : { &field0, &field1, &field2, &intermediate[0] })
             img->transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
         images_fresh = false;
     }
@@ -379,12 +394,20 @@ vk::ImageView FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, v
     params = Params{ .dst_size = { static_cast<int32_t>(l0_w), static_cast<int32_t>(l0_h) }, .p = { 1, 0, 0, 0 } };
     dispatch(cmd, luma_pipeline, sets[2], l0_w, l0_h, &params);
 
-    const bool make = generate && history_valid;
+    const bool make = generated_count != 0 && history_valid;
     const int older = newest;
     newest = target;
     history_valid = true;
-    if (!make || repeat_current)
-        return generate && continuous_frame_generation_enabled() ? hist[target].view : vk::ImageView{};
+    if (!make || repeat_current) {
+        if (generated_count && continuous_frame_generation_enabled())
+            return { hist[target].view, {} };
+        return {};
+    }
+    if (generated_count == 2 && !intermediate[1].image) {
+        intermediate[1] = vkutil::Image(hist_w, hist_h, vk::Format::eR8G8B8A8Unorm);
+        intermediate[1].init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled);
+        intermediate[1].transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
+    }
 
     // motion: coarse, then finer from it
     write_set(sets[3], { luma0[older].view, luma0[target].view, luma0[target].view }, field0.view);
@@ -407,15 +430,19 @@ vk::ImageView FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, v
     params = Params{ .dst_size = { static_cast<int32_t>(blocks(l1_w)), static_cast<int32_t>(blocks(l1_h)) } };
     dispatch(cmd, smooth_pipeline, sets[5], blocks(l1_w), blocks(l1_h), &params);
 
-    // the frame between
-    write_set(sets[6], { hist[older].view, hist[target].view, field2.view }, mid.view);
-    params = Params{
-        .dst_size = { w, h },
-        .p = { static_cast<float>(l1_w), static_cast<float>(l1_h), trust_from, trust_until },
-    };
-    dispatch(cmd, synth_pipeline, sets[6], hist_w, hist_h, &params);
-
-    return mid.view;
+    // Reuse the motion search for every interpolation phase.
+    std::array<vk::ImageView, 2> views{};
+    for (unsigned i = 0; i < generated_count; ++i) {
+        views[i] = intermediate[i].view;
+        write_set(sets[6 + i], { hist[older].view, hist[target].view, field2.view }, views[i]);
+        params = Params{
+            .src_size = { static_cast<int32_t>(i + 1), static_cast<int32_t>(generated_count + 1) },
+            .dst_size = { w, h },
+            .p = { static_cast<float>(l1_w), static_cast<float>(l1_h), trust_from, trust_until },
+        };
+        dispatch(cmd, synth_pipeline, sets[6 + i], hist_w, hist_h, &params);
+    }
+    return views;
 }
 
 } // namespace renderer::vulkan

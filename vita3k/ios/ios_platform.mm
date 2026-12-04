@@ -25,6 +25,7 @@ extern "C" void v3k_log_ui(const char *message);
 #include <util/adhoc_peers.h>
 #include <util/app_activity.h>
 #include <util/gpu_memory.h>
+#include <util/presentation.h>
 #include <util/thermal.h>
 
 #import <AVFoundation/AVFoundation.h>
@@ -34,6 +35,7 @@ extern "C" void v3k_log_ui(const char *message);
 #include <os/proc.h>
 #include <mach/mach.h>
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 
 #include <atomic>
 #include <utility>
@@ -52,7 +54,51 @@ extern "C" void v3k_controls_toast(const char *message);
 // Not in the public SDK headers, but a stable syscall wrapper used by every iOS JIT app
 extern "C" int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersize);
 
+@interface V3KVitaRefreshClock : NSObject
+@property(nonatomic) NSUInteger slowTicks;
+- (void)tick:(CADisplayLink *)link;
+@end
+
+@implementation V3KVitaRefreshClock
+- (void)tick:(CADisplayLink *)link {
+    if (link.targetTimestamp - link.timestamp < 0.011) {
+        self.slowTicks = 0;
+        presentation::refresh_hz().store(120, std::memory_order_relaxed);
+    } else if (++self.slowTicks == 8) {
+        presentation::refresh_hz().store(60, std::memory_order_relaxed);
+    }
+}
+@end
+
 namespace ios {
+
+void set_vita_high_refresh(bool enabled) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        static CADisplayLink *link = nil;
+        if (!enabled) {
+            [link invalidate];
+            link = nil;
+            presentation::refresh_hz().store(60, std::memory_order_relaxed);
+            return;
+        }
+        if (link)
+            return;
+        UIScreen *screen = nil;
+        for (UIScene *candidate in UIApplication.sharedApplication.connectedScenes) {
+            if ([candidate isKindOfClass:UIWindowScene.class]
+                && [candidate.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) {
+                screen = ((UIWindowScene *)candidate).screen;
+                break;
+            }
+        }
+        if (screen.maximumFramesPerSecond < 100)
+            return;
+        V3KVitaRefreshClock *clock = [[V3KVitaRefreshClock alloc] init];
+        link = [screen displayLinkWithTarget:clock selector:@selector(tick:)];
+        link.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
+        [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    });
+}
 
 std::string get_documents_path() {
     @autoreleasepool {

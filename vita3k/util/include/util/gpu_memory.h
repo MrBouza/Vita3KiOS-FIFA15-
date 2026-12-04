@@ -39,6 +39,11 @@ inline std::atomic<uint64_t> &texture_budget() {
     return value;
 }
 
+inline std::atomic<bool> &low_headroom() {
+    static std::atomic<bool> value{ false };
+    return value;
+}
+
 inline std::atomic<uint32_t> &pressure() {
     static std::atomic<uint32_t> value{ 0 };
     return value;

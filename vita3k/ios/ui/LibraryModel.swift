@@ -110,6 +110,7 @@ struct EmulatorSettings: Codable {
     var sysLang: Int = 1
     var nativeBuffer: Bool = false
     var mappingMode: String = "double-buffer"
+    var psnSignedIn: Bool = false
     var adhocRelay: Bool = false
     var adhocRelayServer: String = ""
     var adhocRelayRoom: String = ""

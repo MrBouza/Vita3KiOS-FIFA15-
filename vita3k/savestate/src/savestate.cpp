@@ -116,6 +116,7 @@ Result fail(const std::string &error) {
 
 struct File {
     FILE *f = nullptr;
+    std::vector<uint8_t> compression_buffer;
     ~File() {
         if (f)
             std::fclose(f);
@@ -125,14 +126,15 @@ struct File {
 };
 
 bool write_chunk(File &file, uint32_t kind, const uint8_t *data, size_t size) {
-    std::vector<uint8_t> packed;
     const uint8_t *stored = data;
     size_t stored_size = size;
     uint8_t compressed = 0;
 #ifdef HINOKI_STATE_ZSTD
     if (size > 0) {
+        auto &packed = file.compression_buffer;
         packed.resize(ZSTD_compressBound(size));
-        const size_t result = ZSTD_compress(packed.data(), packed.size(), data, size, 1);
+        const int level = kind == CHUNK_MEMORY ? -2 : 1;
+        const size_t result = ZSTD_compress(packed.data(), packed.size(), data, size, level);
         if (!ZSTD_isError(result) && result < size) {
             stored = packed.data();
             stored_size = result;
@@ -285,7 +287,11 @@ struct Release {
     EmuEnvState &emuenv;
     bool threads_were_paused;
     bool renderer_was_paused;
-    ~Release() {
+    bool resumed = false;
+    void resume() {
+        if (resumed)
+            return;
+        resumed = true;
         KernelState &kernel = emuenv.kernel;
         kernel.snapshot_boundary_armed = false;
         // The pause the player asked for comes back before the threads are let go
@@ -293,6 +299,9 @@ struct Release {
         kernel.set_snapshot_hold(false, false);
         emuenv.renderer->paused = renderer_was_paused;
         kernel.snapshot_active = false;
+    }
+    ~Release() {
+        resume();
         saving = false;
     }
 };
@@ -311,7 +320,7 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
     KernelState &kernel = emuenv.kernel;
     MemState &mem = emuenv.mem;
     const auto started = Clock::now();
-    const Release release{ emuenv, kernel.is_threads_paused(), emuenv.renderer->paused.load() };
+    Release release{ emuenv, kernel.is_threads_paused(), emuenv.renderer->paused.load() };
 
     // The screen as it is, for the slot's picture
     uint32_t frame_w = 0, frame_h = 0;
@@ -378,6 +387,7 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
         return fail(fmt::format("Can't save right now: {}.", why));
     }
     const auto wakes = kernel.snapshot_wakes();
+    const auto frozen_at = Clock::now();
 
     // Surfaces the GPU kept to itself are written back, so the memory holds them
     mem_snapshot::release_read_protections(mem);
@@ -449,14 +459,18 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
         return fail("The game was busy right now. Try again in a moment.");
     }
 
+    release.resume();
+    const auto frozen_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - frozen_at).count();
     std::error_code ec;
     fs::rename(temp_path, path, ec);
-    if (ec)
+    if (ec) {
+        fs::remove(temp_path, ec);
         return fail("The state couldn't be put in its slot.");
+    }
     write_thumbnail(fs::path(path).concat(".png"), std::move(frame), frame_w, frame_h);
 
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started).count();
-    LOG_INFO("Save state: saved {} ({} allocations) in {} ms", fs_utils::path_to_utf8(path), layout.allocations.size(), ms);
+    LOG_INFO("Save state: saved {} ({} allocations) in {} ms, frozen for {} ms", fs_utils::path_to_utf8(path), layout.allocations.size(), ms, frozen_ms);
     return { true, {} };
 }
 

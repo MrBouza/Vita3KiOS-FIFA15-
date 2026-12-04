@@ -167,7 +167,10 @@ bool init(MemState &state, const bool use_page_table) {
             Address start;
             uint64_t size;
         };
-        constexpr Range ranges[] = { { 0x80000000, GiB(1) }, { 0x60000000, MiB(256) }, { 0x70000000, MiB(256) } };
+        constexpr Range ranges[] = {
+            { 0x80000000, GiB(1) }, { 0x60000000, MiB(256) }, { 0x70000000, MiB(256) },
+            { 0xD0000000, MiB(256) }, { 0x10000000, MiB(512) }
+        };
         uint64_t backed = 0;
         for (size_t i = 0; i < std::size(ranges); i++)
             backed += g_backing_provider(state.memory.get() + ranges[i].start, ranges[i].size, i + 1 == std::size(ranges));

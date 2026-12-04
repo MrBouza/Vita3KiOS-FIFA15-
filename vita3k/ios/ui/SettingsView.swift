@@ -905,6 +905,12 @@ struct AdhocSection: View {
                     .autocorrectionDisabled()
                     .onSubmit(saveAll)
             }
+            Toggle("Emulated PSN sign-in", isOn: Binding(get: { model.settings.psnSignedIn }, set: { value in
+                model.settings.psnSignedIn = value
+                model.setBool("psn-signed-in", value)
+            }))
+            Text("Reports a signed-in status to Vita games for offline compatibility.")
+                .font(.caption).foregroundStyle(.secondary)
             Toggle(isOn: Binding(get: { model.settings.adhocRelay }, set: { value in
                 model.settings.adhocRelay = value
                 model.setBool("adhoc-relay", value)

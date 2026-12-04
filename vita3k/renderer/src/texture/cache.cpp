@@ -896,15 +896,18 @@ void TextureCache::keep_within_budget(const TextureCacheInfo *keep) {
         LOG_INFO("Texture cache: memory is low, its budget is now {} MiB ({} MiB in {} textures)", memory_budget >> 20, memory_used >> 20, textures_held);
     }
 
-    if (memory_used > memory_budget) {
+    const uint64_t effective_budget = gpu_memory::low_headroom().load(std::memory_order_relaxed)
+        ? std::min<uint64_t>(memory_budget, 384ull * 1024 * 1024)
+        : memory_budget;
+    if (memory_used > effective_budget) {
         // Drop the least recently used textures until the cache fits; they are uploaded again if used
         uint32_t dropped = 0;
         const uint64_t before = memory_used;
         // Past a quarter over the budget (a scene bigger than the budget, or a low-memory warning that
         // lowered it), recent textures go too: running out of memory closes the game, re-uploading doesn't
-        const bool over_ceiling = memory_used > memory_budget + memory_budget / 4;
+        const bool over_ceiling = memory_used > effective_budget + effective_budget / 4;
         texture_queue.for_each_from_lru([&](TextureCacheInfo *candidate) {
-            if (memory_used <= memory_budget - memory_budget / 8)
+            if (memory_used <= effective_budget - effective_budget / 8)
                 return false;
             // The queue runs from least to most recently used: from the first texture a recent frame used
             // on, everything left is needed right now (dropping it uploads it again next frame, and the
@@ -931,13 +934,13 @@ void TextureCache::keep_within_budget(const TextureCacheInfo *keep) {
         static int logged = 0;
         if (dropped && logged < 8) {
             logged++;
-            LOG_INFO("Texture cache: over its {} MiB budget, dropped {} unused textures ({} -> {} MiB)", memory_budget >> 20, dropped, before >> 20, memory_used >> 20);
+            LOG_INFO("Texture cache: over its {} MiB budget, dropped {} unused textures ({} -> {} MiB)", effective_budget >> 20, dropped, before >> 20, memory_used >> 20);
         }
     }
 
     gpu_memory::texture_bytes().store(memory_used, std::memory_order_relaxed);
     gpu_memory::texture_count().store(textures_held, std::memory_order_relaxed);
-    gpu_memory::texture_budget().store(memory_budget, std::memory_order_relaxed);
+    gpu_memory::texture_budget().store(effective_budget, std::memory_order_relaxed);
 }
 
 int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool is_depth, bool has_mipmaps) {

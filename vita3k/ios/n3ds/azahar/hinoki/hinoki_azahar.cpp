@@ -684,6 +684,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     std::chrono::steady_clock::time_point state_waiting_since{};
     Core::System::ResultStatus exit_status = Core::System::ResultStatus::Success;
     bool saved_on_pause = false;
+    auto paused_since = std::chrono::steady_clock::time_point{};
     bool was_paused = false;
     bool discard_next_perf = false;
     bool motion_wanted = false;
@@ -694,9 +695,12 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         if (g_paused) {
             const float volume = Settings::values.volume.GetValue();
             Settings::values.volume = 0.f;
-            // Paused is often the last moment before iOS closes the app: keep what Azahar only
-            // writes at shutdown (compiled pipelines, the log's last lines)
-            if (!saved_on_pause) {
+            const auto now = std::chrono::steady_clock::now();
+            if (paused_since == std::chrono::steady_clock::time_point{})
+                paused_since = now;
+            const auto cache_write_at = paused_since + std::chrono::seconds(1);
+            // A short pause should not flush the GPU or block the next button press.
+            if (!saved_on_pause && now >= cache_write_at) {
                 saved_on_pause = true;
                 if (auto* rasterizer = system.GPU().Renderer().Rasterizer()) {
                     rasterizer->SaveDiskResources();
@@ -706,15 +710,20 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
             }
             {
                 std::unique_lock lock{g_pause_mutex};
-                g_pause_cv.wait(lock, [] {
+                const auto ready = [] {
                     return !g_paused || g_stop || g_state_request != 0 || g_window_update_pending;
-                });
+                };
+                if (saved_on_pause)
+                    g_pause_cv.wait(lock, ready);
+                else
+                    g_pause_cv.wait_until(lock, cache_write_at, ready);
             }
             Settings::values.volume = volume;
             was_paused = true;
             continue;
         }
         saved_on_pause = false;
+        paused_since = {};
         if (was_paused) {
             // The seconds spent paused are not slow frames: without this the first Perf line after
             // every pause showed 1-3 FPS "lows" and a speed under 100%

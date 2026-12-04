@@ -278,6 +278,7 @@ int main(int argc, char *argv[]) {
 
         // Watchdog: logs memory headroom and stalls, and makes sure Quit always gets you out even if the
         // game is stuck (iOS has no other way to leave a hung game except the app switcher)
+        gpu_memory::low_headroom().store(false, std::memory_order_relaxed);
         std::atomic_bool session_over{ false };
         std::thread watchdog([emuenv, &session_over, title_id] {
             using namespace std::chrono_literals;
@@ -308,10 +309,20 @@ int main(int argc, char *argv[]) {
                     thermal::phone_is_hot() ? ", phone hot" : ""));
             };
             auto last_time_credit = last_progress;
+            auto last_headroom_check = last_progress - 2s;
             const uint64_t frames_at_start = last_frames;
             while (!session_over.load()) {
                 std::this_thread::sleep_for(500ms);
                 const auto now = std::chrono::steady_clock::now();
+                if (now - last_headroom_check >= 2s && !ios::app_in_background()) {
+                    last_headroom_check = now;
+                    const auto memory_left = os_proc_available_memory();
+                    const bool low = gpu_memory::low_headroom().load(std::memory_order_relaxed);
+                    if (!low && memory_left < 384ull * 1024 * 1024)
+                        gpu_memory::low_headroom().store(true, std::memory_order_relaxed);
+                    else if (low && memory_left > 768ull * 1024 * 1024)
+                        gpu_memory::low_headroom().store(false, std::memory_order_relaxed);
+                }
                 // Play time is saved every 30 seconds, not only when the game is quit: a game closed from
                 // the app switcher (or ended by iOS) kept none of the time played. Paused or off screen
                 // doesn't count.
@@ -607,6 +618,7 @@ int main(int argc, char *argv[]) {
         const std::string restore_state = ios::take_pending_restore();
         if (!restore_state.empty())
             LOG_INFO("Launching {} from the save state {}", title_id, restore_state);
+        ios::set_vita_high_refresh(v3k_frame_generation_enabled());
         const int result = sdl_frontend::run(*emuenv, session_controller, AppLaunchRequest{ .app_path = title_id, .restore_state_path = restore_state }, hooks);
         ios::game_audio_ended();
         session_over = true;
@@ -619,6 +631,7 @@ int main(int argc, char *argv[]) {
         g_user_paused = false;
         renderer::vulkan::on_persistent_device_lost() = nullptr;
         const uint32_t gpu_errors = renderer::vulkan::device_lost_count();
+        ios::set_vita_high_refresh(false);
         ios::crash::session_ended();
         v3k_pad_clear_quit_request();
         LOG_INFO("{} exited with code {}, {} free JIT caches", title_id, result, ios::jit_pool_available());

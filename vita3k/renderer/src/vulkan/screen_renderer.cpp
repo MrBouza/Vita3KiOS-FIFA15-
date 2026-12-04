@@ -632,9 +632,14 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
         if (!frame_gen)
             frame_gen = std::make_unique<FrameGenerator>(state);
         if (frame_gen->ready()) {
-            const bool generate = frame_gen->new_frame(std::chrono::steady_clock::now());
-            const vk::ImageView between = frame_gen->record(current_cmd_buffer, image_view, layout, viewport, generate);
-            if (between) {
+            const unsigned refresh_hz = presentation::low_latency().load(std::memory_order_relaxed)
+                ? 60
+                : std::clamp(presentation::refresh_hz().load(std::memory_order_relaxed), 60u, 120u);
+            const unsigned count = frame_gen->new_frame(std::chrono::steady_clock::now(), refresh_hz);
+            const auto between = frame_gen->record(current_cmd_buffer, image_view, layout, viewport, count);
+            const unsigned available = between[1] ? 2 : (between[0] ? 1 : 0);
+            const auto spacing = frame_gen->presentation_interval(available + 1, refresh_hz);
+            for (unsigned i = 0; i < available; ++i) {
                 const Viewport whole{
                     .offset_x = 0,
                     .offset_y = 0,
@@ -643,13 +648,15 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
                     .texture_width = frame_gen->width(),
                     .texture_height = frame_gen->height(),
                 };
-                draw(between, vk::ImageLayout::eGeneral, whole);
-                if (swap_window()) {
+                draw(between[i], vk::ImageLayout::eGeneral, whole);
+                if (swap_window(false)) {
                     frame_generation_count().fetch_add(1, std::memory_order_relaxed);
-                    present_not_before = std::chrono::steady_clock::now() + frame_gen->half_interval();
+                    present_not_before = std::chrono::steady_clock::now() + spacing;
                 }
                 if (!acquire_swapchain_image()) {
                     present_not_before = {};
+                    std::lock_guard<std::mutex> lock(state.queue_mutex);
+                    fence_frame_generation();
                     return;
                 }
             }
@@ -694,7 +701,20 @@ void ScreenRenderer::draw_through_filter(vk::ImageView image_view, vk::ImageLayo
 #endif
 }
 
-bool ScreenRenderer::swap_window() {
+// Caller holds the queue mutex. One fence covers all the generated images and their consumers.
+void ScreenRenderer::fence_frame_generation() {
+    if (!frame_gen || !frame_gen->touched)
+        return;
+    frame_gen->touched = false;
+    const bool submitted = tolerate_device_lost("the frame generation fence", [&] {
+        state.general_queue.submit(vk::SubmitInfo{}, frame_gen->fence());
+        return true;
+    });
+    if (submitted)
+        frame_gen->fence_submitted();
+}
+
+bool ScreenRenderer::swap_window(bool last_in_group) {
     if (!current_cmd_buffer) {
         swapchain_image_idx = ~0;
         return false;
@@ -768,11 +788,8 @@ bool ScreenRenderer::swap_window() {
         std::lock_guard<std::mutex> lock(state.queue_mutex);
         tolerate_device_lost("the screen submit", [&] { state.general_queue.submit(submit_info, fences[swapchain_image_idx]); });
         // frame generation's images were used by this work: its fence tells when they are free again
-        if (frame_gen && frame_gen->touched) {
-            frame_gen->touched = false;
-            tolerate_device_lost("the frame generation fence", [&] { state.general_queue.submit(vk::SubmitInfo{}, frame_gen->fence()); });
-            frame_gen->fence_submitted();
-        }
+        if (last_in_group)
+            fence_frame_generation();
         result = state.general_queue.presentKHR(&present_info);
         presentation::counters().wait_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - present_start).count();
     }

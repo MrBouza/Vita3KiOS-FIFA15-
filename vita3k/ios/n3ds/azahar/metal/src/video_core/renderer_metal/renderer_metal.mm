@@ -557,6 +557,7 @@ private:
     std::array<bool, 3> use_fill{};
     std::array<f32, 4> o_resolution{};
     u64 previous_frame_tick{};
+    u64 older_frame_tick{};
     u32 held_frames{};
 
     // Frame generation (see FrameGeneratorHooks). A frame of the game is drawn at full size into
@@ -3089,10 +3090,12 @@ void RendererMetal::RenderScreenshot() {
 }
 
 void RendererMetal::WaitForPreviousFrame() {
-    if (GetQualityOptions().wait_for_gpu && previous_frame_tick != 0) {
-        scheduler.Wait(previous_frame_tick);
-    }
+    const auto completed = older_frame_tick;
+    older_frame_tick = previous_frame_tick;
     previous_frame_tick = scheduler.CurrentTick() - 1;
+    // Allow CPU and GPU work to overlap by one more frame, with a hard limit to queue depth.
+    if (GetQualityOptions().wait_for_gpu && completed != 0)
+        scheduler.Wait(completed);
 }
 
 void RendererMetal::SwapBuffers() {
@@ -3138,8 +3141,6 @@ void RendererMetal::SwapBuffers() {
     }
 
     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();
-    PrepareRendertarget();
-    RenderScreenshot();
     fg_swaps++;
     NoteFrameRhythm();
 
@@ -3158,7 +3159,12 @@ void RendererMetal::SwapBuffers() {
     // a slot).
     const bool skip_duplicates = Settings::values.use_skip_duplicate_frames.GetValue() ||
                                  (FrameHold() > 0 && GetQualityOptions().frame_generation == 0);
-    if (!hold_frame && (!skip_duplicates || Core::PerfStats::game_frames_updated)) {
+    const bool new_frame = !hold_frame &&
+                           (!skip_duplicates || Core::PerfStats::game_frames_updated || layer_dirty);
+    if (new_frame || settings.screenshot_requested.load(std::memory_order_relaxed))
+        PrepareRendertarget();
+    RenderScreenshot();
+    if (new_frame) {
         if (layer_dirty) {
             AcquireLayer();
         }

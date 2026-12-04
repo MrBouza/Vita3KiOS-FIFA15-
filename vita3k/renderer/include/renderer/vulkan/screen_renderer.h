@@ -126,7 +126,7 @@ public:
     bool acquire_swapchain_image();
     void begin_default_render_pass();
     void render(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport, const std::function<void(bool)> &overlay = {});
-    bool swap_window();
+    bool swap_window(bool last_in_group = true);
     void set_filter(const std::string_view &filter);
     // While the phone is hot: the costly upscalers (FSR, Bicubic, FXAA) give way to bilinear, and come back
     // once it has cooled down
@@ -137,6 +137,7 @@ public:
     std::chrono::steady_clock::time_point cool_since{};
 
 private:
+    void fence_frame_generation();
     void create_render_pass();
     void create_layout_sync();
     void renew_semaphores();

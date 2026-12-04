@@ -663,7 +663,19 @@ EXPORT(int, sceNetSetsockopt, int sid, SceNetProtocol level, SceNetSocketOption 
     }
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
 
-    RET_NET_ERRNO(sock ? sock->set_socket_options(level, optname, optval, optlen) : SCE_NET_ERROR_EBADF);
+    if (!sock)
+        RET_NET_ERRNO(SCE_NET_ERROR_EBADF);
+    const int result = sock->set_socket_options(level, optname, optval, optlen);
+    if (result == 0 && optval && optlen) {
+        const std::lock_guard lock(emuenv.kernel.mutex);
+        if (optlen > 64 || (level == SCE_NET_IPPROTO_IP && (optname == SCE_NET_IP_ADD_MEMBERSHIP || optname == SCE_NET_IP_DROP_MEMBERSHIP))) {
+            sock->snapshot_unsupported_option = true;
+        } else {
+            const auto *bytes = static_cast<const uint8_t *>(optval);
+            sock->snapshot_options[{ level, optname }] = { bytes, bytes + optlen };
+        }
+    }
+    RET_NET_ERRNO(result);
 }
 
 EXPORT(int, sceNetShowIfconfig) {

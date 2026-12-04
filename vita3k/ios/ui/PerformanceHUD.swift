@@ -60,7 +60,8 @@ final class PerformanceHUDView: UIView {
     private var helperUse: UInt64 = 0
     private var helperUseCheckedAt = Date.distantPast
     // frame generation: in-between frames counted at the last update
-    private var generatedCount: UInt64 = 0
+    private var presentedCount = v3k_presented_frame_count()
+    private var generatedCount = v3k_frame_generation_count()
     private var generatedAt = Date()
     let corner = HUDSettings.position
 
@@ -131,18 +132,22 @@ final class PerformanceHUDView: UIView {
             line("\(sample.fps) FPS", color: color)
             // frame generation adds frames the game didn't draw: shown apart, so the game's own rate stays honest
             let count = v3k_frame_generation_count()
+            let presented = v3k_presented_frame_count()
             let now = Date()
             let seconds = now.timeIntervalSince(generatedAt)
-            if v3k_frame_generation_enabled(), count >= generatedCount, seconds > 0 {
+            if v3k_frame_generation_enabled(), count >= generatedCount,
+               presented >= presentedCount, seconds > 0 {
                 let perSecond = Int((Double(count - generatedCount) / seconds).rounded())
                 // Always a line while it's on, so the overlay keeps its size: "waiting" when the game's
                 // pace isn't one it makes frames for (a menu at 60, a loading screen)
                 if perSecond > 0 {
-                    line("+\(perSecond) generated", color: .systemTeal)
+                    let outputFPS = Int((Double(presented - presentedCount) / seconds).rounded())
+                    line("\(outputFPS) output FPS (+\(perSecond))", color: .systemTeal)
                 } else {
                     line(L("Frame generation: waiting"), color: UIColor.systemTeal.withAlphaComponent(0.55))
                 }
             }
+            presentedCount = presented
             generatedCount = count
             generatedAt = now
         }

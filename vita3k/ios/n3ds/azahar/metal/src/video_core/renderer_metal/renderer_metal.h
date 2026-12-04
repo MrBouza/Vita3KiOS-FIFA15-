@@ -133,9 +133,7 @@ struct QualityOptions {
     /// scissor test inside the box as the GPU scissor rectangle, and blending that keeps the
     /// source color drawn unblended. Off draws as before they existed.
     bool draw_optimizations = true;
-    /// Waits each frame until the GPU finished the previous one, so the emulation is never more
-    /// than a frame ahead of the GPU. Off lets it run further ahead (Azahar's default on other
-    /// renderers since its frames-ahead limit became optional).
+    /// Limits the GPU queue to two outstanding frames. Off lets the emulation run further ahead.
     bool wait_for_gpu = true;
     /// GPU timestamps for every render pass, for the GPU time per pass in the log. A diagnostic:
     /// it can keep passes from overlapping on the GPU.

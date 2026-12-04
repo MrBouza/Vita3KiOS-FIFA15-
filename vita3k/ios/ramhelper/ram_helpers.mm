@@ -694,8 +694,12 @@ uint64_t v3k_ram_helpers_back(void *host, uint64_t size, bool last) {
     RAM_LOG_INFO("guest range {:#x}, {} MiB offered to the helpers{}", base, size / MiB, last ? " (last range)" : "");
     uint64_t offset = 0;
     while (offset < size) {
-        const uint64_t length = std::min<uint64_t>(V3K_RAM_HELPER_CHUNK, size - offset);
-        const std::shared_ptr<Helper> helper = helper_with_room(length);
+        uint64_t length = std::min<uint64_t>(V3K_RAM_HELPER_CHUNK, size - offset);
+        auto helper = helper_with_room(length);
+        if (!helper && length > 64 * MiB) {
+            length = 64 * MiB;
+            helper = helper_with_room(length);
+        }
         if (!helper || !map_chunk(*helper, base + offset, length))
             break;
         offset += length;

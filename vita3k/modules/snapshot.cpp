@@ -36,11 +36,13 @@
 #include <util/log.h>
 #include <util/state_stream.h>
 
+#include <cstring>
+
 namespace modules_snapshot {
 
 namespace {
 
-constexpr uint32_t MODULES_SNAPSHOT_VERSION = 3;
+constexpr uint32_t MODULES_SNAPSHOT_VERSION = 4;
 
 void save_audio(EmuEnvState &emuenv, state::Writer &out) {
     AudioState &audio = emuenv.audio;
@@ -165,20 +167,163 @@ bool load_input(EmuEnvState &emuenv, state::Reader &in) {
     return in.ok();
 }
 
+// An offline title can leave UDP sockets and epoll handles open for its entire session.
+bool idle_socket(const SocketPtr &socket, SceNetSockaddrIn &local) {
+    const auto posix = std::dynamic_pointer_cast<PosixSocket>(socket);
+    if (!posix || socket->sce_domain != SCE_NET_AF_INET || socket->snapshot_unsupported_option || posix->is_aborted
+        || (socket->sce_type != SCE_NET_SOCK_DGRAM && socket->sce_type != SCE_NET_SOCK_STREAM
+            && socket->sce_type != SCE_NET_SOCK_DGRAM_P2P && socket->sce_type != SCE_NET_SOCK_STREAM_P2P))
+        return false;
+    const auto p2p = std::dynamic_pointer_cast<P2PSocket>(socket);
+    if (p2p && (p2p->relay || p2p->relay_pending || p2p->relay_bound || p2p->relay_has_peer || p2p->listening))
+        return false;
+
+    SceNetSockaddrIn peer{};
+    unsigned int size = sizeof(peer);
+    if (posix->get_peer_address(reinterpret_cast<SceNetSockaddr *>(&peer), &size) != SCE_NET_ERROR_ENOTCONN)
+        return false;
+    size = sizeof(local);
+    if (posix->get_socket_address(reinterpret_cast<SceNetSockaddr *>(&local), &size) != 0)
+        return false;
+    if (!local.sin_port)
+        return true;
+    if ((socket->sce_type != SCE_NET_SOCK_DGRAM && socket->sce_type != SCE_NET_SOCK_DGRAM_P2P)
+        || static_cast<uint64_t>(posix->sock) >= FD_SETSIZE)
+        return false;
+
+    // Read readiness includes zero-byte datagrams. No host packets are consumed while checking.
+    fd_set incoming;
+    FD_ZERO(&incoming);
+    FD_SET(posix->sock, &incoming);
+    timeval now{};
+    return select(static_cast<int>(posix->sock) + 1, &incoming, nullptr, nullptr, &now) == 0;
+}
+
 void save_net(EmuEnvState &emuenv, state::Writer &out) {
     out.b(emuenv.net.inited);
     out.i32(emuenv.net.state);
     out.b(emuenv.netctl.inited);
     for (const auto &callback : emuenv.netctl.callbacks)
         out.pod(callback);
+    for (const auto &callback : emuenv.netctl.adhocCallbacks)
+        out.pod(callback);
+
+    const NetState &net = emuenv.net;
+    out.i32(net.next_id);
+    out.i32(net.next_epoll_id);
+    out.i32(net.resolver_id);
+    out.count(net.socks.size());
+    for (const auto &[id, socket] : net.socks) {
+        SceNetSockaddrIn local{};
+        idle_socket(socket, local);
+        out.i32(id);
+        out.i32(socket->sce_type);
+        out.i32(socket->sce_protocol);
+        out.pod(local);
+        out.count(socket->snapshot_options.size());
+        for (const auto &[key, value] : socket->snapshot_options) {
+            out.i32(key.first);
+            out.i32(key.second);
+            out.bytes(value);
+        }
+    }
+    out.count(net.epolls.size());
+    for (const auto &[id, epoll] : net.epolls) {
+        out.i32(id);
+        out.count(epoll->eventEntries.size());
+        for (const auto &[socket, event] : epoll->eventEntries) {
+            out.i32(socket);
+            out.u32(event.events);
+            out.pod(event.data);
+        }
+    }
 }
 
-bool load_net(EmuEnvState &emuenv, state::Reader &in) {
+bool load_net_sockets(NetState &net, state::Reader &in) {
+    net.next_id = in.i32();
+    net.next_epoll_id = in.i32();
+    net.resolver_id = in.i32();
+    const auto socket_count = in.count(12 + sizeof(SceNetSockaddrIn) + 8);
+    for (uint64_t i = 0; i < socket_count && in.ok(); ++i) {
+        const int id = in.i32();
+        const int type = in.i32();
+        const int protocol = in.i32();
+        auto local = in.pod<SceNetSockaddrIn>();
+        const auto options = in.count(16);
+        const bool p2p = type == SCE_NET_SOCK_DGRAM_P2P || type == SCE_NET_SOCK_STREAM_P2P;
+        if (!in.ok() || (protocol != 0 && protocol != SCE_NET_IPPROTO_UDP && protocol != SCE_NET_IPPROTO_TCP)
+            || (!p2p && type != SCE_NET_SOCK_DGRAM && type != SCE_NET_SOCK_STREAM) || id <= 0 || net.socks.contains(id)) {
+            in.fail("the state has an invalid network socket");
+            return false;
+        }
+        SocketPtr socket;
+        if (p2p) {
+            auto peer_socket = std::make_shared<P2PSocket>(SCE_NET_AF_INET, type, protocol);
+            if (peer_socket->relay || peer_socket->relay_pending) {
+                peer_socket->close_now();
+                in.fail("the state was saved with the ad hoc relay disabled");
+                return false;
+            }
+            socket = std::move(peer_socket);
+        } else {
+            socket = std::make_shared<PosixSocket>(SCE_NET_AF_INET, type, protocol);
+        }
+        net.socks.emplace(id, socket);
+        for (uint64_t j = 0; j < options && in.ok(); ++j) {
+            const int level = in.i32();
+            const int option = in.i32();
+            const auto size = in.count(1);
+            if (size == 0 || size > 64 || (level == SCE_NET_IPPROTO_IP && (option == SCE_NET_IP_ADD_MEMBERSHIP || option == SCE_NET_IP_DROP_MEMBERSHIP))) {
+                in.fail("the state has an invalid network socket option");
+                return false;
+            }
+            const auto *value = in.view(size);
+            std::array<uint64_t, 8> aligned{};
+            if (value)
+                std::memcpy(aligned.data(), value, size);
+            if (!value || socket->set_socket_options(level, option, aligned.data(), size) != 0) {
+                in.fail("a network socket option could not be restored");
+                return false;
+            }
+            socket->snapshot_options[{ level, option }] = { value, value + size };
+        }
+        const auto posix = std::static_pointer_cast<PosixSocket>(socket);
+        if (local.sin_port && ((type != SCE_NET_SOCK_DGRAM && type != SCE_NET_SOCK_DGRAM_P2P) || posix->PosixSocket::bind(reinterpret_cast<const SceNetSockaddr *>(&local), sizeof(local)) != 0)) {
+            in.fail("an offline networking port could not be reopened");
+            return false;
+        }
+    }
+    const auto epoll_count = in.count(12);
+    for (uint64_t i = 0; i < epoll_count && in.ok(); ++i) {
+        const int id = in.i32();
+        const auto entries = in.count(8 + sizeof(SceNetEpollData));
+        auto epoll = std::make_shared<Epoll>();
+        for (uint64_t j = 0; j < entries && in.ok(); ++j) {
+            const int socket = in.i32();
+            EpollSocket entry{};
+            entry.events = in.u32();
+            entry.data = in.pod<SceNetEpollData>();
+            if (const auto found = net.socks.find(socket); found != net.socks.end())
+                entry.sock = found->second;
+            epoll->eventEntries.emplace(socket, entry);
+        }
+        net.epolls.emplace(id, std::move(epoll));
+    }
+    return in.ok();
+}
+
+bool load_net(EmuEnvState &emuenv, state::Reader &in, bool restore_sockets) {
     emuenv.net.inited = in.b();
     emuenv.net.state = in.i32();
     emuenv.netctl.inited = in.b();
     for (auto &callback : emuenv.netctl.callbacks)
         in.pod(callback);
+    if (restore_sockets) {
+        for (auto &callback : emuenv.netctl.adhocCallbacks)
+            in.pod(callback);
+        if (!load_net_sockets(emuenv.net, in))
+            return false;
+    }
     if (in.ok() && emuenv.netctl.inited)
         parts::netctl_restart(emuenv, emuenv.main_thread_id);
     return in.ok();
@@ -195,9 +340,17 @@ bool modules_ready(EmuEnvState &emuenv, std::string &why) {
         why = "the video decoder history is too large to save";
         return false;
     }
-    if (!emuenv.net.socks.empty() || !emuenv.net.epolls.empty()) {
-        why = "the game has a network connection open";
+    if (emuenv.net.socks.size() > 256 || emuenv.net.epolls.size() > 256) {
+        why = "the game has too many network handles open";
         return false;
+    }
+    for (const auto &[id, socket] : emuenv.net.socks) {
+        SceNetSockaddrIn local{};
+        if (!idle_socket(socket, local)) {
+            LOG_INFO("Save state: socket {} (type {}) has active or unsupported networking state", id, socket->sce_type);
+            why = "the game has active networking";
+            return false;
+        }
     }
     // sceNetCtlInit starts the ad hoc thread in every game that uses netctl; it only matters once a
     // session was started (it then waits on nothing and has peers)
@@ -238,7 +391,7 @@ void modules_save(EmuEnvState &emuenv, state::Writer &out) {
 
 bool modules_load(EmuEnvState &emuenv, state::Reader &in) {
     const auto section = in.next_section();
-    if (!section || section->tag != state::tag("MODS") || (section->version != 2 && section->version != MODULES_SNAPSHOT_VERSION)) {
+    if (!section || section->tag != state::tag("MODS") || (section->version < 2 || section->version > MODULES_SNAPSHOT_VERSION)) {
         in.fail("the state has no module part this version can read");
         return false;
     }
@@ -252,7 +405,7 @@ bool modules_load(EmuEnvState &emuenv, state::Reader &in) {
         && load_audio(emuenv, in)
         && load_display(emuenv, in)
         && load_input(emuenv, in)
-        && load_net(emuenv, in)
+        && load_net(emuenv, in, section->version >= 4)
         && ngs::load_snapshot(emuenv.ngs, emuenv.mem, in, emuenv.cfg.current_config.ngs_enable);
     return ok && in.finish_section(*section);
 }

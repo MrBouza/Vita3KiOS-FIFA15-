@@ -32,10 +32,12 @@ void main() {
     const vec4 f = texture(field, uv);
     // pc.p.xy: the size of the level the vectors are in
     const vec2 off = f.xy / pc.p.xy;
-    const vec4 a = texture(older, uv + 0.5 * off);
-    const vec4 b = texture(newer, uv - 0.5 * off);
+    const float phase = float(pc.src_size.x) / float(pc.src_size.y);
+    const vec4 a = texture(older, uv + phase * off);
+    const vec4 b = texture(newer, uv - (1.0 - phase) * off);
     const float trust = 1.0 - smoothstep(pc.p.z, pc.p.w, f.z);
     const float agree = 1.0 - smoothstep(0.12, 0.35, length(a.rgb - b.rgb));
-    const vec4 between = mix(a, b, 0.5);
-    imageStore(dst, id, vec4(mix(b.rgb, between.rgb, trust * agree), 1.0));
+    const vec4 between = mix(a, b, phase);
+    const vec3 fallback = texture(newer, uv).rgb;
+    imageStore(dst, id, vec4(mix(fallback, between.rgb, trust * agree), 1.0));
 }

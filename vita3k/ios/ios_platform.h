@@ -52,6 +52,7 @@ std::string resolve_custom_storage(std::string &note);
 
 // Keeps the screen from dimming and locking while a game runs
 void set_screen_always_on(bool on);
+void set_vita_high_refresh(bool enabled);
 // Tracks whether the app is in the background (call observe_app_state once at startup)
 void observe_app_state();
 bool app_in_background();

@@ -19,6 +19,9 @@
 
 #include <net/types.h>
 
+#include <map>
+#include <vector>
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
@@ -47,10 +50,16 @@ using SocketPtr = std::shared_ptr<Socket>;
 
 struct Socket {
     int sockopt_so_onesbcast = 0;
+    int sce_domain;
     int sce_type;
+    int sce_protocol;
+    bool snapshot_unsupported_option = false;
+    std::map<std::pair<int, int>, std::vector<uint8_t>> snapshot_options;
 
     explicit Socket(int domain, int type, int protocol)
-        : sce_type(type) {}
+        : sce_domain(domain)
+        , sce_type(type)
+        , sce_protocol(protocol) {}
 
     virtual ~Socket() = default;
 
