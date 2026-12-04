@@ -393,24 +393,21 @@ struct VitaHomeView: View {
         if #available(iOS 17.0, *) {
             pagedScroll(space: space)
         } else {
-            // iOS 16: a paged TabView does the same, one page at a time
-            TabView(selection: $page) {
-                ForEach(Array(pages.enumerated()), id: \.offset) { index, items in
+            // iOS 16: the same pages, turned with a vertical swipe (a paged TabView only goes sideways)
+            VitaVerticalPager(page: $page, count: pages.count, height: space.size.height) {
+                ForEach(Array(pages.enumerated()), id: \.offset) { _, items in
                     VitaHomePage(items: items, space: space, tap: tap, menu: menu)
                         .frame(width: space.size.width, height: space.size.height)
-                        .tag(index)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .animation(.easeOut(duration: 0.25), value: page)
         }
     }
 
     @available(iOS 17.0, *)
     private func pagedScroll(space: VitaSpace) -> some View {
-        // The home pages scroll sideways, one page at a time
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
+        // The home pages scroll up and down, one page at a time, as on the Vita
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 0) {
                 ForEach(Array(pages.enumerated()), id: \.offset) { index, items in
                     VitaHomePage(items: items, space: space, tap: tap, menu: menu)
                         .frame(width: space.size.width, height: space.size.height)
@@ -988,7 +985,7 @@ struct VitaGloss: View {
     }
 }
 
-/// The arrows at the sides of the home screen that turn the page
+/// The arrows at the right edge of the home screen that turn the page (up and down, as the pages go)
 private struct VitaPageArrows: View {
     @Binding var page: Int
     let count: Int
@@ -996,9 +993,13 @@ private struct VitaPageArrows: View {
 
     var body: some View {
         HStack {
-            arrow("chevron.left", visible: page > 0) { withAnimation(.easeOut(duration: 0.25)) { page -= 1 } }
             Spacer(minLength: 0)
-            arrow("chevron.right", visible: page < count - 1) { withAnimation(.easeOut(duration: 0.25)) { page += 1 } }
+            VStack {
+                arrow("chevron.up", visible: page > 0) { withAnimation(.easeOut(duration: 0.25)) { page -= 1 } }
+                Spacer(minLength: 0)
+                arrow("chevron.down", visible: page < count - 1) { withAnimation(.easeOut(duration: 0.25)) { page += 1 } }
+            }
+            .padding(.vertical, space.len(70))
         }
         .padding(.horizontal, space.len(max(space.inset, 0) + 6))
         .frame(maxHeight: .infinity)
@@ -1010,7 +1011,7 @@ private struct VitaPageArrows: View {
                 .font(.system(size: space.len(30), weight: .bold))
                 .foregroundStyle(.white.opacity(0.9))
                 .shadow(color: .black.opacity(0.35), radius: 3)
-                .frame(width: space.len(44), height: space.len(120))
+                .frame(width: space.len(60), height: space.len(60))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -2133,5 +2134,40 @@ private struct ClearNavigationBackground: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// iOS 16: pages stacked top to bottom, one on screen, turned by a vertical swipe
+private struct VitaVerticalPager<Content: View>: View {
+    @Binding var page: Int
+    let count: Int
+    let height: CGFloat
+    @ViewBuilder let content: () -> Content
+    @GestureState private var drag: CGFloat = 0
+
+    var body: some View {
+        VStack(spacing: 0) { content() }
+            .frame(height: height, alignment: .top)
+            .offset(y: -CGFloat(page) * height + drag)
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 20)
+                    .updating($drag) { value, state, _ in
+                        // Only vertical swipes turn the page; a little give at the first and last page
+                        guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                        let atEdge = (page == 0 && value.translation.height > 0) || (page == count - 1 && value.translation.height < 0)
+                        state = atEdge ? value.translation.height / 4 : value.translation.height
+                    }
+                    .onEnded { value in
+                        guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                        let moved = value.predictedEndTranslation.height
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            if moved < -height / 4, page < count - 1 { page += 1 }
+                            else if moved > height / 4, page > 0 { page -= 1 }
+                        }
+                    }
+            )
+            .animation(.easeOut(duration: 0.25), value: page)
     }
 }
