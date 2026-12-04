@@ -1,8 +1,7 @@
 # Hinoki: handoff notes
 
 Everything the previous assistant knew about this project, for whoever picks it up next.
-Current as of **4 Dec 2026**, `main` at the commit that made save states work in more games and
-steadied frame generation (`1696ed54a` and after). Last published release: **v1.7.1** (3 Dec 2026).
+Current as of **4 Dec 2026, afternoon** (`main` at the merge of the Metal 3DS renderer, after `ef4dce5c1`). Last published release: **v1.7.1** (3 Dec 2026).
 The next release is **Hinoki 2.0**, not out yet.
 
 Read sections 0 to 3 before doing anything. Section 4 onward is reference.
@@ -37,6 +36,45 @@ Read sections 0 to 3 before doing anything. Section 4 onward is reference.
 
 Release notes for 2.0 must not name any game. Credit **Vita3K Enhanced (Unofficial) by mohawku-bit** for
 the save-state groundwork (already in the README on `docs-2.0`, in code comments and commit messages).
+
+### Later on 4 Dec 2026 (after `1696ed54a`)
+
+- **Save states load now** (`0a0725039`): every count was written as 32 bits but read as 64
+  (`Reader::count`); `state::Writer::count()` now pairs with it everywhere. The modules section was
+  also saved after GXM but read before it; saved in read order now (kernel, modules, GXM). File
+  format bumped to 2: states from earlier test builds can't be read (they never could).
+  **Rule: every count goes through `out.count()` / `in.count()`, and sections are written in the
+  order `restore()` reads them.** Still untested on a device after this fix.
+- **Continuous frame generation** (per game, `v3k.frameGenContinuous.<TID>`,
+  `v3k_set_frame_generation_continuous`): an in-between frame for every game frame, ignoring pace
+  and heat. The game menu tile cycles Off → On → Continuous. Adaptive mode now only skips a frame
+  that came within 0.2× the pace (Gravity Rush hands frames over in close pairs).
+- **CI: one job.** The 3DS core is built inside the IPA job (cached `core3ds-v1-<hash>` at
+  `artifacts-3ds`, its ccache in `$RUNNER_TEMP/ccache-azahar`). The separate job waited for a second
+  Mac on every push. Typical push: ~13 to 20 min; a change to a header everything includes
+  (`kernel/state.h`, `emuenv`) recompiles all ~1,060 files (~35 min, 0 % ccache hits). Mac runners are
+  scarce when two builds run at once; a job that never got a runner is cancelled after ~15 min: rerun it.
+- **Vita home screen pages scroll vertically** (`VitaHomeScreen.swift`: vertical paged ScrollView,
+  `VitaVerticalPager` on iOS 16, arrows up/down at the right edge).
+- **Pipeline cache crash** (`pipeline_cache.cpp`): the background save read the driver cache while
+  pipelines compiled; MoltenVK returned VK_INCOMPLETE and a size whose allocation threw
+  `std::bad_alloc` on that thread (abort). Now a manual size/data read (cap 512 MiB, 3 tries) and a
+  try/catch around the whole background save.
+- **Macros have their own slot** (`TouchMacro.slot`, 1…10, assigned by `withSlots`/`nextSlot`).
+  Layout groups `macro1…10` map to slots, not list positions; default spots come from the slot (5 to a
+  column) instead of the count. `TouchLayout.migrateMacroSlotsOnce` converts each saved landscape
+  layout once (flag `<layout key>.macroSlots`).
+- **Touch sticks are squared** (`TouchControls.swift`, `squared()`): the circle is stretched onto a
+  square like real sticks report, so full up plus a little sideways stays full up.
+- **Native Metal renderer for the 3DS core, from Neroli** (JMillz269, GPLv3+, commit `b701d94`):
+  files vendored as-is in `vita3k/ios/n3ds/azahar/metal/` (see its README), `apply.py` section 3 makes
+  the Azahar edits (GraphicsAPI::Metal = 3, `is_metal`, CMake), the core builds with
+  `-DENABLE_METAL=ON`. Opt-in: Settings › 3DS › Renderer (and per game), setting `graphics_api`
+  (2 Vulkan, 3 Metal), reset to Vulkan before each boot then the saved/game value applied. Credits in
+  the app (Neroli; Vita3K Enhanced). The format check skips that folder. It compiles and links; **not
+  run on a device yet**. Neroli's extras (frame generation hooks, MetalFX options, screen styles in
+  `renderer_metal.h`) are not wired to Hinoki's UI yet. Licence note: with this code the 3DS core is
+  GPLv3+, so the IPA as a whole is distributed under GPLv3 (fine: Vita3K and Azahar are "v2 or later").
 
 ---
 
