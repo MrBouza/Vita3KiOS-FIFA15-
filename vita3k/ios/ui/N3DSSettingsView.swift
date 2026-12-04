@@ -535,6 +535,9 @@ struct N3DSGameDetailsView: View {
                 } footer: {
                     Text("Saves are kept by the 3DS core in Documents/3DS/azahar (Files app › Hinoki › 3DS).")
                 }
+                if app.version != "Homebrew" && app.version != "Artic Base" {
+                    CommunityCompatSection(app: app)
+                }
                 if app.version != "Homebrew" {
                     N3DSGameExtrasSections(extras: extras)
                 }

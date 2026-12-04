@@ -136,6 +136,10 @@ struct GameSettingsView: View {
                 Section {
                     GameTrophiesRow(titleId: app.titleId)
                 }
+                CommunityCompatSection(app: app) {
+                    load()
+                    model.reload()
+                }
                 settingsSection
                 contentSection
                 patchesSection

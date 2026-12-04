@@ -40,6 +40,10 @@ IMAGE_HOSTS = ("https://github.com/user-attachments/", "https://user-images.gith
 # Screenshots sent with the website's form live with the reports worker
 WORKER_IMAGE_RE = re.compile(r"^https://hinoki-reports\.[a-z0-9-]+\.workers\.dev/img/[a-f0-9-]{36}\.(jpg|png|webp)$")
 IMAGE_RE = re.compile(r'!\[[^\]]*\]\((https://[^)\s]+)\)|<img[^>]*\bsrc="(https://[^"]+)"', re.I)
+# The settings line Hinoki fills in when a report is started from a game's page
+SETTINGS_CODE_RE = re.compile(r"hinoki-settings:\s*([^\n]*)", re.I)
+SETTING_PAIR_RE = re.compile(r"^([a-z0-9_-]{2,32})\s*=\s*([A-Za-z0-9._-]{1,16})$")
+GOOD = {"Playable", "Ingame+"}
 BARE_ATTACHMENT_RE = re.compile(r'(?<![("])https://github\.com/user-attachments/assets/[0-9a-f-]+')
 
 
@@ -99,6 +103,26 @@ def strip_images(text):
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def settings_code(*texts):
+    """The hinoki-settings pairs in a report (first line found), as a dict"""
+    for text in texts:
+        match = SETTINGS_CODE_RE.search(text or "")
+        if not match:
+            continue
+        pairs = {}
+        for part in match.group(1).split(";"):
+            pair = SETTING_PAIR_RE.match(part.strip())
+            if pair and len(pairs) < 24:
+                pairs[pair.group(1).lower()] = pair.group(2)
+        if pairs:
+            return pairs
+    return {}
+
+
+def without_code(text):
+    return re.sub(r"\n{3,}", "\n\n", SETTINGS_CODE_RE.sub("", text or "")).strip(" \n;,")
+
+
 def normalise_status(value, title):
     candidates = [value or "", title or ""]
     for text in candidates:
@@ -154,6 +178,7 @@ def main():
             continue
         title_id = clean_title_id(form.get("titleId"), system)
         key = f"{system}:{title_id or re.sub(r'[^a-z0-9]', '', name.lower())}"
+        code = settings_code(form.get("settings"), form.get("notes"))
         images = images_in(form.get("screenshots")) + [u for u in images_in(form.get("notes")) if u not in images_in(form.get("screenshots"))]
         report = {
             "issue": issue["number"],
@@ -165,8 +190,9 @@ def main():
             "device": short(form.get("device"), 60),
             "ios": short(form.get("ios"), 24),
             "jit": form.get("jit", ""),
-            "settings": short(strip_images(form.get("settings")), 600),
-            "notes": short(strip_images(form.get("notes")), 3000),
+            "settings": short(without_code(strip_images(form.get("settings"))), 600),
+            "settingsCode": code,
+            "notes": short(without_code(strip_images(form.get("notes"))), 3000),
             "images": images[:8],
             # sent from the website: the name the player gave (the issue itself is the site's)
             "author": short(form.get("reportedBy", ""), 40) if "<sub>Sent from the Hinoki website.</sub>" in (issue.get("body") or "")
@@ -183,6 +209,11 @@ def main():
         latest = game["reports"][0]
         game["status"] = latest["status"]
         game["updated"] = max(r["updated"] or "" for r in game["reports"])
+        # Recommended settings: from the newest report that runs well and has Hinoki's settings line
+        for r in game["reports"]:
+            if r["status"] in GOOD and r["settingsCode"]:
+                game["recommended"] = {"settings": r["settingsCode"], "status": r["status"], "issue": r["issue"]}
+                break
         out_games.append(game)
     out_games.sort(key=lambda g: g["title"].lower())
 

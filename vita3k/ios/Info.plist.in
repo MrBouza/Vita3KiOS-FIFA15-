@@ -124,6 +124,21 @@
 		</dict>
 	</dict>
 
+	<!-- PlayStation's firmware downloads are only served over HTTP (Settings, setup guide) -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>update.playstation.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+
 	<key>NSCameraUsageDescription</key>
 	<string>Some PS Vita games use the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>

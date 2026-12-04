@@ -462,8 +462,8 @@ struct VitaHomeView: View {
     /// What the notification bubble counts: things worth the player's attention
     private var notices: [String] {
         var list: [String] = []
-        if !model.hasFirmware { list.append("The PS Vita firmware isn't installed. Install it from Content Manager (PSVUPDAT.PUP).") }
-        else if !model.hasFonts { list.append("The firmware's fonts aren't installed. Install the font package from Content Manager.") }
+        if !model.hasFirmware { list.append("The PS Vita firmware isn't installed. Content Manager can download it from PlayStation.") }
+        else if !model.hasFonts { list.append("The firmware's fonts aren't installed. Content Manager can download them from PlayStation.") }
         if model.jitPreparing { list.append("Preparing JIT (\(model.jitProgress)/\(model.jitTarget))…") }
         else if !model.jitEnabled { list.append(model.jitCanRequest ? "JIT is attached; it starts when you launch a game." : "JIT is off: \(model.jitStatus)") }
         if apps.isEmpty { list.append("No games yet. Open Content Manager to install some.") }
@@ -2006,6 +2006,18 @@ struct VitaPanel: View {
                 row("doc.badge.plus", "Install from files", "VPK, ZIP, PKG, PUP, licenses, plugins, 3DS games", action: importFiles)
                 row("folder.badge.plus", "Install a game folder", "A decrypted game folder or an existing Vita3K folder", action: importFolder)
                 row("key.horizontal.fill", "Enter a zRIF key", "For a PKG that needs its license key", action: enterZrif)
+                if !model.hasFirmware || !model.hasFonts {
+                    VStack(alignment: .leading, spacing: space.len(6)) {
+                        Text(model.hasFirmware ? "Font package missing" : "Firmware missing")
+                            .font(VitaFont.font(space.len(20), bold: true))
+                        FirmwareDownloadButton(prominent: true)
+                            .environment(\.colorScheme, .dark)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, space.len(20)).padding(.vertical, space.len(12))
+                    .background(RoundedRectangle(cornerRadius: space.len(12), style: .continuous).fill(.white.opacity(0.08)))
+                }
                 HStack(spacing: space.len(10)) {
                     stat("gamecontroller.fill", "\(model.apps.count)", "games")
                     stat("cpu", model.hasFirmware ? "Installed" : "Missing", "firmware")

@@ -112,6 +112,11 @@
           el("span", { className: "muted small", textContent: `${r.author ? `${r.author}, ` : ""}${dateText(r.created)}` })),
         dl);
       if (r.settings) block.append(el("p", { className: "small" }, el("b", { textContent: "Settings: " }), r.settings));
+      const code = Object.entries(r.settingsCode || {});
+      if (code.length) {
+        block.append(el("p", { className: "small" }, el("b", { textContent: "Hinoki settings: " }),
+          code.map(([k, v]) => `${k.replace(/[-_]/g, " ")} ${v === "true" ? "on" : v === "false" ? "off" : v}`).join(", ")));
+      }
       if (r.notes) block.append(el("p", { className: "text", textContent: r.notes }));
       const images = (r.images || []).filter(safeImage);
       if (images.length) {

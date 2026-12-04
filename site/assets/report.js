@@ -43,6 +43,13 @@
     const saved = JSON.parse(localStorage.getItem("hinoki.reporter") || "{}");
     REMEMBER.forEach((key) => { if (saved[key] && form[key]) form[key].value = saved[key]; });
   } catch (_) {}
+  // Opened from a game's page in Hinoki: this device, iOS, the app's version and the game's settings
+  ["hinoki_version", "device", "ios_version", "settings"].forEach((key) => {
+    const value = (params.get(key) || "").slice(0, key === "settings" ? 600 : 60);
+    if (value && form[key]) form[key].value = value;
+  });
+  const jit = params.get("jit");
+  if (jit && [...form.jit.options].some((o) => o.value === jit)) form.jit.value = jit;
   if (!form.ios_version.value) {
     const match = navigator.userAgent.match(/OS (\d+)_(\d+)(?:_(\d+))? like Mac OS X/);
     if (match) form.ios_version.value = [match[1], match[2], match[3]].filter(Boolean).join(".");

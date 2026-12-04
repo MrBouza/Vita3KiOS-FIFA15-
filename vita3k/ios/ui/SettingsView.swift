@@ -1205,6 +1205,13 @@ struct AboutSection: View {
             } label: {
                 Label("Setup check", systemImage: "stethoscope")
             }
+            if !WhatsNew.items().isEmpty {
+                NavigationLink {
+                    WhatsNewView(pushed: true)
+                } label: {
+                    Label("What's new", systemImage: "sparkles")
+                }
+            }
             ShareLink(item: URL(fileURLWithPath: String(cString: v3k_log_path()))) {
                 Label("Share log", systemImage: "square.and.arrow.up")
             }

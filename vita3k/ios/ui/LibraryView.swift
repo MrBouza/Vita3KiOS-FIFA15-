@@ -80,6 +80,7 @@ struct LibraryView: View {
     @State private var signingWarning: String?
     @State private var showingTrophies = false
     @State private var showingSetupGuide = false
+    @State private var showingWhatsNew = false
     @AppStorage("v3k.vitaHome") private var vitaHome = false
 
     @State private var search = ""
@@ -261,6 +262,9 @@ struct LibraryView: View {
             .sheet(item: $updater.available) { release in
                 UpdateSheet(release: release)
             }
+            .sheet(isPresented: $showingWhatsNew) {
+                WhatsNewView()
+            }
             .alert("Signing runs out soon", isPresented: Binding(get: { signingWarning != nil }, set: { if !$0 { signingWarning = nil } })) {
                 Button("OK", role: .cancel) { signingWarning = nil }
             } message: {
@@ -277,6 +281,12 @@ struct LibraryView: View {
                 updater.checkIfDue()
                 SigningInfo.logOnce()
                 if SetupGuide.shouldShow(model: model) { showingSetupGuide = true }
+                // After an update: once, when nothing else is being shown
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    if !showingSetupGuide && model.crashReport == nil && updater.available == nil && WhatsNew.shouldShow(model: model) {
+                        showingWhatsNew = true
+                    }
+                }
                 if signingWarning == nil { signingWarning = SigningInfo.expiryWarning() }
                 LibraryHost.updateOrientation()
             }
@@ -542,13 +552,15 @@ struct FontsCallout: View {
             Image(systemName: "textformat").font(.title3).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Font package missing").font(.subheadline.weight(.semibold))
-                Text("Some games show blank text without it. Import PSP2UPDAT.PUP (the font package from PlayStation's firmware page).")
+                Text("Some games show blank text without it. Download it from PlayStation, or import PSP2UPDAT.PUP yourself.")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.7))
-                Button("Import font package", action: action)
-                    .buttonStyle(.bordered)
+                FirmwareDownloadButton()
                     .controlSize(.small)
                     .padding(.top, 2)
+                Button("Import font package", action: action)
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
             }
             Spacer(minLength: 0)
         }
@@ -566,12 +578,14 @@ struct FirmwareCallout: View {
             Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Firmware required").font(.headline)
-                Text("Most games need the PS Vita firmware (PSVUPDAT.PUP) and the font package (PSP2UPDAT.PUP). Download them from PlayStation's site, then import them here.")
+                Text("Most games need the PS Vita firmware (PSVUPDAT.PUP) and the font package (PSP2UPDAT.PUP). Hinoki can download both from PlayStation in one tap.")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.7))
-                Button("Import firmware", action: action)
-                    .buttonStyle(.borderedProminent)
+                FirmwareDownloadButton(prominent: true)
                     .padding(.top, 4)
+                Button("Import firmware files instead", action: action)
+                    .buttonStyle(.borderless)
+                    .font(.footnote)
             }
         }
         .padding(16)

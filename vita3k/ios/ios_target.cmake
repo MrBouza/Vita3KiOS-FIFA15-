@@ -25,6 +25,9 @@ set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/N3DSArt.swift
 	ios/ui/N3DSGameExtras.swift
 	ios/ui/ModCatalog.swift
+	ios/ui/FirmwareDownload.swift
+	ios/ui/CommunityCompat.swift
+	ios/ui/WhatsNew.swift
 	ios/ui/GameCompression.swift
 	ios/ui/Updater.swift
 	ios/ui/TrophiesView.swift

@@ -231,7 +231,7 @@ final class ModCatalog: ObservableObject {
     func download(_ mod: CatalogMod, file: CatalogRelease.File, to folder: URL) async throws -> URL {
         progress[mod.id] = 0
         defer { progress[mod.id] = nil }
-        let temp = try await Downloader.download(file.url) { [weak self] value in
+        let temp = try await FileDownloader.download(file.url) { [weak self] value in
             Task { @MainActor in self?.progress[mod.id] = value }
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -347,8 +347,8 @@ final class ModCatalog: ObservableObject {
     }
 }
 
-/// A download to a temporary file with progress
-private final class Downloader: NSObject, URLSessionDownloadDelegate {
+/// A download to a temporary file with progress (mods, firmware). Cancelling the calling task stops it
+final class FileDownloader: NSObject, URLSessionDownloadDelegate {
     private let report: (Double) -> Void
     private var continuation: CheckedContinuation<URL, Error>?
 
@@ -357,14 +357,20 @@ private final class Downloader: NSObject, URLSessionDownloadDelegate {
     }
 
     static func download(_ url: URL, progress: @escaping (Double) -> Void) async throws -> URL {
-        let delegate = Downloader(report: progress)
+        let delegate = FileDownloader(report: progress)
         let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
-        return try await withCheckedThrowingContinuation { continuation in
-            delegate.continuation = continuation
-            var request = URLRequest(url: url)
-            request.setValue("Hinoki", forHTTPHeaderField: "User-Agent")
-            session.downloadTask(with: request).resume()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                // (a session that's already cancelled can't make tasks)
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()); return }
+                delegate.continuation = continuation
+                var request = URLRequest(url: url)
+                request.setValue("Hinoki", forHTTPHeaderField: "User-Agent")
+                session.downloadTask(with: request).resume()
+            }
+        } onCancel: {
+            session.invalidateAndCancel()
         }
     }
 

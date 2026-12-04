@@ -88,9 +88,9 @@ struct SetupCheckView: View {
 
         // Firmware
         if !model.hasFirmware {
-            list.append(Item(title: "Firmware", value: "Missing", level: .problem, fix: "Install PSVUPDAT.PUP from Content Manager."))
+            list.append(Item(title: "Firmware", value: "Missing", level: .problem, fix: "Tap Download from PlayStation below, or import PSVUPDAT.PUP yourself."))
         } else if !model.hasFonts {
-            list.append(Item(title: "Firmware", value: "Fonts missing", level: .warning, fix: "Install the font package (PSP2UPDAT.PUP) from Content Manager: games may show no text without it."))
+            list.append(Item(title: "Firmware", value: "Fonts missing", level: .warning, fix: "Tap Download from PlayStation below, or import PSP2UPDAT.PUP yourself: games may show no text without it."))
         } else {
             list.append(Item(title: "Firmware", value: "Installed", level: .good, fix: ""))
         }
@@ -144,6 +144,11 @@ struct SetupCheckView: View {
                 }
             } footer: {
                 Text("Checked now. Memory and JIT change while Hinoki runs; open this again after launching a game for the latest.")
+            }
+            if !model.hasFirmware || !model.hasFonts || FirmwareDownload.shared.busy {
+                Section("Firmware") {
+                    FirmwareDownloadButton()
+                }
             }
             Section {
                 Button {

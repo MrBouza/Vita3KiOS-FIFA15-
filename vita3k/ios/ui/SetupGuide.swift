@@ -168,12 +168,13 @@ struct SetupGuideView: View {
             }
         case .firmware:
             title("cpu", "PS Vita firmware")
-            Text("Most Vita games need the PS Vita firmware (PSVUPDAT.PUP) and the font package (PSP2UPDAT.PUP). Download both from PlayStation's PS Vita system software page, then import them. 3DS games don't need this.")
+            Text("Most Vita games need the PS Vita firmware (PSVUPDAT.PUP) and the font package (PSP2UPDAT.PUP). Hinoki can download both straight from PlayStation and install them. 3DS games don't need this.")
                 .foregroundStyle(.secondary)
             status(model.hasFirmware, done: "Firmware installed", todo: "No firmware yet")
             status(model.hasFonts, done: "Fonts installed", todo: "No fonts yet")
             if !model.hasFirmware || !model.hasFonts {
-                Button { importer = .files } label: { Label("Import PUP files", systemImage: "square.and.arrow.down") }
+                FirmwareDownloadButton(prominent: true)
+                Button { importer = .files } label: { Label("Import PUP files instead", systemImage: "square.and.arrow.down") }
                     .buttonStyle(.bordered)
             }
         case .games:
