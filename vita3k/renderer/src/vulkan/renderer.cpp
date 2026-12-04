@@ -1319,6 +1319,8 @@ void VKState::cleanup() {
 }
 
 void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState &mem) {
+    // a frame the game just finished (not a redraw of the last one): frame generation may use it
+    const bool new_game_frame = should_display;
     // we are displaying this frame, wait for a new one
     should_display = false;
 
@@ -1439,6 +1441,12 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
             layout = vk::ImageLayout::eShaderReadOnlyOptimal;
         }
 
+        // (not under overlays: they are drawn for one screen image only; nor while the phone cools down)
+        bool cooling = false;
+#if defined(VITA3K_PLATFORM_IOS)
+        cooling = thermal::should_step_down();
+#endif
+        screen_renderer.frame_gen_allowed = new_game_frame && !has_overlays && !cooling;
         screen_renderer.render(surface_handle, layout, viewport);
     } else if (has_overlays) {
         screen_renderer.begin_default_render_pass();

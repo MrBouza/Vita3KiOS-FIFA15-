@@ -1,0 +1,38 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Frame generation (Hinoki): see renderer/src/vulkan/frame_generation.cpp
+
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Params {
+    ivec2 src_offset;
+    ivec2 src_size;
+    ivec2 tex_size;
+    ivec2 dst_size;
+    vec4 p;
+} pc;
+
+// A smaller brightness picture for motion search: each texel is the average of a 4x4 grid of
+// filtered taps over its footprint. p.x = 1: the source is already brightness (red channel)
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 3, r16f) uniform writeonly image2D dst;
+
+void main() {
+    const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, pc.dst_size)))
+        return;
+    const vec2 texel = 1.0 / vec2(pc.dst_size);
+    const vec2 base = vec2(id) * texel;
+    float sum = 0.0;
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            const vec3 c = texture(src, base + (vec2(x, y) + 0.5) * 0.25 * texel).rgb;
+            sum += pc.p.x > 0.5 ? c.r : dot(c, vec3(0.299, 0.587, 0.114));
+        }
+    }
+    imageStore(dst, id, vec4(sum / 16.0));
+}

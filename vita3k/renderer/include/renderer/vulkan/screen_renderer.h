@@ -21,6 +21,7 @@
 
 #include <vkutil/objects.h>
 
+#include "frame_generation.h"
 #include "screen_filters.h"
 
 #include <atomic>
@@ -87,6 +88,13 @@ public:
 
     std::unique_ptr<ScreenFilter> filter;
 
+    // Frame generation (frame_generation.h), made when first turned on
+    std::unique_ptr<FrameGenerator> frame_gen;
+    // set by render_frame for a new game frame without overlays: render() may show an in-between frame first
+    bool frame_gen_allowed = false;
+    // the real frame after an in-between one waits until then before it is handed to the screen
+    std::chrono::steady_clock::time_point present_not_before{};
+
     std::vector<vkutil::Image> vita_surface;
     vma::Allocation vita_surface_staging_alloc;
     vma::AllocationInfo vita_surface_staging_info;
@@ -129,6 +137,7 @@ private:
     bool create_graphics_pipelines();
     void copy_to_vao(const void *data);
     void create_surface_image();
+    void draw_through_filter(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport);
     void destroy_swapchain();
     // Destroys the surface through whatever made it
     void destroy_surface();

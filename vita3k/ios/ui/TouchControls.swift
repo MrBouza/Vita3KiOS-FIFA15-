@@ -760,6 +760,9 @@ final class ControlsOverlayView: UIView {
             .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: hud.active) { [weak self] in
                 self?.togglePerformanceOverlay()
             },
+            .init(symbol: "square.stack.3d.forward.dottedline.fill", title: L("Frame generation"), active: v3k_frame_generation_enabled()) {
+                FrameGeneration.set(!v3k_frame_generation_enabled(), for: VitaSession.titleId ?? "")
+            },
             .init(symbol: "xmark.circle.fill", title: L("Quit game"), destructive: true) { [weak self] in self?.confirmQuit() },
         ]
         let menu = GameQuickMenuView(items: items, paused: paused, resume: { [weak self] in self?.setUserPaused(false) },

@@ -1,0 +1,377 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+#include "renderer/vulkan/frame_generation.h"
+
+#include "renderer/vulkan/state.h"
+#include "util/log.h"
+#include "vkutil/vkutil.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace renderer::vulkan {
+
+std::atomic<bool> &frame_generation_enabled() {
+    static std::atomic<bool> enabled{ false };
+    return enabled;
+}
+
+std::atomic<uint64_t> &frame_generation_count() {
+    static std::atomic<uint64_t> count{ 0 };
+    return count;
+}
+
+namespace {
+
+// Matches the push constant block of the fg_*.comp shaders
+struct Params {
+    int32_t src_offset[2];
+    int32_t src_size[2];
+    int32_t tex_size[2];
+    int32_t dst_size[2];
+    float p[4];
+};
+static_assert(sizeof(Params) == 48);
+
+constexpr uint32_t group = 8;
+// width of the brightness copy the motion is searched in (a quarter of the Vita's screen)
+constexpr uint32_t analysis_width = 240;
+// motion search: +-8 texels on the coarse level (+-64 Vita pixels), refined by +-2 on the finer one
+constexpr float coarse_radius = 8.0f;
+constexpr float fine_radius = 2.0f;
+// cost of motion per texel of vector length, so flat areas don't wander
+constexpr float motion_cost = 0.002f;
+// a match whose mean brightness difference is above the first is trusted less, above the second not at all
+constexpr float trust_from = 0.04f;
+constexpr float trust_until = 0.12f;
+// game frame times frame generation is for: about 45 down to about 17 FPS
+constexpr double min_interval_ms = 22.0;
+constexpr double max_interval_ms = 60.0;
+
+uint32_t blocks(uint32_t size) {
+    return std::max(1u, (size + 3) / 4);
+}
+
+} // namespace
+
+FrameGenerator::FrameGenerator(VKState &state)
+    : state(state) {
+    vk::Device device = state.device;
+
+    const fs::path dir = state.static_assets / "shaders-builtin/vulkan";
+    const char *names[] = { "fg_prepare.comp.spv", "fg_luma.comp.spv", "fg_motion.comp.spv", "fg_smooth.comp.spv", "fg_synth.comp.spv" };
+    for (size_t i = 0; i < modules.size(); i++) {
+        modules[i] = vkutil::load_shader(device, dir / names[i]);
+        if (!modules[i]) {
+            LOG_ERROR("Frame generation: {} is missing, frame generation stays off", names[i]);
+            return;
+        }
+    }
+
+    sampler = device.createSampler(vk::SamplerCreateInfo{
+        .magFilter = vk::Filter::eLinear,
+        .minFilter = vk::Filter::eLinear,
+        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
+        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
+        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
+    });
+
+    std::array<vk::DescriptorSetLayoutBinding, 4> bindings{};
+    for (uint32_t i = 0; i < 3; i++) {
+        bindings[i] = vk::DescriptorSetLayoutBinding{
+            .binding = i,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .descriptorCount = 1,
+            .stageFlags = vk::ShaderStageFlagBits::eCompute,
+            .pImmutableSamplers = &sampler,
+        };
+    }
+    bindings[3] = vk::DescriptorSetLayoutBinding{
+        .binding = 3,
+        .descriptorType = vk::DescriptorType::eStorageImage,
+        .descriptorCount = 1,
+        .stageFlags = vk::ShaderStageFlagBits::eCompute,
+    };
+    vk::DescriptorSetLayoutCreateInfo layout_info{};
+    layout_info.setBindings(bindings);
+    set_layout = device.createDescriptorSetLayout(layout_info);
+
+    const vk::PushConstantRange push{
+        .stageFlags = vk::ShaderStageFlagBits::eCompute,
+        .offset = 0,
+        .size = sizeof(Params),
+    };
+    vk::PipelineLayoutCreateInfo pipeline_layout_info{};
+    pipeline_layout_info.setSetLayouts(set_layout);
+    pipeline_layout_info.setPushConstantRanges(push);
+    pipeline_layout = device.createPipelineLayout(pipeline_layout_info);
+
+    const std::array<vk::DescriptorPoolSize, 2> pool_sizes{
+        vk::DescriptorPoolSize{ .type = vk::DescriptorType::eCombinedImageSampler, .descriptorCount = static_cast<uint32_t>(sets.size() * 3) },
+        vk::DescriptorPoolSize{ .type = vk::DescriptorType::eStorageImage, .descriptorCount = static_cast<uint32_t>(sets.size()) },
+    };
+    vk::DescriptorPoolCreateInfo pool_info{ .maxSets = static_cast<uint32_t>(sets.size()) };
+    pool_info.setPoolSizes(pool_sizes);
+    pool = device.createDescriptorPool(pool_info);
+
+    std::array<vk::DescriptorSetLayout, 7> layouts;
+    layouts.fill(set_layout);
+    vk::DescriptorSetAllocateInfo alloc_info{ .descriptorPool = pool };
+    alloc_info.setSetLayouts(layouts);
+    const auto allocated = device.allocateDescriptorSets(alloc_info);
+    std::copy(allocated.begin(), allocated.end(), sets.begin());
+
+    vk::Pipeline *pipelines[] = { &prepare_pipeline, &luma_pipeline, &motion_pipeline, &smooth_pipeline, &synth_pipeline };
+    for (size_t i = 0; i < modules.size(); i++) {
+        const vk::ComputePipelineCreateInfo info{
+            .stage = {
+                .stage = vk::ShaderStageFlagBits::eCompute,
+                .module = modules[i],
+                .pName = "main" },
+            .layout = pipeline_layout,
+        };
+        const auto result = device.createComputePipeline(nullptr, info);
+        if (result.result != vk::Result::eSuccess) {
+            LOG_ERROR("Frame generation: pipeline {} failed ({}), frame generation stays off", names[i], vk::to_string(result.result));
+            return;
+        }
+        *pipelines[i] = result.value;
+    }
+
+    done = device.createFence(vk::FenceCreateInfo{});
+    ok = true;
+    LOG_INFO("Frame generation ready");
+}
+
+FrameGenerator::~FrameGenerator() {
+    vk::Device device = state.device;
+    if (fence_pending)
+        (void)device.waitForFences(done, VK_TRUE, 1'000'000'000ULL);
+    destroy_images();
+    for (vk::Pipeline p : { prepare_pipeline, luma_pipeline, motion_pipeline, smooth_pipeline, synth_pipeline })
+        if (p)
+            device.destroy(p);
+    for (vk::ShaderModule m : modules)
+        if (m)
+            device.destroy(m);
+    if (pool)
+        device.destroy(pool);
+    if (pipeline_layout)
+        device.destroy(pipeline_layout);
+    if (set_layout)
+        device.destroy(set_layout);
+    if (sampler)
+        device.destroy(sampler);
+    if (done)
+        device.destroy(done);
+}
+
+void FrameGenerator::destroy_images() {
+    for (auto *list : { &hist, &luma1, &luma0 })
+        for (auto &img : *list)
+            img.destroy();
+    field0.destroy();
+    field1.destroy();
+    field2.destroy();
+    mid.destroy();
+    hist_w = hist_h = 0;
+}
+
+void FrameGenerator::create_images(uint32_t w, uint32_t h) {
+    hist_w = w;
+    hist_h = h;
+    l1_w = std::min(w, analysis_width);
+    l1_h = std::max(1u, static_cast<uint32_t>(std::lround(static_cast<double>(l1_w) * h / w)));
+    l0_w = std::max(1u, (l1_w + 1) / 2);
+    l0_h = std::max(1u, (l1_h + 1) / 2);
+
+    const auto make = [](vkutil::Image &img, uint32_t iw, uint32_t ih, vk::Format format) {
+        img = vkutil::Image(iw, ih, format);
+        img.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled);
+    };
+    for (auto &img : hist)
+        make(img, w, h, vk::Format::eR8G8B8A8Unorm);
+    for (auto &img : luma1)
+        make(img, l1_w, l1_h, vk::Format::eR16Sfloat);
+    for (auto &img : luma0)
+        make(img, l0_w, l0_h, vk::Format::eR16Sfloat);
+    make(field0, blocks(l0_w), blocks(l0_h), vk::Format::eR16G16B16A16Sfloat);
+    make(field1, blocks(l1_w), blocks(l1_h), vk::Format::eR16G16B16A16Sfloat);
+    make(field2, blocks(l1_w), blocks(l1_h), vk::Format::eR16G16B16A16Sfloat);
+    make(mid, w, h, vk::Format::eR8G8B8A8Unorm);
+    images_fresh = true;
+    LOG_INFO("Frame generation: {}x{} frames, motion searched at {}x{}", w, h, l1_w, l1_h);
+}
+
+void FrameGenerator::write_set(vk::DescriptorSet set, std::array<vk::ImageView, 3> sampled, vk::ImageView storage, vk::ImageLayout first_layout) {
+    std::array<vk::DescriptorImageInfo, 4> infos{};
+    std::array<vk::WriteDescriptorSet, 4> writes{};
+    for (uint32_t i = 0; i < 3; i++) {
+        // a binding the pass doesn't read still needs a valid picture
+        infos[i] = vk::DescriptorImageInfo{
+            .imageView = sampled[i] ? sampled[i] : luma0[0].view,
+            .imageLayout = (i == 0 && sampled[i]) ? first_layout : vk::ImageLayout::eGeneral,
+        };
+        writes[i] = vk::WriteDescriptorSet{
+            .dstSet = set,
+            .dstBinding = i,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &infos[i],
+        };
+    }
+    infos[3] = vk::DescriptorImageInfo{ .imageView = storage, .imageLayout = vk::ImageLayout::eGeneral };
+    writes[3] = vk::WriteDescriptorSet{
+        .dstSet = set,
+        .dstBinding = 3,
+        .descriptorCount = 1,
+        .descriptorType = vk::DescriptorType::eStorageImage,
+        .pImageInfo = &infos[3],
+    };
+    state.device.updateDescriptorSets(writes, {});
+}
+
+void FrameGenerator::dispatch(vk::CommandBuffer cmd, vk::Pipeline pipeline, vk::DescriptorSet set, uint32_t w, uint32_t h, const void *params) {
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline_layout, 0, set, {});
+    cmd.pushConstants(pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(Params), params);
+    cmd.dispatch((w + group - 1) / group, (h + group - 1) / group, 1);
+    // the next pass reads what this one wrote
+    const vk::MemoryBarrier barrier{
+        .srcAccessMask = vk::AccessFlagBits::eShaderWrite,
+        .dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite,
+    };
+    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
+        vk::PipelineStageFlagBits::eComputeShader | vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eTransfer,
+        vk::DependencyFlags(), barrier, {}, {});
+}
+
+bool FrameGenerator::new_frame(std::chrono::steady_clock::time_point now) {
+    const bool first = last_frame == std::chrono::steady_clock::time_point{};
+    const double dt = first ? 0.0 : std::chrono::duration<double, std::milli>(now - last_frame).count();
+    last_frame = now;
+    if (first || dt <= 0.0 || dt > 250.0) {
+        // a pause or a loading screen: the previous frame is too old to move from
+        interval_ms = 0.0;
+        history_valid = false;
+        return false;
+    }
+    interval_ms = interval_ms == 0.0 ? dt : interval_ms * 0.85 + dt * 0.15;
+    last_interval_ms = dt;
+    return interval_ms >= min_interval_ms && interval_ms <= max_interval_ms
+        && dt >= interval_ms * 0.5 && dt <= interval_ms * 1.6;
+}
+
+std::chrono::nanoseconds FrameGenerator::half_interval() const {
+    const double half = std::clamp(interval_ms / 2.0 - 1.0, 0.0, 25.0);
+    return std::chrono::nanoseconds(static_cast<int64_t>(half * 1'000'000.0));
+}
+
+vk::ImageView FrameGenerator::record(vk::CommandBuffer cmd, vk::ImageView src, vk::ImageLayout src_layout, const Viewport &viewport, bool generate) {
+    if (!ok || !src || viewport.width == 0 || viewport.height == 0 || viewport.texture_width == 0 || viewport.texture_height == 0)
+        return {};
+
+    // the images were last used by commands that may still run
+    if (fence_pending) {
+        if (state.device.waitForFences(done, VK_TRUE, 1'000'000'000ULL) != vk::Result::eSuccess) {
+            LOG_WARN_ONCE("Frame generation: the previous frame's work did not finish, skipping");
+            return {};
+        }
+        state.device.resetFences(done);
+        fence_pending = false;
+    }
+
+    if (viewport.width != hist_w || viewport.height != hist_h) {
+        destroy_images();
+        create_images(viewport.width, viewport.height);
+        history_valid = false;
+    }
+    if (images_fresh) {
+        for (auto *list : { &hist, &luma1, &luma0 })
+            for (auto &img : *list)
+                img.transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
+        for (vkutil::Image *img : { &field0, &field1, &field2, &mid })
+            img->transition_to_discard(cmd, vkutil::ImageLayout::StorageImage);
+        images_fresh = false;
+    }
+    touched = true;
+
+    const int target = 1 - newest;
+    const int32_t w = static_cast<int32_t>(hist_w), h = static_cast<int32_t>(hist_h);
+
+    // keep the frame
+    write_set(sets[0], { src, {}, {} }, hist[target].view, src_layout);
+    Params params{
+        .src_offset = { static_cast<int32_t>(viewport.offset_x), static_cast<int32_t>(viewport.offset_y) },
+        .src_size = { w, h },
+        .tex_size = { static_cast<int32_t>(viewport.texture_width), static_cast<int32_t>(viewport.texture_height) },
+        .dst_size = { w, h },
+        .p = { 0, 0, 0, 0 },
+    };
+    dispatch(cmd, prepare_pipeline, sets[0], hist_w, hist_h, &params);
+
+    // its brightness, at two sizes
+    write_set(sets[1], { hist[target].view, {}, {} }, luma1[target].view);
+    params = Params{ .dst_size = { static_cast<int32_t>(l1_w), static_cast<int32_t>(l1_h) }, .p = { 0, 0, 0, 0 } };
+    dispatch(cmd, luma_pipeline, sets[1], l1_w, l1_h, &params);
+
+    write_set(sets[2], { luma1[target].view, {}, {} }, luma0[target].view);
+    params = Params{ .dst_size = { static_cast<int32_t>(l0_w), static_cast<int32_t>(l0_h) }, .p = { 1, 0, 0, 0 } };
+    dispatch(cmd, luma_pipeline, sets[2], l0_w, l0_h, &params);
+
+    const bool make = generate && history_valid;
+    const int older = newest;
+    newest = target;
+    history_valid = true;
+    if (!make)
+        return {};
+
+    // motion: coarse, then finer from it
+    write_set(sets[3], { luma0[older].view, luma0[target].view, luma0[target].view }, field0.view);
+    params = Params{
+        .src_size = { static_cast<int32_t>(l0_w), static_cast<int32_t>(l0_h) },
+        .dst_size = { static_cast<int32_t>(blocks(l0_w)), static_cast<int32_t>(blocks(l0_h)) },
+        .p = { coarse_radius, 0, motion_cost, 0 },
+    };
+    dispatch(cmd, motion_pipeline, sets[3], blocks(l0_w), blocks(l0_h), &params);
+
+    write_set(sets[4], { luma1[older].view, luma1[target].view, field0.view }, field1.view);
+    params = Params{
+        .src_size = { static_cast<int32_t>(l1_w), static_cast<int32_t>(l1_h) },
+        .dst_size = { static_cast<int32_t>(blocks(l1_w)), static_cast<int32_t>(blocks(l1_h)) },
+        .p = { fine_radius, 1, motion_cost, 0 },
+    };
+    dispatch(cmd, motion_pipeline, sets[4], blocks(l1_w), blocks(l1_h), &params);
+
+    write_set(sets[5], { field1.view, {}, {} }, field2.view);
+    params = Params{ .dst_size = { static_cast<int32_t>(blocks(l1_w)), static_cast<int32_t>(blocks(l1_h)) } };
+    dispatch(cmd, smooth_pipeline, sets[5], blocks(l1_w), blocks(l1_h), &params);
+
+    // the frame between
+    write_set(sets[6], { hist[older].view, hist[target].view, field2.view }, mid.view);
+    params = Params{
+        .dst_size = { w, h },
+        .p = { static_cast<float>(l1_w), static_cast<float>(l1_h), trust_from, trust_until },
+    };
+    dispatch(cmd, synth_pipeline, sets[6], hist_w, hist_h, &params);
+
+    frame_generation_count().fetch_add(1, std::memory_order_relaxed);
+    return mid.view;
+}
+
+} // namespace renderer::vulkan

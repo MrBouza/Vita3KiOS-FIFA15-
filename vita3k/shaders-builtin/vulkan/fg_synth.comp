@@ -1,0 +1,41 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Frame generation (Hinoki): see renderer/src/vulkan/frame_generation.cpp
+
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Params {
+    ivec2 src_offset;
+    ivec2 src_size;
+    ivec2 tex_size;
+    ivec2 dst_size;
+    vec4 p;
+} pc;
+
+// The in-between frame: each pixel moves halfway along its motion from the older frame and back from
+// the newer one. Where the match was poor (p.z, p.w: mean difference where trust ends) or the two
+// samples disagree (something appeared or was hidden), the newer frame is used as it is
+layout(binding = 0) uniform sampler2D older;
+layout(binding = 1) uniform sampler2D newer;
+layout(binding = 2) uniform sampler2D field;
+layout(binding = 3, rgba8) uniform writeonly image2D dst;
+
+void main() {
+    const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, pc.dst_size)))
+        return;
+    const vec2 uv = (vec2(id) + 0.5) / vec2(pc.dst_size);
+    const vec4 f = texture(field, uv);
+    // pc.p.xy: the size of the level the vectors are in
+    const vec2 off = f.xy / pc.p.xy;
+    const vec4 a = texture(older, uv + 0.5 * off);
+    const vec4 b = texture(newer, uv - 0.5 * off);
+    const float trust = 1.0 - smoothstep(pc.p.z, pc.p.w, f.z);
+    const float agree = 1.0 - smoothstep(0.12, 0.35, length(a.rgb - b.rgb));
+    const vec4 between = mix(a, b, 0.5);
+    imageStore(dst, id, vec4(mix(b.rgb, between.rgb, trust * agree), 1.0));
+}

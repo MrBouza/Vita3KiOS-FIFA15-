@@ -1,0 +1,29 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Frame generation (Hinoki): see renderer/src/vulkan/frame_generation.cpp
+
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Params {
+    ivec2 src_offset;
+    ivec2 src_size;
+    ivec2 tex_size;
+    ivec2 dst_size;
+    vec4 p;
+} pc;
+
+// Copies the game's frame (its viewport inside the surface) into the history image, 1:1
+layout(binding = 0) uniform sampler2D src;
+layout(binding = 3, rgba8) uniform writeonly image2D dst;
+
+void main() {
+    const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, pc.dst_size)))
+        return;
+    const vec2 uv = (vec2(pc.src_offset) + (vec2(id) + 0.5) * vec2(pc.src_size) / vec2(pc.dst_size)) / vec2(pc.tex_size);
+    imageStore(dst, id, vec4(texture(src, uv).rgb, 1.0));
+}

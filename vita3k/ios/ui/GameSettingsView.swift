@@ -26,6 +26,22 @@ struct GameSettings: Codable {
     var mappingMode = "double-buffer"
 }
 
+/// Frame generation for one PS Vita game (Settings › the game, or the game menu while playing)
+enum FrameGeneration {
+    static func key(_ titleId: String) -> String { "v3k.frameGen.\(titleId)" }
+
+    static func isOn(for titleId: String) -> Bool {
+        UserDefaults.standard.bool(forKey: key(titleId))
+    }
+
+    /// Saves it for the game and applies it at once if the game is being played
+    static func set(_ on: Bool, for titleId: String) {
+        guard !titleId.isEmpty else { return }
+        UserDefaults.standard.set(on, forKey: key(titleId))
+        if VitaSession.titleId == titleId { v3k_set_frame_generation(on) }
+    }
+}
+
 struct GamePatch: Codable, Identifiable {
     let key: String
     let name: String
@@ -97,6 +113,7 @@ struct GameSettingsView: View {
     @Environment(\.openURL) private var openURL
 
     @State private var preciseMath = false
+    @State private var frameGeneration = false
     @State private var vertexRealignOff = false
     @State private var pstvChoice = 0
     @State private var gameFix: GameFixInfo?
@@ -356,6 +373,16 @@ struct GameSettingsView: View {
                 }
                 toggle("Stretch to screen", \.stretchDisplay, "stretch-display", "Fills the whole screen instead of keeping the Vita's shape.")
                 toggle("Widescreen (experimental)", \.widescreen, "widescreen", "Widens 3D scenes to fill the screen instead of stretching them. The HUD and menus still stretch. Takes effect on the next launch of the game.")
+            }
+            Toggle(isOn: Binding(get: { frameGeneration }, set: { on in
+                frameGeneration = on
+                FrameGeneration.set(on, for: app.titleId)
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Frame generation (experimental)")
+                    Text("For games that run at 30 FPS: Hinoki makes a frame between each two the game draws, so motion looks like 60 FPS. Adds about half a frame of delay, and fast motion can smear at the edges. Needs V-Sync on. Also in the game menu.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Toggle(isOn: Binding(get: { preciseMath }, set: { on in
                 preciseMath = on
@@ -635,6 +662,7 @@ struct GameSettingsView: View {
             gameFix = try? JSONDecoder().decode(GameFixInfo.self, from: data)
         }
         preciseMath = UserDefaults.standard.bool(forKey: "v3k.preciseMath.\(app.titleId)")
+        frameGeneration = FrameGeneration.isOn(for: app.titleId)
         vertexRealignOff = UserDefaults.standard.bool(forKey: "v3k.vertexRealignOff.\(app.titleId)")
         pstvChoice = UserDefaults.standard.integer(forKey: "v3k.pstv.\(app.titleId)")
         if let json = takeString(v3k_game_settings_json(app.titleId)), let data = json.data(using: .utf8),

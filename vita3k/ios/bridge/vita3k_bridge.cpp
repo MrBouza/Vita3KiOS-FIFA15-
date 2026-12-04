@@ -49,6 +49,7 @@
 #include <packages/sfo.h>
 #include <patch/patch.h>
 #include <renderer/state.h>
+#include <renderer/vulkan/frame_generation.h>
 #include <util/compressed_file.h>
 #include <util/log.h>
 #include <util/string_utils.h>
@@ -2359,6 +2360,19 @@ bool v3k_delete_mods(const char *title_id) {
 void v3k_log_ui(const char *message) {
     if (message)
         LOG_INFO("{}", message);
+}
+
+void v3k_set_frame_generation(bool enabled) {
+    renderer::vulkan::frame_generation_enabled().store(enabled, std::memory_order_relaxed);
+    LOG_INFO("Frame generation: {}", enabled ? "on" : "off");
+}
+
+bool v3k_frame_generation_enabled(void) {
+    return renderer::vulkan::frame_generation_enabled().load(std::memory_order_relaxed);
+}
+
+uint64_t v3k_frame_generation_count(void) {
+    return renderer::vulkan::frame_generation_count().load(std::memory_order_relaxed);
 }
 
 void v3k_set_fast_cpu(bool enabled) {

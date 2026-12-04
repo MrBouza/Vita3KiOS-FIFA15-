@@ -148,6 +148,12 @@ void v3k_reset_controller_binds(void);
 
 // "Fast CPU": floating-point shortcuts in the recompiler, for games started afterwards
 void v3k_set_fast_cpu(bool enabled);
+// Frame generation (an in-between frame for games at about 30 FPS): on or off for the game being
+// played, from the next frame
+void v3k_set_frame_generation(bool enabled);
+bool v3k_frame_generation_enabled(void);
+// In-between frames shown since Hinoki started
+uint64_t v3k_frame_generation_count(void);
 
 // ---- Performance overlay ----
 // JSON {"fps","avgFps","minFps","maxFps","frameMs","cpu","memoryUsed","memoryAvailable","resolutionScale",

@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <thread>
 
 #ifdef _WIN32
 #include <vulkan/vulkan_win32.h>
@@ -383,6 +384,7 @@ void ScreenRenderer::cleanup() {
     tolerate_device_lost("a GPU idle wait", [&] { state.device.waitIdle(); });
 
     filter.reset();
+    frame_gen.reset();
 
     for (auto &img : vita_surface)
         img.destroy();
@@ -612,6 +614,43 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
     if (swapchain_image_idx == ~0 && !acquire_swapchain_image())
         return;
 
+    // Frame generation: keep this frame, and if the game runs at about 30 FPS, first show the frame
+    // between the previous one and this one, then this one half a frame later. Only with V-Sync on
+    // (otherwise a frame can be skipped, and it could be the real one), and not on a TV (latency)
+    const bool allowed = frame_gen_allowed;
+    frame_gen_allowed = false;
+    if (allowed && frame_generation_enabled().load(std::memory_order_relaxed) && vsync
+        && !presentation::low_latency().load(std::memory_order_relaxed)) {
+        if (!frame_gen)
+            frame_gen = std::make_unique<FrameGenerator>(state);
+        if (frame_gen->ready()) {
+            const bool generate = frame_gen->new_frame(std::chrono::steady_clock::now());
+            const vk::ImageView between = frame_gen->record(current_cmd_buffer, image_view, layout, viewport, generate);
+            if (between) {
+                const Viewport whole{
+                    .offset_x = 0,
+                    .offset_y = 0,
+                    .width = frame_gen->width(),
+                    .height = frame_gen->height(),
+                    .texture_width = frame_gen->width(),
+                    .texture_height = frame_gen->height(),
+                };
+                draw_through_filter(between, vk::ImageLayout::eGeneral, whole);
+                swap_window();
+                present_not_before = std::chrono::steady_clock::now() + frame_gen->half_interval();
+                if (!acquire_swapchain_image())
+                    return;
+            }
+        }
+    } else if (frame_gen && allowed) {
+        // off, or not usable now: start over when it is
+        frame_gen->reset();
+    }
+
+    draw_through_filter(image_view, layout, viewport);
+}
+
+void ScreenRenderer::draw_through_filter(vk::ImageView image_view, vk::ImageLayout layout, const Viewport &viewport) {
     // we need to apply the screen filter at the right moment (before or after we start the render pass depending on it)
     filter->render(true, image_view, layout, viewport);
 
@@ -688,12 +727,26 @@ void ScreenRenderer::swap_window() {
     if (state.support_present_wait)
         present_info.pNext = &present_id_info;
 
+    // After an in-between frame (frame generation): the real one goes to the screen half a game frame later
+    if (present_not_before != std::chrono::steady_clock::time_point{}) {
+        const auto now = std::chrono::steady_clock::now();
+        if (present_not_before > now)
+            std::this_thread::sleep_until(std::min(present_not_before, now + std::chrono::milliseconds(25)));
+        present_not_before = {};
+    }
+
     vk::Result result;
     {
         // (with MoltenVK, a frame waits for a free drawable from the screen here, not at acquire)
         const auto present_start = std::chrono::steady_clock::now();
         std::lock_guard<std::mutex> lock(state.queue_mutex);
         tolerate_device_lost("the screen submit", [&] { state.general_queue.submit(submit_info, fences[swapchain_image_idx]); });
+        // frame generation's images were used by this work: its fence tells when they are free again
+        if (frame_gen && frame_gen->touched) {
+            frame_gen->touched = false;
+            tolerate_device_lost("the frame generation fence", [&] { state.general_queue.submit(vk::SubmitInfo{}, frame_gen->fence()); });
+            frame_gen->fence_submitted();
+        }
         result = state.general_queue.presentKHR(&present_info);
         presentation::counters().wait_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - present_start).count();
     }

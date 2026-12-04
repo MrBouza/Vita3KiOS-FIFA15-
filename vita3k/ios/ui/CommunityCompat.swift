@@ -134,7 +134,7 @@ final class CommunityCompat: ObservableObject {
     // MARK: Settings codes
 
     static let vitaBools = ["high-accuracy", "texture-cache", "async-shaders", "shader-cache", "cpu-opt", "v-sync", "fps-hack",
-                            "disable-surface-sync", "stretch-display", "widescreen"]
+                            "disable-surface-sync", "stretch-display", "widescreen", "frame-generation"]
     static let vitaChoices: [String: [String]] = [
         "resolution-multiplier": ["0.5", "0.75", "1.0", "1.5", "2.0", "2.5", "3.0", "4.0"],
         "screen-filter": ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR"],
@@ -169,6 +169,7 @@ final class CommunityCompat: ObservableObject {
                 ("widescreen", flag(s.widescreen)),
             ]
         }
+        if !app.is3DS && FrameGeneration.isOn(for: app.titleId) { pairs.append(("frame-generation", "true")) }
         guard !pairs.isEmpty else { return "" }
         return "hinoki-settings: " + pairs.map { "\($0.0)=\($0.1)" }.joined(separator: "; ")
     }
@@ -196,6 +197,8 @@ final class CommunityCompat: ObservableObject {
         for (key, value) in pairs {
             if app.is3DS {
                 v3k_n3ds_set_game_setting(app.titleId, key, value)
+            } else if key == "frame-generation" {
+                FrameGeneration.set(value == "true", for: app.titleId)
             } else {
                 _ = v3k_set_game_setting(app.titleId, key, value)
             }
@@ -209,7 +212,7 @@ final class CommunityCompat: ObservableObject {
             "memory-mapping-mode": "Memory mapping", "high-accuracy": "High accuracy", "texture-cache": "Texture cache",
             "async-shaders": "Compile shaders in the background", "shader-cache": "Shader cache", "cpu-opt": "CPU optimisations",
             "v-sync": "V-Sync", "fps-hack": "60 FPS mode", "disable-surface-sync": "Surface sync off", "stretch-display": "Stretch to screen",
-            "widescreen": "Widescreen", "resolution_factor": "Internal resolution", "texture_filter": "Texture filter",
+            "widescreen": "Widescreen", "frame-generation": "Frame generation", "resolution_factor": "Internal resolution", "texture_filter": "Texture filter",
             "async_shader_compilation": "Async shader compilation", "shaders_accurate_mul": "Accurate shader multiplication",
             "custom_textures": "Custom textures", "is_new_3ds": "New 3DS", "region_value": "Region", "cpu_clock_percentage": "CPU clock",
         ]

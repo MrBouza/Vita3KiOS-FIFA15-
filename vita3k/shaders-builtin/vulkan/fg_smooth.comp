@@ -1,0 +1,54 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Frame generation (Hinoki): see renderer/src/vulkan/frame_generation.cpp
+
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Params {
+    ivec2 src_offset;
+    ivec2 src_size;
+    ivec2 tex_size;
+    ivec2 dst_size;
+    vec4 p;
+} pc;
+
+// 3x3 median of the vectors (each axis on its own): a lone wrong match takes its neighbours' motion
+layout(binding = 0) uniform sampler2D field;
+layout(binding = 3, rgba16f) uniform writeonly image2D dst;
+
+float median9(float v[9]) {
+    for (int i = 0; i < 5; i++) {
+        for (int j = i + 1; j < 9; j++) {
+            if (v[j] < v[i]) {
+                const float t = v[i];
+                v[i] = v[j];
+                v[j] = t;
+            }
+        }
+    }
+    return v[4];
+}
+
+void main() {
+    const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, pc.dst_size)))
+        return;
+    float xs[9];
+    float ys[9];
+    float sad = 0.0;
+    int n = 0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            const vec4 f = texelFetch(field, clamp(id + ivec2(x, y), ivec2(0), pc.dst_size - 1), 0);
+            xs[n] = f.x;
+            ys[n] = f.y;
+            n++;
+        }
+    }
+    const vec4 own = texelFetch(field, id, 0);
+    imageStore(dst, id, vec4(median9(xs), median9(ys), own.z, 0.0));
+}

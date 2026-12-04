@@ -15,6 +15,18 @@ build_dir="${repo_root}/build/ios"
 
 : "${VCPKG_ROOT:?VCPKG_ROOT must point at a bootstrapped vcpkg checkout}"
 
+# Compute shaders kept only as GLSL in the repository (frame generation): compiled to SPIR-V next to
+# their source, where the bundle step copies shaders-builtin from
+glsl_sources=("$repo_root"/vita3k/shaders-builtin/vulkan/fg_*.comp)
+if [[ -e "${glsl_sources[0]}" ]]; then
+    command -v glslangValidator >/dev/null || brew install glslang >/dev/null
+    for src in "${glsl_sources[@]}"; do
+        glslangValidator -V --target-env vulkan1.1 -o "$src.spv" "$src" >/dev/null || {
+            glslangValidator -V --target-env vulkan1.1 -o "$src.spv" "$src"; exit 1; }
+    done
+    echo "Compiled ${#glsl_sources[@]} frame generation shaders"
+fi
+
 # Results of CMake's feature checks from an earlier build (see ios.yml). With the Xcode generator
 # every check is a slow try-compile, so reusing them cuts configuring from ~10 minutes to seconds.
 seed="${CMAKE_CHECKS_SEED:-}"

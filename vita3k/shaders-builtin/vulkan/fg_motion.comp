@@ -1,0 +1,83 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Frame generation (Hinoki): see renderer/src/vulkan/frame_generation.cpp
+
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Params {
+    ivec2 src_offset;
+    ivec2 src_size;
+    ivec2 tex_size;
+    ivec2 dst_size;
+    vec4 p;
+} pc;
+
+// Block matching: for each 4x4 block of the newer frame, the offset v where the older frame best
+// matches it (older(p + v) ~ newer(p)). Coarse level: a full search of +-p.x texels around zero.
+// Finer level (p.y = 1): the coarse vectors of this block's parent and its neighbours (doubled) are
+// refined by +-p.x. p.z: cost per texel of vector length, so flat areas keep still.
+// Out: xy the vector (texels of this level), z the mean absolute difference of the best match
+layout(binding = 0) uniform sampler2D older;
+layout(binding = 1) uniform sampler2D newer;
+layout(binding = 2) uniform sampler2D parent;
+layout(binding = 3, rgba16f) uniform writeonly image2D dst;
+
+const int B = 4;
+
+float block_cost(ivec2 origin, ivec2 v, ivec2 size) {
+    float sad = 0.0;
+    for (int y = 0; y < B; y++) {
+        for (int x = 0; x < B; x++) {
+            const ivec2 p = clamp(origin + ivec2(x, y), ivec2(0), size - 1);
+            const ivec2 q = clamp(p + v, ivec2(0), size - 1);
+            sad += abs(texelFetch(newer, p, 0).r - texelFetch(older, q, 0).r);
+        }
+    }
+    return sad / float(B * B);
+}
+
+void main() {
+    const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, pc.dst_size)))
+        return;
+    const ivec2 size = pc.src_size;
+    const ivec2 origin = id * B;
+    const int r = int(pc.p.x);
+    const float lambda = pc.p.z;
+
+    ivec2 centers[6];
+    int count = 1;
+    centers[0] = ivec2(0);
+    if (pc.p.y > 0.5) {
+        const ivec2 psize = textureSize(parent, 0);
+        const ivec2 pid = id / 2;
+        const ivec2 around[5] = ivec2[](ivec2(0), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+        for (int i = 0; i < 5; i++) {
+            const ivec2 q = clamp(pid + around[i], ivec2(0), psize - 1);
+            centers[count++] = ivec2(round(texelFetch(parent, q, 0).xy * 2.0));
+        }
+    }
+
+    float best = 1e9;
+    float best_sad = 1.0;
+    ivec2 best_v = ivec2(0);
+    for (int c = 0; c < count; c++) {
+        for (int dy = -r; dy <= r; dy++) {
+            for (int dx = -r; dx <= r; dx++) {
+                const ivec2 v = centers[c] + ivec2(dx, dy);
+                const float sad = block_cost(origin, v, size);
+                const float cost = sad + lambda * length(vec2(v));
+                if (cost < best) {
+                    best = cost;
+                    best_sad = sad;
+                    best_v = v;
+                }
+            }
+        }
+    }
+    imageStore(dst, id, vec4(vec2(best_v), best_sad, 0.0));
+}
