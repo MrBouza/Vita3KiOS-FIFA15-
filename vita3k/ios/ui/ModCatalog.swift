@@ -122,17 +122,33 @@ final class ModCatalog: ObservableObject {
     /// mod id → download progress (0...1), while installing
     @Published private(set) var progress: [String: Double] = [:]
 
-    private static let urls = [
-        "https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/mods.json",
-        // the same through a CDN, for networks that can't reach raw.githubusercontent.com
-        "https://cdn.jsdelivr.net/gh/oledz-i/Hinoki@main/dist/mods.json",
-    ]
+    private static var previewCatalogRef: String? {
+        guard !Updater.isReleaseBuild,
+              let sha = Bundle.main.object(forInfoDictionaryKey: "V3KCommitFull") as? String,
+              sha.utf8.count == 40,
+              sha.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+            return nil
+        }
+        return sha
+    }
+
+    private static var urls: [String] {
+        let stable = [
+            "https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/mods.json",
+            "https://cdn.jsdelivr.net/gh/oledz-i/Hinoki@main/dist/mods.json",
+        ]
+        guard let sha = previewCatalogRef else { return stable }
+        return [
+            "https://raw.githubusercontent.com/oledz-i/Hinoki/\(sha)/dist/mods.json",
+            "https://cdn.jsdelivr.net/gh/oledz-i/Hinoki@\(sha)/dist/mods.json",
+        ] + stable
+    }
     private static let installsKey = "v3k.modCatalog.installs"
     private var lastRefresh = Date.distantPast
     private var releaseChecked: [String: Date] = [:]
 
     private static var cacheFile: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("mods.json")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(previewCatalogRef == nil ? "mods.json" : "mods-preview.json")
     }
 
     private init() {
