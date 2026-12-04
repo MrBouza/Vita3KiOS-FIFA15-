@@ -513,6 +513,9 @@ final class ControlsOverlayView: UIView {
     }
     // Controller shortcut: hold Select + Start to open the game menu (polled, so SDL keeps its input handlers)
     private var shortcutTimer: Timer?
+    // the frame generation hint: timer ticks so far, and 5-second checks in a row at about 30 FPS
+    private var hintTicks = 0
+    private var thirtyChecks = 0
     private var shortcutHeldSince: Date?
     private weak var menuAlert: UIAlertController?
     private weak var quickMenu: GameQuickMenuView?
@@ -590,7 +593,30 @@ final class ControlsOverlayView: UIView {
         shortcutTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.checkControllerShortcut()
             self?.checkPSTVMode()
+            self?.checkFrameGenerationHint()
         }
+    }
+
+    /// Once per game: when it settles at 30 FPS (after the first minute, for half a minute) and frame
+    /// generation is off, says it is there
+    private func checkFrameGenerationHint() {
+        hintTicks += 1
+        guard hintTicks % 50 == 0, hintTicks >= 600, let titleId = VitaSession.titleId, !titleId.isEmpty else { return }
+        let shownKey = "v3k.frameGenHint.\(titleId)"
+        guard !UserDefaults.standard.bool(forKey: shownKey), !v3k_frame_generation_enabled() else { return }
+        var avg = 0
+        if let pointer = v3k_perf_json() {
+            let json = String(cString: pointer)
+            v3k_free_string(pointer)
+            if let data = json.data(using: .utf8),
+               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                avg = object["avgFps"] as? Int ?? 0
+            }
+        }
+        thirtyChecks = (27...32).contains(avg) ? thirtyChecks + 1 : 0
+        guard thirtyChecks >= 6, editor == nil else { return }
+        UserDefaults.standard.set(true, forKey: shownKey)
+        showToast(L("Runs at 30 FPS: try Frame generation in the menu"), duration: 4.5)
     }
 
     deinit {
@@ -816,7 +842,7 @@ final class ControlsOverlayView: UIView {
         showToast(rear ? L("Touches go to the rear touchpad") : L("Touches go to the front screen"))
     }
 
-    func showToast(_ message: String) {
+    func showToast(_ message: String, duration: Double = 2.2) {
         toastGeneration += 1
         let generation = toastGeneration
         toastLabel.text = message
@@ -825,7 +851,7 @@ final class ControlsOverlayView: UIView {
         toastLabel.center = CGPoint(x: bounds.midX, y: safeAreaInsets.top + 70)
         bringSubviewToFront(toastLabel)
         UIView.animate(withDuration: 0.2) { self.toastLabel.alpha = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self, self.toastGeneration == generation else { return }
             UIView.animate(withDuration: 0.3) { self.toastLabel.alpha = 0 }
         }

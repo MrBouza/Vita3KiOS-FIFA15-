@@ -887,3 +887,4 @@
 "Experimental: 30 FPS PS Vita games can be shown at 60, with an in-between frame made from the two latest ones. Turn it on per game, or from the game menu." = "実験的：30 FPS の PS Vita ゲームを、直近 2 フレームから作った中間フレームで 60 FPS 表示できます。ゲームごと、またはゲームメニューからオンにできます。";
 "Apple's own upscaler is a new screen filter: a sharper picture on the big screen of your iPhone or iPad." = "Apple 純正のアップスケーラーが新しい画面フィルタに。iPhone や iPad の大きな画面でよりシャープな映像に。";
 "The PS Vita core picks up the latest fixes, including blur and bloom that look right at higher resolutions, and the 3DS core is on Azahar 2127.1." = "PS Vita コアに最新の修正を取り込みました（高解像度でもぼかしやブルームが正しく表示されるように）。3DS コアは Azahar 2127.1 です。";
+"Runs at 30 FPS: try Frame generation in the menu" = "30 FPS で動作中：メニューのフレーム生成を試してみてください";
