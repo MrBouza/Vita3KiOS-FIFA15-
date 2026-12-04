@@ -94,8 +94,6 @@ https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/altstore/source.json
 
 **LiveContainer, TrollStore or another signer.** Download `Hinoki-<version>.ipa` from [Releases](../../releases/latest).
 
-**Test builds.** Every commit is built: open the newest successful run of the [iOS workflow](../../actions/workflows/ios.yml) → **Artifacts** (you need to be signed in to GitHub).
-
 New versions install over old ones and keep your games and saves.
 
 ## Enabling JIT
