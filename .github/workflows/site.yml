@@ -1,0 +1,58 @@
+name: Website
+
+# The website (site/) on GitHub Pages. The compatibility list is rebuilt from the "compatibility"
+# issues each time one is opened, edited, labelled or closed, and once a day.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.ci/site/**'
+      - '.github/workflows/site.yml'
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled, deleted]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # only for compatibility reports (or when the site itself changes)
+    if: github.event_name != 'issues' || contains(join(github.event.issue.labels.*.name, ','), 'compatibility') || github.event.action == 'unlabeled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            site
+            .ci/site
+      - name: Compatibility list from the issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .ci/site/build_compat.py "${{ github.repository }}" site/data/compat.json
+      - name: Put the pages together
+        run: python3 .ci/site/build_site.py _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

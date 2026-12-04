@@ -1,0 +1,89 @@
+<!-- title: Guide | description: Everything about using Hinoki: the library, controls, mods and patches, PS Vita and 3DS settings, performance and saves. | nav: guide -->
+<section class="page-head">
+  <div class="wrap prose">
+    <h1>Using Hinoki</h1>
+    <p class="lede">Installed and ready? This is the tour: where things are, what's worth changing, and how to get the most out of your phone.</p>
+  </div>
+</section>
+
+<section class="wrap guide">
+  <nav class="toc" aria-label="On this page">
+    <ol>
+      <li><a href="#library">The library</a></li>
+      <li><a href="#controls">Controls</a></li>
+      <li><a href="#mods">Mods, patches and cheats</a></li>
+      <li><a href="#patcher">Patching a game file</a></li>
+      <li><a href="#vita">PS Vita settings</a></li>
+      <li><a href="#3ds">3DS settings</a></li>
+      <li><a href="#speed">Getting the best speed</a></li>
+      <li><a href="#saves">Saves and storage</a></li>
+      <li><a href="#problems">When something goes wrong</a></li>
+    </ol>
+  </nav>
+
+  <div class="prose">
+    <h2 id="library">The library</h2>
+    <p>Every game you add, PS Vita or 3DS, lands in one library. Tap a game to play. Press and hold it for everything else: its settings, patches, cheats, mods, updates and DLC, save backups, and <b>Add to Home Screen</b>, which walks you through a Home Screen icon that opens the game directly.</p>
+    <p>PS Vita fans can switch the library for a Vita-style home screen with bubbles, LiveAreas and themes in Settings › Appearance &amp; music.</p>
+
+    <h2 id="controls">Controls</h2>
+    <p>The touch controls appear when no controller is connected and hide when one is. Any Xbox, PlayStation, Switch or MFi controller works, and buttons can be remapped in Settings › Controls.</p>
+    <h3>Make the layout yours</h3>
+    <ul>
+      <li><b>Edit layout</b> (in the in-game menu) lets you drag any button group and pinch to resize it. Turn on <b>Grid</b> to snap positions and sizes to a grid of 8 to 48 points.</li>
+      <li>Layouts can be saved for all games or just the one you're playing.</li>
+      <li><b>Stick dead zones</b> (Settings › Controls) set how far a stick moves before it counts, for touch sticks and controllers, with a live tester.</li>
+      <li><b>Macro buttons</b> press several buttons at once. You can have up to ten, shared by every game or set per game (the game's settings › Macro buttons).</li>
+    </ul>
+    <h3>3DS layouts</h3>
+    <p>3DS games have three control layouts: Hinoki's own, Classic, and PS Vita style, with the D-pad and Circle Pad on the left and the buttons and C-stick on the right. Change it from the in-game menu. <b>Button touch area</b> sets how close to a button a tap has to be; taps on the 3DS touch screen always go to the game.</p>
+
+    <h2 id="mods">Mods, patches and cheats</h2>
+    <ul>
+      <li><b>Mod catalog</b> (Settings › Mod catalog, or a game's page): fan translations, restorations and enhancements for both systems, always the newest version, installed in one tap. Some entries need a step on a computer first; those link to the project's page.</li>
+      <li><b>Patches</b> for PS Vita games come from the community patch list: 60 FPS, resolution and bug fixes. Download the list once, then switch patches on per game.</li>
+      <li><b>Cheats</b> use the VitaCheat format for PS Vita and Gateway codes for 3DS.</li>
+      <li><b>Your own mods:</b> PS Vita mods in the rePatch layout and 3DS LayeredFS mods (<code>romfs</code> and <code>exefs</code> folders) install from a <code>.zip</code> or <code>.7z</code> in the game's Mods page. 3DS texture packs inside a mod are set up for you.</li>
+    </ul>
+
+    <h2 id="patcher">Patching a game file</h2>
+    <p>Many fan translations come as a patch for the game file itself. Hinoki applies <b>xdelta, IPS, UPS and BPS</b> patches on the phone: Settings › Patch a game file, pick the original and the patch, and Hinoki writes the patched copy, checks it, and offers to add it to the library.</p>
+    <div class="note"><p>A patch fits one exact file: the same game, version, region and format. A <code>.cci</code> and a <code>.cia</code> of the same game are different files, so read the patch's instructions for which one it wants.</p></div>
+
+    <h2 id="vita">PS Vita settings</h2>
+    <ul>
+      <li><b>Resolution:</b> native looks right for most games. 1.5× or 2× looks sharper on Pro models but costs speed and heat; below 1× helps slow games on older phones.</li>
+      <li><b>Compile shaders in the background:</b> on by default. Keeps first-time effects from freezing the game.</li>
+      <li><b>Fast CPU:</b> on by default. Faster, slightly less precise maths. Turn it off if a game behaves oddly.</li>
+      <li><b>60 FPS mode</b> or a <b>60 FPS patch</b> doubles the frame rate of many 30 FPS games. Use one or the other.</li>
+    </ul>
+
+    <h2 id="3ds">3DS settings</h2>
+    <ul>
+      <li><b>Screen layouts and sizes:</b> side by side, stacked, upright or top screen only, and the size of each screen.</li>
+      <li><b>New 3DS mode:</b> on for New 3DS games automatically, with the C-stick and ZL/ZR. Hinoki raises the CPU clock further when a game runs slow and the phone has room, and backs off when it doesn't help.</li>
+      <li><b>Resolution and filters:</b> up to 10×, with texture filters like xBRZ, ScaleForce and Anime4K. 2× or 3× is the sweet spot on most iPhones.</li>
+      <li><b>Per-game settings:</b> each 3DS game can override resolution, filters, region and New 3DS mode from its page.</li>
+    </ul>
+
+    <h2 id="speed">Getting the best speed</h2>
+    <ul>
+      <li>Start with the defaults. Change one thing at a time.</li>
+      <li>The first run of a game stutters while effects are prepared. The second run is smoother.</li>
+      <li>Low Power Mode and a hot phone slow games down a lot. Hinoki tells you when either is the case, and eases off before the phone gets hot.</li>
+      <li>On phones with 4&nbsp;GB of memory or less, turn on RAM helpers (Settings › Memory &amp; RAM helpers) for big games, and close other apps first.</li>
+      <li>The performance overlay (in the in-game menu) shows frame rate, CPU, memory and temperature. Move it wherever it's out of the way.</li>
+    </ul>
+
+    <h2 id="saves">Saves and storage</h2>
+    <ul>
+      <li>Updating Hinoki keeps your games, saves and play time.</li>
+      <li><b>Export all saves</b> (Settings › Cloud saves) puts every PS Vita and 3DS save into one file you can AirDrop or keep in Files, and restores it on another device.</li>
+      <li><b>Game compression</b> shrinks games you've installed and keeps them playable.</li>
+      <li>Games can live on an external drive: Settings › Storage &amp; files › Choose folder or drive.</li>
+    </ul>
+
+    <h2 id="problems">When something goes wrong</h2>
+    <p>First, check the <a href="compat.html">compatibility list</a>: someone may already have found a setting that helps. If a game crashes, Hinoki shows what happened next time it opens. <b>Settings › About Hinoki › Report a problem</b> bundles the logs and your settings into one file; share it on the <a href="https://discord.gg/pZyQDPHKF">Discord</a> or in a <a href="https://github.com/oledz-i/Hinoki/issues">GitHub issue</a>.</p>
+  </div>
+</section>

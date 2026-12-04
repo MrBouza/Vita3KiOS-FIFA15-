@@ -1,0 +1,98 @@
+<!-- title: Install | description: Install Hinoki on iPhone or iPad, turn on JIT, and add your first PS Vita or 3DS game. | nav: install -->
+<section class="page-head">
+  <div class="wrap prose">
+    <h1>Install Hinoki</h1>
+    <p class="lede">About ten minutes from nothing to your first game. You need an iPhone or iPad with an A12 chip or newer on iOS 16 or later.</p>
+  </div>
+</section>
+
+<section class="wrap">
+  <ol class="steps prose">
+    <li>
+      <h3>Install the app</h3>
+      <p>Hinoki isn't on the App Store, so you install it yourself. Pick the way you already use; if you have none, SideStore is the easiest to start with.</p>
+      <div class="tabs" role="tablist" aria-label="Install method">
+        <button role="tab" id="t-sidestore" aria-controls="sidestore" aria-selected="true">AltStore / SideStore</button>
+        <button role="tab" id="t-livecontainer" aria-controls="livecontainer" aria-selected="false" tabindex="-1">LiveContainer</button>
+        <button role="tab" id="t-trollstore" aria-controls="trollstore" aria-selected="false" tabindex="-1">TrollStore</button>
+        <button role="tab" id="t-test" aria-controls="testbuilds" aria-selected="false" tabindex="-1">Test builds</button>
+      </div>
+      <div role="tabpanel" id="sidestore" aria-labelledby="t-sidestore">
+        <p>Add Hinoki's source, then install it from there. Updates show up in the app, and they keep your games and saves.</p>
+        <div class="copy-row"><code id="source-url">https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/altstore/source.json</code><button class="button" data-copy="source-url">Copy</button></div>
+        <p class="small muted">In AltStore or SideStore: Sources (or Browse) › Add source, paste the link, then install Hinoki.</p>
+      </div>
+      <div role="tabpanel" id="livecontainer" aria-labelledby="t-livecontainer" hidden>
+        <p>Download the IPA, open it with LiveContainer, and it's installed inside LiveContainer. Hinoki finds new versions by itself and hands them to LiveContainer.</p>
+        <p><a class="button primary" href="https://github.com/oledz-i/Hinoki/releases/latest" data-release="ipa">Download the IPA</a></p>
+        <p class="small muted">The RAM helpers (more memory on 4&nbsp;GB phones) need LiveContainer 3.8.13 or newer.</p>
+      </div>
+      <div role="tabpanel" id="trollstore" aria-labelledby="t-trollstore" hidden>
+        <p>Download the IPA and open it in TrollStore. To start Hinoki with JIT, use TrollStore's "Open with JIT".</p>
+        <p><a class="button primary" href="https://github.com/oledz-i/Hinoki/releases/latest" data-release="ipa">Download the IPA</a></p>
+      </div>
+      <div role="tabpanel" id="testbuilds" aria-labelledby="t-test" hidden>
+        <p>Every change to Hinoki is built on GitHub before it becomes a release. To try one early, open the newest successful run of the <a href="https://github.com/oledz-i/Hinoki/actions/workflows/ios.yml">iOS build</a> and download the IPA under Artifacts. You need to be signed in to GitHub.</p>
+        <p class="small muted">Test builds are untested by definition. Keep a release around if you need things to just work.</p>
+      </div>
+    </li>
+
+    <li>
+      <h3>Turn on JIT</h3>
+      <p>Hinoki translates game code into iPhone code while you play, which needs JIT. Without it, games won't start, and Hinoki tells you so. How you turn it on depends on your iOS version.</p>
+      <div class="tabs" role="tablist" aria-label="iOS version">
+        <button role="tab" id="t-ios26" aria-controls="ios26" aria-selected="true">iOS 26</button>
+        <button role="tab" id="t-ios17" aria-controls="ios17" aria-selected="false" tabindex="-1">iOS 17.4 to 18</button>
+        <button role="tab" id="t-ios16" aria-controls="ios16" aria-selected="false" tabindex="-1">iOS 16</button>
+      </div>
+      <div role="tabpanel" id="ios26" aria-labelledby="t-ios26">
+        <p>On iPhone 13 and later (A15 or M2 and newer), JIT needs StikDebug and its <code>universal.js</code> script. On older chips, the iOS 17.4 to 18 steps work.</p>
+        <ul>
+          <li><b>The easy way:</b> in Hinoki, tap <b>JIT off · Enable</b> at the top of the library. Hinoki opens StikDebug with everything filled in and waits until JIT is on.</li>
+          <li><b>Inside LiveContainer:</b> press and hold Hinoki › Settings, turn on Launch with JIT, and set the JIT Launch Script to <code>universal.js</code>. In LiveContainer's settings, choose StikDebug as the JIT enabler.</li>
+          <li><b>Installed directly:</b> in StikDebug, assign <code>universal.js</code> to Hinoki and enable JIT.</li>
+          <li><b>Without StikDebug:</b> Hinoki's built-in JIT (Settings › JIT) does the same through LocalDevVPN once you've imported your pairing file. It doesn't work inside LiveContainer.</li>
+        </ul>
+      </div>
+      <div role="tabpanel" id="ios17" aria-labelledby="t-ios17" hidden>
+        <p>Enable JIT for Hinoki in StikDebug, use LiveContainer's "Launch with JIT", or use Hinoki's built-in JIT (Settings › JIT). Tapping <b>JIT off · Enable</b> in the library does the right thing for your setup.</p>
+      </div>
+      <div role="tabpanel" id="ios16" aria-labelledby="t-ios16" hidden>
+        <p>iOS 16 support is experimental. StikDebug and the built-in JIT need iOS 17.4, so turn on JIT from the app that installed Hinoki:</p>
+        <ul>
+          <li>SideStore: My Apps › press and hold Hinoki › Enable JIT</li>
+          <li>AltStore with AltServer on a computer (AltJIT)</li>
+          <li>Jitterbug</li>
+          <li>TrollStore: Open with JIT</li>
+          <li>LiveContainer: Launch with JIT</li>
+        </ul>
+        <p>Hinoki notices JIT by itself; there's nothing to tap afterwards.</p>
+      </div>
+      <p>The pill at the top of the library turns green and reads <b>JIT ready</b> once it's on.</p>
+    </li>
+
+    <li>
+      <h3>Add the PS Vita firmware</h3>
+      <p>PS Vita games need Sony's firmware, which Hinoki can't include. Download both files from PlayStation's <a href="https://www.playstation.com/en-us/support/hardware/psvita/system-software/">PS Vita system software page</a>, then in Hinoki tap <b>+</b> › <b>Files</b> and pick them.</p>
+      <ul>
+        <li>The firmware, <code>PSVUPDAT.PUP</code></li>
+        <li>The font package, <code>PSP2UPDAT.PUP</code> (without it, some games show no text)</li>
+      </ul>
+      <p class="small muted">Only playing 3DS games? Skip this.</p>
+    </li>
+
+    <li>
+      <h3>Add your games</h3>
+      <p>Tap <b>+</b> and pick a game. Hinoki takes PS Vita <code>.vpk</code>, <code>.pkg</code>, <code>.zip</code> and dumped folders, and 3DS <code>.3ds</code>, <code>.cci</code>, <code>.cia</code>, <code>.cxi</code> and <code>.3dsx</code> files. You can also share a file to Hinoki from Files or Safari.</p>
+      <div class="note">
+        <p><b>Encrypted 3DS games</b> need the keys from your own console: add <code>aes_keys.txt</code> (and <code>seeddb.bin</code> if you have it) in Settings › Nintendo 3DS › Keys. Decrypted dumps play without them.</p>
+      </div>
+      <p><b>PS Vita .pkg files</b> need their zRIF licence. Hinoki asks for it, or put a <code>.zrif</code> text file with the same name next to the <code>.pkg</code>. Install the game first, then its update and DLC; Hinoki sorts them if you add them together.</p>
+    </li>
+
+    <li>
+      <h3>Play</h3>
+      <p>Tap a game to start it. Press and hold one for its settings, patches, cheats, mods and save backups. The <a href="guide.html">guide</a> covers controls, mods and getting the best speed out of your phone.</p>
+    </li>
+  </ol>
+</section>

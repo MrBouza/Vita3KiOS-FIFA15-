@@ -16,6 +16,7 @@
   <img src="https://img.shields.io/badge/iOS-16%2B-0a84ff" alt="iOS 16+">
   <img src="https://img.shields.io/badge/systems-PS%20Vita%20%C2%B7%203DS-ff7a59" alt="PS Vita and 3DS">
   <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-lightgrey" alt="GPL-2.0-or-later">
+  <a href="https://oledz-i.github.io/Hinoki/"><img src="https://img.shields.io/badge/website-hinoki-22392E" alt="Website"></a>
   <a href="https://discord.gg/pZyQDPHKF"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Join the Discord"></a>
   <a href="https://ko-fi.com/Oledz"><img src="https://img.shields.io/badge/Ko--fi-support%20Hinoki-ff5e5b?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
@@ -153,7 +154,7 @@ Go to **Settings → Storage → Choose folder or drive…** to keep games, save
 
 ## Known issues
 
-- Compatibility follows upstream Vita3K. Check the [compatibility list](https://vita3k.org/compatibility.html) first.
+- Check [Hinoki's compatibility list](https://oledz-i.github.io/Hinoki/compat.html), where players report how games run on iPhone and iPad (and [add your own report](https://oledz-i.github.io/Hinoki/report.html)). Upstream [Vita3K's list](https://vita3k.org/compatibility.html) is a good guide too.
 - Some Vita games are affected by upstream Vulkan renderer bugs.
 - 3DS compatibility follows Azahar. Heavy New 3DS games can still run below full speed on older iPhones.
 - iOS can close the app under heavy memory pressure. Close other apps before demanding games.

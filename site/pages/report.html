@@ -1,0 +1,102 @@
+<!-- title: Report a game | description: Tell other players how a PS Vita or 3DS game runs in Hinoki. | nav: compat | scripts: assets/report.js -->
+<section class="page-head">
+  <div class="wrap prose">
+    <h1>Report a game</h1>
+    <p class="lede">Fill this in and Hinoki opens a GitHub report with everything already written. Add your screenshots there, submit, and your report shows up on the list within a few minutes.</p>
+    <p class="small muted">You need a free GitHub account to submit. One game per report.</p>
+  </div>
+</section>
+
+<section class="wrap">
+  <form class="form" id="report" novalidate>
+    <fieldset class="field">
+      <legend>System</legend>
+      <div class="tabs" role="radiogroup" aria-label="System" style="margin:4px 0 0">
+        <label class="button"><input type="radio" name="system" value="PS Vita" checked> PS Vita</label>
+        <label class="button"><input type="radio" name="system" value="Nintendo 3DS"> Nintendo 3DS</label>
+      </div>
+    </fieldset>
+
+    <div class="row">
+      <div class="field">
+        <label for="game">Game</label>
+        <input id="game" name="game" required autocomplete="off" placeholder="As it shows in Hinoki">
+      </div>
+      <div class="field">
+        <label for="title_id">Title ID <span class="muted small">(if you can find it)</span></label>
+        <input id="title_id" name="title_id" autocomplete="off" placeholder="PCSA00011" spellcheck="false">
+        <p class="hint" id="title-hint">On the game's page in Hinoki.</p>
+      </div>
+    </div>
+
+    <fieldset class="field">
+      <legend>How far does it get?</legend>
+      <div class="status-pick" id="status-pick"></div>
+    </fieldset>
+
+    <div class="row">
+      <div class="field">
+        <label for="performance">Speed</label>
+        <select id="performance" name="performance">
+          <option>Full speed</option>
+          <option>Mostly full speed</option>
+          <option>Slow but playable</option>
+          <option>Very slow</option>
+          <option>Doesn't get far enough to tell</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="game_version">Game version and region</label>
+        <input id="game_version" name="game_version" placeholder="1.01, USA">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="device">Device</label>
+        <input id="device" name="device" required placeholder="iPhone 15 Pro">
+      </div>
+      <div class="field">
+        <label for="ios_version">iOS version</label>
+        <input id="ios_version" name="ios_version" required placeholder="18.5" inputmode="decimal">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="hinoki_version">Hinoki version</label>
+        <input id="hinoki_version" name="hinoki_version" required placeholder="1.7.1" inputmode="decimal">
+        <p class="hint">Settings › About Hinoki</p>
+      </div>
+      <div class="field">
+        <label for="jit">JIT</label>
+        <select id="jit" name="jit">
+          <option>StikDebug</option>
+          <option>Built-in JIT</option>
+          <option>SideStore</option>
+          <option>AltStore (AltJIT)</option>
+          <option>TrollStore</option>
+          <option>LiveContainer</option>
+          <option>Other</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="settings">Settings that matter</label>
+      <input id="settings" name="settings" placeholder="Resolution 1x, Fast CPU off, 60 FPS patch">
+      <p class="hint">Anything you changed for this game: resolution, Fast CPU, shaders, New 3DS mode, patches or mods.</p>
+    </div>
+
+    <div class="field">
+      <label for="notes">How it runs</label>
+      <textarea id="notes" name="notes" required placeholder="What works, what doesn't, where it breaks, and anything that helped."></textarea>
+    </div>
+
+    <p class="form-error" id="error" role="alert"></p>
+    <div class="actions" style="margin-top:0">
+      <button class="button primary" type="submit">Continue on GitHub</button>
+      <span class="muted small">Opens a new tab. Drag your screenshots into the Screenshots box there, then press Create.</span>
+    </div>
+  </form>
+</section>

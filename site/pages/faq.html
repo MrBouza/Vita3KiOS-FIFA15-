@@ -1,0 +1,105 @@
+<!-- title: FAQ | description: Answers about Hinoki: devices, JIT, games, firmware, saves, performance and safety. | nav: faq -->
+<section class="page-head">
+  <div class="wrap prose">
+    <h1>Questions and answers</h1>
+    <p class="lede">The things people ask most. Still stuck? Ask on the <a href="https://discord.gg/pZyQDPHKF">Discord</a>.</p>
+  </div>
+</section>
+
+<section class="wrap faq">
+  <h2>The basics</h2>
+  <details>
+    <summary>Is Hinoki free?</summary>
+    <div><p>Yes. Hinoki is free and open source under the GPL, built on the Vita3K and Azahar emulators. There's nothing to buy and no account to make. If you'd like to support it, there's a <a href="https://ko-fi.com/Oledz">Ko-fi</a>.</p></div>
+  </details>
+  <details>
+    <summary>Which iPhones and iPads does it run on?</summary>
+    <div><p>Any iPhone or iPad with an A12 chip or newer (iPhone XS, XR and later) on iOS 16 or later. Newer chips run games faster, and phones with 6&nbsp;GB of memory or more handle the biggest games best. iOS 16 support is experimental.</p></div>
+  </details>
+  <details>
+    <summary>Why isn't it on the App Store?</summary>
+    <div><p>Hinoki needs JIT to run games at a playable speed, and App Store apps aren't allowed to use it. So you install Hinoki yourself with AltStore, SideStore, LiveContainer or TrollStore. The <a href="install.html">install guide</a> walks you through it.</p></div>
+  </details>
+  <details>
+    <summary>Do I need a computer?</summary>
+    <div><p>Once, usually. AltStore and SideStore need a computer for their first setup, and StikDebug needs a pairing file made on a computer. After that, everything happens on the phone.</p></div>
+  </details>
+
+  <h2>JIT</h2>
+  <details>
+    <summary>What is JIT, and why do I need it?</summary>
+    <div><p>PS Vita and 3DS games are written for different processors. Hinoki translates their code into code your iPhone understands while you play, which is what JIT (just-in-time compilation) allows. iOS only lets an app do that when a debugger has switched it on, which is what StikDebug and the other JIT apps do.</p></div>
+  </details>
+  <details>
+    <summary>JIT keeps turning off. Is that normal?</summary>
+    <div><p>Yes. JIT lasts until Hinoki is closed, so you turn it on again each time you start the app. Tapping <b>JIT off · Enable</b> in the library makes that one tap.</p></div>
+  </details>
+  <details>
+    <summary>How do I get JIT on iOS 16?</summary>
+    <div><p>StikDebug and Hinoki's built-in JIT need iOS 17.4. On iOS 16, use SideStore's Enable JIT, AltStore with AltServer (AltJIT), Jitterbug, TrollStore's Open with JIT, or LiveContainer. Hinoki notices JIT by itself.</p></div>
+  </details>
+
+  <h2>Games</h2>
+  <details>
+    <summary>Where do I get games?</summary>
+    <div><p>From games you own: dump your PS Vita cards and downloads, or your 3DS cartridges and eShop titles, with homebrew tools on your own console. Hinoki doesn't include or link to games, and we can't help find them.</p></div>
+  </details>
+  <details>
+    <summary>Will my favourite game work?</summary>
+    <div><p>Look it up on the <a href="compat.html">compatibility list</a>, where players report how games run in Hinoki. Hinoki uses the same emulators as desktop Vita3K and Azahar, so their compatibility lists are a good guide too.</p></div>
+  </details>
+  <details>
+    <summary>Why do PS Vita games need firmware?</summary>
+    <div><p>PS Vita games use parts of the console's own system software, like its fonts and some system modules. Sony offers the firmware as a free download, and Hinoki can't include it. The <a href="install.html">install guide</a> shows where to get it.</p></div>
+  </details>
+  <details>
+    <summary>My 3DS game says it's encrypted.</summary>
+    <div><p>Encrypted 3DS games need the keys from your own console. Add <code>aes_keys.txt</code> (and <code>seeddb.bin</code> if you have it) in Settings › Nintendo 3DS › Keys, or use a decrypted dump.</p></div>
+  </details>
+  <details>
+    <summary>Can I use mods and fan translations?</summary>
+    <div><p>Yes. The mod catalog in Settings installs popular ones in one tap, your own mods install from a <code>.zip</code> or <code>.7z</code>, and Settings › Patch a game file applies xdelta, IPS, UPS and BPS patches. The <a href="guide.html#mods">guide</a> has the details.</p></div>
+  </details>
+  <details>
+    <summary>Does multiplayer work?</summary>
+    <div><p>Some PS Vita games support ad hoc play between phones on the same network (Settings › Multiplayer). Online services from Sony and Nintendo are gone, so online play doesn't work.</p></div>
+  </details>
+
+  <h2>Speed and battery</h2>
+  <details>
+    <summary>A game stutters the first time I play it.</summary>
+    <div><p>That's Hinoki preparing graphics effects the first time they appear. They're saved, so the next session is smoother. Keep "Compile shaders in the background" on.</p></div>
+  </details>
+  <details>
+    <summary>How do I make games run faster?</summary>
+    <div><p>Start with the defaults, keep your phone out of Low Power Mode, and let it cool down if it's warm. For PS Vita games, Fast CPU and native resolution help most; for 3DS games, keep the resolution at 2× or 3×. The <a href="guide.html#speed">guide</a> has more.</p></div>
+  </details>
+  <details>
+    <summary>My phone gets warm.</summary>
+    <div><p>Emulation is hard work for a phone. Hinoki eases off before it gets hot (Keep the phone cool is on by default), which can lower the resolution for a while. Taking the case off and playing out of direct sunlight helps too.</p></div>
+  </details>
+
+  <h2>Saves and updates</h2>
+  <details>
+    <summary>Will updating Hinoki delete my games or saves?</summary>
+    <div><p>No. New versions install over the old one and keep your games, saves, settings and play time.</p></div>
+  </details>
+  <details>
+    <summary>How do I move my saves to another device?</summary>
+    <div><p>Settings › Cloud saves › Export all saves puts every PS Vita and 3DS save into one file. AirDrop it or keep it in Files, then import it on the other device. Saves can also sync through iCloud Drive.</p></div>
+  </details>
+  <details>
+    <summary>Can I use my saves from a real console or desktop emulator?</summary>
+    <div><p>Usually, yes. Hinoki stores saves the same way Vita3K and Azahar do, so you can copy them in through Files › On My iPhone › Hinoki.</p></div>
+  </details>
+
+  <h2>Help</h2>
+  <details>
+    <summary>A game crashed. How do I report it?</summary>
+    <div><p>Open Settings › About Hinoki › Report a problem. It bundles the logs, your device and your settings into one file. Share it on the <a href="https://discord.gg/pZyQDPHKF">Discord</a> or in a <a href="https://github.com/oledz-i/Hinoki/issues">GitHub issue</a>, and say which game and what happened.</p></div>
+  </details>
+  <details>
+    <summary>Is Hinoki safe?</summary>
+    <div><p>Hinoki's full source code is public on GitHub, and every release is built there from that code, in the open. Only install Hinoki from its GitHub releases or its AltStore source.</p></div>
+  </details>
+</section>

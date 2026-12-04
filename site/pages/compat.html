@@ -1,0 +1,73 @@
+<!-- title: Compatibility | description: How PS Vita and 3DS games run in Hinoki, reported by players with screenshots. | nav: compat | scripts: assets/compat.js -->
+<section class="page-head">
+  <div class="wrap">
+    <div class="prose">
+      <h1>Game compatibility</h1>
+      <p class="lede">How games run in Hinoki, reported by the people playing them. Tap a game for every report, with devices, settings and screenshots.</p>
+    </div>
+    <div class="actions">
+      <a class="button primary" href="report.html">Report a game</a>
+      <a class="button" href="#statuses">What the statuses mean</a>
+    </div>
+  </div>
+</section>
+
+<section class="wrap">
+  <div id="summary" hidden>
+    <div class="meter" id="meter" role="img"></div>
+    <ul class="legend" id="legend"></ul>
+  </div>
+
+  <div class="toolbar" role="search">
+    <div class="search">
+      <label class="visually-hidden" for="q">Search games</label>
+      <input id="q" type="search" placeholder="Search by name or title ID" autocomplete="off">
+    </div>
+    <label class="visually-hidden" for="system">System</label>
+    <select id="system">
+      <option value="">Both systems</option>
+      <option value="vita">PS Vita</option>
+      <option value="3ds">Nintendo 3DS</option>
+    </select>
+    <label class="visually-hidden" for="status">Status</label>
+    <select id="status"><option value="">Any status</option></select>
+    <label class="visually-hidden" for="sort">Sort</label>
+    <select id="sort">
+      <option value="name">A to Z</option>
+      <option value="updated">Recently reported</option>
+      <option value="best">Best running first</option>
+    </select>
+  </div>
+
+  <p class="muted small" id="count" aria-live="polite"></p>
+  <ul class="game-list" id="games"></ul>
+  <div class="empty" id="empty" hidden>
+    <h3>No reports yet</h3>
+    <p class="muted">This list fills up as players report games. Played something in Hinoki? Yours can be the first.</p>
+    <a class="button primary" href="report.html">Report a game</a>
+  </div>
+  <div class="empty" id="nomatch" hidden>
+    <h3>No games match</h3>
+    <p class="muted">Try another name, or clear the filters. If nobody has reported the game yet, you can.</p>
+  </div>
+  <p class="muted small" id="generated"></p>
+</section>
+
+<section class="section" id="statuses">
+  <div class="wrap">
+    <h2>What the statuses mean</h2>
+    <p class="prose muted">A game's status is the one from its newest report, since Hinoki keeps improving. Older reports stay visible underneath.</p>
+    <div class="statuses" id="status-list"></div>
+  </div>
+</section>
+
+<dialog class="game" id="game" aria-labelledby="game-title">
+  <header>
+    <div>
+      <h2 id="game-title"></h2>
+      <div class="muted small" id="game-meta"></div>
+    </div>
+    <button class="button close" id="close">Close</button>
+  </header>
+  <div class="body" id="game-body"></div>
+</dialog>

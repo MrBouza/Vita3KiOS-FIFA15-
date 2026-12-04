@@ -3,6 +3,6 @@ contact_links:
   - name: Hinoki Discord
     url: https://discord.gg/pZyQDPHKF
     about: Questions, setup help and game talk
-  - name: Report game compatibility
-    url: https://github.com/Vita3K/compatibility
-    about: Vita3K's own game compatibility list
+  - name: Hinoki compatibility list
+    url: https://oledz-i.github.io/Hinoki/compat.html
+    about: How PS Vita and 3DS games run in Hinoki, reported by players

@@ -1,0 +1,117 @@
+name: Game compatibility report
+description: How a PS Vita or 3DS game runs in Hinoki. Reports appear on the Hinoki website's compatibility list.
+title: "[Compat] "
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. One game per report, please. Screenshots help a lot: drag them into the Screenshots box.
+        Not sure which status fits? The website explains each one: https://oledz-i.github.io/Hinoki/compat.html#statuses
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - PS Vita
+        - Nintendo 3DS
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: The game's name as it shows in Hinoki
+      placeholder: As it shows in Hinoki
+    validations:
+      required: true
+  - type: input
+    id: title_id
+    attributes:
+      label: Title ID
+      description: "PS Vita: from the game's page in Hinoki (like PCSA00011). 3DS: the 16-character ID (like 00040000001B5000). Leave empty if you can't find it."
+      placeholder: PCSA00011
+  - type: input
+    id: game_version
+    attributes:
+      label: Game version and region
+      placeholder: 1.01, USA
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status
+      description: "Playable: can be finished with only small problems. Ingame+: plays far with noticeable problems. Ingame-: gets in game, but problems stop real play. Menu: reaches menus but not the game. Intro: shows logos or intro, then stops. Boots: starts, but nothing useful shows. Crashes: Hinoki closes or freezes on start. Broken: won't install or start at all."
+      options:
+        - Playable
+        - Ingame+
+        - Ingame-
+        - Menu
+        - Intro
+        - Boots
+        - Crashes
+        - Broken
+    validations:
+      required: true
+  - type: dropdown
+    id: performance
+    attributes:
+      label: Speed
+      options:
+        - Full speed
+        - Mostly full speed
+        - Slow but playable
+        - Very slow
+        - Doesn't get far enough to tell
+  - type: input
+    id: hinoki_version
+    attributes:
+      label: Hinoki version
+      description: Settings › About
+      placeholder: "1.7.1"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: iPhone 15 Pro
+    validations:
+      required: true
+  - type: input
+    id: ios_version
+    attributes:
+      label: iOS version
+      placeholder: "18.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: jit
+    attributes:
+      label: JIT
+      options:
+        - StikDebug
+        - Built-in JIT
+        - SideStore
+        - AltStore (AltJIT)
+        - TrollStore
+        - LiveContainer
+        - Other
+        - No JIT
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings that matter
+      description: Anything you changed for this game (resolution, Fast CPU, async shaders, New 3DS mode, patches or mods)
+      placeholder: "Resolution 1x, async shaders on, 60 FPS patch"
+  - type: textarea
+    id: notes
+    attributes:
+      label: How it runs
+      description: What works and what doesn't. Where does it break? Any workarounds?
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images here. They're shown with your report on the website.
