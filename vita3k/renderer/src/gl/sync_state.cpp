@@ -559,68 +559,54 @@ void sync_vertex_streams_and_attributes(GLContext &context, GxmRecordState &stat
             } else if (data_in_buffer[stream_index]) {
                 const uint8_t *data = data_in_buffer[stream_index] + i * array_element_size + attribute.offset;
                 switch (type) {
-                case GL_UNSIGNED_BYTE:
-                    {
-                        GLubyte v[4] = {0, 0, 0, 0xff};
-                        memcpy(v, data, component_count * sizeof(v[0]));
-                        if (normalized)
-                            glVertexAttrib4ubv(attrib_location + i, v);
-                        else
-                            glVertexAttrib4Nubv(attrib_location + i, v);
-                    }
-                    break;
-                case GL_BYTE:
-                    {
-                        GLbyte v[4] = { 0, 0, 0, 0x7f };
-                        memcpy(v, data, component_count * sizeof(v[0]));
-                        if (normalized)
-                            glVertexAttrib4bv(attrib_location + i, v);
-                        else
-                            glVertexAttrib4Nbv(attrib_location + i, v);
-                    }
-                    break;
-                case GL_UNSIGNED_SHORT:
-                    {
-                        GLushort v[4] = { 0, 0, 0, 0xffff };
-                        memcpy(v, data, component_count * sizeof(v[0]));
-                        if (normalized)
-                            glVertexAttrib4usv(attrib_location + i, v);
-                        else
-                            glVertexAttrib4Nusv(attrib_location + i, v);
-                    }
-                    break;
-                case GL_SHORT:
-                    {
-                        GLshort v[4] = { 0, 0, 0, 0x7fff };
-                        memcpy(v, data, component_count * sizeof(v[0]));
-                        if (normalized)
-                            glVertexAttrib4sv(attrib_location + i, v);
-                        else
-                            glVertexAttrib4Nsv(attrib_location + i, v);
-                    }
-                    break;
-                case GL_HALF_FLOAT:
-                    {
-                        GLfloat v[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-                        for (int i = 0; i < component_count; i++)
-                            v[i] = util::decode_flt16(reinterpret_cast<const uint16_t *>(data)[i]);
-                        glVertexAttrib4fv(attrib_location + i, v);
-                    }
-                    break;
-                case GL_FLOAT:
-                    {
-                        GLfloat v[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-                        memcpy(v, data, component_count * sizeof(v[0]));
-                        glVertexAttrib4fv(attrib_location + i, v);
-                    }
-                    break;
-                case GL_INT:
-                    {
-                        GLint v[4] = { 0, 0, 0, 0 };
-                        memcpy(v, data, component_count * sizeof(v[0]));
-                        glVertexAttribI4iv(attrib_location + i, v);
-                    }
-                    break;
+                case GL_UNSIGNED_BYTE: {
+                    GLubyte v[4] = { 0, 0, 0, 0xff };
+                    memcpy(v, data, component_count * sizeof(v[0]));
+                    if (normalized)
+                        glVertexAttrib4ubv(attrib_location + i, v);
+                    else
+                        glVertexAttrib4Nubv(attrib_location + i, v);
+                } break;
+                case GL_BYTE: {
+                    GLbyte v[4] = { 0, 0, 0, 0x7f };
+                    memcpy(v, data, component_count * sizeof(v[0]));
+                    if (normalized)
+                        glVertexAttrib4bv(attrib_location + i, v);
+                    else
+                        glVertexAttrib4Nbv(attrib_location + i, v);
+                } break;
+                case GL_UNSIGNED_SHORT: {
+                    GLushort v[4] = { 0, 0, 0, 0xffff };
+                    memcpy(v, data, component_count * sizeof(v[0]));
+                    if (normalized)
+                        glVertexAttrib4usv(attrib_location + i, v);
+                    else
+                        glVertexAttrib4Nusv(attrib_location + i, v);
+                } break;
+                case GL_SHORT: {
+                    GLshort v[4] = { 0, 0, 0, 0x7fff };
+                    memcpy(v, data, component_count * sizeof(v[0]));
+                    if (normalized)
+                        glVertexAttrib4sv(attrib_location + i, v);
+                    else
+                        glVertexAttrib4Nsv(attrib_location + i, v);
+                } break;
+                case GL_HALF_FLOAT: {
+                    GLfloat v[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+                    for (int i = 0; i < component_count; i++)
+                        v[i] = util::decode_flt16(reinterpret_cast<const uint16_t *>(data)[i]);
+                    glVertexAttrib4fv(attrib_location + i, v);
+                } break;
+                case GL_FLOAT: {
+                    GLfloat v[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+                    memcpy(v, data, component_count * sizeof(v[0]));
+                    glVertexAttrib4fv(attrib_location + i, v);
+                } break;
+                case GL_INT: {
+                    GLint v[4] = { 0, 0, 0, 0 };
+                    memcpy(v, data, component_count * sizeof(v[0]));
+                    glVertexAttribI4iv(attrib_location + i, v);
+                } break;
                 }
                 glDisableVertexAttribArray(attrib_location + i);
             }

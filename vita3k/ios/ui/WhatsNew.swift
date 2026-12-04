@@ -24,8 +24,8 @@ enum WhatsNew {
         return highlights.keys.max { Updater.compareVersions($0, $1) < 0 } ?? key
     }
 
-    static func items(for key: String = currentKey) -> [Item] {
-        highlights[key] ?? []
+    static func items(for key: String? = nil) -> [Item] {
+        highlights[key ?? currentKey] ?? []
     }
 
     static let highlights: [String: [Item]] = [
