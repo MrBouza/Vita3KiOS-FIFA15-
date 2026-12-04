@@ -881,3 +881,11 @@
 "And more" = "以及更多";
 "This screen after every update, a setup check that fixes firmware for you, and lots of small fixes." = "每次更新后显示此页面、能帮你解决固件问题的设置检查，以及大量小修复。";
 "How the picture is scaled to your screen. Nearest: sharp pixels. Bilinear: smooth. Bicubic: smoother. FXAA: smooths jagged edges. SMAA: smooths jagged edges more cleanly than FXAA, a little more GPU work. FSR: AMD upscaling, sharper than Bilinear at a small GPU cost. MetalFX: Apple's upscaler, made for iPhone and iPad GPUs." = "画面如何缩放到你的屏幕。最近邻：像素清晰。双线性：平滑。双三次：更平滑。FXAA：平滑锯齿边缘。SMAA：比 FXAA 更干净地平滑锯齿边缘，GPU 开销稍多。FSR：AMD 超分辨率，比双线性更清晰，GPU 开销很小。 MetalFX：Apple 的放大技术，专为 iPhone 和 iPad 的 GPU 打造。";
+"Frame generation" = "帧生成";
+"Frame generation (experimental)" = "帧生成（实验性）";
+"For games that run at 30 FPS: Hinoki makes a frame between each two the game draws, so motion looks like 60 FPS. Adds about half a frame of delay, and fast motion can smear at the edges. Needs V-Sync on. Also in the game menu." = "适用于 30 FPS 的游戏：Hinoki 会在游戏绘制的每两帧之间生成一帧，让画面运动看起来像 60 FPS。会增加约半帧的延迟，快速运动时边缘可能出现拖影。需要开启垂直同步。也可在游戏菜单中切换。";
+"MetalFX upscaling" = "MetalFX 超分辨率";
+"Experimental: 30 FPS PS Vita games can be shown at 60, with an in-between frame made from the two latest ones. Turn it on per game, or from the game menu." = "实验性：30 FPS 的 PS Vita 游戏可以用最近两帧生成的中间帧以 60 FPS 显示。可按游戏开启，或在游戏菜单中开启。";
+"Apple's own upscaler is a new screen filter: a sharper picture on the big screen of your iPhone or iPad." = "Apple 自家的超分辨率技术成为新的画面滤镜：在 iPhone 或 iPad 的大屏幕上画面更清晰。";
+"The PS Vita core picks up the latest fixes, including blur and bloom that look right at higher resolutions, and the 3DS core is on Azahar 2127.1." = "PS Vita 核心加入了最新修复，包括在高分辨率下也能正确显示的模糊和泛光效果；3DS 核心使用 Azahar 2127.1。";
+"Runs at 30 FPS: try Frame generation in the menu" = "以 30 FPS 运行：试试菜单中的帧生成";
