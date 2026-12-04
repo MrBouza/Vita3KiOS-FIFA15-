@@ -27,8 +27,6 @@
 
 #ifdef __APPLE__
 
-#include "metalfx_metal.h"
-
 #include "renderer/display_layout.h"
 #include "renderer/vulkan/device_lost.h"
 #include "renderer/vulkan/screen_filters.h"
@@ -38,6 +36,9 @@
 #include "vkutil/vkutil.h"
 
 #include <vulkan/vulkan_metal.h>
+
+// after the Vulkan headers vkutil sets up (with the beta extensions)
+#include "metalfx_metal.h"
 
 #include <cmath>
 #include <mutex>

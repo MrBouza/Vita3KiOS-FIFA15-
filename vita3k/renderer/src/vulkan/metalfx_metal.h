@@ -21,6 +21,7 @@
 // file can't include the emulator's headers (Apple's MacTypes.h has a `Ptr` of its own) and the
 // emulator's files can't include Metal's.
 
+// the includer has the Vulkan headers already (vkutil turns on the beta extensions first)
 #include <vulkan/vulkan_core.h>
 
 #include <cstdint>
