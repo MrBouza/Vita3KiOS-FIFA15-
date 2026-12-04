@@ -18,6 +18,8 @@ on:
       - '.ci/site/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/workflows/site.yml'
+      - 'worker/**'
+      - '.github/workflows/worker.yml'
   pull_request:
     paths-ignore:
       - '**.md'
@@ -29,6 +31,8 @@ on:
       - '.ci/site/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/workflows/site.yml'
+      - 'worker/**'
+      - '.github/workflows/worker.yml'
   workflow_dispatch:
     inputs:
       release:
