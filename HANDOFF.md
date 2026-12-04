@@ -1,7 +1,7 @@
 # Hinoki: handoff notes
 
 Everything the previous assistant knew about this project, for whoever picks it up next.
-Current as of **4 Dec 2026, afternoon** (`main` at the merge of the Metal 3DS renderer, after `ef4dce5c1`). Last published release: **v1.7.1** (3 Dec 2026).
+Current as of **4 Dec 2026, evening** (`main` at `6f2dbf01c`, the merge of the Metal 3DS renderer; CI green). Last published release: **v1.7.1** (3 Dec 2026).
 The next release is **Hinoki 2.0**, not out yet.
 
 Read sections 0 to 3 before doing anything. Section 4 onward is reference.
@@ -10,11 +10,18 @@ Read sections 0 to 3 before doing anything. Section 4 onward is reference.
 
 ## 0. Where things stand right now
 
-- The owner (Jayden) is testing **test builds of 2.0** on his iPhone 16. The last log he sent was from
-  build `5a54905`: frame generation worked but went on and off, save states refused to save, and he
-  couldn't tell whether MetalFX did anything. `1696ed54a` addresses all three (see §2). **Nothing in
-  `1696ed54a` has been tested on a device yet.** Ask him for a `vita3k.log` from that build (or later)
-  with frame generation on, MetalFX picked, and a few save/load attempts in two or three games.
+- The owner (Jayden) tests **test builds of 2.0** on his iPhone 16. Latest build: `6f2dbf01c` (CI
+  green). What he has confirmed on the device:
+  - **Save states work** (save and load, Gravity Rush), from the load-fix build onward.
+  - **Loading a state in Danganronpa: Ultra Despair Girls crashed.** No log yet. First suspect: the
+    video decoder (UDG plays videos; `videodec` is rebuilt on load without the frames it was in the
+    middle of, and AvPlayer is refused but SceVideodec isn't). Ask for the `vita3k.log` and crash
+    report right after the crash, then either fix the restore or refuse saving while a video decodes.
+  - Frame generation worked but was uneven in `5a54905`; the fixes since (hysteresis, heat rule,
+    continuous mode) are **not confirmed on the device yet**.
+- Untested on the device: continuous frame generation, MetalFX sharpening, vertical home pages, the
+  pipeline cache crash fix (Resident Evil Revelations 2 on an iPad), the macro slot fix and the squared
+  touch sticks (both from players' Discord reports), and the Metal 3DS renderer.
 - **Do not release 2.0 until the owner says so in plain words.** He decides when 2.0 ships.
 - The `docs-2.0` branch holds the README, FAQ and website changes for 2.0. **Merge it into `main` only
   on release day** (it describes features players can't have yet).
@@ -28,11 +35,14 @@ Read sections 0 to 3 before doing anything. Section 4 onward is reference.
 | One-tap firmware (PSVUPDAT/PSP2UPDAT from PlayStation's servers) | `ios/ui/FirmwareDownload.swift`, Info.plist ATS exception for `update.playstation.net` | CI green, owner used it |
 | Community compatibility in the app (status, latest report, recommended settings, prefilled report form) | `ios/ui/CommunityCompat.swift`, `ios/ui/GitHubReport.swift`, `.ci/site/build_compat.py`, `site/` | CI green |
 | What's New sheet after an update (and in Settings > About) | `ios/ui/WhatsNew.swift` | CI green |
-| Frame generation (per game, experimental) | `renderer/src/vulkan/frame_generation.cpp`, `shaders-builtin/vulkan/fg_*.comp`, `screen_renderer.cpp`, HUD, game menu | works on device; steadiness fix untested |
+| Frame generation (per game, experimental; adaptive or continuous) | `renderer/src/vulkan/frame_generation.cpp`, `shaders-builtin/vulkan/fg_*.comp`, `screen_renderer.cpp`, HUD, game menu | works on device; steadiness fixes and continuous mode untested |
 | MetalFX screen filter (+ RCAS sharpening since `1696ed54a`) | `renderer/src/vulkan/metalfx_filter.cpp` (Vulkan side), `metalfx_metal.{h,mm}` (Metal side) | CI green; sharpening untested |
-| Save states (Vita, experimental) | see §2 | saving failed on device in `5a54905`; fixed in `1696ed54a`, untested |
+| Save states (Vita, experimental) | see §2 | **save and load work on device** (Gravity Rush); loading in UDG crashed (no log yet) |
 | Upstream picks: blur/bloom at high res (#4425), leak fixes (#4419), ETC1, NAT type, surface cache 64, etc. | various | CI green |
 | 3DS core on Azahar 2127.1 | `vita3k/ios/n3ds/azahar` | CI green |
+| 3DS native Metal renderer (Neroli, opt-in) | `vita3k/ios/n3ds/azahar/metal/`, `apply.py` §3 | compiles and links; untested on device |
+| Vita home pages scroll vertically | `ios/ui/VitaHomeScreen.swift` | CI green, untested |
+| Fixes: pipeline cache crash, macro slots, squared touch sticks | `pipeline_cache.cpp`, `TouchExtras.swift`, `TouchControls.swift` | CI green, untested |
 
 Release notes for 2.0 must not name any game. Credit **Vita3K Enhanced (Unofficial) by mohawku-bit** for
 the save-state groundwork (already in the README on `docs-2.0`, in code comments and commit messages).
@@ -261,16 +271,19 @@ FXAA, SMAA) still step down when warm, and every filter comes back only after 45
 
 ## 4. Next steps (suggested order)
 
-1. Get a device log from `1696ed54a` or later: frame generation steady? MetalFX picture? save + load
-   in Gravity Rush, Danganronpa: Ultra Despair Girls, Madden NFL 13 (and Uncharted as the canary). Fix
-   what the log shows.
-2. Save states: a load-from-library flow test (GameSettingsView "Save states" section), then the
-   refusals that matter most in his games. Candidates: deferred contexts, videos (AvPlayer).
-3. More Vita improvements for 2.0 (his call): upstream picks (`git fetch upstream`; check what's
+1. **UDG save state crash:** get the log and crash report, fix it (see §0). Then save and load in two or
+   three more games (Madden NFL 13, Uncharted as the canary), load the same slot repeatedly, and load
+   after quitting and restarting the game.
+2. Ask for a device log with frame generation (adaptive and continuous) and MetalFX on: is it steady
+   now? Then a 3DS game on the Metal renderer (Settings › 3DS › Renderer): does it run, and how
+   compared with Vulkan? Wire Neroli's extras (its frame generation hooks, MetalFX, screen styles in
+   `renderer_metal.h`) only if the owner asks.
+3. Save state refusals that matter in his games (deferred contexts, videos), from his logs.
+4. More Vita improvements for 2.0 (his call): upstream picks (`git fetch upstream`; check what's
    already in the tree first, many were), performance.
-4. 3DS items for 2.0 if he asks (lower priority).
-5. Release day only, with his OK: merge `docs-2.0`, write notes without game names, credit
-   Vita3K Enhanced (Unofficial), run the release workflow.
+5. 3DS items for 2.0 if he asks (lower priority).
+6. Release day only, with his OK: merge `docs-2.0`, write notes without game names, credit Vita3K
+   Enhanced (Unofficial) and Neroli, run the release workflow.
 
 ---
 
