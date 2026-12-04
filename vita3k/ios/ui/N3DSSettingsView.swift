@@ -99,6 +99,10 @@ struct N3DSSettingsView: View {
             }
 
             Section {
+                Picker("Renderer", selection: text("graphics_api")) {
+                    Text("Vulkan").tag("2")
+                    Text("Metal (experimental)").tag("3")
+                }
                 Picker("Internal resolution", selection: text("resolution_factor")) {
                     ForEach(1...10, id: \.self) { factor in
                         Text(N3DSResolution.label(factor)).tag(String(factor))
@@ -126,7 +130,10 @@ struct N3DSSettingsView: View {
             } header: {
                 Text("Graphics")
             } footer: {
-                Text("2× looks sharp on a phone and 3× matches its screen; higher costs battery and heat, and is for a TV over AirPlay or a cable (9× is 4K). Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Renderer: Metal draws straight on Apple's GPU, without the Vulkan layer in between. Experimental, from Neroli. It applies to the next game you start.")
+                    Text("2× looks sharp on a phone and 3× matches its screen; higher costs battery and heat, and is for a TV over AirPlay or a cable (9× is 4K). Async shader compilation avoids stutter the first time effects appear; async presentation shows frames on their own thread (smoother on older devices). Custom textures load from Documents/3DS/azahar/load/textures/<title ID>.")
+                }
             }
 
             Section {
@@ -595,6 +602,8 @@ struct N3DSGameSettingsView: View {
 
     private var graphics: [Row] {
         [
+            Row(key: "graphics_api", title: "Renderer",
+                options: [("2", "Vulkan"), ("3", L("Metal (experimental)"))]),
             Row(key: "resolution_factor", title: "Internal resolution",
                 options: (1...10).map { (String($0), N3DSResolution.label($0)) }),
             Row(key: "texture_filter", title: "Texture filter",

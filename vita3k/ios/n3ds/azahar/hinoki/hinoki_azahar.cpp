@@ -1403,6 +1403,11 @@ void azh_set_setting(const char* key_c, const char* value_c) {
         v.filter_mode = ToBool(value);
     } else if (key == "volume") {
         v.volume = static_cast<float>(std::clamp(real, 0.0, 1.0));
+    } else if (key == "graphics_api") {
+        // 2 Vulkan (MoltenVK), 3 the native Metal renderer (from Neroli). The renderer is made when a
+        // game boots: a change applies to the next game.
+        v.graphics_api = number == 3 ? Settings::GraphicsAPI::Metal : Settings::GraphicsAPI::Vulkan;
+        LOG_INFO(Frontend, "3DS renderer for the next game: {}", number == 3 ? "Metal" : "Vulkan");
     } else if (key == "use_vsync") {
         v.use_vsync = ToBool(value);
     } else if (key == "shaders_accurate_mul") {

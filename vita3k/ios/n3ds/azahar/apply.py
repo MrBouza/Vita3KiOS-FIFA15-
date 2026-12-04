@@ -750,3 +750,103 @@ edit("src/common/file_derived.cpp", "namespace FileUtil {\n",
 edit("src/common/file_derived.cpp",
      "size_t init_result = ZSTD_seekable_initCStream(cstream, ZSTD_CLEVEL_DEFAULT, 0,",
      "size_t init_result = ZSTD_seekable_initCStream(cstream, hinoki_z3ds_level /* HINOKI */, 0,")
+
+# ---- 3. the native Metal renderer (Neroli by JMillz269, GPLv3+; see metal/README.md) ----
+# Built with -DENABLE_METAL=ON next to the Vulkan renderer; the 3DS setting graphics_api picks it.
+metal = here / "metal" / "src"
+for source in metal.rglob("*"):
+    if source.is_file():
+        target = root / "src" / source.relative_to(metal)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+print("  Metal renderer: copied")
+
+edit("src/CMakeLists.txt", "if(ENABLE_VULKAN)\n    add_compile_definitions(ENABLE_VULKAN)\nendif()\n",
+     "if(ENABLE_VULKAN)\n    add_compile_definitions(ENABLE_VULKAN)\nendif()\n"
+     "# HINOKI: the native Metal renderer (from Neroli)\nif(ENABLE_METAL)\n    add_compile_definitions(ENABLE_METAL)\nendif()\n")
+
+edit("src/common/settings.h", "    Vulkan = 2,\n", "    Vulkan = 2,\n    Metal = 3, // HINOKI\n")
+edit("src/common/settings.h", "        GraphicsAPI::Software, GraphicsAPI::Vulkan, Keys::graphics_api};",
+     "        GraphicsAPI::Software, GraphicsAPI::Metal /* HINOKI */, Keys::graphics_api};")
+edit("src/common/settings.cpp", "    case GraphicsAPI::Vulkan:\n        return \"Vulkan\";\n",
+     "    case GraphicsAPI::Vulkan:\n        return \"Vulkan\";\n    case GraphicsAPI::Metal: // HINOKI\n        return \"Metal\";\n")
+
+edit("src/video_core/shader/generator/profile.h", "    u8 is_vulkan{};\n",
+     "    u8 is_vulkan{};\n    u8 is_metal{}; // HINOKI\n")
+edit("src/video_core/shader/generator/pica_fs_config.cpp", "    } else if (profile.is_vulkan) {\n",
+     "    } else if (profile.is_vulkan || profile.is_metal) { // HINOKI: Metal's min/max ignore factors too\n")
+
+edit("src/video_core/video_core.cpp",
+     "#include \"video_core/renderer_vulkan/renderer_vulkan.h\"\n#endif\n",
+     "#include \"video_core/renderer_vulkan/renderer_vulkan.h\"\n#endif\n"
+     "#ifdef ENABLE_METAL // HINOKI\n#include \"video_core/renderer_metal/renderer_metal.h\"\n#endif\n")
+edit("src/video_core/video_core.cpp",
+     "    case Settings::GraphicsAPI::OpenGL:\n        return std::make_unique<OpenGL::RendererOpenGL>(system, pica, emu_window, secondary_window);\n#endif\n",
+     "    case Settings::GraphicsAPI::OpenGL:\n        return std::make_unique<OpenGL::RendererOpenGL>(system, pica, emu_window, secondary_window);\n#endif\n"
+     "#ifdef ENABLE_METAL // HINOKI\n    case Settings::GraphicsAPI::Metal:\n"
+     "        return Metal::CreateRenderer(system, pica, emu_window, secondary_window);\n#endif\n")
+
+edit("src/video_core/CMakeLists.txt", "    shader/generator/glsl_shader_decompiler.h\n",
+     "    shader/generator/glsl_shader_decompiler.h\n"
+     "    # HINOKI: the Metal Shading Language generators (Neroli)\n"
+     "    shader/generator/msl_shader_decompiler.cpp\n    shader/generator/msl_shader_decompiler.h\n"
+     "    shader/generator/msl_shader_gen.cpp\n    shader/generator/msl_shader_gen.h\n")
+METAL_CMAKE = r'''# HINOKI: the native Metal renderer (Neroli, GPLv3+)
+if (ENABLE_METAL)
+    set(METAL_OBJCXX_SOURCES
+        renderer_metal/mtl_instance.mm
+        renderer_metal/mtl_pipeline_cache.mm
+        renderer_metal/mtl_rasterizer.mm
+        renderer_metal/mtl_rasterizer_cache.mm
+        renderer_metal/mtl_scheduler.mm
+        renderer_metal/mtl_stream_buffer.mm
+        renderer_metal/mtl_texture_runtime.mm
+        renderer_metal/renderer_metal.mm
+    )
+    target_sources(video_core PRIVATE
+        ${METAL_OBJCXX_SOURCES}
+        renderer_metal/mtl_common.h
+        renderer_metal/mtl_instance.h
+        renderer_metal/mtl_pipeline_cache.h
+        renderer_metal/mtl_rasterizer.h
+        renderer_metal/mtl_scheduler.h
+        renderer_metal/mtl_stream_buffer.h
+        renderer_metal/mtl_texture_runtime.h
+        renderer_metal/mtl_utility_shaders.h
+        renderer_metal/pica_to_mtl.h
+        renderer_metal/renderer_metal.h
+    )
+    # The shader cache keeps generated MSL: a hash of what generates it marks the cache, so a build
+    # that doesn't change the generators keeps every game's shaders
+    file(GLOB METAL_SHADER_CACHE_INPUTS
+        ${CMAKE_CURRENT_SOURCE_DIR}/shader/generator/*.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/shader/generator/*.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/shader/shader.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/pica/regs_*.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/pica/shader_setup.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/pica/shader_setup.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/renderer_metal/mtl_pipeline_cache.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/renderer_metal/mtl_pipeline_cache.mm)
+    list(SORT METAL_SHADER_CACHE_INPUTS)
+    set(METAL_SHADER_INPUT_HASHES "")
+    foreach(METAL_SHADER_INPUT IN LISTS METAL_SHADER_CACHE_INPUTS)
+        file(SHA256 ${METAL_SHADER_INPUT} METAL_SHADER_INPUT_HASH)
+        string(APPEND METAL_SHADER_INPUT_HASHES ${METAL_SHADER_INPUT_HASH})
+    endforeach()
+    string(SHA256 METAL_SHADER_SOURCE_HASH "${METAL_SHADER_INPUT_HASHES}")
+    string(SUBSTRING ${METAL_SHADER_SOURCE_HASH} 0 16 METAL_SHADER_SOURCE_HASH)
+    set_property(SOURCE renderer_metal/mtl_pipeline_cache.mm APPEND PROPERTY
+        COMPILE_DEFINITIONS METAL_SHADER_SOURCE_HASH=0x${METAL_SHADER_SOURCE_HASH}ULL)
+    # Objective-C++ with ARC; precompiled headers are C++ only
+    set_source_files_properties(${METAL_OBJCXX_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "-fobjc-arc"
+        SKIP_PRECOMPILE_HEADERS ON)
+    # MetalFX is weakly linked: it exists from iOS 16
+    target_link_libraries(video_core PRIVATE "-framework Metal" "-framework QuartzCore"
+                                             "-framework Foundation" "-weak_framework MetalFX")
+endif()
+
+if(ENABLE_SDL2)
+'''
+edit("src/video_core/CMakeLists.txt", "if(ENABLE_SDL2)\n", METAL_CMAKE)
+print("Metal renderer ready")

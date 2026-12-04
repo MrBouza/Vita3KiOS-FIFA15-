@@ -59,6 +59,7 @@ cmake -S "$source_dir" -B "$build_dir" -G Ninja \
     -DENABLE_ROOM=OFF \
     -DENABLE_DISCORD_RPC=OFF \
     -DENABLE_VULKAN=ON \
+    -DENABLE_METAL=ON \
     -DENABLE_SOFTWARE_RENDERER=ON \
     -DUSE_SYSTEM_MOLTENVK=ON -DMOLTENVK_LIBRARY=unused \
     "${launcher[@]}"
