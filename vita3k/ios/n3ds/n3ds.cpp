@@ -1233,6 +1233,8 @@ bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, flo
     std::free(path);
     // Code caches Vita games left in their pool go back to the shared pool first
     flush_cpu_pool();
+    // The renderer starts from its default each boot: a game's own choice must not stay for the next
+    g_core.azh_set_setting("graphics_api", "2");
     apply_saved_settings();
     // the game's own settings go over the global ones
     if (valid_game_id(id)) {

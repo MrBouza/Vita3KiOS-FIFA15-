@@ -35,6 +35,8 @@ enum N3DSSettings {
         "async_presentation": "1", "disable_right_eye_render": "1", "match_display": "1", "use_shader_jit": "1",
         // 30 FPS games present every frame twice otherwise (Azahar on Android has it on by default)
         "use_skip_duplicate_frames": "1",
+        // 2 Vulkan (MoltenVK), 3 native Metal (experimental, from Neroli)
+        "graphics_api": "2",
     ]
 
     static func value(_ key: String) -> String {
@@ -60,7 +62,7 @@ enum N3DSSettings {
     private static var gameOverrides: [String: String] = [:]
 
     /// Settings a game can have of its own (applied by the core at that game's boot)
-    static let perGameKeys = ["resolution_factor", "texture_filter", "async_shader_compilation", "shaders_accurate_mul",
+    static let perGameKeys = ["graphics_api", "resolution_factor", "texture_filter", "async_shader_compilation", "shaders_accurate_mul",
                               "custom_textures", "is_new_3ds", "region_value", "cpu_clock_percentage"]
 
     static func gameValue(_ key: String, for id: String) -> String? {

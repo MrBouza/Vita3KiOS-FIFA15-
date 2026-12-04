@@ -1163,6 +1163,8 @@ struct CreditsSection: View {
             CreditRow(name: "Tsubomi by 125hz", detail: "iOS 26 JIT (dynarmic/oaknut patch and region pool), guest memory pre-reservation, audio session and display fixes.", url: "https://github.com/125hz/Tsubomi")
             CreditRow(name: "MrBouza", detail: "Fixed FSR on iOS, added the on-screen keyboard for game text input, and fixed the 16 MB JIT cache limit.", url: "https://github.com/MrBouza")
             CreditRow(name: "Vita3K-Plus by nckstwrt", detail: "Many game compatibility fixes (graphics, audio, saves, timing) ported from this Vita3K fork.", url: "https://github.com/nckstwrt/Vita3K-Plus")
+            CreditRow(name: "Vita3K Enhanced (Unofficial) by mohawku-bit", detail: "The experimental quick states PS Vita save states build on.", url: "https://github.com/mohawku-bit/Vita3K-Enhanced-Unofficial")
+            CreditRow(name: "Neroli by JMillz269", detail: "The native Metal renderer of the 3DS core.", url: "https://github.com/JMillz269/Neroli")
             CreditRow(name: "MeloNX by Stossy11", detail: "The RAM donor technique behind RAM helpers (memory lent by helper extension processes).", url: "https://github.com/stossy11")
             CreditRow(name: "StikJIT by the StikDebug team", detail: "Built-in JIT: StikDebug's JIT engine as a library (MPL-2.0), with jkcoxson's idevice.", url: "https://github.com/StikDebug/StikJIT")
             CreditRow(name: "dynarmic & oaknut", detail: "ARM recompiler and arm64 assembler, by merryhime and contributors.", url: "https://github.com/merryhime/dynarmic")
@@ -1171,7 +1173,10 @@ struct CreditsSection: View {
         } header: {
             Text("Credits")
         } footer: {
-            Text("Hinoki is free software under the GNU GPL v2 or later.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Hinoki is free software under the GNU GPL v2 or later.")
+                Text("The 3DS core's Metal renderer, from Neroli, is under the GNU GPL v3 or later.")
+            }
         }
     }
 }

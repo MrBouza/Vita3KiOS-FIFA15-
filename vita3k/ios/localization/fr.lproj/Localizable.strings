@@ -908,3 +908,9 @@
 "Frame generation off" = "Génération d'images désactivée";
 "Continuous frame generation" = "Génération d'images continue";
 "Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer." = "Crée une image entre chaque paire d'images du jeu, tout le temps : elle n'attend pas 30 FPS stables et ne s'arrête pas quand le téléphone chauffe. Le plus fluide, mais le téléphone peut chauffer davantage.";
+"Renderer" = "Moteur de rendu";
+"Metal (experimental)" = "Metal (expérimental)";
+"Renderer: Metal draws straight on Apple's GPU, without the Vulkan layer in between. Experimental, from Neroli. It applies to the next game you start." = "Moteur de rendu : Metal dessine directement sur le GPU d'Apple, sans la couche Vulkan entre les deux. Expérimental, issu de Neroli. S'applique au prochain jeu lancé.";
+"The experimental quick states PS Vita save states build on." = "Les états rapides expérimentaux sur lesquels reposent les états PS Vita.";
+"The native Metal renderer of the 3DS core." = "Le moteur de rendu Metal natif du cœur 3DS.";
+"The 3DS core's Metal renderer, from Neroli, is under the GNU GPL v3 or later." = "Le moteur de rendu Metal du cœur 3DS, issu de Neroli, est sous GNU GPL v3 ou ultérieure.";

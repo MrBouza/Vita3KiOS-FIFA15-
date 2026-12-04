@@ -35,3 +35,5 @@ jobs:
         uses: jidicula/clang-format-action@v4.18.0
         with:
           check-path: ${{ matrix.path }}
+          # Code taken as it is from other projects keeps their style (Neroli's Metal renderer)
+          exclude-regex: 'ios/n3ds/azahar/metal/'
