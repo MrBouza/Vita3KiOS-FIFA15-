@@ -1,0 +1,14 @@
+# Hinoki reports (the website's Report a game form). Deployed by .github/workflows/worker.yml
+name = "hinoki-reports"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[vars]
+REPO = "oledz-i/Hinoki"
+ALLOWED_ORIGINS = "https://oledz-i.github.io"
+
+# The workflow fills in the namespace's id (it creates the namespace the first time)
+[[kv_namespaces]]
+binding = "MEDIA"
+id = "MEDIA_NAMESPACE_ID"

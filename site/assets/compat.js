@@ -10,7 +10,7 @@
     return node;
   };
   const statusPill = (status) => el("span", { className: `status ${STATUS_CLASS[status] || "st-broken"}`, textContent: status });
-  const safeImage = (url) => /^https:\/\/(github\.com\/user-attachments\/|user-images\.githubusercontent\.com\/|private-user-images\.githubusercontent\.com\/)/.test(url);
+  const safeImage = (url) => /^https:\/\/(github\.com\/user-attachments\/|user-images\.githubusercontent\.com\/|private-user-images\.githubusercontent\.com\/|hinoki-reports\.[a-z0-9-]+\.workers\.dev\/img\/)/.test(url);
   const dateText = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
 
   // What each status means

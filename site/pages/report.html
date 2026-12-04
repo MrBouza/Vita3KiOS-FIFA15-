@@ -2,8 +2,8 @@
 <section class="page-head">
   <div class="wrap prose">
     <h1>Report a game</h1>
-    <p class="lede">Fill this in and Hinoki opens a GitHub report with everything already written. Add your screenshots there, submit, and your report shows up on the list within a few minutes.</p>
-    <p class="small muted">You need a free GitHub account to submit. One game per report.</p>
+    <p class="lede" id="intro">Tell other players how a game runs for you. Your report shows up on the compatibility list a few minutes after you send it.</p>
+    <p class="small muted" id="intro-note">One game per report.</p>
   </div>
 </section>
 
@@ -93,10 +93,34 @@
       <textarea id="notes" name="notes" required placeholder="What works, what doesn't, where it breaks, and anything that helped."></textarea>
     </div>
 
+    <div class="field" data-onsite hidden>
+      <label for="screenshots">Screenshots <span class="muted small">(up to 4)</span></label>
+      <input id="screenshots" name="screenshots" type="file" accept="image/*" multiple>
+      <p class="hint">They're made smaller before they're sent.</p>
+      <div class="shots" id="previews"></div>
+    </div>
+
+    <div class="field" data-onsite hidden>
+      <label for="name">Your name <span class="muted small">(optional)</span></label>
+      <input id="name" name="name" maxlength="40" autocomplete="nickname" placeholder="Shown with your report">
+    </div>
+
+    <div data-onsite hidden id="bot-check"></div>
+
     <p class="form-error" id="error" role="alert"></p>
     <div class="actions" style="margin-top:0">
-      <button class="button primary" type="submit">Continue on GitHub</button>
-      <span class="muted small">Opens a new tab. Drag your screenshots into the Screenshots box there, then press Create.</span>
+      <button class="button primary" type="submit" id="submit">Continue on GitHub</button>
+      <span class="muted small" id="submit-note">Opens a new tab. Drag your screenshots into the Screenshots box there, then press Create.</span>
     </div>
   </form>
+
+  <div class="empty" id="sent" hidden tabindex="-1">
+    <h2>Thanks, your report is in</h2>
+    <p class="muted">It shows up on the compatibility list in a few minutes.</p>
+    <div class="actions">
+      <a class="button primary" href="compat.html">Go to the list</a>
+      <a class="button" href="report.html">Report another game</a>
+    </div>
+    <p class="small muted" id="sent-link"></p>
+  </div>
 </section>

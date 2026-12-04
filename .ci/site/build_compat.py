@@ -32,10 +32,13 @@ FIELDS = {
     "Settings that matter": "settings",
     "How it runs": "notes",
     "Screenshots": "screenshots",
+    "Reported by": "reportedBy",
 }
 # Images are only taken from GitHub's own upload hosts
 IMAGE_HOSTS = ("https://github.com/user-attachments/", "https://user-images.githubusercontent.com/",
                "https://private-user-images.githubusercontent.com/")
+# Screenshots sent with the website's form live with the reports worker
+WORKER_IMAGE_RE = re.compile(r"^https://hinoki-reports\.[a-z0-9-]+\.workers\.dev/img/[a-f0-9-]{36}\.(jpg|png|webp)$")
 IMAGE_RE = re.compile(r'!\[[^\]]*\]\((https://[^)\s]+)\)|<img[^>]*\bsrc="(https://[^"]+)"', re.I)
 BARE_ATTACHMENT_RE = re.compile(r'(?<![("])https://github\.com/user-attachments/assets/[0-9a-f-]+')
 
@@ -80,7 +83,7 @@ def images_in(text):
     found = []
     for match in IMAGE_RE.finditer(text or ""):
         url = match.group(1) or match.group(2)
-        if url.startswith(IMAGE_HOSTS) and url not in found:
+        if (url.startswith(IMAGE_HOSTS) or WORKER_IMAGE_RE.match(url)) and url not in found:
             found.append(url)
     for url in BARE_ATTACHMENT_RE.findall(text or ""):
         if url not in found:
@@ -90,6 +93,8 @@ def images_in(text):
 
 def strip_images(text):
     text = IMAGE_RE.sub("", text or "")
+    # undo the website's escapes (a heading-like line, an @ that mustn't notify anyone)
+    text = re.sub(r"(?m)^(\s*)\\#", r"\1#", text).replace("@\u200b", "@")
     text = BARE_ATTACHMENT_RE.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -163,7 +168,9 @@ def main():
             "settings": short(strip_images(form.get("settings")), 600),
             "notes": short(strip_images(form.get("notes")), 3000),
             "images": images[:8],
-            "author": (issue.get("user") or {}).get("login", ""),
+            # sent from the website: the name the player gave (the issue itself is the site's)
+            "author": short(form.get("reportedBy", ""), 40) if "<sub>Sent from the Hinoki website.</sub>" in (issue.get("body") or "")
+                      else (issue.get("user") or {}).get("login", ""),
             "created": issue.get("created_at"),
             "updated": issue.get("updated_at"),
         }
