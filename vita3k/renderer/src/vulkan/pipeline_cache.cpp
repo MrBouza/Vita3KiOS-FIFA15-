@@ -475,11 +475,33 @@ void PipelineCache::save_pipeline_cache(bool in_background) {
             return;
         }
 
+        // The driver's data, asked for by hand: pipelines compiling on other threads add to the cache
+        // while it is read, and MoltenVK then answered VK_INCOMPLETE ("Failed to write 4 bytes to
+        // output stream") and a size that made the allocation throw std::bad_alloc on this thread,
+        // which closed the app. A few tries, a size that must be sane, and the save is skipped
+        // otherwise (the next one comes a minute later).
+        constexpr size_t max_cache_bytes = 512ull * 1024 * 1024;
         std::vector<uint8_t> pipeline_data;
-        try {
-            pipeline_data = state.device.getPipelineCacheData(active_cache());
-        } catch (const vk::SystemError &e) {
-            LOG_WARN("Not saving the pipeline cache: {}", e.what());
+        bool got_data = false;
+        for (int attempt = 0; attempt < 3 && !got_data; attempt++) {
+            size_t size = 0;
+            if (state.device.getPipelineCacheData(active_cache(), &size, nullptr) != vk::Result::eSuccess || size == 0)
+                break;
+            if (size > max_cache_bytes) {
+                LOG_WARN("Not saving the pipeline cache: the driver reports {} MiB", size / (1024 * 1024));
+                return;
+            }
+            // room for a few pipelines added between the two calls
+            size_t room = size + size / 8 + 64 * 1024;
+            pipeline_data.resize(room);
+            const vk::Result result = state.device.getPipelineCacheData(active_cache(), &room, pipeline_data.data());
+            if (result == vk::Result::eSuccess) {
+                pipeline_data.resize(room);
+                got_data = true;
+            }
+        }
+        if (!got_data) {
+            LOG_WARN("Not saving the pipeline cache now: it changed while it was read");
             return;
         }
         if (pipeline_data.empty())
@@ -536,14 +558,26 @@ void PipelineCache::save_pipeline_cache(bool in_background) {
 #if defined(VITA3K_PLATFORM_IOS)
             pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
 #endif
-            work();
+            // Nothing thrown here may end the app (it is only a cache): an uncaught exception on this
+            // thread aborted the whole process
+            try {
+                work();
+            } catch (const std::exception &e) {
+                LOG_WARN("The pipeline cache could not be saved: {}", e.what());
+            } catch (...) {
+                LOG_WARN("The pipeline cache could not be saved");
+            }
             cache_saving.store(false, std::memory_order_release);
         });
         return;
     }
 
     wait_for_cache_save();
-    work();
+    try {
+        work();
+    } catch (const std::exception &e) {
+        LOG_WARN("The pipeline cache could not be saved: {}", e.what());
+    }
 }
 
 void PipelineCache::wait_for_cache_save() {

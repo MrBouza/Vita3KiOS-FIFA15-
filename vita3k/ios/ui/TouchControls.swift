@@ -288,10 +288,24 @@ final class StickView: UIView {
             dy *= radius / length
         }
         knob.center = CGPoint(x: center.x + dx, y: center.y + dy)
+        // A thumb stops at a circle, but a real stick reports close to a square: full up with a little
+        // sideways must stay full up, or games that run past a set push walk instead (Gravity Rush
+        // slowed to a walk as soon as the stick leaned left or right)
+        let (sx, sy) = Self.squared(dx / radius, dy / radius)
         // Advanced touch › dead-zone skip (none by default)
-        let (x, y) = TouchTuning.shaped(dx / radius, dy / radius)
+        let (x, y) = TouchTuning.shaped(sx, sy)
         v3k_pad_set_axis(xAxis, Float(x))
         v3k_pad_set_axis(yAxis, Float(y))
+    }
+
+    /// The circle of the touch stick stretched onto a square, along each direction: a push keeps its
+    /// size as the larger of its two axes (a full diagonal reaches both edges)
+    static func squared(_ x: CGFloat, _ y: CGFloat) -> (CGFloat, CGFloat) {
+        let length = sqrt(x * x + y * y)
+        let larger = max(abs(x), abs(y))
+        guard length > 0.0001, larger > 0.0001 else { return (x, y) }
+        let scale = min(length / larger, 1.41421356)
+        return (min(max(x * scale, -1), 1), min(max(y * scale, -1), 1))
     }
 
     /// Mouse-style: the knob shows the push (it isn't where the finger is)
@@ -323,6 +337,12 @@ final class StickView: UIView {
 
 /// Groups of touch controls the player can move and resize (in-game menu › Edit control layout)
 enum ControlGroup: String, CaseIterable {
+    static let macros: [ControlGroup] = [.macro1, .macro2, .macro3, .macro4, .macro5, .macro6, .macro7, .macro8, .macro9, .macro10]
+    /// The layout group of macro slot 1...10
+    static func macro(slot: Int) -> ControlGroup? { (1...macros.count).contains(slot) ? macros[slot - 1] : nil }
+    /// The slot of a macro group
+    static func macroSlot(_ group: ControlGroup) -> Int? { macros.firstIndex(of: group).map { $0 + 1 } }
+
     case l, r, dpad, face, leftStick, rightStick, startSelect
     // PS TV mode only
     case l2, r2, l3, r3
@@ -374,6 +394,24 @@ enum TouchLayout {
     static func load(portrait: Bool = false) -> [String: GroupPlacement] {
         if let id = VitaSession.titleId, let own = decode(gameKey(id, portrait: portrait)) { return own }
         return decode(key(portrait: portrait)) ?? [:]
+    }
+
+    /// Runs `change` once on the layout in use (the running game's own, or the one for every game) and
+    /// saves it where it came from; nil if that layout was done already. For layouts saved before macros
+    /// had slots of their own.
+    static func migrateMacroSlotsOnce(portrait: Bool, _ change: (inout [String: GroupPlacement]) -> Void) -> [String: GroupPlacement]? {
+        let defaults = UserDefaults.standard
+        var source = key(portrait: portrait)
+        if let id = VitaSession.titleId, defaults.data(forKey: gameKey(id, portrait: portrait)) != nil {
+            source = gameKey(id, portrait: portrait)
+        }
+        let flag = source + ".macroSlots"
+        guard !defaults.bool(forKey: flag) else { return nil }
+        defaults.set(true, forKey: flag)
+        guard var placements = decode(source), placements.keys.contains(where: { $0.hasPrefix("macro") }) else { return nil }
+        change(&placements)
+        if let data = try? JSONEncoder().encode(placements) { defaults.set(data, forKey: source) }
+        return placements
     }
 
     /// Whether the running game has a layout of its own
@@ -942,7 +980,7 @@ final class ControlsOverlayView: UIView {
         case .l3: [l3]
         case .r3: [r3]
         case .macro1, .macro2, .macro3, .macro4, .macro5, .macro6, .macro7, .macro8, .macro9, .macro10:
-            macroIndex(group).map { $0 < macroButtons.count ? [macroButtons[$0] as UIView] : [] } ?? []
+            macroIndex(group).map { [macroButtons[$0] as UIView] } ?? []
         case .dpadUp: [up]
         case .dpadDown: [down]
         case .dpadLeft: [left]
@@ -958,20 +996,10 @@ final class ControlsOverlayView: UIView {
         }
     }
 
+    /// The macro button a layout group stands for: the macro with that slot, wherever it is in the list
     private func macroIndex(_ group: ControlGroup) -> Int? {
-        switch group {
-        case .macro1: 0
-        case .macro2: 1
-        case .macro3: 2
-        case .macro4: 3
-        case .macro5: 4
-        case .macro6: 5
-        case .macro7: 6
-        case .macro8: 7
-        case .macro9: 8
-        case .macro10: 9
-        default: nil
-        }
+        guard let slot = ControlGroup.macroSlot(group) else { return nil }
+        return macroButtons.firstIndex { $0.macro.slot == slot }
     }
 
     /// Groups on screen now (PS TV buttons only in PS TV mode, macros only when set up; the sticks
@@ -1091,17 +1119,36 @@ final class ControlsOverlayView: UIView {
         l3.frame = CGRect(x: leftStick.frame.maxX + unit * 0.2, y: area.maxY - unit * 0.6, width: unit * 1.1, height: unit * 0.6)
         r3.frame = CGRect(x: rightStick.frame.minX - unit * 1.3, y: area.maxY - unit * 0.6, width: unit * 1.1, height: unit * 0.6)
 
-        // Macros: a column beside the face buttons
-        // (up to 5 in a column; 6 to 10 make a second column further in)
+        // Macros: a column beside the face buttons, five to a column (slots 6 to 10 make a second
+        // column further in). A macro's place comes from its own slot, so adding, removing or
+        // reordering macros moves none of the others
         let macroSize = unit * 0.9
-        let perColumn = macroButtons.count > 5 ? (macroButtons.count + 1) / 2 : macroButtons.count
-        let columnHeight = CGFloat(perColumn) * macroSize + CGFloat(max(perColumn - 1, 0)) * macroSize * 0.13
-        for (index, macro) in macroButtons.enumerated() {
-            let column = CGFloat(perColumn > 0 ? index / perColumn : 0), row = CGFloat(perColumn > 0 ? index % perColumn : 0)
-            macro.frame = CGRect(x: area.maxX - clusterSize - unit * 0.25 - macroSize - column * macroSize * 1.13,
-                                 y: clusterY + clusterSize / 2 - columnHeight / 2 + row * macroSize * 1.13,
-                                 width: macroSize, height: macroSize)
+        func macroDefault(_ position: Int, perColumn: Int) -> CGRect {
+            let columnHeight = CGFloat(perColumn) * macroSize + CGFloat(max(perColumn - 1, 0)) * macroSize * 0.13
+            let column = CGFloat(perColumn > 0 ? position / perColumn : 0), row = CGFloat(perColumn > 0 ? position % perColumn : 0)
+            return CGRect(x: area.maxX - clusterSize - unit * 0.25 - macroSize - column * macroSize * 1.13,
+                          y: clusterY + clusterSize / 2 - columnHeight / 2 + row * macroSize * 1.13,
+                          width: macroSize, height: macroSize)
+        }
+        for macro in macroButtons {
+            macro.frame = macroDefault((macro.macro.slot ?? 1) - 1, perColumn: 5)
             macro.lookRadius = unit * 1.3
+        }
+        // A layout saved before macros had slots moved them from places that depended on how many
+        // macros there were: once, its moves are made from the new places instead, so nothing jumps
+        if let migrated = TouchLayout.migrateMacroSlotsOnce(portrait: false, { saved in
+            let count = macroButtons.count
+            let oldPerColumn = count > 5 ? (count + 1) / 2 : count
+            for (index, macro) in macroButtons.enumerated() {
+                guard let slot = macro.macro.slot, let group = ControlGroup.macro(slot: slot),
+                      var placement = saved[group.rawValue] else { continue }
+                let old = macroDefault(index, perColumn: oldPerColumn)
+                placement.dx += (old.minX - macro.frame.minX) / max(area.width, 1)
+                placement.dy += (old.minY - macro.frame.minY) / max(area.height, 1)
+                saved[group.rawValue] = placement
+            }
+        }) {
+            landscapePlacements = migrated
         }
 
         comfortNudge(unit: unit)
@@ -1192,8 +1239,9 @@ final class ControlsOverlayView: UIView {
         // Macros: a row at the bottom of the game picture, from the right
         let macroSize = unit * 0.8
         // (5 to a row; 6 to 10 make a second row above)
-        for (index, macro) in macroButtons.enumerated() {
-            let column = CGFloat(index % 5), row = CGFloat(index / 5)
+        for macro in macroButtons {
+            let position = (macro.macro.slot ?? 1) - 1
+            let column = CGFloat(position % 5), row = CGFloat(position / 5)
             macro.frame = CGRect(x: controls.maxX - (column + 1) * macroSize - column * 8,
                                  y: gameBottom - macroSize - 8 - row * (macroSize + 8), width: macroSize, height: macroSize)
             macro.lookRadius = unit * 1.3

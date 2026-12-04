@@ -400,6 +400,11 @@ struct TouchMacro: Codable, Identifiable, Equatable {
     var ownSteering: Bool?
     var steeringMouse: Bool?
     var steeringSensitivity: Double?
+    /// Its place among the ten macro buttons of the layout (1...10). Where it is drawn and the moves Edit
+    /// layout saved for it belong to it, not to its place in the list: adding, removing or reordering
+    /// macros used to hand one macro's spot and size to another. Optional: macros saved before it get
+    /// the slot of their place in the list, which is what their layout meant then.
+    var slot: Int?
 
     /// Mouse-style turning for the stick it drags (its own choice, or Advanced touch's)
     var steersLikeMouse: Bool {
@@ -431,7 +436,34 @@ struct TouchMacro: Codable, Identifiable, Equatable {
     private static func decode(_ key: String) -> [TouchMacro]? {
         guard let data = UserDefaults.standard.data(forKey: key),
               let macros = try? JSONDecoder().decode([TouchMacro].self, from: data) else { return nil }
-        return Array(macros.prefix(limit))
+        return withSlots(Array(macros.prefix(limit)))
+    }
+
+    /// Every macro with a slot of its own: those without one (or sharing one) get the first free slot,
+    /// in list order
+    static func withSlots(_ macros: [TouchMacro]) -> [TouchMacro] {
+        var taken = Set<Int>()
+        var result = macros
+        // first, the ones that already have a slot keep it (the first of any two sharing one)
+        var keeps = [Bool](repeating: false, count: macros.count)
+        for (index, macro) in macros.enumerated() {
+            if let slot = macro.slot, (1...limit).contains(slot), !taken.contains(slot) {
+                taken.insert(slot)
+                keeps[index] = true
+            }
+        }
+        for index in result.indices where !keeps[index] {
+            let free = (1...limit).first { !taken.contains($0) } ?? 1
+            result[index].slot = free
+            taken.insert(free)
+        }
+        return result
+    }
+
+    /// The slot a new macro gets
+    static func nextSlot(in macros: [TouchMacro]) -> Int {
+        let taken = Set(macros.compactMap(\.slot))
+        return (1...limit).first { !taken.contains($0) } ?? macros.count + 1
     }
 
     /// Whether this game has macros of its own
@@ -664,12 +696,13 @@ struct MacroButtonsView: View {
                 .onMove { macros.move(fromOffsets: $0, toOffset: $1) }
                 if macros.count < TouchMacro.limit {
                     Button {
-                        macros.append(TouchMacro(name: "M\(macros.count + 1)"))
+                        let slot = TouchMacro.nextSlot(in: macros)
+                        macros.append(TouchMacro(name: "M\(slot)", slot: slot))
                     } label: {
                         Label("Add a macro button", systemImage: "plus.circle.fill")
                     }
                     Button {
-                        macros.append(TouchMacro(name: "AIM", inputs: [.l], look: .rightStick))
+                        macros.append(TouchMacro(name: "AIM", inputs: [.l], look: .rightStick, slot: TouchMacro.nextSlot(in: macros)))
                     } label: {
                         Label("Add \"aim and look\" (holds L, drag to turn the camera)", systemImage: "scope")
                     }
@@ -680,7 +713,15 @@ struct MacroButtonsView: View {
         }
         .navigationTitle("Macro buttons")
         .toolbar { if !macros.isEmpty { EditButton() } }
-        .onValueChange(of: macros) { _, updated in TouchMacro.save(updated, for: titleId) }
+        .onValueChange(of: macros) { _, updated in
+            // every macro keeps a slot of its own (macros from older versions get theirs here)
+            let slotted = TouchMacro.withSlots(updated)
+            if slotted != updated {
+                macros = slotted
+                return
+            }
+            TouchMacro.save(updated, for: titleId)
+        }
     }
 }
 
