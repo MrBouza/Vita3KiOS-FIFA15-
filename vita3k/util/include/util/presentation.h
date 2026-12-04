@@ -59,6 +59,8 @@ struct Counters {
     std::atomic<uint64_t> shown{ 0 };
     std::atomic<uint64_t> skipped{ 0 };
     std::atomic<uint64_t> wait_ns{ 0 };
+    std::atomic<uint64_t> longest_gap_us{ 0 };
+    std::atomic<uint64_t> uneven{ 0 };
 };
 
 inline Counters &counters() {

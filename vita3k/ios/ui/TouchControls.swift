@@ -7,6 +7,7 @@
 // control fall through to the game, so the Vita touchscreen keeps working.
 
 import GameController
+import SwiftUI
 import UIKit
 
 // SDL_GamepadButton / SDL_GamepadAxis values
@@ -555,6 +556,9 @@ final class ControlsOverlayView: UIView {
     private var hintTicks = 0
     private var thirtyChecks = 0
     private var shortcutHeldSince: Date?
+    private var stateShortcut: Int?
+    private var stateShortcutStarted = 0.0
+    private var stateActionRunning = false
     private weak var menuAlert: UIAlertController?
     private weak var quickMenu: GameQuickMenuView?
     // Settings › Performance overlay (or the game menu, mid-game); stays visible when the controls are hidden
@@ -630,6 +634,7 @@ final class ControlsOverlayView: UIView {
 
         shortcutTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.checkControllerShortcut()
+            self?.checkStateShortcut()
             self?.checkPSTVMode()
             self?.checkFrameGenerationHint()
         }
@@ -700,6 +705,27 @@ final class ControlsOverlayView: UIView {
         } else {
             shortcutHeldSince = Date()
         }
+    }
+
+    private func checkStateShortcut() {
+        guard controllerConnected, UserDefaults.standard.bool(forKey: "v3k.quickStateShortcuts"),
+              editor == nil, quickMenu == nil, window?.rootViewController?.presentedViewController == nil else {
+            stateShortcut = nil
+            return
+        }
+        let action = GCController.controllers().compactMap { controller -> Int? in
+            guard let pad = controller.extendedGamepad, pad.buttonOptions?.isPressed == true,
+                  !pad.buttonMenu.isPressed, pad.leftShoulder.isPressed != pad.rightShoulder.isPressed else { return nil }
+            return pad.leftShoulder.isPressed ? 1 : 2
+        }.first
+        let now = ProcessInfo.processInfo.systemUptime
+        if action != stateShortcut {
+            stateShortcut = action
+            stateShortcutStarted = now
+        }
+        guard let action, now - stateShortcutStarted >= (action == 1 ? 0.4 : 1.2) else { return }
+        stateShortcutStarted = .infinity
+        if action == 1 { saveQuickState(quit: false) } else { loadQuickState(confirm: false) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -804,12 +830,14 @@ final class ControlsOverlayView: UIView {
             quickMenu.close()
             return
         }
-        guard menuAlert == nil, editor == nil, let host = window?.rootViewController?.view else { return }
+        guard !stateActionRunning, menuAlert == nil, editor == nil, let host = window?.rootViewController?.view else { return }
         releaseAll()
         v3k_set_game_paused(2, true)
         let paused = v3k_game_paused_by_user()
         let rear = v3k_rear_touch()
-        let items: [GameQuickMenuView.Item] = [
+        let titleId = VitaSession.titleId ?? ""
+        let manualPages = VitaSession.gamePath.map { VitaManual.pages(appPath: $0) } ?? []
+        var items: [GameQuickMenuView.Item] = [
             .init(symbol: paused ? "play.fill" : "pause.fill", title: paused ? L("Resume game") : L("Pause game"), active: paused) { [weak self] in
                 self?.setUserPaused(!paused)
             },
@@ -846,8 +874,23 @@ final class ControlsOverlayView: UIView {
             },
             .init(symbol: "square.and.arrow.down.on.square.fill", title: L("Save state")) { [weak self] in self?.showSaveStates(.save) },
             .init(symbol: "clock.arrow.circlepath", title: L("Load state")) { [weak self] in self?.showSaveStates(.load) },
+            .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
+                guard let self, let root = window?.rootViewController else { return }
+                v3k_set_game_paused(2, true)
+                root.present(hud.hitchReport(title: VitaSession.title ?? titleId, id: titleId) {
+                    v3k_set_game_paused(2, false)
+                }, animated: true)
+            },
+            .init(symbol: "bolt.fill", title: L("Quick save")) { [weak self] in self?.saveQuickState(quit: false) },
+            .init(symbol: "bolt.arrow.circlepath", title: L("Quick load"), enabled: SaveStates.info(atPath: SaveStates.path(titleId, slot: SaveStates.quickSlot)) != nil) { [weak self] in self?.loadQuickState(confirm: true) },
+            .init(symbol: "door.left.hand.closed", title: L("Save & Quit")) { [weak self] in self?.saveQuickState(quit: true) },
             .init(symbol: "xmark.circle.fill", title: L("Quit game"), destructive: true) { [weak self] in self?.confirmQuit() },
         ]
+        if !manualPages.isEmpty {
+            items.insert(.init(symbol: "book.fill", title: L("Game manual")) { [weak self] in
+                self?.showManual(pages: manualPages, titleId: titleId)
+            }, at: items.count - 1)
+        }
         let menu = GameQuickMenuView(items: items, paused: paused, resume: { [weak self] in self?.setUserPaused(false) },
                                      onClose: { [weak self] in self?.menuClosed() })
         quickMenu = menu
@@ -876,6 +919,63 @@ final class ControlsOverlayView: UIView {
             if let message { self?.showToast(message, duration: 2.5) }
         }
         (root.presentedViewController ?? root).present(sheet, animated: true)
+    }
+
+    private func saveQuickState(quit: Bool) {
+        guard let titleId = VitaSession.titleId, !stateActionRunning else { return }
+        releaseAll()
+        stateActionRunning = true
+        v3k_set_game_paused(2, true)
+        showToast(quit ? L("Saving checkpoint…") : L("Quick saving…"), duration: 3)
+        let finish: (String?) -> Void = { [weak self] failure in
+            self?.stateActionRunning = false
+            if quit && failure == nil {
+                v3k_set_game_paused(1, false)
+                v3k_pad_request_exit()
+            }
+            v3k_set_game_paused(2, false)
+            if let failure {
+                self?.showToast(failure, duration: 4.5)
+            } else if !quit {
+                self?.showToast(L("Quick save complete"))
+            }
+        }
+        if quit { SaveStates.saveCheckpoint(titleId, done: finish) }
+        else { SaveStates.save(titleId, slot: SaveStates.quickSlot, done: finish) }
+    }
+
+    private func loadQuickState(confirm: Bool) {
+        guard let titleId = VitaSession.titleId, !stateActionRunning,
+              let root = window?.rootViewController else { return }
+        releaseAll()
+        v3k_set_game_paused(2, true)
+        let load = { [weak self] in
+            guard let self else { return }
+            menuAlert = nil
+            stateActionRunning = true
+            SaveStates.loadNow(titleId, slot: SaveStates.quickSlot) { [weak self] failure in
+                self?.stateActionRunning = false
+                v3k_set_game_paused(2, false)
+                self?.showToast(failure, duration: 4.5)
+            }
+        }
+        guard confirm else { load(); return }
+        let alert = UIAlertController(title: L("Load quick save?"), message: L("Your current progress goes into Undo load."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Load"), style: .default) { _ in load() })
+        alert.addAction(UIAlertAction(title: L("Cancel"), style: .cancel) { [weak self] _ in self?.menuClosed() })
+        menuAlert = alert
+        root.present(alert, animated: true)
+    }
+
+    private func showManual(pages: [String], titleId: String) {
+        guard let root = window?.rootViewController, root.presentedViewController == nil else { return }
+        v3k_set_game_paused(2, true)
+        let sheet = UIHostingController(rootView: VitaManual(pages: pages, titleId: titleId))
+        sheet.rootView = VitaManual(pages: pages, titleId: titleId) { [weak sheet] in
+            sheet?.dismiss(animated: true) { v3k_set_game_paused(2, false) }
+        }
+        sheet.modalPresentationStyle = .overFullScreen
+        root.present(sheet, animated: true)
     }
 
     /// Same switch as Settings › Performance overlay, so the choice sticks for the next game

@@ -2397,6 +2397,20 @@ void v3k_set_fast_cpu(bool enabled) {
     set_ios_fast_cpu(enabled);
 }
 
+uint64_t v3k_uneven_frame_count(void) {
+    return presentation::counters().uneven.load(std::memory_order_relaxed);
+}
+
+uint64_t v3k_take_longest_frame_gap_us(void) {
+    return presentation::counters().longest_gap_us.exchange(0, std::memory_order_relaxed);
+}
+
+char *v3k_perf_device_json(void) {
+    const auto stats = ios::process_stats();
+    return dup_string(fmt::format(R"({{"memoryUsed":{},"memoryAvailable":{},"memoryWarnings":{}}})",
+        stats.memory_used, stats.memory_available, ios::memory_warning_count()));
+}
+
 char *v3k_perf_json(void) {
     auto *emuenv = ios::get_emuenv();
     if (!emuenv)

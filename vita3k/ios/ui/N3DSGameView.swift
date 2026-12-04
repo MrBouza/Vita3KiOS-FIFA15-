@@ -789,6 +789,8 @@ final class N3DSGameViewController: UIViewController {
     private let loadingLabel = UILabel()
     private let loadingSpinner = UIActivityIndicatorView(style: .large)
     private let fpsLabel = UILabel()
+    private let hitchHistory = GameHitchHistory()
+    private var recordHitchAfter = 0.0
 
     private var dpad = N3DSDpad()
     private let facePad = N3DSFacePad()
@@ -1993,10 +1995,20 @@ final class N3DSGameViewController: UIViewController {
 
         // the counter: four times a second is plenty (formatting it every frame cost for nothing)
         perfTicks &+= 1
-        if !fpsLabel.isHidden && perfTicks % 15 == 0 {
+        let now = displayLink?.timestamp ?? ProcessInfo.processInfo.systemUptime
+        let record = now >= recordHitchAfter
+        if record || (!fpsLabel.isHidden && perfTicks % 15 == 0) {
             var fps = 0.0, speed = 0.0
             v3k_n3ds_perf(&fps, &speed)
-            fpsLabel.text = String(format: "%.0f FPS · %.0f%%", fps, speed) + (fastForward ? " · »" : "") + (cooledDown ? " · cooling" : "")
+            if !fpsLabel.isHidden {
+                fpsLabel.text = String(format: "%.0f FPS · %.0f%%", fps, speed) + (fastForward ? " · »" : "") + (cooledDown ? " · cooling" : "")
+            }
+            if record {
+                let frame = fps > 0 ? 1000 / fps : 0
+                let memory = takeString(v3k_perf_device_json()) ?? "{}"
+                hitchHistory.add(String(format: "%.1f FPS · %.1f ms average · %.0f%% speed · %@", fps, frame, speed, memory))
+                recordHitchAfter = now + 1
+            }
         }
     }
 
@@ -2420,6 +2432,14 @@ final class N3DSGameViewController: UIViewController {
                 .init(symbol: "tray.and.arrow.up.fill", title: L("Load state…")) { [weak self] in
                     self?.pauseForSheet()
                     self?.showStates(saving: false)
+                },
+                .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
+                    guard let self else { return }
+                    pauseForSheet()
+                    let settings = N3DSSettings.perGameKeys.sorted().map { "\($0)=\(N3DSSettings.effective($0))" }.joined(separator: ", ")
+                    present(hitchHistory.controller(title: app.title, id: app.titleId, settings: settings) { [weak self] in
+                        self?.closeMenu()
+                    }, animated: true)
                 },
                 .init(symbol: "forward.fill", title: L("Fast forward"), active: fastForward) { [weak self] in self?.toggleFastForward() },
             ]

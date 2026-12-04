@@ -163,6 +163,9 @@ uint64_t v3k_presented_frame_count(void);
 // JSON {"fps","avgFps","minFps","maxFps","frameMs","cpu","memoryUsed","memoryAvailable","resolutionScale",
 // "width","height","shadersCompiled"}. cpu is the app's CPU use (100 = one core).
 char *v3k_perf_json(void);
+uint64_t v3k_uneven_frame_count(void);
+uint64_t v3k_take_longest_frame_gap_us(void);
+char *v3k_perf_device_json(void);
 
 // ---- Misc ----
 // Writes a line from the Swift UI to vita3k.log

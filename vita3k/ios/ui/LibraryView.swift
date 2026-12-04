@@ -148,7 +148,11 @@ struct LibraryView: View {
                         }
 
                         if search.isEmpty, let last = model.apps.filter({ $0.lastPlayed > 0 }).max(by: { $0.lastPlayed < $1.lastPlayed }) {
-                            ContinuePlayingCard(app: last) { requestLaunch(last) }
+                            let checkpoints = SaveStates.checkpoints(for: last)
+                            ContinuePlayingCard(app: last, checkpoint: checkpoints.first) {
+                                requestLaunch(last, stateSlot: checkpoints.first?.index)
+                            }
+                            .contextMenu { resumeActions(last, checkpoints: checkpoints) }
                         }
 
                         if !model.apps.isEmpty {
@@ -165,6 +169,7 @@ struct LibraryView: View {
                                     GameCard(app: app, favorite: favorites.contains(app.titleId))
                                         .onTapGesture { requestLaunch(app) }
                                         .contextMenu {
+                                            resumeActions(app, checkpoints: SaveStates.checkpoints(for: app))
                                             Button { requestLaunch(app) } label: { Label("Play", systemImage: "play.fill") }
                                             Button { toggleFavorite(app) } label: {
                                                 if favorites.contains(app.titleId) {
@@ -329,15 +334,32 @@ struct LibraryView: View {
         showingImporter = true
     }
 
-    private func requestLaunch(_ app: GameApp) {
+    @ViewBuilder
+    private func resumeActions(_ app: GameApp, checkpoints: [SaveStates.Slot]) -> some View {
+        if let latest = checkpoints.first {
+            Button { requestLaunch(app, stateSlot: latest.index) } label: {
+                Label("Resume", systemImage: "play.fill")
+            }
+            if let previous = checkpoints.dropFirst().first {
+                Button { requestLaunch(app, stateSlot: previous.index) } label: {
+                    Label("Resume previous checkpoint", systemImage: "backward.end")
+                }
+            }
+            Button { requestLaunch(app) } label: {
+                Label("Start normally", systemImage: "arrow.clockwise")
+            }
+        }
+    }
+
+    private func requestLaunch(_ app: GameApp, stateSlot: Int? = nil) {
         model.reload()
         if model.jitEnabled {
-            model.launch(app)
+            model.launch(app, stateSlot: stateSlot)
         } else if model.jitCanRequest {
             model.setUpJIT { ready in
                 if ready || app.is3DS {
                     // 3DS without JIT: Azahar's interpreter (slow, but it plays)
-                    model.launch(app)
+                    model.launch(app, stateSlot: stateSlot)
                 } else {
                     pendingLaunch = app
                 }
@@ -895,6 +917,7 @@ struct LibrarySearch: ViewModifier {
 /// The game played most recently, one tap away
 struct ContinuePlayingCard: View {
     let app: GameApp
+    var checkpoint: SaveStates.Slot? = nil
     let play: () -> Void
 
     private var playedText: String {
@@ -909,7 +932,7 @@ struct ContinuePlayingCard: View {
         Button(action: play) {
             HStack(spacing: 14) {
                 Group {
-                    if let icon = app.icon {
+                    if let icon = checkpoint?.thumbnail ?? app.icon {
                         Image(uiImage: icon).resizable().scaledToFill()
                     } else {
                         Image(systemName: "gamecontroller.fill").font(.title2).foregroundStyle(.white.opacity(0.6))
@@ -919,7 +942,7 @@ struct ContinuePlayingCard: View {
                 .background(Color.white.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Continue playing").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.55))
+                    Text(checkpoint == nil ? L("Continue playing") : L("Resume")).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.55))
                     Text(app.title).font(.headline).foregroundStyle(.white).lineLimit(1)
                     Text(playedText).font(.caption).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                 }

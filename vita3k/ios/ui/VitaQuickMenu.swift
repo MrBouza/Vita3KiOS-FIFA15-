@@ -10,6 +10,8 @@ enum VitaSession {
     /// its title ID (per-game control layouts)
     static var titleId: String?
     static var iconPath: String?
+    static var gamePath: String?
+    static var appVersion: String?
     static var startedAt: Date?
 }
 

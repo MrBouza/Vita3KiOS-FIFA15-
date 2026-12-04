@@ -331,12 +331,12 @@ final class LibraryModel: ObservableObject {
 
     private static var cloudSyncedAtStart = false
 
-    func launch(_ app: GameApp) {
+    func launch(_ app: GameApp, stateSlot: Int? = nil) {
         // Cloud saves: the newer save from the cloud first (Settings › Cloud saves)
-        CloudSaves.shared.beforeLaunch(app) { [weak self] in self?.launchNow(app) }
+        CloudSaves.shared.beforeLaunch(app) { [weak self] in self?.launchNow(app, stateSlot: stateSlot) }
     }
 
-    private func launchNow(_ app: GameApp) {
+    private func launchNow(_ app: GameApp, stateSlot: Int?) {
         if app.is3DS {
             N3DSLauncher.launch(app, model: self)
             return
@@ -359,6 +359,18 @@ final class LibraryModel: ObservableObject {
         FrameGeneration.apply(for: app.titleId)
         let pstv = UserDefaults.standard.integer(forKey: "v3k.pstv.\(app.titleId)")
         setenv("V3K_PSTV_GAME", pstv == 1 ? "1" : pstv == 2 ? "0" : "", 1)
+        if let stateSlot {
+            let statePath = SaveStates.path(app.titleId, slot: stateSlot)
+            guard let info = SaveStates.info(atPath: statePath), info.titleId == app.titleId, info.appVersion == app.version else {
+                lastMessage = L("This state is missing or belongs to a different game version.")
+                return
+            }
+            v3k_savestate_restore_on_launch(statePath)
+        } else {
+            v3k_savestate_restore_on_launch(nil)
+        }
+        VitaSession.appVersion = app.version
+        VitaSession.gamePath = app.folder
         VitaSession.title = app.title
         VitaSession.titleId = app.titleId
         VitaSession.iconPath = app.iconPath

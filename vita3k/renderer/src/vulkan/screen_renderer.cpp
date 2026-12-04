@@ -807,7 +807,28 @@ bool ScreenRenderer::swap_window(bool last_in_group) {
         return false;
     }
 
-    presentation::counters().shown++;
+    if (result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR) {
+        auto &stats = presentation::counters();
+        const auto now = std::chrono::steady_clock::now();
+        if (last_present_time != std::chrono::steady_clock::time_point{}) {
+            const auto gap = std::chrono::duration_cast<std::chrono::microseconds>(now - last_present_time).count();
+            // Long gaps include pauses and app switches. Start a new baseline after them.
+            if (gap >= 1000 && gap < 250'000) {
+                if (average_present_gap_us > 0 && gap > std::max(1.5 * average_present_gap_us, average_present_gap_us + 5000))
+                    stats.uneven.fetch_add(1, std::memory_order_relaxed);
+                if (gap < 2 * average_present_gap_us || average_present_gap_us == 0)
+                    average_present_gap_us = average_present_gap_us > 0 ? average_present_gap_us * 0.85 + gap * 0.15 : gap;
+                auto peak = stats.longest_gap_us.load(std::memory_order_relaxed);
+                while (static_cast<uint64_t>(gap) > peak
+                    && !stats.longest_gap_us.compare_exchange_weak(peak, gap, std::memory_order_relaxed)) {
+                }
+            } else if (gap >= 250'000) {
+                average_present_gap_us = 0;
+            }
+        }
+        last_present_time = now;
+        stats.shown.fetch_add(1, std::memory_order_relaxed);
+    }
     if (state.support_present_wait && (result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR))
         last_present_id = present_id;
     if (!vsync || (presentation::low_latency().load(std::memory_order_relaxed) && !continuous_frame_generation_enabled())) {

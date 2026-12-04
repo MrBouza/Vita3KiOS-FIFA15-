@@ -86,6 +86,11 @@ struct N3DSSettingsView: View {
                 } label: {
                     Label("Screen size", systemImage: "arrow.up.left.and.arrow.down.right")
                 }
+                NavigationLink {
+                    N3DSLayoutPresetsView()
+                } label: {
+                    Label("Share or import a layout", systemImage: "rectangle.2.swap")
+                }
                 if landscapeLayout == "2" {
                     VStack(alignment: .leading) {
                         Text("Large screen size: \(String(format: "%.1f", Double(current("large_screen_proportion")) ?? 4))×")
@@ -682,6 +687,138 @@ struct N3DSGameSettingsView: View {
 }
 
 /// The 3DS internal resolution picker's labels: the top screen's size at each factor
+struct N3DSLayoutPresetsView: View {
+    @State private var export: URL?
+    @State private var importing = false
+    @State private var message: String?
+    @State private var pending: Preset?
+
+    private struct Preset: Codable {
+        var format = 1
+        var landscape: String
+        var portrait: String
+        var swap: String
+        var proportion: String
+        var sizes: [Double]
+        var style: String
+        var scale: Double
+        var opacity: Double
+        var landscapeControls: [String: N3DSGameViewController.Placement]
+        var portraitControls: [String: N3DSGameViewController.Placement]
+
+        var valid: Bool {
+            let allowed = Set(N3DSGameViewController.ControlGroup.allCases.map(\.rawValue))
+            let limits = [0.5...1.0, 0.5...1.6, 0.5...1.0, 0.5...1.25]
+            return format == 1 && N3DSSettings.landscapeLayouts.contains { $0.0 == landscape }
+                && ["0", "2"].contains(portrait) && ["0", "1"].contains(swap)
+                && (Double(proportion).map { (1...6).contains($0) } ?? false)
+                && ["comfort", "classic", "vita"].contains(style)
+                && (0.5...2).contains(scale) && (0...1).contains(opacity)
+                && sizes.count == limits.count && zip(limits, sizes).allSatisfy { $0.0.contains($0.1) }
+                && [landscapeControls, portraitControls].allSatisfy { controls in
+                    controls.allSatisfy { key, value in
+                        allowed.contains(key) && (-1...1).contains(value.dx) && (-1...1).contains(value.dy)
+                            && (0.4...3).contains(value.scale)
+                    }
+                }
+        }
+
+        static func controlsKey(style: String, layout: String) -> String {
+            "n3ds.controls." + (style == "classic" ? "" : style + ".") + layout
+        }
+
+        static func capture() -> Self {
+            let landscape = N3DSSettings.landscapeLayout
+            let style = N3DSSettings.controlStyle
+            func controls(_ layout: String) -> [String: N3DSGameViewController.Placement] {
+                guard let file = UserDefaults.standard.data(forKey: controlsKey(style: style, layout: layout)),
+                      let positions = try? JSONDecoder().decode([String: N3DSGameViewController.Placement].self, from: file)
+                else { return [:] }
+                return positions
+            }
+            return Self(landscape: landscape, portrait: N3DSSettings.value("portrait_layout_option"),
+                        swap: N3DSSettings.value("swap_screen"), proportion: N3DSSettings.value("large_screen_proportion"),
+                        sizes: [N3DSSettings.bigScreenSize, N3DSSettings.smallScreenSize, N3DSSettings.portraitTopSize, N3DSSettings.portraitTouchSize].map { Double($0) },
+                        style: style, scale: N3DSSettings.controlsScale, opacity: N3DSSettings.controlsOpacity,
+                        landscapeControls: controls(landscape), portraitControls: controls("portrait"))
+        }
+
+        func apply() throws {
+            let encoder = JSONEncoder()
+            let landscapeData = try encoder.encode(landscapeControls)
+            let portraitData = try encoder.encode(portraitControls)
+            N3DSSettings.landscapeLayout = landscape
+            N3DSSettings.set("portrait_layout_option", portrait)
+            N3DSSettings.set("swap_screen", swap)
+            N3DSSettings.set("large_screen_proportion", proportion)
+            N3DSSettings.controlStyle = style
+            let defaults = UserDefaults.standard
+            for (key, size) in zip(N3DSSettings.screenSizeKeys, sizes) { defaults.set(size, forKey: key) }
+            defaults.set(scale, forKey: "n3ds.controlsScale")
+            defaults.set(opacity, forKey: "n3ds.controlsOpacity")
+            defaults.set(landscapeData, forKey: Self.controlsKey(style: style, layout: landscape))
+            defaults.set(portraitData, forKey: Self.controlsKey(style: style, layout: "portrait"))
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                if let export {
+                    ShareLink(item: export) { Label("Share current 3DS layout", systemImage: "square.and.arrow.up") }
+                }
+                Button { importing = true } label: {
+                    Label("Import a 3DS layout", systemImage: "square.and.arrow.down")
+                }
+            } footer: {
+                Text("Layout files include screen sizes and control positions for portrait and landscape.")
+            }
+        }
+        .navigationTitle("3DS layout presets")
+        .onAppear(perform: prepareExport)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            do {
+                let url = try result.get()
+                let accessing = url.startAccessingSecurityScopedResource()
+                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max
+                guard size <= 65_536 else { message = L("This layout file is too large."); return }
+                let preset = try JSONDecoder().decode(Preset.self, from: Data(contentsOf: url))
+                guard preset.valid else { message = L("This layout has unsupported settings."); return }
+                pending = preset
+            } catch {
+                message = L("This 3DS layout couldn't be read.")
+            }
+        }
+        .confirmationDialog("Replace your current 3DS layout?", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), presenting: pending) { preset in
+            Button("Apply layout") {
+                do { try preset.apply(); prepareExport() }
+                catch { message = L("This 3DS layout couldn't be applied.") }
+            }
+        }
+        .alert(L("3DS layout"), isPresented: Binding(
+            get: { message != nil }, set: { if !$0 { message = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    private func prepareExport() {
+        do {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Hinoki-3DS-Layout.json")
+            try JSONEncoder().encode(Preset.capture()).write(to: url, options: .atomic)
+            export = url
+        } catch {
+            export = nil
+            message = L("This 3DS layout couldn't be exported.")
+        }
+    }
+}
+
 enum N3DSResolution {
     static func label(_ factor: Int) -> String {
         let size = "\(400 * factor)×\(240 * factor)"

@@ -1618,7 +1618,7 @@ struct VitaLiveArea: View {
         }
         .frame(width: space.size.width, height: space.size.height)
         .onAppear { template = LiveAreaTemplate.load(contents: contents) }
-        .fullScreenCover(isPresented: $showingManual) { VitaManual(pages: manualPages) }
+        .fullScreenCover(isPresented: $showingManual) { VitaManual(pages: manualPages, titleId: app.titleId) }
         .sheet(isPresented: $showingArt) {
             N3DSArtPicker(app: app) {
                 artVersion += 1
@@ -1772,8 +1772,13 @@ private struct VitaStartZoom: View {
 /// The game's manual (sce_sys/manual/*.png), one page at a time
 struct VitaManual: View {
     let pages: [String]
+    let titleId: String
+    var close: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var index = 0
+    @State private var bookmarks: Set<Int> = []
+
+    private var key: String { "v3k.manual.\(titleId)" }
 
     static func pages(appPath: String) -> [String] {
         let folder = (appPath as NSString).appendingPathComponent("sce_sys/manual")
@@ -1806,18 +1811,41 @@ struct VitaManual: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
             HStack {
-                Button { dismiss() } label: {
+                Button { if let close { close() } else { dismiss() } } label: {
                     Image(systemName: "xmark").font(.headline).foregroundStyle(.white).padding(10).background(Circle().fill(.black.opacity(0.5)))
                 }
                 Spacer()
                 Text("\(index + 1) / \(pages.count)").font(VitaFont.font(15)).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(.black.opacity(0.5)))
                 Spacer()
-                Color.clear.frame(width: 40, height: 40)
+                Menu {
+                    Button(bookmarks.contains(index) ? L("Remove bookmark") : L("Bookmark page")) {
+                        if bookmarks.remove(index) == nil { bookmarks.insert(index) }
+                        UserDefaults.standard.set(bookmarks.sorted(), forKey: key + ".bookmarks")
+                    }
+                    ForEach(bookmarks.sorted(), id: \.self) { page in
+                        Button(String(format: L("Page %lld"), page + 1)) { index = page }
+                    }
+                } label: {
+                    Image(systemName: bookmarks.contains(index) ? "bookmark.fill" : "bookmark")
+                        .foregroundStyle(.white)
+                        .padding(10)
+                        .background(Circle().fill(.black.opacity(0.5)))
+                }
+                .accessibilityLabel(L("Bookmarks"))
             }
             .padding()
         }
         .statusBarHidden(true)
+        .onAppear {
+            let defaults = UserDefaults.standard
+            index = min(max(0, defaults.integer(forKey: key + ".page")), max(0, pages.count - 1))
+            let stored = defaults.array(forKey: key + ".bookmarks") as? [Int] ?? []
+            bookmarks = Set(stored.filter { pages.indices.contains($0) })
+        }
+        .onValueChange(of: index) { _, page in
+            UserDefaults.standard.set(page, forKey: key + ".page")
+        }
     }
 }
 

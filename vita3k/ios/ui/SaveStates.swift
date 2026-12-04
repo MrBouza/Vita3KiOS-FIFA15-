@@ -11,6 +11,9 @@ import UIKit
 
 enum SaveStates {
     static let slotCount = 6
+    static let quickSlot = 7
+    private static let resumeSlots = [8, 9]
+    @MainActor private static var writing = false
 
     struct Info: Decodable {
         let titleId: String
@@ -38,7 +41,14 @@ enum SaveStates {
     }
 
     static func path(_ titleId: String, slot: Int) -> String {
-        (folder(titleId) as NSString).appendingPathComponent(slot == 0 ? "undo.hnkstate" : "slot\(slot).hnkstate")
+        let name: String
+        switch slot {
+        case 0: name = "undo"
+        case quickSlot: name = "quick"
+        case 8, 9: name = "resume-\(slot - 7)"
+        default: name = "slot\(slot)"
+        }
+        return (folder(titleId) as NSString).appendingPathComponent(name + ".hnkstate")
     }
 
     static func info(atPath path: String) -> Info? {
@@ -54,11 +64,36 @@ enum SaveStates {
     }
 
     static func slots(_ titleId: String) -> [Slot] {
-        (1...slotCount).map { slot(titleId, $0) }
+        ((1...quickSlot).map { slot(titleId, $0) }) + resumeSlots.map { slot(titleId, $0) }
     }
 
     static func hasAny(_ titleId: String) -> Bool {
-        (0...slotCount).contains { FileManager.default.fileExists(atPath: path(titleId, slot: $0)) }
+        (0...9).contains { FileManager.default.fileExists(atPath: path(titleId, slot: $0)) }
+    }
+
+    static func label(_ index: Int) -> String {
+        switch index {
+        case 0: return L("Undo load")
+        case quickSlot: return L("Quick save")
+        case 8, 9: return L("Save & Quit checkpoint")
+        default: return String(format: L("Slot %lld"), index)
+        }
+    }
+
+    static func checkpoints(for app: GameApp) -> [Slot] {
+        guard !app.is3DS else { return [] }
+        return resumeSlots.map { slot(app.titleId, $0) }
+            .filter { $0.info?.titleId == app.titleId && $0.info?.appVersion == app.version }
+            .sorted { ($0.info?.savedAt ?? 0) > ($1.info?.savedAt ?? 0) }
+    }
+
+    @MainActor
+    static func saveCheckpoint(_ titleId: String, done: @escaping (String?) -> Void) {
+        let index = resumeSlots.min {
+            (info(atPath: path(titleId, slot: $0))?.savedAt ?? 0) <
+                (info(atPath: path(titleId, slot: $1))?.savedAt ?? 0)
+        } ?? 8
+        save(titleId, slot: index, done: done)
     }
 
     /// Which Hinoki made a state (shown when it can't be loaded)
@@ -70,6 +105,11 @@ enum SaveStates {
     /// Saves the running game into a slot, off the main thread; done gets nil or why it failed
     @MainActor
     static func save(_ titleId: String, slot: Int, done: @escaping (String?) -> Void) {
+        guard !writing, !v3k_savestate_busy() else {
+            done(L("A save state operation is already running."))
+            return
+        }
+        writing = true
         let file = path(titleId, slot: slot)
         let buildName = build
         DispatchQueue.global(qos: .userInitiated).async {
@@ -80,28 +120,42 @@ enum SaveStates {
                 error = message.map { L(String(cString: $0)) } ?? L("The state couldn't be saved.")
             }
             if let message { v3k_free_string(message) }
-            DispatchQueue.main.async { done(error) }
+            DispatchQueue.main.async {
+                writing = false
+                done(error)
+            }
         }
     }
 
     /// While playing: keeps the game as it is in "Undo load", then starts it again from the slot
     @MainActor
-    static func loadNow(_ titleId: String, slot: Int) {
+    static func loadNow(_ titleId: String, slot: Int, failed: @escaping (String) -> Void) {
         let target = path(titleId, slot: slot)
+        guard let state = info(atPath: target), state.titleId == titleId,
+              state.appVersion == VitaSession.appVersion else {
+            failed(L("This state is missing or belongs to a different game version."))
+            return
+        }
+        guard !writing, !v3k_savestate_busy() else {
+            failed(L("A save state operation is already running."))
+            return
+        }
         guard slot != 0 else {
             v3k_savestate_load_now(titleId, target)
             return
         }
-        save(titleId, slot: 0) { _ in
+        save(titleId, slot: 0) { error in
+            if let error {
+                failed(error)
+                return
+            }
             v3k_savestate_load_now(titleId, target)
         }
     }
 
-    /// From the library: the game starts from the slot
     @MainActor
     static func launch(_ app: GameApp, slot: Int, model: LibraryModel) {
-        v3k_savestate_restore_on_launch(path(app.titleId, slot: slot))
-        model.launch(app)
+        model.launch(app, stateSlot: slot)
     }
 
     static func delete(_ titleId: String, slot: Int) {
@@ -228,7 +282,7 @@ struct SaveStateSheet: View {
     }
 
     private func reload() {
-        slots = SaveStates.slots(titleId)
+        slots = SaveStates.slots(titleId).filter { $0.index <= SaveStates.slotCount || (mode == .load && !$0.isEmpty) }
         undo = SaveStates.slot(titleId, 0)
     }
 
@@ -247,8 +301,10 @@ struct SaveStateSheet: View {
             }
         case .load:
             working = true
-            close(nil)
-            SaveStates.loadNow(titleId, slot: slot.index)
+            SaveStates.loadNow(titleId, slot: slot.index) { failure in
+                working = false
+                error = failure
+            }
         }
     }
 
@@ -288,13 +344,16 @@ struct SaveStateRow: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(slot.index == 0 ? L("Undo load") : String(format: L("Slot %lld"), slot.index))
+                Text(SaveStates.label(slot.index))
                     .font(VitaFont.font(17, bold: true))
                     .foregroundStyle(.white)
                 if let info = slot.info {
                     Text(SaveStates.dateText(info.savedAt))
                         .font(VitaFont.font(14))
                         .foregroundStyle(.white.opacity(0.85))
+                    Text("\(info.titleId) · v\(info.appVersion) · \(info.build)")
+                        .font(VitaFont.font(11))
+                        .foregroundStyle(.white.opacity(0.7))
                     Text(ByteCountFormatter.string(fromByteCount: Int64(info.size), countStyle: .file))
                         .font(VitaFont.font(12))
                         .foregroundStyle(.white.opacity(0.6))
@@ -393,6 +452,8 @@ struct SaveStatesSection: View {
                     Image(systemName: "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(slot.info?.titleId != app.titleId || slot.info?.appVersion != app.version)
+                .accessibilityLabel(L("Load state"))
                 Button(role: .destructive) { deleting = slot } label: {
                     Image(systemName: "trash")
                 }

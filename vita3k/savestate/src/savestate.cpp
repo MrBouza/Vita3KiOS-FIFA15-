@@ -116,8 +116,16 @@ Result fail(const std::string &error) {
 
 struct File {
     FILE *f = nullptr;
+#ifdef HINOKI_STATE_ZSTD
     std::vector<uint8_t> compression_buffer;
+    ZSTD_CCtx *encoder = nullptr;
+    ZSTD_DCtx *decoder = nullptr;
+#endif
     ~File() {
+#ifdef HINOKI_STATE_ZSTD
+        ZSTD_freeCCtx(encoder);
+        ZSTD_freeDCtx(decoder);
+#endif
         if (f)
             std::fclose(f);
     }
@@ -130,11 +138,13 @@ bool write_chunk(File &file, uint32_t kind, const uint8_t *data, size_t size) {
     size_t stored_size = size;
     uint8_t compressed = 0;
 #ifdef HINOKI_STATE_ZSTD
-    if (size > 0) {
+    if (size > 0 && !file.encoder)
+        file.encoder = ZSTD_createCCtx();
+    if (size > 0 && file.encoder) {
         auto &packed = file.compression_buffer;
         packed.resize(ZSTD_compressBound(size));
         const int level = kind == CHUNK_MEMORY ? -2 : 1;
-        const size_t result = ZSTD_compress(packed.data(), packed.size(), data, size, level);
+        const size_t result = ZSTD_compressCCtx(file.encoder, packed.data(), packed.size(), data, size, level);
         if (!ZSTD_isError(result) && result < size) {
             stored = packed.data();
             stored_size = result;
@@ -172,12 +182,19 @@ bool read_chunk(File &file, uint32_t &kind, std::vector<uint8_t> &out, std::stri
         return true;
     }
 #ifdef HINOKI_STATE_ZSTD
-    std::vector<uint8_t> packed(stored_size);
+    if (!file.decoder)
+        file.decoder = ZSTD_createDCtx();
+    if (!file.decoder) {
+        error = "there is not enough memory to open the state";
+        return false;
+    }
+    auto &packed = file.compression_buffer;
+    packed.resize(stored_size);
     if (!file.read(packed.data(), stored_size)) {
         error = "the state file is cut short";
         return false;
     }
-    const size_t result = ZSTD_decompress(out.data(), out.size(), packed.data(), packed.size());
+    const size_t result = ZSTD_decompressDCtx(file.decoder, out.data(), out.size(), packed.data(), packed.size());
     if (ZSTD_isError(result) || result != raw_size) {
         error = "the state file is damaged";
         return false;

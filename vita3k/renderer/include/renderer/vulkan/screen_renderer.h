@@ -61,6 +61,8 @@ public:
     std::chrono::steady_clock::time_point screen_busy_until{};
     // With present wait (VKState::support_present_wait): the id of the last frame handed to the screen,
     // counted from 1 for each swapchain
+    std::chrono::steady_clock::time_point last_present_time{};
+    double average_present_gap_us = 0;
     uint64_t last_present_id = 0;
     uint64_t next_present_id = 1;
     VkSwapchainKHR present_id_swapchain = VK_NULL_HANDLE;

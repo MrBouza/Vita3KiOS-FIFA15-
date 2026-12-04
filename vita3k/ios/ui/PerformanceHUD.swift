@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vita3K team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import SwiftUI
 import UIKit
 
 /// What the in-game performance overlay shows, and where (Settings › Performance overlay)
@@ -62,7 +63,10 @@ final class PerformanceHUDView: UIView {
     // frame generation: in-between frames counted at the last update
     private var presentedCount = v3k_presented_frame_count()
     private var generatedCount = v3k_frame_generation_count()
-    private var generatedAt = Date()
+    private var generatedAt = ProcessInfo.processInfo.systemUptime
+    private var unevenCount = v3k_uneven_frame_count()
+    private let history = GameHitchHistory()
+    private var recordAfter = 0.0
     let corner = HUDSettings.position
 
     override init(frame: CGRect) {
@@ -90,10 +94,9 @@ final class PerformanceHUDView: UIView {
         timer?.invalidate()
         timer = nil
         isHidden = !active
-        guard active else { return }
         UIDevice.current.isBatteryMonitoringEnabled = HUDSettings.isOn("battery")
         update()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: active ? 0.5 : 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.update() }
         }
     }
@@ -112,16 +115,35 @@ final class PerformanceHUDView: UIView {
         label.frame = bounds.insetBy(dx: 7, dy: 5)
     }
 
-    private func update() {
-        var sample = PerfSample()
-        if let pointer = v3k_perf_json() {
-            let json = String(cString: pointer)
-            v3k_free_string(pointer)
-            if let data = json.data(using: .utf8), let decoded = try? JSONDecoder().decode(PerfSample.self, from: data) {
-                sample = decoded
-            }
-        }
+    func hitchReport(title: String, id: String, close: @escaping () -> Void) -> UIViewController {
+        let settings = takeString(v3k_game_settings_json(id)) ?? "{}"
+        return history.controller(title: title, id: id, settings: settings, close: close)
+    }
 
+    private func update() {
+        guard let json = takeString(v3k_perf_json()),
+              let data = json.data(using: .utf8),
+              let sample = try? JSONDecoder().decode(PerfSample.self, from: data) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let seconds = max(now - generatedAt, 0.001)
+        let count = v3k_frame_generation_count()
+        let presented = v3k_presented_frame_count()
+        let uneven = v3k_uneven_frame_count()
+        let outputFPS = Int((Double(presented >= presentedCount ? presented - presentedCount : 0) / seconds).rounded())
+        let generatedFPS = Int((Double(count >= generatedCount ? count - generatedCount : 0) / seconds).rounded())
+        let irregular = uneven >= unevenCount ? uneven - unevenCount : 0
+        let peak = Double(v3k_take_longest_frame_gap_us()) / 1000
+        presentedCount = presented
+        generatedCount = count
+        unevenCount = uneven
+        generatedAt = now
+
+        if sample.fps > 0 && now >= recordAfter {
+            history.add(json)
+            history.add("Output \(outputFPS) FPS, generated \(generatedFPS) FPS, uneven \(irregular), peak present gap \(peak.formatted()) ms")
+            recordAfter = now + 0.9
+        }
+        guard active else { return }
         let text = NSMutableAttributedString()
         func line(_ string: String, color: UIColor = .white) {
             if text.length > 0 { text.append(NSAttributedString(string: "\n")) }
@@ -129,27 +151,13 @@ final class PerformanceHUDView: UIView {
         }
         if HUDSettings.isOn("fps") {
             let color: UIColor = sample.fps >= 28 ? .white : sample.fps >= 20 ? .systemYellow : .systemOrange
-            line("\(sample.fps) FPS", color: color)
-            // frame generation adds frames the game didn't draw: shown apart, so the game's own rate stays honest
-            let count = v3k_frame_generation_count()
-            let presented = v3k_presented_frame_count()
-            let now = Date()
-            let seconds = now.timeIntervalSince(generatedAt)
-            if v3k_frame_generation_enabled(), count >= generatedCount,
-               presented >= presentedCount, seconds > 0 {
-                let perSecond = Int((Double(count - generatedCount) / seconds).rounded())
-                // Always a line while it's on, so the overlay keeps its size: "waiting" when the game's
-                // pace isn't one it makes frames for (a menu at 60, a loading screen)
-                if perSecond > 0 {
-                    let outputFPS = Int((Double(presented - presentedCount) / seconds).rounded())
-                    line("\(outputFPS) output FPS (+\(perSecond))", color: .systemTeal)
-                } else {
-                    line(L("Frame generation: waiting"), color: UIColor.systemTeal.withAlphaComponent(0.55))
-                }
+            line("\(sample.fps) game FPS", color: color)
+            if outputFPS > 0 || v3k_frame_generation_enabled() {
+                line("\(outputFPS) presented · \(generatedFPS) generated", color: .systemTeal)
             }
-            presentedCount = presented
-            generatedCount = count
-            generatedAt = now
+        }
+        if HUDSettings.isOn("frametime"), outputFPS > 0 {
+            line(String(format: "%.1f ms peak · %llu uneven", peak, irregular), color: irregular == 0 ? .white : .systemYellow)
         }
         if HUDSettings.isOn("frametime") { line("\(sample.frameMs) ms / frame") }
         if HUDSettings.isOn("minmax") { line("\(sample.minFps) / \(sample.avgFps) / \(sample.maxFps)") }
@@ -211,6 +219,61 @@ final class PerformanceHUDView: UIView {
             controls.hudContentChanged()
         } else {
             superview?.setNeedsLayout()
+        }
+    }
+}
+
+
+/// A short rolling buffer kept in memory. Sharing always starts from a preview.
+@MainActor
+final class GameHitchHistory {
+    private var entries: [String] = []
+    private let start = ProcessInfo.processInfo.systemUptime
+
+    func add(_ sample: String) {
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        entries.append(String(format: "+%.1fs  %@", elapsed, sample))
+        if entries.count > 60 { entries.removeFirst() }
+    }
+
+    func controller(title: String, id: String, settings: String, close: @escaping () -> Void) -> UIViewController {
+        let device = takeString(v3k_perf_device_json()) ?? "{}"
+        let report = ([
+            "Hinoki hitch report · \(SaveStates.build)",
+            "\(title) (\(id))",
+            "iOS \(UIDevice.current.systemVersion) · thermal \(ProcessInfo.processInfo.thermalState.rawValue)",
+            "Memory \(device)",
+            "Settings \(settings)",
+        ] + entries).joined(separator: "\n")
+        let host = UIHostingController(rootView: HitchReportPreview(report: report, done: {}))
+        host.rootView = HitchReportPreview(report: report) { [weak host] in
+            host?.dismiss(animated: true, completion: close)
+        }
+        host.modalPresentationStyle = .overFullScreen
+        return host
+    }
+}
+
+private struct HitchReportPreview: View {
+    let report: String
+    let done: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(report)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            }
+            .background(.background)
+            .navigationTitle("Hitch report")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done", action: done) }
+                ToolbarItem(placement: .primaryAction) { ShareLink(item: report) }
+            }
         }
     }
 }
