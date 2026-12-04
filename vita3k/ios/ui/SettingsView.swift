@@ -1232,7 +1232,7 @@ struct AboutSection: View {
             } label: {
                 Label("Report on GitHub", systemImage: "arrow.up.forward.app")
             }
-            Link(destination: URL(string: "https://discord.gg/pZyQDPHKF")!) {
+            Link(destination: URL(string: "https://discord.gg/qSRVgWz4q")!) {
                 Label("Join the Discord", systemImage: "bubble.left.and.bubble.right")
             }
             Text("Report a problem bundles the logs, the last crash report, your device and settings into one file to post on the Discord. Report on GitHub opens an issue with your device and the end of the log filled in, and saves that file in Files › Hinoki › Reports to attach. Say which game and what went wrong.")
