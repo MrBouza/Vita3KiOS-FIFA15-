@@ -653,8 +653,8 @@ edit(TS, """                                   std::size_t num_out) {
         return 0;
     }
     const double time_delta = static_cast<double>(num_out) / native_sample_rate; // seconds""")
-edit(TS, """    stretch_ratio = std::max(stretch_ratio, 0.05);
-    sound_touch->setTempo(stretch_ratio);""", """    stretch_ratio = std::max(stretch_ratio, 0.05);
+edit(TS, """                             hinoki_limit <= 0 ? 4.0 : std::max(1.02, hinoki_limit / 100.0));
+    sound_touch->setTempo(stretch_ratio);""", """                             hinoki_limit <= 0 ? 4.0 : std::max(1.02, hinoki_limit / 100.0));
     if (!std::isfinite(stretch_ratio)) { // HINOKI: SoundTouch loops forever on a NaN tempo
         stretch_ratio = 1.0;
     }
