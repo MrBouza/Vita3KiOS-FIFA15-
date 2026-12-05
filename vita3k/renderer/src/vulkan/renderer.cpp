@@ -1353,15 +1353,13 @@ void VKState::cleanup() {
 }
 
 void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState &mem) {
-    // a frame the game just finished (not a redraw of the last one): frame generation may use it
-    const bool new_game_frame = should_display;
-    // we are displaying this frame, wait for a new one
-    should_display = false;
-
     DisplayFrameInfo frame;
+    std::chrono::steady_clock::time_point source_time{};
     {
         std::lock_guard<std::mutex> guard(display.display_info_mutex);
         frame = display.next_rendered_frame;
+        if (should_display.exchange(false, std::memory_order_relaxed))
+            source_time = display.frame_ready_at;
     }
 
 #if defined(VITA3K_PLATFORM_IOS)
@@ -1493,7 +1491,9 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
 #if defined(VITA3K_PLATFORM_IOS)
         cooling = phone_runs_hot();
 #endif
-        screen_renderer.frame_gen_allowed = new_game_frame && (continuous || (!has_overlays && !cooling));
+        screen_renderer.frame_gen_source_time = continuous || (!has_overlays && !cooling)
+            ? source_time
+            : std::chrono::steady_clock::time_point{};
         screen_renderer.render(surface_handle, layout, viewport, overlay);
     } else if (overlay) {
         overlay(true);

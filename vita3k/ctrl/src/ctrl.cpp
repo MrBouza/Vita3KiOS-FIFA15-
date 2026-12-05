@@ -364,18 +364,18 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
         if (port == 1) {
             apply_keyboard(&buttons, axes.data(), is_v2, emuenv);
         }
+#if defined(VITA3K_PLATFORM_IOS)
+        const auto is_touch = [](const Controller &c) { return c.name && std::string_view(c.name) == "Vita3K Touch Controls"; };
+        int touch_port = -1;
+        for (const auto &[_, controller] : state.controllers) {
+            if (is_touch(controller)) {
+                touch_port = controller.port;
+                break;
+            }
+        }
+#endif
         for (const auto &[_, controller] : state.controllers) {
 #if defined(VITA3K_PLATFORM_IOS)
-            // The on-screen controls are always player 1. They're a gamepad to SDL, so with a
-            // real controller connected first they used to land on port 2 in PS TV mode, where
-            // the game never reads them: the touch controls stopped working entirely.
-            // Real controllers keep their order after it, so one controller plus the touch
-            // controls is still player 1 rather than player 2.
-            const auto is_touch = [](const Controller &c) { return c.name && std::string_view(c.name) == "Vita3K Touch Controls"; };
-            int touch_port = -1;
-            for (const auto &[__, other] : state.controllers)
-                if (is_touch(other))
-                    touch_port = other.port;
             const bool touch = is_touch(controller);
             const int real_port = controller.port - ((touch_port >= 0 && controller.port > touch_port) ? 1 : 0);
             if (touch ? port == 1 : real_port + 1 == port) {
@@ -398,6 +398,10 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
 }
 
 int ctrl_get(const SceUID thread_id, EmuEnvState &emuenv, int port, SceCtrlData2 *pData, SceUInt32 count, bool negative, bool is_peek, bool is_v2, bool from_ext) {
+    if (!pData || port < 0 || port > SCE_CTRL_MAX_WIRELESS_NUM)
+        return RET_ERROR(SCE_CTRL_ERROR_INVALID_ARG);
+    if (count == 0)
+        return 0;
     if (port > 1 && !emuenv.cfg.current_config.pstv_mode) {
         const char *export_name = "sceCtrl*Buffer*";
         return RET_ERROR(SCE_CTRL_ERROR_NO_DEVICE);
@@ -428,6 +432,13 @@ int ctrl_get(const SceUID thread_id, EmuEnvState &emuenv, int port, SceCtrlData2
     pData->timeStamp = timestamp;
     retrieve_ctrl_data(emuenv, port, is_v2, negative, from_ext, pData->buttons, pData->lx, pData->ly, pData->rx, pData->ry);
 
+#if defined(VITA3K_PLATFORM_IOS)
+    if (port <= 1 && state.show_inputs.load(std::memory_order_relaxed)) {
+        const uint32_t buttons = negative ? ~pData->buttons : pData->buttons;
+        const uint64_t axes = uint32_t(pData->lx) | uint32_t(pData->ly) << 8 | uint32_t(pData->rx) << 16 | uint32_t(pData->ry) << 24;
+        state.shown_inputs.store((axes << 32) | buttons, std::memory_order_relaxed);
+    }
+#endif
     for (int i = 1; i < nb_returned_data; i++) {
         memcpy(&pData[i], &pData[0], sizeof(SceCtrlData2));
 

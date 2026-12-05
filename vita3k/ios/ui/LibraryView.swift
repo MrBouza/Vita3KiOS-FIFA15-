@@ -171,6 +171,11 @@ struct LibraryView: View {
                                         .contextMenu {
                                             resumeActions(app, checkpoints: SaveStates.checkpoints(for: app))
                                             Button { requestLaunch(app) } label: { Label("Play", systemImage: "play.fill") }
+                                            if !app.is3DS {
+                                                Button { requestLaunch(app, skipMods: true) } label: {
+                                                    Label("Play with file mods disabled", systemImage: "puzzlepiece.extension")
+                                                }
+                                            }
                                             Button { toggleFavorite(app) } label: {
                                                 if favorites.contains(app.titleId) {
                                                     Label("Remove from favorites", systemImage: "star.slash")
@@ -351,15 +356,15 @@ struct LibraryView: View {
         }
     }
 
-    private func requestLaunch(_ app: GameApp, stateSlot: Int? = nil) {
+    private func requestLaunch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false) {
         model.reload()
         if model.jitEnabled {
-            model.launch(app, stateSlot: stateSlot)
+            model.launch(app, stateSlot: stateSlot, skipMods: skipMods)
         } else if model.jitCanRequest {
             model.setUpJIT { ready in
                 if ready || app.is3DS {
                     // 3DS without JIT: Azahar's interpreter (slow, but it plays)
-                    model.launch(app, stateSlot: stateSlot)
+                    model.launch(app, stateSlot: stateSlot, skipMods: skipMods)
                 } else {
                     pendingLaunch = app
                 }

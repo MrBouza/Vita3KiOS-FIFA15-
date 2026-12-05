@@ -62,6 +62,49 @@ enum FrameGeneration {
     }
 }
 
+enum GamePerformanceProfile: String, CaseIterable, Identifiable {
+    case custom, smooth, sharp, battery
+    var id: String { rawValue }
+    var title: String { L(rawValue.capitalized) }
+
+    static func key(_ app: GameApp) -> String {
+        "hinoki.performance.\(app.is3DS ? "3ds" : "vita").\(app.titleId)"
+    }
+
+    static func current(for app: GameApp) -> Self {
+        Self(rawValue: UserDefaults.standard.string(forKey: key(app)) ?? "") ?? .custom
+    }
+}
+
+struct GamePerformanceProfilePicker: View {
+    let app: GameApp
+    @State private var profile: GamePerformanceProfile
+
+    init(app: GameApp) {
+        self.app = app
+        _profile = State(initialValue: GamePerformanceProfile.current(for: app))
+    }
+
+    var body: some View {
+        Section {
+            Picker("Performance profile", selection: $profile) {
+                ForEach(GamePerformanceProfile.allCases) { item in
+                    Text(item.title).tag(item)
+                }
+            }
+            .onValueChange(of: profile) { _, value in
+                UserDefaults.standard.set(value.rawValue, forKey: GamePerformanceProfile.key(app))
+            }
+        } footer: {
+            if app.is3DS {
+                Text("Smooth and Battery use native resolution. Sharp uses 2× resolution. Compare runs in the same scene using Hitch report. Profiles apply on the next launch.")
+            } else {
+                Text("Smooth uses native resolution and continuous frame generation. Sharp uses 2× resolution. Battery uses native resolution and turns frame generation off. Compare runs in the same scene using Hitch report.")
+            }
+        }
+    }
+}
+
 struct GamePatch: Codable, Identifiable {
     let key: String
     let name: String
@@ -100,6 +143,7 @@ struct ModInfo: Codable {
     var files = 0
     var bytes: Double = 0
     var enabled = true
+    var hasBackup = false
 }
 
 /// What the shared zip picker is choosing a file for
@@ -181,6 +225,7 @@ struct GameSettingsView: View {
                 if app.category != "3ds" && SaveStates.hasAny(app.titleId) {
                     SaveStatesSection(app: app)
                 }
+                GamePerformanceProfilePicker(app: app)
                 settingsSection
                 contentSection
                 patchesSection
@@ -643,7 +688,15 @@ struct GameSettingsView: View {
             } label: {
                 Label("Install mod (zip or folder)", systemImage: "puzzlepiece.extension")
             }
-            if mod.files > 0 {
+            if mod.hasBackup {
+                Button {
+                    if !v3k_rollback_mods(app.titleId) { message = L("The previous mod setup couldn't be restored.") }
+                    load()
+                } label: {
+                    Label("Restore previous mod setup", systemImage: "arrow.uturn.backward")
+                }
+            }
+            if mod.files > 0 || mod.hasBackup {
                 Button(role: .destructive) { confirmDeleteMods = true } label: {
                     Label("Delete mods", systemImage: "trash")
                 }

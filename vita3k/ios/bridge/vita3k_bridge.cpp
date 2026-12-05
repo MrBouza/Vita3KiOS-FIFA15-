@@ -74,6 +74,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <stdio.h>
 #include <string>
 #include <thread>
 #include <vector>
@@ -2175,6 +2176,16 @@ fs::path mod_folder(EmuEnvState &emuenv, const std::string &title_id, bool enabl
     return emuenv.vita_fs_path / "ux0" / (enabled ? "rePatch" : "rePatch-disabled") / title_id;
 }
 
+std::mutex mod_install_mutex;
+
+fs::path mod_backup(EmuEnvState &emuenv, const std::string &id) {
+    return emuenv.vita_fs_path / "ux0" / "rePatch-backup" / id;
+}
+
+bool swap_mod_folders(const fs::path &first, const fs::path &second) {
+    return renamex_np(first.c_str(), second.c_str(), RENAME_SWAP) == 0;
+}
+
 } // namespace
 
 char *v3k_mod_info_json(const char *title_id) {
@@ -2191,8 +2202,9 @@ char *v3k_mod_info_json(const char *title_id) {
         for (auto it = fs::recursive_directory_iterator(folder, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
             files += it->is_regular_file(ec) ? 1 : 0;
     }
-    return dup_string(fmt::format(R"({{"path":{},"files":{},"bytes":{},"enabled":{}}})",
-        json_quote(on.string()), files, folder_size(folder), disabled ? "false" : "true"));
+    return dup_string(fmt::format(R"({{"path":{},"files":{},"bytes":{},"enabled":{},"hasBackup":{}}})",
+        json_quote(on.string()), files, folder_size(folder), disabled ? "false" : "true",
+        fs::is_directory(mod_backup(*emuenv, title_id), ec) ? "true" : "false"));
 }
 
 bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) {
@@ -2227,69 +2239,125 @@ bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) 
     if (!is_folder && !mz_zip_reader_init_file(&zip, zip_path, 0))
         return result(false, "That file is not a zip archive or a folder.");
 
-    const std::string id = title_id;
-    const fs::path target = mod_folder(*emuenv, id, true);
-    std::error_code ec;
-    // A disabled mod folder comes back on, so the new files join it
-    if (fs::exists(mod_folder(*emuenv, id, false), ec) && !fs::exists(target, ec)) {
-        fs::create_directories(target.parent_path(), ec);
-        fs::rename(mod_folder(*emuenv, id, false), target, ec);
+    const std::lock_guard lock(mod_install_mutex);
+    const auto app = app_for(title_id);
+    if (!app || (emuenv->io.title_id == title_id && emuenv->renderer)) {
+        if (!is_folder)
+            mz_zip_reader_end(&zip);
+        return result(false, "Close this game before changing its mods.");
     }
-    fs::create_directories(target, ec);
 
-    // Mods come as rePatch/<ID>/..., <ID>/..., or just the game's files: strip the wrappers
-    const auto relative_name = [&](std::string name) {
+    const std::string id = title_id;
+    std::error_code ec;
+    const fs::path enabled = mod_folder(*emuenv, id, true);
+    const fs::path disabled = mod_folder(*emuenv, id, false);
+    const fs::path live = !fs::exists(enabled, ec) && fs::exists(disabled, ec) ? disabled : enabled;
+    const fs::path backup = mod_backup(*emuenv, id);
+    const fs::path stage = backup.parent_path() / fmt::format(".{}-{}", id, std::chrono::steady_clock::now().time_since_epoch().count());
+    fs::create_directories(stage.parent_path(), ec);
+    fs::create_directories(stage, ec);
+    bool ok = !ec;
+    const bool had_live = fs::is_directory(live, ec);
+    if (ok && had_live) {
+        fs::copy(live, stage, fs::copy_options::recursive | fs::copy_options::skip_symlinks, ec);
+        ok = !ec;
+    }
+
+    const auto relative_name = [&](std::string name) -> fs::path {
+        std::replace(name.begin(), name.end(), '\\', '/');
+        const auto path = fs_utils::utf8_to_path(name);
+        if (path.is_absolute() || std::ranges::any_of(path, [](const auto &part) { return part == ".."; }))
+            return {};
         for (const std::string &prefix : { std::string("ux0/"), std::string("rePatch/"), std::string("repatch/"), id + "/" }) {
-            const auto at = name.find(prefix);
-            if (at != std::string::npos && (at == 0 || name[at - 1] == '/'))
-                name = name.substr(at + prefix.size());
+            if (name.starts_with(prefix))
+                name.erase(0, prefix.size());
         }
-        return name;
+        if (name.starts_with("__MACOSX/") || fs::path(name).filename() == ".DS_Store")
+            return {};
+        const auto entry = fs_utils::utf8_to_path(name).lexically_normal();
+        return entry.is_absolute() || entry == "." ? fs::path{} : entry;
     };
 
     int written = 0;
-    bool ok = true;
+    int overwritten = 0;
+    const auto prepare = [&](const fs::path &entry) {
+        const fs::path out = stage / entry;
+        fs::create_directories(out.parent_path(), ec);
+        if (!ec && fs::is_regular_file(out, ec))
+            ++overwritten;
+        return out;
+    };
     if (is_folder) {
-        // A folder picked as it is: the same wrappers are stripped from each file's path inside it
         const fs::path source = fs_utils::utf8_to_path(zip_path);
-        for (auto it = fs::recursive_directory_iterator(source, ec); ok && !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            if (!it->is_regular_file(ec))
+        std::error_code scan;
+        for (auto it = fs::recursive_directory_iterator(source, scan); ok && !scan && it != fs::recursive_directory_iterator(); it.increment(scan)) {
+            if (it->is_symlink(scan) || !it->is_regular_file(scan))
                 continue;
-            std::string name = fs_utils::path_to_utf8(fs::relative(it->path(), source, ec));
-            std::replace(name.begin(), name.end(), '\\', '/');
-            const std::string entry = relative_name(name);
-            const std::string file_name = fs_utils::path_to_utf8(it->path().filename());
-            if (entry.empty() || entry.find("..") != std::string::npos || entry.starts_with("__MACOSX") || file_name == ".DS_Store")
+            const auto entry = relative_name(fs_utils::path_to_utf8(it->path().lexically_relative(source)));
+            if (entry.empty())
                 continue;
-            const fs::path out = target / fs_utils::utf8_to_path(entry);
-            fs::create_directories(out.parent_path(), ec);
-            ok = fs::copy_file(it->path(), out, fs::copy_options::overwrite_existing, ec) && !ec;
+            const auto out = prepare(entry);
+            ec.clear();
+            ok = fs::copy_file(it->path(), out, fs::copy_options::overwrite_existing, ec);
             written += ok ? 1 : 0;
         }
-        LOG_INFO("Installed a mod for {} from a folder: {} files", id, written);
-        if (!ok || written == 0)
-            return result(false, written == 0 ? "That folder has no files." : "Some files of the mod could not be copied.");
-        return result(true, fmt::format("Mod installed ({} files). It applies the next time the game starts.", written));
+        ok = ok && !scan;
+    } else {
+        const mz_uint count = mz_zip_reader_get_num_files(&zip);
+        for (mz_uint i = 0; ok && i < count; ++i) {
+            if (mz_zip_reader_is_file_a_directory(&zip, i))
+                continue;
+            char name[1024];
+            const auto length = mz_zip_reader_get_filename(&zip, i, name, sizeof(name));
+            if (length == 0 || length > sizeof(name)) {
+                ok = false;
+                break;
+            }
+            const auto entry = relative_name(name);
+            if (entry.empty())
+                continue;
+            const auto out = prepare(entry);
+            ok = mz_zip_reader_extract_to_file(&zip, i, out.string().c_str(), 0);
+            written += ok ? 1 : 0;
+        }
+        mz_zip_reader_end(&zip);
     }
-    const mz_uint count = mz_zip_reader_get_num_files(&zip);
-    for (mz_uint i = 0; ok && i < count; i++) {
-        if (mz_zip_reader_is_file_a_directory(&zip, i))
-            continue;
-        char name[1024];
-        mz_zip_reader_get_filename(&zip, i, name, sizeof(name));
-        const std::string entry = relative_name(name);
-        if (entry.empty() || entry.find("..") != std::string::npos || entry.starts_with("__MACOSX"))
-            continue;
-        const fs::path out = target / entry;
-        fs::create_directories(out.parent_path(), ec);
-        ok = mz_zip_reader_extract_to_file(&zip, i, out.string().c_str(), 0);
-        written += ok ? 1 : 0;
+
+    if (!ok || written == 0) {
+        fs::remove_all(stage, ec);
+        return result(false, ok ? "This mod has no files." : "The mod couldn't be installed.");
     }
-    mz_zip_reader_end(&zip);
-    LOG_INFO("Installed a mod for {}: {} files", id, written);
-    if (!ok)
-        return result(false, "Some files of the mod could not be extracted.");
-    return result(true, fmt::format("Mod installed ({} files). It applies the next time the game starts.", written));
+    ec.clear();
+    fs::create_directories(live, ec); // an empty folder is the rollback point for a first install
+    if (ec || !swap_mod_folders(live, stage)) {
+        fs::remove_all(stage, ec);
+        return result(false, "The mod couldn't replace the installed files.");
+    }
+    fs::rename(stage, backup, ec);
+    if (ec) {
+        if (!swap_mod_folders(stage, backup)) {
+            const bool restored = swap_mod_folders(live, stage);
+            if (restored)
+                fs::remove_all(stage, ec);
+            return result(false, "The previous mod setup couldn't be backed up.");
+        }
+        fs::remove_all(stage, ec);
+    }
+    LOG_INFO("Installed a mod for {}: {} files ({} replaced)", id, written, overwritten);
+    return result(true, fmt::format("Mod installed ({} files, {} replaced). It applies the next time the game starts.", written, overwritten));
+}
+
+bool v3k_rollback_mods(const char *title_id) {
+    auto *emuenv = ios::get_emuenv();
+    if (!emuenv || !title_id || !app_for(title_id) || (emuenv->io.title_id == title_id && emuenv->renderer))
+        return false;
+    const std::lock_guard lock(mod_install_mutex);
+    std::error_code ec;
+    const fs::path enabled = mod_folder(*emuenv, title_id, true);
+    const fs::path disabled = mod_folder(*emuenv, title_id, false);
+    const fs::path live = !fs::exists(enabled, ec) && fs::exists(disabled, ec) ? disabled : enabled;
+    return fs::is_directory(live, ec) && fs::is_directory(mod_backup(*emuenv, title_id), ec)
+        && swap_mod_folders(live, mod_backup(*emuenv, title_id));
 }
 
 // A cheat or patch file the player brings: copied next to the downloaded ones, named so the game's
@@ -2337,6 +2405,7 @@ bool v3k_import_patch_file(const char *title_id, const char *path, char **messag
 }
 
 bool v3k_set_mods_enabled(const char *title_id, bool enabled) {
+    const std::lock_guard lock(mod_install_mutex);
     auto *emuenv = ios::get_emuenv();
     if (!emuenv || !title_id)
         return false;
@@ -2352,12 +2421,14 @@ bool v3k_set_mods_enabled(const char *title_id, bool enabled) {
 }
 
 bool v3k_delete_mods(const char *title_id) {
+    const std::lock_guard lock(mod_install_mutex);
     auto *emuenv = ios::get_emuenv();
     if (!emuenv || !title_id)
         return false;
     std::error_code ec;
     fs::remove_all(mod_folder(*emuenv, title_id, true), ec);
     fs::remove_all(mod_folder(*emuenv, title_id, false), ec);
+    fs::remove_all(mod_backup(*emuenv, title_id), ec);
     return !ec;
 }
 
@@ -2403,6 +2474,25 @@ uint64_t v3k_uneven_frame_count(void) {
 
 uint64_t v3k_take_longest_frame_gap_us(void) {
     return presentation::counters().longest_gap_us.exchange(0, std::memory_order_relaxed);
+}
+
+void v3k_set_input_overlay(bool enabled) {
+    if (auto *env = ios::get_emuenv()) {
+        env->ctrl.shown_inputs.store(0, std::memory_order_relaxed);
+        env->touch.shown_touch.store(0, std::memory_order_relaxed);
+        env->ctrl.show_inputs.store(enabled, std::memory_order_relaxed);
+        env->touch.show_touch.store(enabled, std::memory_order_relaxed);
+    }
+}
+
+uint64_t v3k_input_overlay_pad(void) {
+    const auto *env = ios::get_emuenv();
+    return env ? env->ctrl.shown_inputs.load(std::memory_order_relaxed) : 0;
+}
+
+uint32_t v3k_input_overlay_touch(void) {
+    const auto *env = ios::get_emuenv();
+    return env ? env->touch.shown_touch.load(std::memory_order_relaxed) : 0;
 }
 
 char *v3k_perf_device_json(void) {

@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <ctime>
 #include <mutex>
 #include <vector>
@@ -677,6 +678,13 @@ bool set_app_info(EmuEnvState &emuenv, const std::string &app_path) {
 
     emuenv.io.app_path = it->path;
     emuenv.io.title_id = it->title_id;
+#if defined(VITA3K_PLATFORM_IOS)
+    // Imports are applied on the next boot. Avoid probing the filesystem on every app0 open.
+    const char *clean_boot = std::getenv("V3K_VITA_SKIP_MODS");
+    std::error_code mod_error;
+    emuenv.io.mod_files_enabled = !(clean_boot && clean_boot[0] == '1')
+        && fs::is_directory(emuenv.vita_fs_path / "ux0" / "rePatch" / it->title_id, mod_error);
+#endif
     emuenv.io.addcont = it->addcont;
     emuenv.io.content_id = it->content_id;
     emuenv.io.savedata = it->savedata;

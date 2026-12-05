@@ -95,7 +95,8 @@ public:
     // Frame generation (frame_generation.h), made when first turned on
     std::unique_ptr<FrameGenerator> frame_gen;
     // set by render_frame for a new game frame without overlays: render() may show an in-between frame first
-    bool frame_gen_allowed = false;
+    std::chrono::steady_clock::time_point frame_gen_source_time{};
+    std::chrono::steady_clock::time_point last_frame_gen_source_time{};
     bool game_vsync = true;
     // a timeline semaphore value the frame's last submit also waits for (set by a filter that ran work
     // outside Vulkan, MetalFX), for this frame only

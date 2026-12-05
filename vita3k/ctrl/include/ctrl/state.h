@@ -71,6 +71,10 @@ struct CtrlState {
     SceCtrlPadInputMode input_mode_ext = SCE_CTRL_MODE_DIGITAL;
 
     // last vsync the data was read
+#if defined(VITA3K_PLATFORM_IOS)
+    std::atomic<bool> show_inputs{ false };
+    std::atomic<uint64_t> shown_inputs{ 0 };
+#endif
     uint64_t last_vcount[5] = {}; // sceCtrl ports.
 
     VirtualKeyboardState keyboard_state;

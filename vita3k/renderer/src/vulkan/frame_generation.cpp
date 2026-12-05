@@ -348,7 +348,14 @@ std::array<vk::ImageView, 2> FrameGenerator::record(vk::CommandBuffer cmd, vk::I
 
     // the images were last used by commands that may still run
     if (fence_pending) {
-        if (state.device.waitForFences(done, VK_TRUE, 1'000'000'000ULL) != vk::Result::eSuccess) {
+#if defined(VITA3K_PLATFORM_IOS)
+        // The real frame still fits the current refresh when interpolation has run over budget.
+        constexpr uint64_t fence_budget_ns = 2'000'000;
+#else
+        constexpr uint64_t fence_budget_ns = 1'000'000'000;
+#endif
+        if (state.device.waitForFences(done, VK_TRUE, fence_budget_ns) != vk::Result::eSuccess) {
+            history_valid = false;
             LOG_WARN_ONCE("Frame generation: the previous frame's work did not finish, skipping");
             return {};
         }

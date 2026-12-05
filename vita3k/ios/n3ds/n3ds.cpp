@@ -1248,6 +1248,15 @@ bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, flo
             LOG_INFO("3DS: game setting {} = {}", key, value);
         }
     }
+    if (const char *raw_profile = std::getenv("HINOKI_3DS_PROFILE")) {
+        const std::string_view profile(raw_profile);
+        if (profile == "smooth" || profile == "battery")
+            g_core.azh_set_setting("resolution_factor", "1");
+        else if (profile == "sharp")
+            g_core.azh_set_setting("resolution_factor", "2");
+        if (profile == "battery")
+            g_core.azh_set_setting("texture_filter", "0");
+    }
     {
         std::lock_guard lock(g_mutex);
         Fields fields = read_fields(library_dir() / id / "info.txt");

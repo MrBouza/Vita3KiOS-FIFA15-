@@ -563,6 +563,8 @@ final class ControlsOverlayView: UIView {
     private weak var quickMenu: GameQuickMenuView?
     // Settings › Performance overlay (or the game menu, mid-game); stays visible when the controls are hidden
     private let hud = PerformanceHUDView(frame: .zero)
+    private let inputHUD = GameInputHUD(frame: .zero)
+    private var inputTimer: Timer?
 
     override init(frame: CGRect) {
         macroButtons = TouchMacro.load(for: VitaSession.titleId).map { MacroButtonView(macro: $0, tint: ControllerTheme.current.tint) }
@@ -606,6 +608,8 @@ final class ControlsOverlayView: UIView {
         toastLabel.isUserInteractionEnabled = false
         addSubview(toastLabel)
         addSubview(hud)
+        addSubview(inputHUD)
+        setInputHUD(UserDefaults.standard.bool(forKey: "v3k.showInputs"))
         hud.setActive(HUDSettings.enabled)
 
         // Controller theme
@@ -663,6 +667,7 @@ final class ControlsOverlayView: UIView {
     }
 
     deinit {
+        inputTimer?.invalidate()
         shortcutTimer?.invalidate()
     }
 
@@ -671,6 +676,8 @@ final class ControlsOverlayView: UIView {
         releaseAll()
         shortcutTimer?.invalidate()
         shortcutTimer = nil
+        inputTimer?.invalidate()
+        inputTimer = nil
     }
 
     /// The running game's PS TV mode (known once it has started): L2, R2, L3 and R3 appear with it
@@ -704,6 +711,19 @@ final class ControlsOverlayView: UIView {
             }
         } else {
             shortcutHeldSince = Date()
+        }
+    }
+
+    private func setInputHUD(_ enabled: Bool) {
+        inputHUD.active = enabled
+        v3k_set_input_overlay(enabled)
+        inputTimer?.invalidate()
+        inputTimer = nil
+        if enabled {
+            inputHUD.place(in: self)
+            inputTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.inputHUD.updateVita() }
+            }
         }
     }
 
@@ -874,6 +894,12 @@ final class ControlsOverlayView: UIView {
             },
             .init(symbol: "square.and.arrow.down.on.square.fill", title: L("Save state")) { [weak self] in self?.showSaveStates(.save) },
             .init(symbol: "clock.arrow.circlepath", title: L("Load state")) { [weak self] in self?.showSaveStates(.load) },
+            .init(symbol: "gamecontroller", title: L("Input overlay"), active: inputHUD.active) { [weak self] in
+                guard let self else { return }
+                let enabled = !inputHUD.active
+                UserDefaults.standard.set(enabled, forKey: "v3k.showInputs")
+                setInputHUD(enabled)
+            },
             .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
                 guard let self, let root = window?.rootViewController else { return }
                 v3k_set_game_paused(2, true)
@@ -1170,6 +1196,7 @@ final class ControlsOverlayView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if inputHUD.active { inputHUD.place(in: self) }
         pausedBanner.frame = bounds
         if isPortrait {
             layoutPortrait()

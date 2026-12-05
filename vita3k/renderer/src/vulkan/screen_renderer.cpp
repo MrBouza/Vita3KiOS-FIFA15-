@@ -616,8 +616,9 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
     if (swapchain_image_idx == ~0 && !acquire_swapchain_image())
         return;
 
-    const bool allowed = frame_gen_allowed;
-    frame_gen_allowed = false;
+    const auto source_time = frame_gen_source_time;
+    frame_gen_source_time = {};
+    const bool allowed = source_time > last_frame_gen_source_time;
     const bool continuous = continuous_frame_generation_enabled();
     const bool enabled = frame_generation_enabled().load(std::memory_order_relaxed);
     const auto draw = [&](vk::ImageView view, vk::ImageLayout image_layout, const Viewport &area) {
@@ -635,7 +636,8 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
             const unsigned refresh_hz = presentation::low_latency().load(std::memory_order_relaxed)
                 ? 60
                 : std::clamp(presentation::refresh_hz().load(std::memory_order_relaxed), 60u, 120u);
-            const unsigned count = frame_gen->new_frame(std::chrono::steady_clock::now(), refresh_hz);
+            last_frame_gen_source_time = source_time;
+            const unsigned count = frame_gen->new_frame(source_time, refresh_hz);
             const auto between = frame_gen->record(current_cmd_buffer, image_view, layout, viewport, count);
             const unsigned available = between[1] ? 2 : (between[0] ? 1 : 0);
             const auto spacing = frame_gen->presentation_interval(available + 1, refresh_hz);
@@ -649,9 +651,12 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
                     .texture_height = frame_gen->height(),
                 };
                 draw(between[i], vk::ImageLayout::eGeneral, whole);
+                const auto scheduled = present_not_before;
+                const auto start = std::chrono::steady_clock::now();
                 if (swap_window(false)) {
                     frame_generation_count().fetch_add(1, std::memory_order_relaxed);
-                    present_not_before = std::chrono::steady_clock::now() + spacing;
+                    // Acquisition and submission already spend part of the interval.
+                    present_not_before = std::max(scheduled, start) + spacing;
                 }
                 if (!acquire_swapchain_image()) {
                     present_not_before = {};

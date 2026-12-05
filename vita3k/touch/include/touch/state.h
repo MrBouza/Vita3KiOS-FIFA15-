@@ -5,6 +5,7 @@
 #include <touch/touch.h>
 
 #include <algorithm>
+#include <atomic>
 
 struct TouchState {
     SceTouchSamplingState touch_mode[2] = { SCE_TOUCH_SAMPLING_STATE_STOP, SCE_TOUCH_SAMPLING_STATE_STOP };
@@ -21,6 +22,10 @@ struct TouchState {
     SDL_TouchFingerEvent finger_buffer[8] = {};
     SDL_GamepadTouchpadEvent touchpad_buffer[8] = {};
     uint8_t finger_count = 0;
+#if defined(VITA3K_PLATFORM_IOS)
+    std::atomic<bool> show_touch{ false };
+    std::atomic<uint32_t> shown_touch{ 0 };
+#endif
     uint8_t touchpad_finger_count = 0;
     bool is_touched[2] = { false, false };
     int curr_touch_id[2] = { 0, 0 };

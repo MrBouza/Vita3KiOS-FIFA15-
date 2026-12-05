@@ -196,6 +196,7 @@ void update_prediction(EmuEnvState &emuenv, DisplayFrameInfo &frame) {
 
     if (!display.predicting) {
         display.next_rendered_frame = frame;
+        display.frame_ready_at = std::chrono::steady_clock::now();
         emuenv.renderer->should_display = true;
         emuenv.renderer->command_buffer_queue.wake();
     }
@@ -215,6 +216,7 @@ void update_prediction(EmuEnvState &emuenv, DisplayFrameInfo &frame) {
     if (display.predicting) {
         LOG_TRACE("Mispredicted the next swapchain image");
         display.next_rendered_frame = frame;
+        display.frame_ready_at = std::chrono::steady_clock::now();
         emuenv.renderer->should_display = true;
         emuenv.renderer->command_buffer_queue.wake();
     }
@@ -240,6 +242,7 @@ void DisplayState::deinit() {
         const std::lock_guard<std::mutex> guard(display_info_mutex);
         sce_frame = {};
         next_rendered_frame = {};
+        frame_ready_at = {};
     }
 
     predicted_frames.clear();

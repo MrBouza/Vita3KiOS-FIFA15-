@@ -103,6 +103,7 @@ COMMAND(new_frame) {
         // set the predicted frame as the next one to render
         std::lock_guard<std::mutex> guard(display->display_info_mutex);
         display->next_rendered_frame = *next_frame;
+        display->frame_ready_at = std::chrono::steady_clock::now();
         delete next_frame;
 
         renderer.should_display = true;

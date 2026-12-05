@@ -343,12 +343,10 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
 // rePatch-style mods: a file at ux0:rePatch/<title ID>/<path> replaces app0:<path> when it is read.
 // This is the layout PS Vita mods already use, so they can be dropped in as they are.
 static bool find_mod_file(const IOState &io, VitaIoDevice device, const std::string &translated_path, const fs::path &vita_fs_path, fs::path &out) {
-    if (device != VitaIoDevice::app0 || io.title_id.empty() || translated_path.empty())
+    if (device != VitaIoDevice::app0 || !io.mod_files_enabled || io.title_id.empty() || translated_path.empty())
         return false;
     const fs::path mod_root = vita_fs_path / "ux0" / "rePatch" / io.title_id;
     std::error_code ec;
-    if (!fs::is_directory(mod_root, ec))
-        return false;
     // translated_path is relative to ux0: (app/<title id>/...): keep only the part inside the game
     std::string relative = translated_path;
     const std::string app_prefix = io.device_paths.app0 + "/";

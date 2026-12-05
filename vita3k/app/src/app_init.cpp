@@ -80,6 +80,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 
 #include <chrono>
 
@@ -433,6 +434,17 @@ void set_current_config(EmuEnvState &emuenv, const std::string &app_path) {
 #if defined(VITA3K_PLATFORM_IOS)
     apply_builtin_game_fixes(emuenv, app_path);
     apply_required_game_settings(emuenv, app_path);
+    if (const char *raw_profile = std::getenv("HINOKI_VITA_PROFILE"); raw_profile && !app_path.empty()) {
+        const std::string_view profile(raw_profile);
+        auto &cc = emuenv.cfg.current_config;
+        if (profile == "smooth" || profile == "battery") {
+            cc.resolution_multiplier = 1.0f;
+            if (profile == "battery")
+                cc.screen_filter = "Bilinear";
+        } else if (profile == "sharp") {
+            cc.resolution_multiplier = 2.0f;
+        }
+    }
 #endif
     set_backend_renderer(emuenv, emuenv.cfg.current_config.backend_renderer);
     emuenv.audio.set_global_volume(emuenv.cfg.current_config.audio_volume / 100.f);

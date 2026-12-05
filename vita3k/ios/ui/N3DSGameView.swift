@@ -71,7 +71,10 @@ enum N3DSSettings {
 
     /// The value in effect for the game being played
     static func effective(_ key: String) -> String {
-        gameOverrides[key] ?? value(key)
+        let profile = ProcessInfo.processInfo.environment["HINOKI_3DS_PROFILE"] ?? "custom"
+        if key == "resolution_factor", profile != "custom" { return profile == "sharp" ? "2" : "1" }
+        if key == "texture_filter", profile == "battery" { return "0" }
+        return gameOverrides[key] ?? value(key)
     }
 
     /// What the running session really is: the core starts a New 3DS-only game as a New 3DS even in Old
@@ -201,6 +204,8 @@ enum N3DSSettings {
 @MainActor
 enum N3DSLauncher {
     static func launch(_ app: GameApp, model: LibraryModel) {
+        let profile = GamePerformanceProfile.current(for: app)
+        setenv("HINOKI_3DS_PROFILE", profile.rawValue, 1)
         guard v3k_n3ds_available() else {
             model.lastMessage = takeString(v3k_n3ds_status()) ?? "The 3DS core is not available."
             return
@@ -789,8 +794,12 @@ final class N3DSGameViewController: UIViewController {
     private let loadingLabel = UILabel()
     private let loadingSpinner = UIActivityIndicatorView(style: .large)
     private let fpsLabel = UILabel()
+    private let inputHUD = GameInputHUD(frame: .zero)
     private let hitchHistory = GameHitchHistory()
     private var recordHitchAfter = 0.0
+    private var sentButtons: UInt32?
+    private var sentCircle: CGPoint?
+    private var sentCStick: CGPoint?
 
     private var dpad = N3DSDpad()
     private let facePad = N3DSFacePad()
@@ -874,6 +883,8 @@ final class N3DSGameViewController: UIViewController {
         fpsLabel.textColor = UIColor.white.withAlphaComponent(0.8)
         fpsLabel.isHidden = !UserDefaults.standard.bool(forKey: "v3k.hud.enabled")
         view.addSubview(fpsLabel)
+        view.addSubview(inputHUD)
+        inputHUD.active = UserDefaults.standard.bool(forKey: "n3ds.showInputs")
 
         loadingLabel.text = "Starting \(app.title)…"
         loadingLabel.textColor = .white
@@ -1006,6 +1017,7 @@ final class N3DSGameViewController: UIViewController {
         }
         overlay.frame = bounds
         layoutControls(plan: plan)
+        if inputHUD.active { inputHUD.place(in: view) }
         fpsLabel.frame = CGRect(x: max(safe.left, 8) + 4, y: max(safe.top, 4), width: 160, height: 16)
         loadingLabel.frame = CGRect(x: 20, y: gameView.frame.midY + 30, width: bounds.width - 40, height: 44)
         loadingSpinner.center = CGPoint(x: gameView.frame.midX, y: gameView.frame.midY - 10)
@@ -1907,6 +1919,9 @@ final class N3DSGameViewController: UIViewController {
     private var controlsHidden = false
 
     private func releaseTouchControls() {
+        sentButtons = nil
+        sentCircle = nil
+        sentCStick = nil
         buttons.forEach { $0.releaseIfHeld() }
         facePad.releaseIfHeld()
         dpad.releaseIfHeld()
@@ -1987,11 +2002,25 @@ final class N3DSGameViewController: UIViewController {
     @objc private func tick() {
         countPlayTime(displayLink)
         let (padMask, padLeft, padRight) = controllerState()
-        v3k_n3ds_set_buttons(touchMask | dpadMask | padMask | (holdA ? N3DSKey.a.rawValue : 0))
-        let circleX = abs(padLeft.x) + abs(padLeft.y) > 0.05 ? padLeft : circleStick
-        v3k_n3ds_set_stick(0, Float(circleX.x), Float(circleX.y))
+        let buttons = touchMask | dpadMask | padMask | (holdA ? N3DSKey.a.rawValue : 0)
+        if sentButtons != buttons {
+            v3k_n3ds_set_buttons(buttons)
+            sentButtons = buttons
+        }
+        let circle = abs(padLeft.x) + abs(padLeft.y) > 0.05 ? padLeft : circleStick
+        if sentCircle != circle {
+            v3k_n3ds_set_stick(0, Float(circle.x), Float(circle.y))
+            sentCircle = circle
+        }
         let c = abs(padRight.x) + abs(padRight.y) > 0.05 ? padRight : cStickTouch
-        v3k_n3ds_set_stick(1, Float(c.x), Float(c.y))
+        if sentCStick != c {
+            v3k_n3ds_set_stick(1, Float(c.x), Float(c.y))
+            sentCStick = c
+        }
+
+        if inputHUD.active {
+            inputHUD.update(buttons: buttons, left: circle, right: c, names: GameInputHUD.n3dsButtons)
+        }
 
         // the counter: four times a second is plenty (formatting it every frame cost for nothing)
         perfTicks &+= 1
@@ -2014,6 +2043,10 @@ final class N3DSGameViewController: UIViewController {
 
     private func touch(_ phase: Int32, _ point: CGPoint) {
         guard running else { return }
+        if inputHUD.active {
+            inputHUD.touch = phase < 2 ? CGPoint(x: min(100, max(0, point.x * 100 / max(1, gameView.bounds.width))),
+                                                 y: min(100, max(0, point.y * 100 / max(1, gameView.bounds.height)))) : nil
+        }
         let scale = gameView.metalLayer.contentsScale
         v3k_n3ds_touch(phase, Float(point.x * scale), Float(point.y * scale))
     }
@@ -2432,6 +2465,12 @@ final class N3DSGameViewController: UIViewController {
                 .init(symbol: "tray.and.arrow.up.fill", title: L("Load state…")) { [weak self] in
                     self?.pauseForSheet()
                     self?.showStates(saving: false)
+                },
+                .init(symbol: "gamecontroller", title: L("Input overlay"), active: inputHUD.active) { [weak self] in
+                    guard let self else { return }
+                    inputHUD.active.toggle()
+                    UserDefaults.standard.set(inputHUD.active, forKey: "n3ds.showInputs")
+                    inputHUD.place(in: view)
                 },
                 .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
                     guard let self else { return }

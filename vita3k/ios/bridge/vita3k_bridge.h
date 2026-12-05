@@ -166,6 +166,9 @@ char *v3k_perf_json(void);
 uint64_t v3k_uneven_frame_count(void);
 uint64_t v3k_take_longest_frame_gap_us(void);
 char *v3k_perf_device_json(void);
+void v3k_set_input_overlay(bool enabled);
+uint64_t v3k_input_overlay_pad(void);
+uint32_t v3k_input_overlay_touch(void);
 
 // ---- Misc ----
 // Writes a line from the Swift UI to vita3k.log
@@ -280,6 +283,7 @@ bool v3k_import_cheat_file(const char *title_id, const char *path, char **messag
 bool v3k_import_patch_file(const char *title_id, const char *path, char **message);
 bool v3k_set_mods_enabled(const char *title_id, bool enabled);
 bool v3k_delete_mods(const char *title_id);
+bool v3k_rollback_mods(const char *title_id);
 
 // ---- Compatibility list (Vita3K/compatibility), game fixes list, problem reports ----
 // Blocking downloads: call off the main thread

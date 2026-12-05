@@ -245,6 +245,18 @@ int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {
         break;
     }
 
+#if defined(VITA3K_PLATFORM_IOS)
+    if (state.show_touch.load(std::memory_order_relaxed)) {
+        uint32_t value = 0;
+        if (state.finger_count) {
+            const auto &active = state.finger_buffer[0];
+            const auto x = static_cast<uint32_t>(std::clamp(active.x, 0.0f, 1.0f) * 100);
+            const auto y = static_cast<uint32_t>(std::clamp(active.y, 0.0f, 1.0f) * 100);
+            value = 1 + x * 101 + y;
+        }
+        state.shown_touch.store(value, std::memory_order_relaxed);
+    }
+#endif
     return 0;
 }
 

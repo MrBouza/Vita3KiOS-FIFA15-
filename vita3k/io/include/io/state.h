@@ -142,6 +142,7 @@ struct IOState {
     std::unordered_map<std::string, std::string> cachemap;
     std::mutex cachemap_mutex;
     bool case_isens_find_enabled = false;
+    bool mod_files_enabled = true;
 
     std::mutex overlay_mutex;
     SceUID next_overlay_id = 1;

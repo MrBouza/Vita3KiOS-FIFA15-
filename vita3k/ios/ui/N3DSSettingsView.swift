@@ -634,6 +634,7 @@ struct N3DSGameSettingsView: View {
 
     var body: some View {
         Form {
+            GamePerformanceProfilePicker(app: app)
             Section {
                 ForEach(graphics, id: \.key) { row in picker(row) }
             } header: {

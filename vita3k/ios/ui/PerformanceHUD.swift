@@ -277,3 +277,75 @@ private struct HitchReportPreview: View {
         }
     }
 }
+
+/// Controller state and the most recent touch, visible in system screen recordings.
+final class GameInputHUD: UILabel {
+    static let vitaButtons: [(UInt32, String)] = [
+        (0x01, "Select"), (0x02, "L3"), (0x04, "R3"), (0x08, "Start"),
+        (0x10, "↑"), (0x20, "→"), (0x40, "↓"), (0x80, "←"),
+        (0x100, "L"), (0x200, "R"), (0x400, "L1"), (0x800, "R1"),
+        (0x1000, "△"), (0x2000, "○"), (0x4000, "×"), (0x8000, "□"),
+    ]
+    static let n3dsButtons: [(UInt32, String)] = [
+        (1, "A"), (2, "B"), (4, "X"), (8, "Y"), (16, "↑"), (32, "↓"), (64, "←"), (128, "→"),
+        (256, "L"), (512, "R"), (1024, "Start"), (2048, "Select"), (4096, "ZL"), (8192, "ZR"),
+    ]
+    private var lastActivity = 0.0
+    var touch: CGPoint?
+    var active = false {
+        didSet {
+            isHidden = !active
+            text = active ? L("Inputs") : nil
+            touch = nil
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isHidden = true
+        font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        textAlignment = .center
+        textColor = .white
+        backgroundColor = UIColor.black.withAlphaComponent(0.7)
+        layer.cornerRadius = 8
+        clipsToBounds = true
+        adjustsFontSizeToFitWidth = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func place(in view: UIView) {
+        let width = max(0, min(340, view.bounds.width - 24))
+        frame = CGRect(x: (view.bounds.width - width) / 2, y: view.safeAreaInsets.top + 6, width: width, height: 24)
+    }
+
+    func update(buttons: UInt32, left: CGPoint, right: CGPoint, names: [(UInt32, String)]) {
+        guard active else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        var values = names.compactMap { buttons & $0.0 == 0 ? nil : $0.1 }
+        for (name, point) in [("L", left), ("R", right)] where hypot(point.x, point.y) > 0.15 {
+            values.append("\(name) \(Int(point.x * 100)),\(Int(point.y * 100))")
+        }
+        if let touch { values.append("Touch \(Int(touch.x)),\(Int(touch.y))") }
+        if !values.isEmpty {
+            lastActivity = now
+            let next = values.joined(separator: "  ·  ")
+            if text != next { text = next }
+        } else if now - lastActivity > 0.65 {
+            let idle = L("Inputs")
+            if text != idle { text = idle }
+        }
+    }
+
+    func updateVita() {
+        let packed = v3k_input_overlay_pad()
+        let value = v3k_input_overlay_touch()
+        touch = value == 0 ? nil : CGPoint(x: Int((value - 1) / 101), y: Int((value - 1) % 101))
+        func axis(_ shift: Int) -> CGFloat {
+            packed == 0 ? 0 : (CGFloat((packed >> shift) & 255) - 128) / 128
+        }
+        update(buttons: UInt32(truncatingIfNeeded: packed), left: CGPoint(x: axis(32), y: axis(40)),
+               right: CGPoint(x: axis(48), y: axis(56)), names: Self.vitaButtons)
+    }
+}

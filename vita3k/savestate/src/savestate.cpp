@@ -422,7 +422,11 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
         return fail("The saved device state is too large.");
 
     // The file, written next to its final place, then moved there in one step
-    fs::create_directories(path.parent_path());
+    std::error_code directory_error;
+    if (!path.parent_path().empty())
+        fs::create_directories(path.parent_path(), directory_error);
+    if (directory_error)
+        return fail("The save state folder couldn't be opened.");
     const fs::path temp_path = fs::path(path).concat(".tmp");
     {
         File file;
@@ -459,9 +463,9 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
         if (written && !piece.empty())
             written = write_chunk(file, CHUNK_MEMORY, piece.data(), piece.size());
         written = written && write_chunk(file, CHUNK_END, nullptr, 0);
-        if (!written || std::fflush(file.f) != 0) {
-            std::fclose(file.f);
-            file.f = nullptr;
+        const int close_result = std::fclose(file.f);
+        file.f = nullptr;
+        if (!written || close_result != 0) {
             std::error_code ec;
             fs::remove(temp_path, ec);
             return fail("The state couldn't be written. Is the storage full?");

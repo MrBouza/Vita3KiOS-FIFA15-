@@ -331,12 +331,12 @@ final class LibraryModel: ObservableObject {
 
     private static var cloudSyncedAtStart = false
 
-    func launch(_ app: GameApp, stateSlot: Int? = nil) {
+    func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false) {
         // Cloud saves: the newer save from the cloud first (Settings › Cloud saves)
-        CloudSaves.shared.beforeLaunch(app) { [weak self] in self?.launchNow(app, stateSlot: stateSlot) }
+        CloudSaves.shared.beforeLaunch(app) { [weak self] in self?.launchNow(app, stateSlot: stateSlot, skipMods: skipMods) }
     }
 
-    private func launchNow(_ app: GameApp, stateSlot: Int?) {
+    private func launchNow(_ app: GameApp, stateSlot: Int?, skipMods: Bool) {
         if app.is3DS {
             N3DSLauncher.launch(app, model: self)
             return
@@ -357,6 +357,12 @@ final class LibraryModel: ObservableObject {
         setenv("V3K_VERTEX_REALIGN_USER_OFF", UserDefaults.standard.bool(forKey: "v3k.vertexRealignOff.\(app.titleId)") ? "1" : "0", 1)
         // Per-game frame generation (the game menu can change it while playing)
         FrameGeneration.apply(for: app.titleId)
+        let profile = GamePerformanceProfile.current(for: app)
+        setenv("HINOKI_VITA_PROFILE", profile.rawValue, 1)
+        if profile != .custom {
+            v3k_set_frame_generation_continuous(profile == .smooth)
+            v3k_set_frame_generation(profile == .smooth)
+        }
         let pstv = UserDefaults.standard.integer(forKey: "v3k.pstv.\(app.titleId)")
         setenv("V3K_PSTV_GAME", pstv == 1 ? "1" : pstv == 2 ? "0" : "", 1)
         if let stateSlot {
@@ -369,6 +375,7 @@ final class LibraryModel: ObservableObject {
         } else {
             v3k_savestate_restore_on_launch(nil)
         }
+        setenv("V3K_VITA_SKIP_MODS", skipMods ? "1" : "0", 1)
         VitaSession.appVersion = app.version
         VitaSession.gamePath = app.folder
         VitaSession.title = app.title

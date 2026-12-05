@@ -23,6 +23,7 @@
 #include <util/types.h>
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -62,6 +63,7 @@ struct DisplayState {
     std::mutex display_info_mutex;
     // the next frame which will actually be displayed by the renderer
     DisplayFrameInfo next_rendered_frame;
+    std::chrono::steady_clock::time_point frame_ready_at{};
 
     std::mutex mutex;
     std::unique_ptr<std::thread> vblank_thread;
