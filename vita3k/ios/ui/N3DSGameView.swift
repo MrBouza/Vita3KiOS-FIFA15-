@@ -1519,13 +1519,20 @@ final class N3DSGameViewController: UIViewController {
         let right = deck.maxX - deck.width * (isPortrait ? 0.21 : 0.12)
         let y = deck.minY + shoulderH + 7
         if isPortrait {
-            dpad.frame = CGRect(x: left - size / 2, y: y, width: size, height: size)
+            // As on the hardware: Circle Pad upper left with the D-pad below it, A B X Y on the right with
+            // the C-stick (New 3DS only) above them, the system keys along the bottom
+            let rowSpace = bodyHeight - 34
+            let stick = min(size * 0.95, rowSpace * 0.46)
+            let pad = min(size * 0.9, rowSpace * 0.42)
+            let circleRect = CGRect(x: left - stick / 2, y: y, width: stick, height: stick)
+            dpad.frame = CGRect(x: left - pad / 2, y: circleRect.maxY + max(6, rowSpace * 0.05), width: pad, height: pad)
             let face = size / 3.2
-            layoutFace(center: CGPoint(x: right, y: y + size / 2), size: face)
-            let stick = min(size * 0.85, bodyHeight * 0.38)
-            cstick.frame = newMode ? CGRect(x: right - stick * 0.29, y: bottom - stick * 0.65, width: stick * 0.65, height: stick * 0.65) : .zero
+            let c = stick * 0.5
+            let faceCenterY = newMode ? min(y + c + 6 + face * 1.7, bottom - 34 - face * 1.7) : circleRect.maxY + max(6, rowSpace * 0.05) - face * 0.2
+            layoutFace(center: CGPoint(x: right, y: faceCenterY), size: face)
+            cstick.frame = newMode ? CGRect(x: right + face * 0.55 - c / 2, y: y, width: c, height: c) : .zero
             placeSystemRow(center: CGPoint(x: deck.midX + 20, y: bottom - 12), pillW: min(56, deck.width * 0.12), height: 23, withIcons: false)
-            return CGRect(x: left - stick / 2, y: bottom - stick, width: stick, height: stick)
+            return circleRect
         }
         let middleY = min(y + size / 2, bottom - size / 2)
         dpad.frame = CGRect(x: deck.minX + deck.width * 0.28 - size / 2, y: middleY - size / 2, width: size, height: size)

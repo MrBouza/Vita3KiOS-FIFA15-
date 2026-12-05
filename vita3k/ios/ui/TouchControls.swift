@@ -1464,8 +1464,9 @@ final class ControlsOverlayView: UIView {
             leftDeck = CGRect(x: safe.minX + 10, y: start, width: half - 20, height: height)
             rightDeck = CGRect(x: safe.midX + 10, y: start, width: half - 20, height: height)
         } else {
-            leftDeck = CGRect(x: safe.minX + 4, y: safe.minY + 8, width: picture.minX - safe.minX - 12, height: safe.height - 16)
-            rightDeck = CGRect(x: picture.maxX + 8, y: leftDeck.minY, width: safe.maxX - picture.maxX - 12, height: leftDeck.height)
+            // clear of the screen's bezel (it reaches up to 15 points past the picture)
+            leftDeck = CGRect(x: safe.minX + 4, y: safe.minY + 8, width: picture.minX - safe.minX - 24, height: safe.height - 16)
+            rightDeck = CGRect(x: picture.maxX + 20, y: leftDeck.minY, width: safe.maxX - picture.maxX - 24, height: leftDeck.height)
         }
         func hardware(in deck: CGRect, shoulder: UIView, trigger: UIView, stick: StickView, stickPress: UIView,
                       keys: (UIView, UIView, UIView, UIView), mirrored: Bool) -> CGRect {

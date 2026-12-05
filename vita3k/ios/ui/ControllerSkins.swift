@@ -157,7 +157,8 @@ struct HandheldShellLayout {
         let top: CGRect, touch: CGRect
         if portrait {
             top = make(topWidth, topHeight, safe.midX - topWidth * scale / 2, y + (swapped ? touchHeight * scale + gap : 0))
-            touch = make(touchWidth, touchHeight, safe.midX - touchWidth * scale / 2, y + (swapped ? topHeight * scale + gap : 0))
+            // the touch screen below the top one (above it when swapped)
+            touch = make(touchWidth, touchHeight, safe.midX - touchWidth * scale / 2, y + (swapped ? 0 : topHeight * scale + gap))
         } else {
             let x = safe.midX - ((topWidth + touchWidth) * scale + gap) / 2
             top = make(topWidth, topHeight, x + (swapped ? touchWidth * scale + gap : 0), y)
