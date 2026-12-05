@@ -36,6 +36,7 @@ final class N3DSExtrasModel: ObservableObject {
     let app: GameApp
     @Published var extras = N3DSExtras()
     @Published var modSummary = ""
+    @Published var hasModBackup = false
     @Published var cheatCount = 0
     @Published var message: String?
     @Published var confirmRemove: Bool? // true: DLC, false: update
@@ -56,6 +57,10 @@ final class N3DSExtrasModel: ObservableObject {
         n3dsUserFolder?.appendingPathComponent("load/mods/\(app.titleId.uppercased())", isDirectory: true)
     }
 
+    private var modBackup: URL? {
+        modFolder.map { $0.deletingLastPathComponent().appendingPathComponent(".\($0.lastPathComponent)-previous", isDirectory: true) }
+    }
+
     func load() {
         if let json = takeString(v3k_n3ds_extras_json(app.titleId)), let data = json.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(N3DSExtras.self, from: data) {
@@ -63,6 +68,7 @@ final class N3DSExtrasModel: ObservableObject {
         }
         cheatCount = N3DSCheatFile.load(app.titleId).count
         let fm = FileManager.default
+        hasModBackup = modBackup.map { fm.fileExists(atPath: $0.path) } ?? false
         if let folder = modFolder, let entries = try? fm.contentsOfDirectory(atPath: folder.path), !entries.isEmpty {
             modSummary = entries.filter { !$0.hasPrefix(".") }.sorted().joined(separator: ", ")
         } else {
@@ -88,14 +94,51 @@ final class N3DSExtrasModel: ObservableObject {
     }
 
     func removeMods() {
+        guard !v3k_n3ds_running() else { message = L("Close the 3DS game before changing its mods."); return }
         if let folder = modFolder { try? FileManager.default.removeItem(at: folder) }
+        if let backup = modBackup { try? FileManager.default.removeItem(at: backup) }
         load()
+    }
+
+    func restoreFileMods() {
+        guard !v3k_n3ds_running(), let folder = modFolder, let backup = modBackup,
+              v3k_exchange_mod_folders(folder.path, backup.path) else {
+            message = L("The previous 3DS file mods couldn't be restored.")
+            return
+        }
+        load()
+    }
+
+    /// Mutate a separate tree so an interrupted merge cannot replace half of an installed mod.
+    private func installFileMods(_ target: URL, update: (URL) throws -> Void) throws {
+        guard let backup = modBackup else { throw CocoaError(.fileNoSuchFile) }
+        let fm = FileManager.default
+        let stage = target.deletingLastPathComponent().appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: true)
+        var preserveStaging = false
+        defer { if !preserveStaging { try? fm.removeItem(at: stage) } }
+        if fm.fileExists(atPath: target.path) {
+            try fm.copyItem(at: target, to: stage)
+        } else {
+            try fm.createDirectory(at: stage, withIntermediateDirectories: true)
+        }
+        try update(stage)
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        guard v3k_exchange_mod_folders(target.path, stage.path) else { throw CocoaError(.fileWriteUnknown) }
+        do {
+            if fm.fileExists(atPath: backup.path) {
+                guard v3k_exchange_mod_folders(stage.path, backup.path) else { throw CocoaError(.fileWriteUnknown) }
+            } else {
+                try fm.moveItem(at: stage, to: backup)
+            }
+        } catch {
+            preserveStaging = !v3k_exchange_mod_folders(target.path, stage.path)
+            throw error
+        }
     }
 
     /// Finds the mod's root (the folder holding romfs/, exefs/ or a code patch) and merges it in
     func addMod(_ picked: URL) -> String {
-        // a game paused in the background counts as running: adding is fine, the mod is read when it boots
-        let restart = v3k_n3ds_running() ? " Close and reopen the game to load it." : ""
+        guard !v3k_n3ds_running() else { return L("Close the 3DS game before changing its mods.") }
         guard let target = modFolder else { return "The 3DS core isn't available." }
         let fm = FileManager.default
         let access = picked.startAccessingSecurityScopedResource()
@@ -107,16 +150,21 @@ final class N3DSExtrasModel: ObservableObject {
         if ext == "ips" || ext == "bps" {
             // a code patch on its own: Azahar reads it as exefs/code.ips (or .bps)
             do {
-                let exefs = target.appendingPathComponent("exefs", isDirectory: true)
-                try fm.createDirectory(at: exefs, withIntermediateDirectories: true)
-                let destination = exefs.appendingPathComponent("code.\(ext)")
-                if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-                try fm.copyItem(at: picked, to: destination)
+                try installFileMods(target) { stage in
+                    let exefs = stage.appendingPathComponent("exefs", isDirectory: true)
+                    guard (try? exefs.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+                        throw CocoaError(.fileWriteInvalidFileName)
+                    }
+                    try fm.createDirectory(at: exefs, withIntermediateDirectories: true)
+                    let destination = exefs.appendingPathComponent("code.\(ext)")
+                    if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
+                    try fm.copyItem(at: picked, to: destination)
+                }
             } catch {
                 return "The patch couldn't be copied: \(error.localizedDescription)"
             }
             v3k_log_ui("3DS: added a code patch to \(app.titleId) from \(picked.lastPathComponent)")
-            return "Code patch added. It applies the next time \(app.title) starts.\(restart)"
+            return "Code patch added. It applies the next time \(app.title) starts."
         }
         if ext == "zip" {
             var text: UnsafeMutablePointer<CChar>?
@@ -135,8 +183,9 @@ final class N3DSExtrasModel: ObservableObject {
             return "No mod found there: a 3DS mod has a romfs or exefs folder (or code.ips / code.bps)."
         }
         do {
-            try fm.createDirectory(at: target, withIntermediateDirectories: true)
-            try merge(root, into: target)
+            try installFileMods(target) { stage in
+                try merge(root, into: stage)
+            }
         } catch {
             return "The mod couldn't be copied: \(error.localizedDescription)"
         }
@@ -151,7 +200,7 @@ final class N3DSExtrasModel: ObservableObject {
             }
         }
         v3k_log_ui("3DS: added a mod to \(app.titleId) from \(picked.lastPathComponent)")
-        return "Mod added. It loads the next time \(app.title) starts.\(texturesNote)\(restart)"
+        return "Mod added. It loads the next time \(app.title) starts.\(texturesNote)"
     }
 
     /// textures/<this game's title ID>/ anywhere in a mod (load/textures/<ID>/ as Azahar keeps them)
@@ -206,13 +255,18 @@ final class N3DSExtrasModel: ObservableObject {
 
     func merge(_ source: URL, into target: URL) throws {
         let fm = FileManager.default
-        for entry in try fm.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey]) {
+        for entry in try fm.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]) {
+            let info = try entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard info.isSymbolicLink != true else { continue }
             let name = entry.lastPathComponent
             if name == ".DS_Store" || name == "__MACOSX" { continue }
             // folder names as Azahar expects them (romfs, exefs in lower case)
             let lowered = ["romfs", "exefs"].contains(name.lowercased()) ? name.lowercased() : name
             let destination = target.appendingPathComponent(lowered)
-            if (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            guard (try? destination.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+            if info.isDirectory == true {
                 try fm.createDirectory(at: destination, withIntermediateDirectories: true)
                 try merge(entry, into: destination)
             } else {
@@ -336,7 +390,10 @@ struct N3DSGameExtrasSections: View {
             } label: {
                 Label("Add a mod (zip, folder or .ips)", systemImage: "shippingbox")
             }
-            if !extras.modSummary.isEmpty {
+            if extras.hasModBackup {
+                Button("Restore previous file mods") { extras.restoreFileMods() }
+            }
+            if !extras.modSummary.isEmpty || extras.hasModBackup {
                 Button("Remove mods", role: .destructive) { extras.removeMods() }
             }
         } header: {

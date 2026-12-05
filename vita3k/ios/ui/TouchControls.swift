@@ -827,6 +827,7 @@ final class ControlsOverlayView: UIView {
 
     /// The pause button: the game stops (CPU, GPU and sound) until resumed; Quit works while paused
     func setUserPaused(_ paused: Bool) {
+        if paused { hud.benchmark.cancel() }
         releaseAll()
         v3k_set_game_paused(1, paused)
         let isPaused = v3k_game_paused_by_user()
@@ -851,6 +852,7 @@ final class ControlsOverlayView: UIView {
             return
         }
         guard !stateActionRunning, menuAlert == nil, editor == nil, let host = window?.rootViewController?.view else { return }
+        hud.benchmark.cancel()
         releaseAll()
         v3k_set_game_paused(2, true)
         let paused = v3k_game_paused_by_user()
@@ -899,6 +901,13 @@ final class ControlsOverlayView: UIView {
                 let enabled = !inputHUD.active
                 UserDefaults.standard.set(enabled, forKey: "v3k.showInputs")
                 setInputHUD(enabled)
+            },
+            .init(symbol: "timer", title: L("Benchmark scene"), enabled: !paused) { [weak self] in
+                guard let self else { return }
+                hud.benchmark.start(titleId: titleId, is3DS: false, profile: VitaSession.performanceProfile) { [weak self] in
+                    self?.showToast(L("Benchmark saved in game settings"))
+                }
+                showToast(L("Benchmarking the next 10 seconds"))
             },
             .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
                 guard let self, let root = window?.rootViewController else { return }

@@ -284,6 +284,7 @@ bool v3k_import_patch_file(const char *title_id, const char *path, char **messag
 bool v3k_set_mods_enabled(const char *title_id, bool enabled);
 bool v3k_delete_mods(const char *title_id);
 bool v3k_rollback_mods(const char *title_id);
+bool v3k_exchange_mod_folders(const char *first, const char *second);
 
 // ---- Compatibility list (Vita3K/compatibility), game fixes list, problem reports ----
 // Blocking downloads: call off the main thread

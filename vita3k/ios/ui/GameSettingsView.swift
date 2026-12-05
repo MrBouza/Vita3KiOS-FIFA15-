@@ -95,11 +95,19 @@ struct GamePerformanceProfilePicker: View {
             .onValueChange(of: profile) { _, value in
                 UserDefaults.standard.set(value.rawValue, forKey: GamePerformanceProfile.key(app))
             }
+            ForEach(GamePerformanceProfile.allCases) { item in
+                if let result = UserDefaults.standard.string(forKey: GameSceneBenchmark.key(titleId: app.titleId, is3DS: app.is3DS, profile: item)) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                        Text(result).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
         } footer: {
             if app.is3DS {
-                Text("Smooth and Battery use native resolution. Sharp uses 2× resolution. Compare runs in the same scene using Hitch report. Profiles apply on the next launch.")
+                Text("Smooth and Battery use native resolution. Sharp uses 2× resolution. Use Benchmark scene in the game menu to compare profiles. Profiles apply on the next launch.")
             } else {
-                Text("Smooth uses native resolution and continuous frame generation. Sharp uses 2× resolution. Battery uses native resolution and turns frame generation off. Compare runs in the same scene using Hitch report.")
+                Text("Smooth uses native resolution and continuous frame generation. Sharp uses 2× resolution. Battery uses native resolution and turns frame generation off. Use Benchmark scene in the game menu to compare profiles.")
             }
         }
     }

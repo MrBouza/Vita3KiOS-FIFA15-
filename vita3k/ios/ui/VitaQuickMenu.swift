@@ -12,6 +12,7 @@ enum VitaSession {
     static var iconPath: String?
     static var gamePath: String?
     static var appVersion: String?
+    static var performanceProfile: GamePerformanceProfile = .custom
     static var startedAt: Date?
 }
 

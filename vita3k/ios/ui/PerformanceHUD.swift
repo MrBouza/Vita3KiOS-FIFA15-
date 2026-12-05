@@ -66,6 +66,7 @@ final class PerformanceHUDView: UIView {
     private var generatedAt = ProcessInfo.processInfo.systemUptime
     private var unevenCount = v3k_uneven_frame_count()
     private let history = GameHitchHistory()
+    let benchmark = GameSceneBenchmark()
     private var recordAfter = 0.0
     let corner = HUDSettings.position
 
@@ -141,6 +142,7 @@ final class PerformanceHUDView: UIView {
         if sample.fps > 0 && now >= recordAfter {
             history.add(json)
             history.add("Output \(outputFPS) FPS, generated \(generatedFPS) FPS, uneven \(irregular), peak present gap \(peak.formatted()) ms")
+            benchmark.sample(fps: Double(sample.fps), outputFPS: Double(outputFPS), gap: peak, memory: sample.memoryUsed)
             recordAfter = now + 0.9
         }
         guard active else { return }
@@ -347,5 +349,72 @@ final class GameInputHUD: UILabel {
         }
         update(buttons: UInt32(truncatingIfNeeded: packed), left: CGPoint(x: axis(32), y: axis(40)),
                right: CGPoint(x: axis(48), y: axis(56)), names: Self.vitaButtons)
+    }
+}
+
+@MainActor
+final class GameSceneBenchmark {
+    private var destination: String?
+    private var samples: [Double] = []
+    private var outputs: [Double] = []
+    private var lastSampleAt = 0.0
+    private var largestGap = 0.0
+    private var peakMemory: UInt64 = 0
+    private var highestThermal = 0
+    private var finish: (() -> Void)?
+
+    var isRunning: Bool { destination != nil }
+
+    static func key(titleId: String, is3DS: Bool, profile: GamePerformanceProfile) -> String {
+        "hinoki.benchmark.\(is3DS ? "3ds" : "vita").\(titleId).\(profile.rawValue)"
+    }
+
+    func start(titleId: String, is3DS: Bool, profile: GamePerformanceProfile, finish: @escaping () -> Void) {
+        cancel()
+        destination = Self.key(titleId: titleId, is3DS: is3DS, profile: profile)
+        highestThermal = ProcessInfo.processInfo.thermalState.rawValue
+        self.finish = finish
+    }
+
+    func cancel() {
+        destination = nil
+        samples.removeAll(keepingCapacity: true)
+        outputs.removeAll(keepingCapacity: true)
+        lastSampleAt = 0
+        largestGap = 0
+        peakMemory = 0
+        finish = nil
+    }
+
+    func sample(fps: Double, outputFPS: Double? = nil, gap: Double, memory: UInt64) {
+        guard let destination else { return }
+        guard UIApplication.shared.applicationState == .active else { cancel(); return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if lastSampleAt > 0 && now - lastSampleAt > 2.5 { cancel(); return }
+        guard fps.isFinite, fps > 0 else { return }
+        lastSampleAt = now
+        samples.append(fps)
+        if let outputFPS, outputFPS > 0 { outputs.append(outputFPS) }
+        largestGap = max(largestGap, gap)
+        peakMemory = max(peakMemory, memory)
+        highestThermal = max(highestThermal, ProcessInfo.processInfo.thermalState.rawValue)
+        guard samples.count >= 10 else { return }
+        let average = samples.reduce(0, +) / Double(samples.count)
+        var report = String(format: "%.1f FPS avg · %.1f FPS low", average, samples.min() ?? 0)
+        if !outputs.isEmpty {
+            report += String(format: " · %.1f presented", outputs.reduce(0, +) / Double(outputs.count))
+        }
+        if largestGap > 0 {
+            report += String(format: " · %.1f ms peak gap", largestGap)
+        }
+        if peakMemory > 0 {
+            report += " · \(peakMemory / 1_048_576) MiB"
+        }
+        let thermal = ["Nominal", "Fair", "Serious", "Critical"]
+        if thermal.indices.contains(highestThermal) { report += " · \(L(thermal[highestThermal]))" }
+        UserDefaults.standard.set(report, forKey: destination)
+        let complete = finish
+        cancel()
+        complete?()
     }
 }

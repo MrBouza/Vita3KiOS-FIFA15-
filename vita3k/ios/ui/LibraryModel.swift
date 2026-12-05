@@ -358,6 +358,7 @@ final class LibraryModel: ObservableObject {
         // Per-game frame generation (the game menu can change it while playing)
         FrameGeneration.apply(for: app.titleId)
         let profile = GamePerformanceProfile.current(for: app)
+        VitaSession.performanceProfile = profile
         setenv("HINOKI_VITA_PROFILE", profile.rawValue, 1)
         if profile != .custom {
             v3k_set_frame_generation_continuous(profile == .smooth)

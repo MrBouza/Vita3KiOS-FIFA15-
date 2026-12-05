@@ -127,9 +127,10 @@ enum SaveStates {
         }
     }
 
-    /// While playing: keeps the game as it is in "Undo load", then starts it again from the slot
+    /// Keep the current game in Undo load before restarting from the selected slot.
     @MainActor
-    static func loadNow(_ titleId: String, slot: Int, failed: @escaping (String) -> Void) {
+    static func loadNow(_ titleId: String, slot: Int, preserveUndo: Bool = true,
+                        undoFailed: ((String) -> Void)? = nil, failed: @escaping (String) -> Void) {
         let target = path(titleId, slot: slot)
         guard let state = info(atPath: target), state.titleId == titleId,
               state.appVersion == VitaSession.appVersion else {
@@ -140,13 +141,13 @@ enum SaveStates {
             failed(L("A save state operation is already running."))
             return
         }
-        guard slot != 0 else {
+        guard slot != 0, preserveUndo else {
             v3k_savestate_load_now(titleId, target)
             return
         }
         save(titleId, slot: 0) { error in
             if let error {
-                failed(error)
+                (undoFailed ?? failed)(error)
                 return
             }
             v3k_savestate_load_now(titleId, target)
@@ -191,6 +192,7 @@ struct SaveStateSheet: View {
     @State private var working = false
     @State private var error: String?
     @State private var confirm: SaveStates.Slot?
+    @State private var loadWithoutUndo: Int?
 
     var body: some View {
         ZStack {
@@ -224,8 +226,18 @@ struct SaveStateSheet: View {
         } message: { _ in
             Text(mode == .save ? L("The state in this slot is replaced by the game as it is now.") : L("The game goes back to this moment. Where you are now is kept in Undo load."))
         }
-        .alert(L("Save state"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button(L("OK"), role: .cancel) {}
+        .alert(mode == .load ? L("Load state") : L("Save state"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            if let index = loadWithoutUndo {
+                Button(L("Load without creating Undo"), role: .destructive) {
+                    loadWithoutUndo = nil
+                    working = true
+                    SaveStates.loadNow(titleId, slot: index, preserveUndo: false) { failure in
+                        working = false
+                        error = failure
+                    }
+                }
+            }
+            Button(L("OK"), role: .cancel) { loadWithoutUndo = nil }
         } message: {
             Text(error ?? "")
         }
@@ -301,7 +313,11 @@ struct SaveStateSheet: View {
             }
         case .load:
             working = true
-            SaveStates.loadNow(titleId, slot: slot.index) { failure in
+            SaveStates.loadNow(titleId, slot: slot.index, undoFailed: { failure in
+                working = false
+                loadWithoutUndo = slot.index
+                error = "\(L("Couldn't create Undo load.")) \(failure)"
+            }) { failure in
                 working = false
                 error = failure
             }
@@ -454,6 +470,11 @@ struct SaveStatesSection: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(slot.info?.titleId != app.titleId || slot.info?.appVersion != app.version)
                 .accessibilityLabel(L("Load state"))
+                ShareLink(item: URL(fileURLWithPath: slot.path)) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(L("Export state file"))
                 Button(role: .destructive) { deleting = slot } label: {
                     Image(systemName: "trash")
                 }

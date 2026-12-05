@@ -37,6 +37,7 @@
 #include <config/state.h>
 #include <config/version.h>
 #include <cpu/functions.h>
+#include <ctrl/state.h>
 #include <display/state.h>
 #include <io/state.h>
 #include <miniz.h>
@@ -51,6 +52,7 @@
 #include <renderer/state.h>
 #include <renderer/vulkan/frame_generation.h>
 #include <savestate/savestate.h>
+#include <touch/state.h>
 #include <util/compressed_file.h>
 #include <util/log.h>
 #include <util/presentation.h>
@@ -2347,6 +2349,10 @@ bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) 
     return result(true, fmt::format("Mod installed ({} files, {} replaced). It applies the next time the game starts.", written, overwritten));
 }
 
+bool v3k_exchange_mod_folders(const char *first, const char *second) {
+    return first && second && swap_mod_folders(fs_utils::utf8_to_path(first), fs_utils::utf8_to_path(second));
+}
+
 bool v3k_rollback_mods(const char *title_id) {
     auto *emuenv = ios::get_emuenv();
     if (!emuenv || !title_id || !app_for(title_id) || (emuenv->io.title_id == title_id && emuenv->renderer))
@@ -2758,8 +2764,6 @@ char *v3k_make_problem_report(char **message) {
 
 char *v3k_savestate_folder(const char *title_id) {
     const fs::path folder = fs::path(ios::get_documents_path()) / "savestates" / (title_id ? title_id : "");
-    std::error_code ec;
-    fs::create_directories(folder, ec);
     return dup_string(fs_utils::path_to_utf8(folder));
 }
 

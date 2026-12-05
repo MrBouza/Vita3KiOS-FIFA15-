@@ -796,6 +796,7 @@ final class N3DSGameViewController: UIViewController {
     private let fpsLabel = UILabel()
     private let inputHUD = GameInputHUD(frame: .zero)
     private let hitchHistory = GameHitchHistory()
+    private let benchmark = GameSceneBenchmark()
     private var recordHitchAfter = 0.0
     private var sentButtons: UInt32?
     private var sentCircle: CGPoint?
@@ -2036,6 +2037,10 @@ final class N3DSGameViewController: UIViewController {
                 let frame = fps > 0 ? 1000 / fps : 0
                 let memory = takeString(v3k_perf_device_json()) ?? "{}"
                 hitchHistory.add(String(format: "%.1f FPS · %.1f ms average · %.0f%% speed · %@", fps, frame, speed, memory))
+                if benchmark.isRunning, let data = memory.data(using: .utf8),
+                   let stats = try? JSONDecoder().decode([String: UInt64].self, from: data) {
+                    benchmark.sample(fps: fps, gap: 0, memory: stats["memoryUsed"] ?? 0)
+                }
                 recordHitchAfter = now + 1
             }
         }
@@ -2446,6 +2451,7 @@ final class N3DSGameViewController: UIViewController {
             return
         }
         guard !menuOpen else { return }
+        benchmark.cancel()
         menuOpen = true
         releaseTouchControls()
         if running { v3k_n3ds_set_paused(true) }
@@ -2472,6 +2478,13 @@ final class N3DSGameViewController: UIViewController {
                     inputHUD.active.toggle()
                     UserDefaults.standard.set(inputHUD.active, forKey: "n3ds.showInputs")
                     inputHUD.place(in: view)
+                },
+                .init(symbol: "timer", title: L("Benchmark scene")) { [weak self] in
+                    guard let self else { return }
+                    benchmark.start(titleId: app.titleId, is3DS: true, profile: GamePerformanceProfile.current(for: app)) { [weak self] in
+                        self?.showToast(L("Benchmark saved in game settings"))
+                    }
+                    showToast(L("Benchmarking the next 10 seconds"))
                 },
                 .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
                     guard let self else { return }
