@@ -33,6 +33,7 @@ final class GameQuickMenuView: UIView {
     private let card = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
     private let header = UIStackView()
     private let grid = UIStackView()
+    private let tileScroll = UIScrollView()
     private let resumeButton = UIButton(type: .system)
     private let onClose: () -> Void
     private var tiles: [UIButton] = []
@@ -98,7 +99,10 @@ final class GameQuickMenuView: UIView {
         grid.spacing = 10
         grid.distribution = .fillEqually
         tiles = items.map(tile)
-        card.contentView.addSubview(grid)
+        tileScroll.contentInsetAdjustmentBehavior = .never
+        tileScroll.keyboardDismissMode = .onDrag
+        tileScroll.addSubview(grid)
+        card.contentView.addSubview(tileScroll)
 
         var config = UIButton.Configuration.filled()
         config.title = paused ? L("Resume game") : L("Back to game")
@@ -168,18 +172,21 @@ final class GameQuickMenuView: UIView {
         super.layoutSubviews()
         backdrop.frame = bounds
         let safe = bounds.inset(by: safeAreaInsets).insetBy(dx: 16, dy: 12)
-        // Landscape on a phone is short: tiles six to a row and "Back to game" up in the header, so the
-        // whole card fits without scrolling (eleven 3DS tiles in two rows)
+        // Keep the game header and return button visible when the tiles exceed a short screen.
         let wide = safe.width > safe.height && safe.height < 500
-        arrange(columns: wide ? 6 : 4)
         let width = min(safe.width, wide ? 640 : 540)
         let padding: CGFloat = wide ? 16 : 20
+        let count = max(2, min(wide ? 6 : 4, Int((width - padding * 2 + 10) / 82)))
+        arrange(columns: count)
         let rows = CGFloat(grid.arrangedSubviews.count)
         let footer: CGFloat = wide ? 0 : 16 + 48
-        let available = safe.height - padding * 2 - 44 - 14 - footer - max(rows - 1, 0) * 10
-        let tileHeight = min(84, max(available / max(rows, 1), 58))
-        let gridHeight = rows * tileHeight + max(rows - 1, 0) * 10
-        let height = padding + 44 + 14 + gridHeight + footer + padding
+        let fixedHeight = padding * 2 + 44 + 14 + footer
+        let available = max(0, safe.height - fixedHeight)
+        let gap = max(rows - 1, 0) * 10
+        let tileHeight = min(84, max((available - gap) / max(rows, 1), 66))
+        let gridHeight = rows * tileHeight + gap
+        let visibleHeight = min(gridHeight, available)
+        let height = fixedHeight + visibleHeight
         card.frame = CGRect(x: safe.midX - width / 2, y: safe.midY - height / 2, width: width, height: height)
         let inner = card.bounds.insetBy(dx: padding, dy: padding)
         if wide {
@@ -189,9 +196,12 @@ final class GameQuickMenuView: UIView {
         } else {
             header.frame = CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: 44)
         }
-        grid.frame = CGRect(x: inner.minX, y: header.frame.maxY + 14, width: inner.width, height: gridHeight)
+        tileScroll.frame = CGRect(x: inner.minX, y: header.frame.maxY + 14, width: inner.width, height: visibleHeight)
+        grid.frame = CGRect(x: 0, y: 0, width: inner.width, height: gridHeight)
+        tileScroll.contentSize = grid.bounds.size
+        tileScroll.isScrollEnabled = gridHeight > visibleHeight
         if !wide {
-            resumeButton.frame = CGRect(x: inner.minX, y: grid.frame.maxY + 16, width: inner.width, height: 48)
+            resumeButton.frame = CGRect(x: inner.minX, y: tileScroll.frame.maxY + 16, width: inner.width, height: 48)
         }
     }
 

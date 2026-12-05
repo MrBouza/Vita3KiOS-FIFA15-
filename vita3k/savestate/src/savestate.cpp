@@ -264,9 +264,12 @@ bool read_header(File &file, Header &header, std::string &error) {
 
 // A smaller copy of the screen for the slot list
 void write_thumbnail(const fs::path &path, std::vector<uint32_t> frame, uint32_t width, uint32_t height) {
-    if (frame.empty() || width == 0 || height == 0)
+    std::error_code ec;
+    if (width == 0 || height == 0 || frame.size() < static_cast<size_t>(width) * height) {
+        fs::remove(path, ec);
         return;
-    const uint32_t scale = std::max<uint32_t>(1, width / 320);
+    }
+    const uint32_t scale = std::max<uint32_t>(1, (width + 319) / 320);
     const uint32_t out_w = width / scale;
     const uint32_t out_h = height / scale;
     std::vector<uint32_t> small(static_cast<size_t>(out_w) * out_h);
@@ -284,9 +287,16 @@ void write_thumbnail(const fs::path &path, std::vector<uint32_t> frame, uint32_t
             small[static_cast<size_t>(y) * out_w + x] = (sum[0] / n) | ((sum[1] / n) << 8) | ((sum[2] / n) << 16) | 0xFF000000;
         }
     }
-    const std::string out = fs_utils::path_to_utf8(path);
-    if (stbi_write_png(out.c_str(), static_cast<int>(out_w), static_cast<int>(out_h), 4, small.data(), static_cast<int>(out_w * 4)) != 1)
-        LOG_WARN("Save state: the thumbnail could not be written");
+    const fs::path pending = fs::path(path).concat(".tmp");
+    const std::string out = fs_utils::path_to_utf8(pending);
+    if (stbi_write_png(out.c_str(), static_cast<int>(out_w), static_cast<int>(out_h), 4, small.data(), static_cast<int>(out_w * 4)) == 1) {
+        fs::rename(pending, path, ec);
+        if (!ec)
+            return;
+    }
+    LOG_WARN("Save state: the thumbnail could not be written");
+    fs::remove(pending, ec);
+    fs::remove(path, ec);
 }
 
 // The allocations whose bytes are saved, in order
