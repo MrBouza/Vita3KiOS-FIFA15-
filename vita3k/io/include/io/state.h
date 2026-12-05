@@ -24,6 +24,7 @@
 #include <map>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 
 // Class for all needed information to access files on Vita3K.
 class FileStats : public VitaStats {
@@ -140,6 +141,9 @@ struct IOState {
     DirEntries dir_entries;
 
     std::unordered_map<std::string, std::string> cachemap;
+    // Read-only folders (app0, addcont0, vs0) already listed into cachemap: a path missing from the
+    // cache under one of them is missing, without walking the folder again (guarded by cachemap_mutex)
+    std::unordered_set<std::string> cachemap_scanned_roots;
     std::mutex cachemap_mutex;
     bool case_isens_find_enabled = false;
     bool mod_files_enabled = true;

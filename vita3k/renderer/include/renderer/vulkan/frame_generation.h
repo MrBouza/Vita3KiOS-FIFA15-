@@ -80,6 +80,8 @@ public:
         in_range_run = 0;
         out_of_range_run = 0;
         phases = 1;
+        static_pairs = 0;
+        diff_pending = false;
     }
 
 private:
@@ -108,6 +110,21 @@ private:
 
     vk::Fence done;
     bool fence_pending = false;
+
+    // Still pictures (see fg_diff.comp): the changed texels of the last pair, read back once the fence
+    // says the GPU is done with it. Optional: without the shader, every pair is treated as moving.
+    vk::DescriptorSetLayout diff_set_layout;
+    vk::PipelineLayout diff_pipeline_layout;
+    vk::DescriptorPool diff_pool;
+    vk::DescriptorSet diff_set;
+    vk::Pipeline diff_pipeline;
+    vk::ShaderModule diff_module;
+    vkutil::Buffer diff_buffer;
+    bool diff_ok = false;
+    bool diff_pending = false;
+    // game frame pairs in a row with nothing changed
+    int static_pairs = 0;
+    void init_still_detection();
 
     std::chrono::steady_clock::time_point last_frame{};
     double interval_ms = 0.0; // smoothed

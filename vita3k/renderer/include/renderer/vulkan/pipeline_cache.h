@@ -155,6 +155,10 @@ private:
     // queue containing request sent by the main thread to the compile threads
     PipelineCompileQueue pipeline_compile_queue;
     moodycamel::ProducerToken pipeline_compile_queue_token;
+    // Requests the render thread is about to wait for (an object of the frame being drawn): workers take
+    // these before the backlog, so the first draws of a new scene (a menu's text, a fade) are not queued
+    // behind dozens of shaders for objects further away. Each comes with a wake-up in the main queue.
+    moodycamel::ConcurrentQueue<CompileRequest *> pipeline_urgent_queue;
     // set when the cache is torn down: workers drop the pipelines still queued instead of compiling them
     std::atomic<bool> abandon_compiles{ false };
     std::vector<std::thread> worker_threads;

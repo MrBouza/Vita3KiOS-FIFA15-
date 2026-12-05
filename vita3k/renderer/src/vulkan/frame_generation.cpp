@@ -169,7 +169,80 @@ FrameGenerator::FrameGenerator(VKState &state)
 
     done = device.createFence(vk::FenceCreateInfo{});
     ok = true;
-    LOG_INFO("Frame generation ready");
+    init_still_detection();
+    LOG_INFO("Frame generation ready{}", diff_ok ? "" : " (without still-picture detection)");
+}
+
+void FrameGenerator::init_still_detection() {
+    vk::Device device = state.device;
+    diff_module = vkutil::load_shader(device, state.static_assets / "shaders-builtin/vulkan/fg_diff.comp.spv");
+    if (!diff_module)
+        return;
+
+    std::array<vk::DescriptorSetLayoutBinding, 3> bindings{};
+    for (uint32_t i = 0; i < 2; i++) {
+        bindings[i] = vk::DescriptorSetLayoutBinding{
+            .binding = i,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .descriptorCount = 1,
+            .stageFlags = vk::ShaderStageFlagBits::eCompute,
+            .pImmutableSamplers = &sampler,
+        };
+    }
+    bindings[2] = vk::DescriptorSetLayoutBinding{
+        .binding = 2,
+        .descriptorType = vk::DescriptorType::eStorageBuffer,
+        .descriptorCount = 1,
+        .stageFlags = vk::ShaderStageFlagBits::eCompute,
+    };
+    vk::DescriptorSetLayoutCreateInfo layout_info{};
+    layout_info.setBindings(bindings);
+    diff_set_layout = device.createDescriptorSetLayout(layout_info);
+
+    const vk::PushConstantRange push{
+        .stageFlags = vk::ShaderStageFlagBits::eCompute,
+        .offset = 0,
+        .size = sizeof(Params),
+    };
+    vk::PipelineLayoutCreateInfo pipeline_layout_info{};
+    pipeline_layout_info.setSetLayouts(diff_set_layout);
+    pipeline_layout_info.setPushConstantRanges(push);
+    diff_pipeline_layout = device.createPipelineLayout(pipeline_layout_info);
+
+    const std::array<vk::DescriptorPoolSize, 2> pool_sizes{
+        vk::DescriptorPoolSize{ .type = vk::DescriptorType::eCombinedImageSampler, .descriptorCount = 2 },
+        vk::DescriptorPoolSize{ .type = vk::DescriptorType::eStorageBuffer, .descriptorCount = 1 },
+    };
+    vk::DescriptorPoolCreateInfo pool_info{ .maxSets = 1 };
+    pool_info.setPoolSizes(pool_sizes);
+    diff_pool = device.createDescriptorPool(pool_info);
+    vk::DescriptorSetAllocateInfo alloc_info{ .descriptorPool = diff_pool };
+    alloc_info.setSetLayouts(diff_set_layout);
+    diff_set = device.allocateDescriptorSets(alloc_info)[0];
+
+    const vk::ComputePipelineCreateInfo info{
+        .stage = {
+            .stage = vk::ShaderStageFlagBits::eCompute,
+            .module = diff_module,
+            .pName = "main" },
+        .layout = diff_pipeline_layout,
+    };
+    const auto result = device.createComputePipeline(nullptr, info);
+    if (result.result != vk::Result::eSuccess) {
+        LOG_WARN("Frame generation: still-picture detection unavailable ({})", vk::to_string(result.result));
+        return;
+    }
+    diff_pipeline = result.value;
+
+    // Read by the CPU after the frame's fence: host visible and coherent (all memory is, on Apple GPUs)
+    static constexpr vma::AllocationCreateInfo readback_alloc = {
+        .flags = vma::AllocationCreateFlagBits::eHostAccessRandom | vma::AllocationCreateFlagBits::eMapped,
+        .usage = vma::MemoryUsage::eAuto,
+        .requiredFlags = vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent,
+    };
+    diff_buffer = vkutil::Buffer(sizeof(uint32_t) * 4);
+    diff_buffer.init_buffer(vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst, readback_alloc);
+    diff_ok = diff_buffer.buffer && diff_buffer.mapped_data;
 }
 
 FrameGenerator::~FrameGenerator() {
@@ -193,6 +266,17 @@ FrameGenerator::~FrameGenerator() {
         device.destroy(sampler);
     if (done)
         device.destroy(done);
+    diff_buffer.destroy();
+    if (diff_pipeline)
+        device.destroy(diff_pipeline);
+    if (diff_module)
+        device.destroy(diff_module);
+    if (diff_pool)
+        device.destroy(diff_pool);
+    if (diff_pipeline_layout)
+        device.destroy(diff_pipeline_layout);
+    if (diff_set_layout)
+        device.destroy(diff_set_layout);
 }
 
 void FrameGenerator::destroy_images() {
@@ -367,6 +451,12 @@ std::array<vk::ImageView, 2> FrameGenerator::record(vk::CommandBuffer cmd, vk::I
         state.device.resetFences(done);
         fence_pending = false;
     }
+    if (diff_pending) {
+        // the last pair's count: the fence above says the GPU wrote it
+        const uint32_t changed = *static_cast<const volatile uint32_t *>(diff_buffer.mapped_data);
+        static_pairs = changed == 0 ? std::min(static_pairs + 1, 1000) : 0;
+        diff_pending = false;
+    }
 
     if (viewport.width != hist_w || viewport.height != hist_h) {
         destroy_images();
@@ -406,10 +496,50 @@ std::array<vk::ImageView, 2> FrameGenerator::record(vk::CommandBuffer cmd, vk::I
     params = Params{ .dst_size = { static_cast<int32_t>(l0_w), static_cast<int32_t>(l0_h) }, .p = { 1, 0, 0, 0 } };
     dispatch(cmd, luma_pipeline, sets[2], l0_w, l0_h, &params);
 
-    const bool make = generated_count != 0 && history_valid;
+    const bool had_history = history_valid;
     const int older = newest;
+    // Two still pairs in a row (a menu, a text box waiting, a pause screen): this one is very likely the
+    // same picture again, so no in-between frame is made or upscaled. That halves the GPU work of the
+    // screen while nothing moves; continuous mode keeps every in-between frame as soon as anything does
+    // (at most the first frame of new movement goes without one).
+    const bool still = diff_ok && static_pairs >= 2;
+    const bool make = generated_count != 0 && had_history && !still;
+    if (diff_ok && had_history) {
+        cmd.fillBuffer(diff_buffer.buffer, 0, sizeof(uint32_t), 0);
+        const vk::MemoryBarrier clear_done{
+            .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite,
+        };
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eComputeShader, vk::DependencyFlags(), clear_done, {}, {});
+        std::array<vk::DescriptorImageInfo, 2> images{
+            vk::DescriptorImageInfo{ .imageView = luma0[older].view, .imageLayout = vk::ImageLayout::eGeneral },
+            vk::DescriptorImageInfo{ .imageView = luma0[target].view, .imageLayout = vk::ImageLayout::eGeneral },
+        };
+        const vk::DescriptorBufferInfo buffer_info{ .buffer = diff_buffer.buffer, .offset = 0, .range = sizeof(uint32_t) };
+        std::array<vk::WriteDescriptorSet, 3> writes{
+            vk::WriteDescriptorSet{ .dstSet = diff_set, .dstBinding = 0, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eCombinedImageSampler, .pImageInfo = &images[0] },
+            vk::WriteDescriptorSet{ .dstSet = diff_set, .dstBinding = 1, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eCombinedImageSampler, .pImageInfo = &images[1] },
+            vk::WriteDescriptorSet{ .dstSet = diff_set, .dstBinding = 2, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eStorageBuffer, .pBufferInfo = &buffer_info },
+        };
+        state.device.updateDescriptorSets(writes, {});
+        // a change of about 1/255 in brightness counts (compression noise in still videos stays out)
+        const Params diff_params{ .dst_size = { static_cast<int32_t>(l0_w), static_cast<int32_t>(l0_h) }, .p = { 1.5f / 255.0f, 0, 0, 0 } };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, diff_pipeline);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, diff_pipeline_layout, 0, diff_set, {});
+        cmd.pushConstants(diff_pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(Params), &diff_params);
+        cmd.dispatch((l0_w + group - 1) / group, (l0_h + group - 1) / group, 1);
+        const vk::MemoryBarrier to_host{
+            .srcAccessMask = vk::AccessFlagBits::eShaderWrite,
+            .dstAccessMask = vk::AccessFlagBits::eHostRead,
+        };
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eHost, vk::DependencyFlags(), to_host, {}, {});
+        diff_pending = true;
+    }
     newest = target;
     history_valid = true;
+    if (still && !repeat_current)
+        // the same picture: shown once, held on screen as long as the game holds it
+        return {};
     if (!make || repeat_current) {
         if (generated_count && continuous_frame_generation_enabled())
             return { hist[target].view, generated_count == 2 ? hist[target].view : vk::ImageView{} };

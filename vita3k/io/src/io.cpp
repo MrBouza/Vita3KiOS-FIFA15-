@@ -161,6 +161,7 @@ void io_deinit(IOState &io) {
     {
         const std::lock_guard<std::mutex> lock(io.cachemap_mutex);
         io.cachemap.clear();
+        io.cachemap_scanned_roots.clear();
     }
 
     {
@@ -215,17 +216,29 @@ bool find_case_isens_path(IOState &io, VitaIoDevice &device, const fs::path &tra
     }
     }
 
-    if (!fs::exists(final_path))
+    // These folders are read-only to the game: once listed, the cache already holds every file in them.
+    // Walking the whole game folder again for each missing file cost ~7 ms a probe (Minecraft looks for
+    // ~400 optional mipmap files while loading: ~3 s of load time and hitches in menus).
+    {
+        const std::lock_guard<std::mutex> lock(io.cachemap_mutex);
+        if (io.cachemap_scanned_roots.contains(final_path))
+            return true;
+    }
+
+    std::error_code ec;
+    if (!fs::exists(final_path, ec))
         return false;
 
     // Collected first, then added under the lock (another thread may be looking a path up)
     std::vector<std::pair<std::string, std::string>> found;
-    for (const auto &file : fs::recursive_directory_iterator(final_path)) {
-        found.emplace_back(string_utils::tolower(file.path().string()), file.path().string());
+    for (fs::recursive_directory_iterator it(final_path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        found.emplace_back(string_utils::tolower(it->path().string()), it->path().string());
     }
     const std::lock_guard<std::mutex> lock(io.cachemap_mutex);
     for (auto &[lower, original] : found)
         io.cachemap.emplace(std::move(lower), std::move(original));
+    if (!ec)
+        io.cachemap_scanned_roots.insert(final_path);
 
     return true;
 }

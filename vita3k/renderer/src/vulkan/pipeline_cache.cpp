@@ -310,6 +310,17 @@ void PipelineCache::set_async_compilation(bool enable) {
                 thread.join();
         }
         worker_threads.clear();
+
+        // Urgent requests no worker reached: closing, they are dropped; otherwise (async turned off
+        // mid-game) the pipeline goes back to "not built" and the render thread builds it when it is drawn
+        CompileRequest *left = nullptr;
+        const bool closing = abandon_compiles.load(std::memory_order_acquire);
+        while (pipeline_urgent_queue.try_dequeue(left)) {
+            *left->pipeline = closing ? failed_pipeline() : vk::Pipeline{};
+            left->vertex_program_gxm->compile_threads_on.fetch_sub(1, std::memory_order_release);
+            left->fragment_program_gxm->compile_threads_on.fetch_sub(1, std::memory_order_release);
+            delete left;
+        }
     }
 }
 
@@ -1252,6 +1263,9 @@ vk::PipelineVertexInputStateCreateInfo PipelineCache::get_vertex_input_state(con
     return vertex_input;
 }
 
+// Put in the main queue with each urgent request: wakes a worker, which then looks at the urgent queue
+static CompileRequest *const urgent_wake_marker = reinterpret_cast<CompileRequest *>(alignof(std::max_align_t));
+
 void PipelineCache::compiler_thread(MemState &mem) {
     moodycamel::ConsumerToken consumer_token(pipeline_compile_queue);
 
@@ -1261,7 +1275,12 @@ void PipelineCache::compiler_thread(MemState &mem) {
     int thermal_qos = -1;
 #endif
     while (true) {
-        pipeline_compile_queue.wait_dequeue(consumer_token, request);
+        // what the render thread is waiting for first, then the backlog
+        if (!pipeline_urgent_queue.try_dequeue(request)) {
+            pipeline_compile_queue.wait_dequeue(consumer_token, request);
+            if (request == urgent_wake_marker)
+                continue;
+        }
 
         if (request == nullptr)
             // use this as an instruction to stop the thread
@@ -1556,14 +1575,49 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // if the pipeline is in the pipeline cache, we can expect its creation time to be almost instantaneous
     bool already_in_cache = false;
 
+#ifdef __APPLE__
+    // Waiting for a pipeline a worker is building, from the render thread. A game at 30 FPS leaves the
+    // render thread most of each 33 ms idle, so a few milliseconds here usually cost no frame at all, and
+    // the object shows up this frame instead of popping in later (in a visual novel: the text of a new
+    // scene). Bounded per draw and per frame. Reset each frame.
+    static uint64_t budget_frame = 0;
+    static int64_t budget_us = 0;
+    constexpr int64_t per_frame_us = 10000;
+    if (budget_frame != state.frame_timestamp) {
+        budget_frame = state.frame_timestamp;
+        budget_us = per_frame_us;
+    }
+    static_assert(sizeof(vk::Pipeline) == sizeof(uint64_t));
+    const auto wait_for = [&](vk::Pipeline *pipeline_slot, int64_t per_draw_us) -> vk::Pipeline {
+        if (budget_us <= 0)
+            return nullptr;
+        uint64_t *const slot = reinterpret_cast<uint64_t *>(pipeline_slot);
+        const auto load = [slot] { return std::bit_cast<vk::Pipeline>(__atomic_load_n(slot, __ATOMIC_ACQUIRE)); };
+        const auto start = std::chrono::steady_clock::now();
+        const auto limit = start + std::chrono::microseconds(std::min(per_draw_us, budget_us));
+        while (load() == pipeline_compiling && std::chrono::steady_clock::now() < limit)
+            std::this_thread::sleep_for(std::chrono::microseconds(150));
+        budget_us -= std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
+        const vk::Pipeline ready = load();
+        return ready != pipeline_compiling && ready != failed_pipeline() ? ready : vk::Pipeline{};
+    };
+#endif
+
     auto it = pipelines.find(key);
     if (it != pipelines.end()) {
         if (it->second != nullptr) {
-            if (it->second == pipeline_compiling || it->second == failed_pipeline())
-                // pipeline is still compiling, or could not be built
+            if (it->second == failed_pipeline())
+                // could not be built
                 return nullptr;
-            else
-                return it->second;
+            if (it->second == pipeline_compiling) {
+#ifdef __APPLE__
+                // queued in an earlier draw or frame: a short wait, it may be about done
+                if (consider_for_async)
+                    return wait_for(&it->second, 1000);
+#endif
+                return nullptr;
+            }
+            return it->second;
         }
         already_in_cache = true;
     } else {
@@ -1612,42 +1666,18 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         vertex_program_gxm.compile_threads_on.fetch_add(1, std::memory_order_relaxed);
         fragment_program_gxm.compile_threads_on.fetch_add(1, std::memory_order_relaxed);
 
-        pipeline_compile_queue.enqueue(pipeline_compile_queue_token, request);
-
 #ifdef __APPLE__
-        // Give the worker a few milliseconds before drawing without the pipeline: a shader Metal has
-        // compiled before (its own cache) or a small one is usually ready by then, and the object
-        // then shows up this frame instead of popping in a moment later. Bounded per draw and per
-        // frame, so a scene with many new shaders still never stalls more than a few milliseconds.
-        {
-            static uint64_t budget_frame = 0;
-            static int64_t budget_us = 0;
-            constexpr int64_t per_draw_us = 3000;
-            constexpr int64_t per_frame_us = 8000;
-            if (budget_frame != state.frame_timestamp) {
-                budget_frame = state.frame_timestamp;
-                budget_us = per_frame_us;
-            }
-            // A burst of new shaders (a new area, or the first run after the shader cache was rebuilt):
-            // the workers are busy for a while anyway, so waiting only costs frames. Draw on and let
-            // those objects appear as they finish.
-            if (pipeline_compile_queue.size_approx() > 6)
-                budget_us = 0;
-            if (budget_us > 0) {
-                const auto start = std::chrono::steady_clock::now();
-                const auto limit = start + std::chrono::microseconds(std::min(per_draw_us, budget_us));
-                static_assert(sizeof(vk::Pipeline) == sizeof(uint64_t));
-                uint64_t *const slot = reinterpret_cast<uint64_t *>(&it->second);
-                const auto load = [slot] { return std::bit_cast<vk::Pipeline>(__atomic_load_n(slot, __ATOMIC_ACQUIRE)); };
-                while (load() == pipeline_compiling && std::chrono::steady_clock::now() < limit)
-                    std::this_thread::sleep_for(std::chrono::microseconds(200));
-                budget_us -= std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
-                const vk::Pipeline ready = load();
-                if (ready != pipeline_compiling && ready != failed_pipeline())
-                    return ready;
-            }
+        // With time left this frame the render thread waits for this one, so it jumps the backlog: a burst
+        // of new shaders (a new area) used to switch the wait off entirely, and the first things a new
+        // scene draws (its text, the fade) appeared last. Without time left it joins the backlog.
+        if (budget_us > 0) {
+            pipeline_urgent_queue.enqueue(request);
+            pipeline_compile_queue.enqueue(pipeline_compile_queue_token, urgent_wake_marker);
+            // a small shader, or one Metal compiled before (its own cache), is often ready within 3 ms
+            return wait_for(&it->second, 3000);
         }
 #endif
+        pipeline_compile_queue.enqueue(pipeline_compile_queue_token, request);
         return nullptr;
     } else {
         // can't wait, compile it right now

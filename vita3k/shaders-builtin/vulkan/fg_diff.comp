@@ -1,0 +1,37 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Frame generation (Hinoki): see renderer/src/vulkan/frame_generation.cpp
+//
+// Counts the texels of the small brightness picture that changed between two game frames. A pair with
+// none (a still menu, a visual novel's text box waiting for input) needs no in-between frame: it would
+// be the same picture, made and upscaled for nothing.
+
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Params {
+    ivec2 src_offset;
+    ivec2 src_size;
+    ivec2 tex_size;
+    ivec2 dst_size;
+    vec4 p; // x: smallest brightness change that counts
+} pc;
+
+layout(binding = 0) uniform sampler2D older;
+layout(binding = 1) uniform sampler2D newer;
+layout(binding = 2, std430) buffer Result {
+    uint changed;
+} result;
+
+void main() {
+    const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, pc.dst_size)))
+        return;
+    const float a = texelFetch(older, id, 0).r;
+    const float b = texelFetch(newer, id, 0).r;
+    if (abs(a - b) > pc.p.x)
+        atomicAdd(result.changed, 1u);
+}
