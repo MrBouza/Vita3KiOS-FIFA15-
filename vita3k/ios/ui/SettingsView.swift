@@ -1480,7 +1480,7 @@ struct TurboButtonsView: View {
             } header: {
                 Text(L("Turbo"))
             } footer: {
-                Text(L("While you hold a turbo button, the game sees it pressed and released about 12 times a second."))
+                Text(L("While you hold a turbo button, the game sees it pressed and released about 12 times a second. 3DS games use the same buttons by position (✕ is B, ○ is A, □ is Y, △ is X)."))
             }
             Section {
                 ForEach(Self.buttons, id: \.1) { button in

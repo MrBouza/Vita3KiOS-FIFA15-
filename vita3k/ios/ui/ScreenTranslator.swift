@@ -29,7 +29,24 @@ enum ScreenTranslator {
         }
         failure = message
         v3k_request_translate_capture()
+        giveUpLater()
     }
+
+    /// A capture is on its way for Translate screen (live translation waits meanwhile)
+    static var busy: Bool { pending != nil }
+
+    /// The game didn't hand over a frame (paused, closed): forget the request so the next tap works
+    private static func giveUpLater() {
+        let started = Date()
+        requestStarted = started
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            guard pending != nil, requestStarted == started else { return }
+            pending = nil
+            failure?(L("Couldn't read the screen"))
+        }
+    }
+
+    private static var requestStarted: Date?
 
     /// The same for a 3DS game: the core writes both screens of the next frame to a file
     static func start3DS(pause: @escaping () -> Void, resume: @escaping () -> Void, message: @escaping (String) -> Void) {
@@ -42,6 +59,7 @@ enum ScreenTranslator {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hinoki_translate_3ds.bmp")
         try? FileManager.default.removeItem(at: url)
         v3k_n3ds_set_setting("translate_capture", url.path)
+        requestStarted = nil
         wait(for: url, tries: 30)
     }
 
@@ -264,7 +282,6 @@ final class LiveTranslator: ObservableObject {
     @Published private(set) var source: [String] = []
     @Published var translated: [String] = []
     @Published private(set) var running = false
-    @Published var hidden = false
 
     private var is3DS = false
     private var timer: Timer?
@@ -290,7 +307,6 @@ final class LiveTranslator: ObservableObject {
         }
         self.is3DS = is3DS
         running = true
-        hidden = false
         source = []
         translated = []
         lastText = ""
@@ -331,7 +347,7 @@ final class LiveTranslator: ObservableObject {
     private var captureURL: URL { FileManager.default.temporaryDirectory.appendingPathComponent("hinoki_live_translate.bmp") }
 
     private func capture() {
-        guard running, !waiting, !hidden else { return }
+        guard running, !waiting, !ScreenTranslator.busy else { return }
         waiting = true
         if is3DS {
             try? FileManager.default.removeItem(at: captureURL)
@@ -356,6 +372,11 @@ final class LiveTranslator: ObservableObject {
     /// A Vita capture while live translation waits for one
     func takeCapture(_ path: String?) -> Bool {
         guard running, waiting, !is3DS else { return false }
+        // Translate screen asked meanwhile: the picture is its (live translation reads the next one)
+        if ScreenTranslator.busy {
+            waiting = false
+            return false
+        }
         if let path { read(path) } else { waiting = false }
         return true
     }
@@ -387,7 +408,7 @@ struct LiveCaptionsView: View {
     var body: some View {
         VStack {
             Spacer(minLength: 0)
-            if !model.hidden && !model.translated.isEmpty {
+            if !model.translated.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(model.translated.enumerated()), id: \.offset) { _, line in
                         Text(line)
