@@ -17,6 +17,7 @@
 
 #include "n3ds.h"
 
+#include "../crash_report.h"
 #include "../ios_platform.h"
 #include "azahar/hinoki/hinoki_azahar.h"
 #include "ctr_crypto.h"
@@ -29,9 +30,11 @@
 #include <stb_image_write.h>
 
 #include <dlfcn.h>
+#include <os/proc.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -41,6 +44,7 @@
 #include <map>
 #include <mutex>
 #include <string_view>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -1223,6 +1227,49 @@ void v3k_n3ds_clear_shader_cache(void) {
     fs::remove_all(azahar_dir() / "shaders", ec);
 }
 
+namespace {
+
+// A 3DS game session is recorded like a PS Vita one: a marker the next launch finds if the app vanished
+// (iOS closing it for memory, a hang), with the last memory and frame rate seen, and a line in the log
+// every minute. 3DS sessions had none of it, so a 3DS game that disappeared left nothing to go on.
+std::atomic<uint32_t> g_session_generation{ 0 };
+
+void start_session_watch(const std::string &id, const std::string &title) {
+    ios::crash::session_started(id, title.empty() ? id : title);
+    const uint32_t generation = ++g_session_generation;
+    std::thread([generation] {
+        bool background = false;
+        unsigned ticks = 0;
+        while (true) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            if (g_session_generation.load() != generation)
+                return;
+            if (ios::app_in_background() != background) {
+                background = !background;
+                ios::crash::session_backgrounded(background);
+            }
+            if (++ticks % 5 != 0)
+                continue;
+            double fps = 0.0, speed = 0.0;
+            if (g_core.handle)
+                g_core.azh_perf(&fps, &speed);
+            const auto mib = os_proc_available_memory() / (1024 * 1024);
+            if (g_session_generation.load() != generation)
+                return;
+            ios::crash::session_status(fmt::format("{} MiB of memory left, {:.1f} FPS", mib, fps));
+            if (ticks % 60 == 0)
+                LOG_INFO("3DS: {:.1f} FPS, {:.0f}% speed, {} MiB of memory left{}", fps, speed, mib, background ? " (in the background)" : "");
+        }
+    }).detach();
+}
+
+void end_session_watch() {
+    ++g_session_generation;
+    ios::crash::session_ended();
+}
+
+} // namespace
+
 bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, float scale, bool portrait, v3k_n3ds_event_fn events, void *context) {
     if (!load_core())
         return false;
@@ -1265,7 +1312,16 @@ bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, flo
     }
     LOG_INFO("3DS: starting {} ({}), {}x{} {}", id, file, width, height, portrait ? "portrait" : "landscape");
     LOG_INFO("3DS: {}", ios::game_audio_started());
-    return g_core.azh_boot(file.c_str(), metal_layer, width, height, scale, portrait, events, context);
+    std::string title;
+    if (valid_game_id(id)) {
+        std::lock_guard lock(g_mutex);
+        title = read_fields(library_dir() / id / "info.txt")["title"];
+    }
+    start_session_watch(id, title);
+    const bool booted = g_core.azh_boot(file.c_str(), metal_layer, width, height, scale, portrait, events, context);
+    if (!booted)
+        end_session_watch();
+    return booted;
 }
 
 void v3k_n3ds_surface_changed(int width, int height, float scale, bool portrait) {
@@ -1279,6 +1335,7 @@ void v3k_n3ds_set_paused(bool paused) {
 }
 
 void v3k_n3ds_stop(void) {
+    end_session_watch();
     if (g_core.handle)
         g_core.azh_stop();
 }
@@ -1446,6 +1503,7 @@ char *v3k_n3ds_save_states_json(void) {
 }
 
 void v3k_n3ds_session_ended(const char *id, double seconds) {
+    end_session_watch();
     ios::game_audio_ended();
     v3k_n3ds_add_play_time(id, seconds);
 }

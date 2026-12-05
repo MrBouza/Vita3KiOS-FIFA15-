@@ -136,8 +136,13 @@ void install_fatal_signal_logger() {
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
     sigemptyset(&sa.sa_mask);
     sa.sa_sigaction = fatal_signal_handler;
-    // SIGSEGV/SIGBUS belong to mem.cpp's guest-fault handler
     for (const int sig : { SIGABRT, SIGILL, SIGTRAP, SIGFPE })
+        sigaction(sig, &sa, nullptr);
+    // SIGSEGV/SIGBUS too, until something owns them: a PS Vita game's guest-fault handler (mem.cpp) takes
+    // them over when its memory is set up, and the 3DS core's Dynarmic installs its handler after this
+    // one and passes on the faults that aren't its own. Before, a 3DS game that touched bad memory died
+    // with nothing in the log and no crash report.
+    for (const int sig : { SIGSEGV, SIGBUS })
         sigaction(sig, &sa, nullptr);
 }
 
