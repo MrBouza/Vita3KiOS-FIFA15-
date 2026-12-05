@@ -170,6 +170,15 @@ void set_status(const std::string &status, bool error = false) {
 
 int wanted_helpers();
 
+// LiveContainer runs an app's helper inside its own LiveProcess, which loads the helper's program
+// (LCBootstrap.m, LCRunGuestExtension). In LiveContainer's JIT mode apps aren't signed, and LiveProcess
+// has no JIT to load an unsigned program: the request comes back empty after ~0.1 s, every time (seen
+// on iPadOS 18 with LiveContainer's helper support v2). True when the helper's program carries no real
+// signature (only the build's ad-hoc one).
+bool helper_unsigned();
+// What LiveContainer wrote down about the last helper it failed to start (its own "error" default)
+std::string container_reported_error();
+
 NSString *helper_identifier() {
     static NSString *identifier;
     static dispatch_once_t once;
@@ -334,6 +343,21 @@ bool start_helper() {
                                         }];
     dispatch_semaphore_wait(spawned, dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(START_TIMEOUT * NSEC_PER_SEC)));
     if (!started) {
+        if (v3k_ram_helpers_in_livecontainer()) {
+            const std::string reported = container_reported_error();
+            if (!reported.empty())
+                RAM_LOG_WARN("LiveContainer says: {}", reported);
+            if (helper_unsigned()) {
+                // Retrying can't help (it went on every few seconds for the whole session)
+                set_status("LiveContainer can't start Hinoki's RAM helper: in its JIT mode apps aren't signed, and the helper process "
+                           "has no JIT to load an unsigned program. In LiveContainer's settings, set up JIT-less mode (import your "
+                           "SideStore certificate), install Hinoki into LiveContainer again (as an update, keeping its data), then "
+                           "launch Hinoki with JIT as usual.",
+                    true);
+                g_permanent_failure = true;
+                return false;
+            }
+        }
         set_status("iOS did not start a RAM helper process; trying again in a moment", true);
         transient_failure();
         return false;
@@ -649,6 +673,97 @@ static bool helper_needs_reinstall() {
     }
     return false;
 }
+
+namespace {
+
+NSString *helper_executable_path() {
+    NSString *plugins = NSBundle.mainBundle.builtInPlugInsPath;
+    for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:plugins error:nil]) {
+        if (![name.pathExtension isEqualToString:@"appex"])
+            continue;
+        NSString *bundle_path = [plugins stringByAppendingPathComponent:name];
+        NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:[bundle_path stringByAppendingPathComponent:@"Info.plist"]];
+        if ([plist[@"CFBundleIdentifier"] hasSuffix:@"RamHelper"] && plist[@"CFBundleExecutable"])
+            return [bundle_path stringByAppendingPathComponent:plist[@"CFBundleExecutable"]];
+    }
+    return nil;
+}
+
+uint32_t be32(const uint8_t *p) {
+    return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
+}
+
+bool helper_unsigned() {
+    static const bool unsigned_helper = [] {
+        NSString *path = helper_executable_path();
+        NSData *data = path ? [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil] : nil;
+        if (data.length < 32)
+            return false;
+        const uint8_t *bytes = static_cast<const uint8_t *>(data.bytes);
+        size_t slice = 0;
+        if (be32(bytes) == 0xCAFEBABE) // fat: the first architecture
+            slice = be32(bytes + 8 + 8);
+        if (slice + 32 > data.length)
+            return false;
+        uint32_t magic, ncmds;
+        memcpy(&magic, bytes + slice, 4);
+        memcpy(&ncmds, bytes + slice + 16, 4);
+        if (magic != 0xFEEDFACF)
+            return false;
+        size_t at = slice + 32;
+        for (uint32_t i = 0; i < ncmds && at + 16 <= data.length; i++) {
+            uint32_t cmd, size;
+            memcpy(&cmd, bytes + at, 4);
+            memcpy(&size, bytes + at + 4, 4);
+            if (cmd == 0x1D) { // LC_CODE_SIGNATURE
+                uint32_t offset, length;
+                memcpy(&offset, bytes + at + 8, 4);
+                memcpy(&length, bytes + at + 12, 4);
+                const size_t blob = slice + offset;
+                if (blob + 12 > data.length || be32(bytes + blob) != 0xFADE0CC0) // CSMAGIC_EMBEDDED_SIGNATURE
+                    return true;
+                const uint32_t count = be32(bytes + blob + 8);
+                for (uint32_t j = 0; j < count && blob + 12 + (j + 1) * 8 <= data.length; j++) {
+                    const uint32_t type = be32(bytes + blob + 12 + j * 8);
+                    const uint32_t entry = be32(bytes + blob + 12 + j * 8 + 4);
+                    // CSSLOT_SIGNATURESLOT: a CMS blob longer than its empty header is a real signature
+                    if (type == 0x10000 && blob + entry + 8 <= data.length && be32(bytes + blob + entry) == 0xFADE0B01)
+                        return be32(bytes + blob + entry + 4) <= 8;
+                }
+                return true;
+            }
+            if (size == 0)
+                break;
+            at += size;
+        }
+        return true; // no signature at all
+    }();
+    return unsigned_helper;
+}
+
+std::string container_reported_error() {
+    // The container's own executable is image 0 (…/LiveContainer.app/LiveContainer)
+    const char *main_image = _dyld_get_image_name(0);
+    if (!main_image)
+        return {};
+    NSString *bundle_path = [@(main_image) stringByDeletingLastPathComponent];
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[bundle_path stringByAppendingPathComponent:@"Info.plist"]];
+    NSString *identifier = info[@"CFBundleIdentifier"];
+    if (!identifier.length)
+        return {};
+    CFPreferencesAppSynchronize((__bridge CFStringRef)identifier);
+    id value = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("error"), (__bridge CFStringRef)identifier));
+    if (![value isKindOfClass:NSString.class]) {
+        // the preferences file in the container's home
+        if (const char *home = getenv("LC_HOME_PATH")) {
+            NSString *file = [NSString stringWithFormat:@"%s/Library/Preferences/%@.plist", home, identifier];
+            value = [NSDictionary dictionaryWithContentsOfFile:file][@"error"];
+        }
+    }
+    return [value isKindOfClass:NSString.class] ? std::string([(NSString *)value UTF8String] ?: "") : std::string();
+}
+
+} // namespace
 
 const char *v3k_ram_helpers_container_hint(void) {
     switch (v3k_ram_helpers_container_setup()) {

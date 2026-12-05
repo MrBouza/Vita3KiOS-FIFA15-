@@ -327,6 +327,10 @@ void PipelineCache::set_async_compilation(bool enable) {
 // magic number put at the beginning of the pipeline cache file
 constexpr uint32_t pipeline_cache_magic = 0xBEEF4321;
 constexpr size_t max_pipeline_cache_bytes = 512ull * 1024 * 1024;
+#if defined(VITA3K_PLATFORM_IOS)
+// below this much free memory the pipeline cache isn't saved (see save_pipeline_cache)
+constexpr size_t min_memory_for_cache_save = 900ull * 1024 * 1024;
+#endif
 constexpr size_t max_pipeline_hashes = 1ull << 20;
 
 // Told when the warm-up starts (iOS: a short note over the game)
@@ -492,6 +496,16 @@ void PipelineCache::save_pipeline_cache(bool in_background) {
             LOG_WARN("Not saving the pipeline cache: the GPU failed during this session");
             return;
         }
+#if defined(VITA3K_PLATFORM_IOS)
+        // MoltenVK builds the whole cache (every pipeline's Metal source) in memory of its own before
+        // handing it over, a second copy on top of ours: with little memory left that allocation threw
+        // std::bad_alloc on this thread and closed the game (seen at 564 MiB left on a 4 GB iPad).
+        // The cache on disk stays as it is until there is room again.
+        if (const size_t available = os_proc_available_memory(); available < min_memory_for_cache_save) {
+            LOG_WARN("Not saving the pipeline cache now: {} MiB of memory left", available / (1024 * 1024));
+            return;
+        }
+#endif
 
         // The driver's data, asked for by hand: pipelines compiling on other threads add to the cache
         // while it is read, and MoltenVK then answered VK_INCOMPLETE ("Failed to write 4 bytes to
@@ -511,7 +525,8 @@ void PipelineCache::save_pipeline_cache(bool in_background) {
             // room for a few pipelines added between the two calls
             size_t room = std::min(max_pipeline_cache_bytes, size + size / 8 + 64 * 1024);
 #if defined(VITA3K_PLATFORM_IOS)
-            if (room >= os_proc_available_memory() / 4)
+            // ours, MoltenVK's copy and its serialising buffers
+            if (room >= os_proc_available_memory() / 6)
                 return;
 #endif
             pipeline_data.resize(room);
