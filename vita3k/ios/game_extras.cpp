@@ -42,10 +42,13 @@
 
 // Implemented in Swift (ui/TouchControls.swift): a short message over the game
 extern "C" void v3k_controls_toast(const char *message);
+// Implemented in Swift (ui/ScreenTranslator.swift): the game's picture to read and translate
+extern "C" void v3k_translate_frame_ready(const char *png_path);
 
 namespace {
 
 std::atomic_bool screenshot_requested{ false };
+std::atomic_bool translate_requested{ false };
 std::atomic_bool rear_touch{ false };
 std::atomic_int touchpad_port{ -1 };
 std::atomic_bool rear_touch_applied{ false };
@@ -82,10 +85,35 @@ void take_screenshot(EmuEnvState &emuenv) {
     ios::save_image_to_photos(fs_utils::path_to_utf8(file));
 }
 
+// The current picture to a temporary PNG for the screen translator
+void capture_for_translation(EmuEnvState &emuenv) {
+    uint32_t width = 0, height = 0;
+    std::vector<uint32_t> frame = emuenv.renderer->dump_frame(emuenv.display, width, height);
+    if (frame.empty() || frame.size() != static_cast<size_t>(width) * height) {
+        LOG_ERROR("Translate: the frame could not be read");
+        v3k_translate_frame_ready(nullptr);
+        return;
+    }
+    for (uint32_t &pixel : frame)
+        pixel |= 0xFF000000;
+    std::error_code ec;
+    const fs::path file = fs::temp_directory_path(ec) / "hinoki_translate.png";
+    if (ec || stbi_write_png(fs_utils::path_to_utf8(file).c_str(), width, height, 4, frame.data(), width * 4) != 1) {
+        LOG_ERROR("Translate: could not write the picture");
+        v3k_translate_frame_ready(nullptr);
+        return;
+    }
+    v3k_translate_frame_ready(fs_utils::path_to_utf8(file).c_str());
+}
+
 } // namespace
 
 extern "C" void v3k_request_screenshot(void) {
     screenshot_requested = true;
+}
+
+extern "C" void v3k_request_translate_capture(void) {
+    translate_requested = true;
 }
 
 extern "C" void v3k_set_rear_touch(bool rear) {
@@ -124,6 +152,8 @@ void session_started(EmuEnvState &emuenv) {
 void frame(EmuEnvState &emuenv) {
     if (screenshot_requested.exchange(false))
         take_screenshot(emuenv);
+    if (translate_requested.exchange(false))
+        capture_for_translation(emuenv);
 
     emuenv.touch.touchpad_port = touchpad_port.load(std::memory_order_relaxed);
 

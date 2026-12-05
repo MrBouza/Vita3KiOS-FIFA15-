@@ -10,6 +10,7 @@ set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/JITEnabler.swift
 	ios/ui/JITDoctor.swift
 	ios/ui/InstantReplay.swift
+	ios/ui/ScreenTranslator.swift
 	ios/ui/HinokiBrand.swift
 	ios/ui/LibraryModel.swift
 	ios/ui/LibraryView.swift
@@ -106,6 +107,10 @@ target_link_libraries(vita3k PRIVATE
 	"-framework CoreMotion"
 	"-framework Photos"
 	"-framework Security"
+	"-framework ReplayKit"
+	"-framework Vision"
+	# iOS 18 and later only (Translate screen); weak so iOS 16 and 17 still launch
+	"-weak_framework Translation"
 )
 
 # Objective-C++ sources use ARC

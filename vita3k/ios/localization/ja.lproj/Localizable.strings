@@ -975,3 +975,13 @@
 "Stereoscopic 3D" = "立体視 3D";
 "Draws both eyes like the 3DS's 3D screen, for AR glasses (Xreal, Viture) or a 3D TV in side-by-side mode over a cable. Costs about twice the GPU work." = "3DS の 3D 画面のように左右の目を描画します。AR グラス（Xreal、Viture）やケーブル接続したサイドバイサイド対応 3D テレビ向け。GPU 負荷が約 2 倍になります。";
 "3D depth" = "3D の深さ";
+"Turbo buttons" = "連射ボタン";
+"While you hold a turbo button, the game sees it pressed and released about 12 times a second." = "連射ボタンを押し続けている間、ゲームには 1 秒に約 12 回押して離したように伝わります。";
+"Translate screen" = "画面を翻訳";
+"Couldn't read the screen" = "画面を読み取れませんでした";
+"No text found on the screen" = "画面に文字が見つかりません";
+"Tap the picture to see the original" = "画像をタップすると原文を表示";
+"Back to the game" = "ゲームに戻る";
+"Translation needs iOS 18: showing the text found" = "翻訳には iOS 18 が必要です：見つかった文字を表示しています";
+"Translating..." = "翻訳中...";
+"Couldn't translate this text" = "この文字を翻訳できませんでした";

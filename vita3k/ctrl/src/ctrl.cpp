@@ -29,6 +29,19 @@
 
 #include <string_view>
 
+#if defined(VITA3K_PLATFORM_IOS)
+#include <chrono>
+
+namespace {
+// Buttons that repeat by themselves while held (accessibility: turbo), as SCE_CTRL_* bits
+std::atomic<uint32_t> turbo_buttons{ 0 };
+} // namespace
+
+extern "C" void v3k_set_turbo_buttons(uint32_t mask) {
+    turbo_buttons.store(mask, std::memory_order_relaxed);
+}
+#endif
+
 void update_keyboard_state(EmuEnvState &emuenv, const std::function<bool(input::PhysicalKeyCode)> &key_held) {
     const auto &cfg = emuenv.cfg;
     const auto is_pressed = [&](input::PhysicalKeyCode primary, input::PhysicalKeyCode alternate) {
@@ -393,6 +406,15 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
             apply_controller(emuenv, &buttons, axes.data(), controller.controller.get(), is_v2);
         }
     }
+
+#if defined(VITA3K_PLATFORM_IOS)
+    // Turbo: a held turbo button is pressed and released about 12 times a second
+    if (const uint32_t turbo = turbo_buttons.load(std::memory_order_relaxed); turbo & buttons) {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if ((ms / 40) & 1)
+            buttons &= ~turbo;
+    }
+#endif
 
     reset_axes();
 }

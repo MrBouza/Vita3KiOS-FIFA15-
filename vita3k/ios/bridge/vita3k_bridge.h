@@ -193,6 +193,10 @@ void v3k_set_rear_touch(bool rear);
 bool v3k_rear_touch(void);
 // Where a controller's touchpad goes: -1 the same touchpad as the screen, 0 front, 1 rear
 void v3k_set_touchpad_port(int port);
+// Buttons that repeat by themselves while held (turbo), SCE_CTRL_* bits; 0 for none
+void v3k_set_turbo_buttons(uint32_t mask);
+// Captures the game's picture for the screen translator (answers through v3k_translate_frame_ready)
+void v3k_request_translate_capture(void);
 // The running game uses PlayStation TV mode (Settings or the game's own settings): the touch controls
 // add L2, R2, L3 and R3, which only a PS TV controller has
 bool v3k_pstv_mode(void);

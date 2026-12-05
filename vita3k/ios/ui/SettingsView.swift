@@ -635,6 +635,11 @@ struct TouchControlsSection: View {
             } label: {
                 Label("Button mapping", systemImage: "gamecontroller")
             }
+            NavigationLink {
+                TurboButtonsView()
+            } label: {
+                LabeledContent(L("Turbo buttons"), value: TurboButtonsView.mask == 0 ? L("Off") : TurboButtonsView.summary)
+            }
             Picker(selection: Binding(get: { UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? 1 }, set: {
                 UserDefaults.standard.set($0, forKey: "v3k.touchpadPort")
                 v3k_set_touchpad_port(Int32($0))
@@ -1440,4 +1445,33 @@ func described(_ title: String, _ detail: String) -> some View {
 private struct PatcherPage: View {
     @EnvironmentObject var model: LibraryModel
     var body: some View { XdeltaPatcherView(model: model) }
+}
+
+/// Settings › Controls › Turbo buttons: held buttons that press themselves again and again (accessibility,
+/// and games that want a button mashed). Touch controls and controllers alike.
+struct TurboButtonsView: View {
+    static let key = "v3k.turboMask"
+    // SCE_CTRL_* bits; L and R cover both the Vita's and the PS TV's bits
+    static let buttons: [(String, Int)] = [("✕", 0x4000), ("○", 0x2000), ("□", 0x8000), ("△", 0x1000), ("L", 0x100 | 0x400), ("R", 0x200 | 0x800)]
+    static var mask: Int { UserDefaults.standard.integer(forKey: key) }
+    static var summary: String { buttons.filter { mask & $0.1 != 0 }.map(\.0).joined(separator: " ") }
+
+    @State private var current = TurboButtonsView.mask
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Self.buttons, id: \.1) { button in
+                    Toggle(button.0, isOn: Binding(get: { current & button.1 != 0 }, set: {
+                        current = $0 ? current | button.1 : current & ~button.1
+                        UserDefaults.standard.set(current, forKey: Self.key)
+                        v3k_set_turbo_buttons(UInt32(current))
+                    }))
+                }
+            } footer: {
+                Text(L("While you hold a turbo button, the game sees it pressed and released about 12 times a second."))
+            }
+        }
+        .navigationTitle(L("Turbo buttons"))
+    }
 }

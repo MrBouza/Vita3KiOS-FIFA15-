@@ -975,3 +975,13 @@
 "Stereoscopic 3D" = "立体 3D";
 "Draws both eyes like the 3DS's 3D screen, for AR glasses (Xreal, Viture) or a 3D TV in side-by-side mode over a cable. Costs about twice the GPU work." = "像 3DS 的 3D 屏幕一样绘制左右眼画面，适用于 AR 眼镜（Xreal、Viture）或通过线缆连接、处于左右模式的 3D 电视。GPU 负载约为两倍。";
 "3D depth" = "3D 深度";
+"Turbo buttons" = "连发按键";
+"While you hold a turbo button, the game sees it pressed and released about 12 times a second." = "按住连发按键时，游戏会收到每秒约 12 次的按下和松开。";
+"Translate screen" = "翻译屏幕";
+"Couldn't read the screen" = "无法读取屏幕";
+"No text found on the screen" = "屏幕上未找到文字";
+"Tap the picture to see the original" = "轻点图片查看原文";
+"Back to the game" = "返回游戏";
+"Translation needs iOS 18: showing the text found" = "翻译需要 iOS 18：仅显示识别到的文字";
+"Translating..." = "正在翻译...";
+"Couldn't translate this text" = "无法翻译这段文字";

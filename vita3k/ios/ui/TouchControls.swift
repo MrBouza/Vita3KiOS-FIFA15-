@@ -867,6 +867,12 @@ final class ControlsOverlayView: UIView {
             .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
                 InstantReplay.shared.saveClip { self?.showToast($0, duration: 2.5) }
             },
+            .init(symbol: "character.bubble.fill", title: L("Translate screen")) { [weak self] in
+                self?.releaseAll()
+                ScreenTranslator.start(pause: { v3k_set_game_paused(2, true) }, resume: { v3k_set_game_paused(2, false) }) {
+                    self?.showToast($0, duration: 2.5)
+                }
+            },
             .init(symbol: "hand.point.up.left.fill", title: L("Rear touchpad"), active: rear) { [weak self] in self?.rearTapped() },
             .init(symbol: controlsHidden ? "gamecontroller.fill" : "eye.slash.fill",
                   title: controlsHidden ? L("Show controls") : L("Hide controls"), active: controlsHidden) { [weak self] in

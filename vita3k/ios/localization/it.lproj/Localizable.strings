@@ -971,3 +971,13 @@
 "Stereoscopic 3D" = "3D stereoscopico";
 "Draws both eyes like the 3DS's 3D screen, for AR glasses (Xreal, Viture) or a 3D TV in side-by-side mode over a cable. Costs about twice the GPU work." = "Disegna entrambi gli occhi come lo schermo 3D del 3DS, per occhiali AR (Xreal, Viture) o una TV 3D in modalità affiancata via cavo. Richiede circa il doppio della GPU.";
 "3D depth" = "Profondità 3D";
+"Turbo buttons" = "Tasti turbo";
+"While you hold a turbo button, the game sees it pressed and released about 12 times a second." = "Mentre tieni premuto un tasto turbo, il gioco lo vede premuto e rilasciato circa 12 volte al secondo.";
+"Translate screen" = "Traduci schermo";
+"Couldn't read the screen" = "Impossibile leggere lo schermo";
+"No text found on the screen" = "Nessun testo trovato sullo schermo";
+"Tap the picture to see the original" = "Tocca l’immagine per vedere l’originale";
+"Back to the game" = "Torna al gioco";
+"Translation needs iOS 18: showing the text found" = "La traduzione richiede iOS 18: viene mostrato il testo trovato";
+"Translating..." = "Traduzione...";
+"Couldn't translate this text" = "Impossibile tradurre questo testo";
