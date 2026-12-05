@@ -980,6 +980,10 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
 
     g_state_request = 0;
     Settings::ResetTemporaryFrameLimit();
+    // A log that ends without this line ended with the app (a crash, or iOS closing it)
+    LOG_INFO(Frontend, "Game stopped ({})", exit_status == Core::System::ResultStatus::ShutdownRequested
+                                                ? "quit"
+                                                : fmt::format("status {}", static_cast<int>(exit_status)));
     system.Shutdown();
     EndGameWindow();
     g_running = false;
