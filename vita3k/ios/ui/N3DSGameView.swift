@@ -1034,9 +1034,9 @@ final class N3DSGameViewController: UIViewController {
                                              touchScale: isPortrait ? N3DSSettings.portraitTouchSize : min(N3DSSettings.smallScreenSize, 1.25))
             shellDeck = screens.deck
             if isPortrait {
-                gameView.frame = CGRect(x: 0, y: safe.minY, width: bounds.width, height: max(screens.top.maxY, screens.touch.maxY) - safe.minY)
-                portraitPlan = ScreenPlan(top: screens.top.offsetBy(dx: 0, dy: -safe.minY),
-                                          bottom: screens.touch.offsetBy(dx: 0, dy: -safe.minY))
+                gameView.frame = CGRect(x: 0, y: safeRect.minY, width: bounds.width, height: max(screens.top.maxY, screens.touch.maxY) - safeRect.minY)
+                portraitPlan = ScreenPlan(top: screens.top.offsetBy(dx: 0, dy: -safeRect.minY),
+                                          bottom: screens.touch.offsetBy(dx: 0, dy: -safeRect.minY))
             } else {
                 gameView.frame = bounds
                 plan = ScreenPlan(top: screens.top, bottom: screens.touch, strip: screens.deck)
