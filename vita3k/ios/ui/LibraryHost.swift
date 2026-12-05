@@ -36,6 +36,7 @@ enum LibraryHost {
         CloudSaves.shared.gameEnded()
         InstantReplay.shared.gameEnded()
         HinokiHandoff.stopped()
+        LiveTranslator.shared.stop()
         if window == nil {
             let newWindow: UIWindow
             if let scene = PhoneScene.current {

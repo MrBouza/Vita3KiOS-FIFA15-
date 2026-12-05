@@ -998,3 +998,12 @@
 "Travel mode" = "Mode voyage";
 "Every game runs with the Battery profile (less heat, longer play), Instant replay pauses. Low Power Mode turns it on by itself. Turn it off to go back to each game's own profile." = "Tous les jeux utilisent le profil Batterie (moins de chaleur, plus d’autonomie) et la relecture instantanée se met en pause. Le mode économie d’énergie l’active tout seul. Désactivez-le pour revenir au profil de chaque jeu.";
 "Controller disconnected: game paused" = "Manette déconnectée : jeu en pause";
+"Live translation" = "Traduction en direct";
+"Live translation off" = "Traduction en direct désactivée";
+"Live translation on" = "Traduction en direct activée";
+"Live translation needs iOS 18" = "La traduction en direct nécessite iOS 18";
+"Every game below 60 FPS" = "Tous les jeux sous 60 FPS";
+"Display sync" = "Synchro avec l’écran";
+"Makes each frame in step with the screen's refreshes: no frame shown twice or skipped, and a steady 30 for games that run at 30. Metal renderer." = "Produit chaque image au rythme de l’écran : aucune image doublée ou sautée, et 30 stables pour les jeux à 30. Moteur Metal.";
+"Fast shader math" = "Calcul rapide des shaders";
+"Faster lighting and shading on Apple GPUs. Turn off only if a game draws wrong (odd colours or lighting). Applies to the next game." = "Éclairage et ombrage plus rapides sur les GPU Apple. À désactiver seulement si un jeu s’affiche mal (couleurs ou lumière étranges). S’applique au prochain jeu.";

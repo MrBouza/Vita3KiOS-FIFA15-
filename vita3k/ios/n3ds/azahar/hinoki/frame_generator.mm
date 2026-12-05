@@ -18,6 +18,7 @@
 #import <VideoToolbox/VideoToolbox.h>
 
 #include <atomic>
+#include <chrono>
 #include <vector>
 
 #include "common/logging/log.h"
@@ -219,6 +220,34 @@ bool FrameGenerationSupported() {
     return false;
 }
 
+void WarmUpFrameGeneration() {
+    static std::atomic<bool> started{false};
+    if (!FrameGenerationSupported() || started.exchange(true)) {
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+      if (@available(iOS 26.0, *)) {
+          VTLowLatencyFrameInterpolationConfiguration* configuration =
+              [[VTLowLatencyFrameInterpolationConfiguration alloc] initWithFrameWidth:640
+                                                                          frameHeight:384
+                                                           numberOfInterpolatedFrames:1];
+          if (configuration == nil) {
+              return;
+          }
+          const auto began = std::chrono::steady_clock::now();
+          VTFrameProcessor* processor = [[VTFrameProcessor alloc] init];
+          NSError* error = nil;
+          if ([processor startSessionWithConfiguration:configuration error:&error]) {
+              [processor endSession];
+              LOG_INFO(Render, "Frame generation: model loaded ahead in {} ms",
+                       std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now() - began)
+                           .count());
+          }
+      }
+    });
+}
+
 void InstallFrameGenerator() {
     if (!FrameGenerationSupported()) {
         LOG_INFO(Render, "Frame generation (3DS): needs iOS 26 and a device that supports it");
@@ -241,6 +270,7 @@ namespace Hinoki {
 bool FrameGenerationSupported() {
     return false;
 }
+void WarmUpFrameGeneration() {}
 void InstallFrameGenerator() {}
 } // namespace Hinoki
 

@@ -888,6 +888,10 @@ final class ControlsOverlayView: UIView {
                 v3k_set_game_speed(next)
                 self?.showToast(next == 100 ? L("Normal speed") : next < 100 ? L("Slow motion: half speed") : String(format: L("Fast forward: %d%%"), Int(next)), duration: 2.0)
             },
+            .init(symbol: "captions.bubble.fill", title: L("Live translation"), active: LiveTranslator.shared.running) { [weak self] in
+                guard let self, let host = self.window?.rootViewController?.view else { return }
+                LiveTranslator.shared.toggle(in: host, is3DS: false) { self.showToast($0, duration: 2.0) }
+            },
             .init(symbol: "character.bubble.fill", title: L("Translate screen")) { [weak self] in
                 self?.releaseAll()
                 ScreenTranslator.start(pause: { v3k_set_game_paused(2, true) }, resume: { v3k_set_game_paused(2, false) }) {

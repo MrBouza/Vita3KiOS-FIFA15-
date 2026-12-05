@@ -658,6 +658,32 @@ edit(PS, """    double sleep_scale = Settings::GetFrameLimit() / 100.0;
     }
 """)
 
+# ---- 2l2. the frame limiter wakes up in step with the display (display sync, Metal renderer) ----
+# With the renderer's display link running, each frame's deadline is moved to just after the
+# nearest refresh (Metal::SnapDeadlineToDisplay), so a frame is made right after a refresh and is
+# ready well before the next one, instead of drifting through the refresh and missing it now and then.
+edit(PS, """// HINOKI: speed factor that matches the screen's refresh (set by Hinoki; null elsewhere)
+""", """// HINOKI: speed factor that matches the screen's refresh (set by Hinoki; null elsewhere)
+namespace Hinoki {
+extern std::chrono::steady_clock::time_point (*snap_deadline)(std::chrono::steady_clock::time_point) __attribute__((weak));
+}
+""")
+edit(PS, """    if (frame_limiting_delta_err > microseconds::zero()) {
+        if (wait_callback) {
+            wait_callback(std::chrono::steady_clock::now() + frame_limiting_delta_err);
+        } else {
+            std::this_thread::sleep_for(frame_limiting_delta_err);
+        }""", """    if (frame_limiting_delta_err > microseconds::zero()) {
+        auto deadline = std::chrono::steady_clock::now() + frame_limiting_delta_err;
+        if (&Hinoki::snap_deadline != nullptr && Hinoki::snap_deadline) { // HINOKI: display sync
+            deadline = Hinoki::snap_deadline(deadline);
+        }
+        if (wait_callback) {
+            wait_callback(deadline);
+        } else {
+            std::this_thread::sleep_until(deadline);
+        }""")
+
 # ---- 2m. MoltenVK settings are 32-bit booleans ----
 # The settings were passed as pointers to C++ bools (1 byte) where MoltenVK reads 4: the other three
 # bytes were whatever followed on the stack

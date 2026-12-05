@@ -7,6 +7,7 @@
 // language is downloaded). The translations are laid over the picture where the text was. The game
 // is paused while it shows.
 
+import ObjectiveC
 import SwiftUI
 import UIKit
 import Vision
@@ -77,7 +78,7 @@ enum ScreenTranslator {
         var translated: String?
     }
 
-    private static func recognize(_ image: CGImage, done: @escaping ([Line]) -> Void) {
+    static func recognize(_ image: CGImage, done: @escaping ([Line]) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
@@ -132,7 +133,10 @@ enum ScreenTranslator {
 func v3k_translate_frame_ready(_ path: UnsafePointer<CChar>?) {
     let file = path.map { String(cString: $0) }
     DispatchQueue.main.async {
-        MainActor.assumeIsolated { ScreenTranslator.frameReady(file) }
+        MainActor.assumeIsolated {
+            if LiveTranslator.shared.takeCapture(file) { return }
+            ScreenTranslator.frameReady(file)
+        }
     }
 }
 
@@ -241,6 +245,215 @@ private struct TranslationRunner: ViewModifier {
                 } catch {
                     status = L("Couldn't translate this text")
                 }
+            }
+    }
+}
+#endif
+
+
+// MARK: - Live translation
+
+/// Live translation: while it's on, the game's picture is read every couple of seconds and the
+/// translated text shows as captions over the game (the game keeps running). The captions change
+/// only when the text on screen does, so a dialogue box reads like subtitles. Touches go through them
+/// to the game. Translation needs iOS 18 (Apple's Translation framework, on device).
+@MainActor
+final class LiveTranslator: ObservableObject {
+    static let shared = LiveTranslator()
+
+    @Published private(set) var source: [String] = []
+    @Published var translated: [String] = []
+    @Published private(set) var running = false
+    @Published var hidden = false
+
+    private var is3DS = false
+    private var timer: Timer?
+    private var waiting = false
+    private var host: UIView?
+    private var lastText = ""
+
+    var available: Bool {
+        if #available(iOS 18.0, *) { return true }
+        return false
+    }
+
+    /// Starts or stops; `in view` is the game's view (the captions go over its bottom edge)
+    func toggle(in view: UIView, is3DS: Bool, message: (String) -> Void) {
+        if running {
+            stop()
+            message(L("Live translation off"))
+            return
+        }
+        guard available else {
+            message(L("Live translation needs iOS 18"))
+            return
+        }
+        self.is3DS = is3DS
+        running = true
+        hidden = false
+        source = []
+        translated = []
+        lastText = ""
+        let controller = UIHostingController(rootView: LiveCaptionsView(model: self))
+        controller.view.backgroundColor = .clear
+        controller.view.translatesAutoresizingMaskIntoConstraints = false
+        // touches go through to the game and its controls
+        controller.view.isUserInteractionEnabled = false
+        view.addSubview(controller.view)
+        NSLayoutConstraint.activate([
+            controller.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            controller.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            controller.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
+            controller.view.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: 0.4),
+        ])
+        host = controller.view
+        objc_setAssociatedObject(controller.view, &LiveTranslator.controllerKey, controller, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        message(L("Live translation on"))
+        capture()
+        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in
+            MainActor.assumeIsolated { LiveTranslator.shared.capture() }
+        }
+    }
+
+    private static var controllerKey = 0
+
+    /// The game ended
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        running = false
+        waiting = false
+        if let host { objc_setAssociatedObject(host, &LiveTranslator.controllerKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+        host?.removeFromSuperview()
+        host = nil
+    }
+
+    private var captureURL: URL { FileManager.default.temporaryDirectory.appendingPathComponent("hinoki_live_translate.bmp") }
+
+    private func capture() {
+        guard running, !waiting, !hidden else { return }
+        waiting = true
+        if is3DS {
+            try? FileManager.default.removeItem(at: captureURL)
+            v3k_n3ds_set_setting("translate_capture", captureURL.path)
+            poll(tries: 20)
+        } else {
+            v3k_request_translate_capture()
+        }
+    }
+
+    private func poll(tries: Int) {
+        guard running else { return }
+        if FileManager.default.fileExists(atPath: captureURL.path) {
+            read(captureURL.path)
+        } else if tries <= 0 {
+            waiting = false
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.poll(tries: tries - 1) }
+        }
+    }
+
+    /// A Vita capture while live translation waits for one
+    func takeCapture(_ path: String?) -> Bool {
+        guard running, waiting, !is3DS else { return false }
+        if let path { read(path) } else { waiting = false }
+        return true
+    }
+
+    private func read(_ path: String) {
+        guard let image = UIImage(contentsOfFile: path)?.cgImage else {
+            waiting = false
+            return
+        }
+        ScreenTranslator.recognize(image) { [weak self] lines in
+            guard let self else { return }
+            self.waiting = false
+            guard self.running else { return }
+            // Top to bottom, left to right: the order the text is read in
+            let ordered = lines.sorted { abs($0.box.minY - $1.box.minY) > 0.02 ? $0.box.minY < $1.box.minY : $0.box.minX < $1.box.minX }
+            let texts = ordered.map(\.text)
+            let joined = texts.joined(separator: "\n")
+            guard joined != self.lastText else { return }
+            self.lastText = joined
+            self.source = texts
+            if texts.isEmpty { self.translated = [] }
+        }
+    }
+}
+
+struct LiveCaptionsView: View {
+    @ObservedObject var model: LiveTranslator
+
+    var body: some View {
+        VStack {
+            Spacer(minLength: 0)
+            if !model.hidden && !model.translated.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(model.translated.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black, radius: 2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 14))
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.translated)
+        .modifier(LiveTranslation(model: model))
+    }
+}
+
+/// Translates the model's source lines whenever they change (iOS 18)
+private struct LiveTranslation: ViewModifier {
+    @ObservedObject var model: LiveTranslator
+
+    func body(content: Content) -> some View {
+        #if canImport(Translation)
+        if #available(iOS 18.0, *) {
+            content.modifier(LiveTranslationRunner(model: model))
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+#if canImport(Translation)
+@available(iOS 18.0, *)
+private struct LiveTranslationRunner: ViewModifier {
+    @ObservedObject var model: LiveTranslator
+    @State private var configuration: TranslationSession.Configuration?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: model.source) { _, lines in
+                guard !lines.isEmpty else { return }
+                if configuration == nil {
+                    configuration = TranslationSession.Configuration(source: nil, target: Locale.current.language)
+                } else {
+                    configuration?.invalidate()
+                }
+            }
+            .translationTask(configuration) { session in
+                let lines = model.source
+                guard !lines.isEmpty else { return }
+                let requests = lines.enumerated().map { TranslationSession.Request(sourceText: $1, clientIdentifier: String($0)) }
+                guard let responses = try? await session.translations(from: requests) else { return }
+                var out = lines
+                for response in responses {
+                    if let index = response.clientIdentifier.flatMap(Int.init), out.indices.contains(index) {
+                        out[index] = response.targetText
+                    }
+                }
+                // only if the screen hasn't moved on meanwhile
+                if model.source == lines { model.translated = out }
             }
     }
 }

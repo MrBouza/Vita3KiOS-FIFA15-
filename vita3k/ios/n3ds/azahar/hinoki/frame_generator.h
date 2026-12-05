@@ -10,5 +10,7 @@ namespace Hinoki {
 bool FrameGenerationSupported();
 /// Gives the native Metal renderer its frame generator (once, at start-up)
 void InstallFrameGenerator();
+/// Loads the interpolation model on a background thread (once), so the first prepare is quick
+void WarmUpFrameGeneration();
 
 } // namespace Hinoki

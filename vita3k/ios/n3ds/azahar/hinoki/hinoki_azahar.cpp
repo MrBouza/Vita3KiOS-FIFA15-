@@ -58,6 +58,53 @@
 #ifdef ENABLE_METAL
 #include "video_core/renderer_metal/renderer_metal.h"
 #endif
+
+// The frame limiter's deadline moved onto the display's refresh grid (patched perf_stats.cpp,
+// apply.py 2l2): set while the Metal renderer's display sync is on
+namespace Hinoki {
+std::chrono::steady_clock::time_point (*snap_deadline)(std::chrono::steady_clock::time_point) = nullptr;
+}
+
+namespace {
+#ifdef ENABLE_METAL
+// The native Metal renderer's speed options, as Neroli ships them (its defaults): faster shader math
+// and lighting, hidden surface removal, reused vertices and textures, and display sync (frames made
+// in step with the display, a steady 30 for games that run at 30). "metal_fast" off keeps the exact
+// shader math for a game that draws wrong with it.
+bool g_metal_fast = true;
+bool g_display_sync = true;
+
+void ApplyMetalQuality() {
+    Metal::QualityOptions options = Metal::GetQualityOptions();
+    options.fast_math = g_metal_fast;
+    options.fast_lighting = g_metal_fast;
+    options.lut_textures = g_metal_fast;
+    options.fast_color = g_metal_fast;
+    options.fast_functions = g_metal_fast;
+    options.half_interpolants = g_metal_fast;
+    options.vertex_fast_functions = g_metal_fast;
+    // fast math in vertex shaders assumes no NaN: only without the accurate multiplication
+    options.vertex_fast_math = g_metal_fast && !Settings::values.shaders_accurate_mul.GetValue();
+    options.untracked_buffers = true;
+    options.vertex_reuse = true;
+    options.texture_pool = true;
+    options.vertex_depth = true;
+    options.conservative_w_depth = true;
+    options.draw_optimizations = true;
+    options.wait_for_gpu = true;
+    options.async_depth_readback = true;
+    options.hold_frames_for_shaders = true;
+    options.shader_wait_us = 2000;
+    options.max_anisotropy = 1;
+    options.display_sync = g_display_sync;
+    options.steady_thirty = g_display_sync;
+    options.present_every_refresh = g_display_sync;
+    options.frame_generation_display_paced = g_display_sync;
+    Metal::SetQualityOptions(options);
+    Hinoki::snap_deadline = g_display_sync ? &Metal::SnapDeadlineToDisplay : nullptr;
+}
+#endif
+} // namespace
 #include "video_core/renderer_base.h"
 
 #include "hinoki_azahar.h"
@@ -1053,6 +1100,9 @@ bool azh_init(const char* user_dir, const azh_host* host) {
     // Metal renderer's frame generator (Apple's frame interpolation, iOS 26)
     Camera::RegisterIOSCameraFactory();
     Hinoki::InstallFrameGenerator();
+#ifdef ENABLE_METAL
+    ApplyMetalQuality();
+#endif
 
     InputCommon::Init();
     Input::RegisterFactory<Input::ButtonDevice>("hinoki", std::make_shared<ButtonFactory>());
@@ -1574,11 +1624,20 @@ void azh_set_setting(const char* key_c, const char* value_c) {
         Metal::SetUpscalerMode(ToBool(value) ? Metal::UpscalerMode::Spatial : Metal::UpscalerMode::Off);
         Metal::SetUpscaleFactor(0.0f);
         return;
+    } else if (key == "metal_fast" || key == "display_sync") {
+        // Metal renderer, games started afterwards
+        (key == "metal_fast" ? g_metal_fast : g_display_sync) = ToBool(value);
+        ApplyMetalQuality();
+        return;
     } else if (key == "frame_generation" || key == "frame_generation_size" || key == "display_hz") {
         // Native Metal renderer, games started afterwards: 0 off, 1 games below 40 FPS, 2 every game
         Metal::QualityOptions options = Metal::GetQualityOptions();
         if (key == "frame_generation") {
             options.frame_generation = Hinoki::FrameGenerationSupported() ? std::clamp(number, 0, 2) : 0;
+            // Loads Apple's interpolation model in the background now, so the game's first frames
+            // don't wait ~2 s for it (seen at every boot)
+            if (options.frame_generation > 0)
+                Hinoki::WarmUpFrameGeneration();
             // Pauses while the made frames come late (heat, battery), comes back when there is room
             options.frame_generation_pause = true;
         } else if (key == "frame_generation_size") {
@@ -1634,6 +1693,9 @@ void azh_set_setting(const char* key_c, const char* value_c) {
 
 bool azh_boot(const char* path, void* layer, int width, int height, float scale, bool portrait,
               azh_event_fn events, void* context) {
+#ifdef ENABLE_METAL
+    ApplyMetalQuality(); // after every setting (the accurate multiplication decides vertex fast math)
+#endif
     std::scoped_lock lock{g_session_mutex};
     if (!path || !layer || g_running)
         return false;

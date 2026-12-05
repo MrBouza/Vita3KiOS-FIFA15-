@@ -124,7 +124,7 @@ struct N3DSSettingsView: View {
                 })) {
                     Text(L("Off")).tag("0")
                     Text(L("Games below 40 FPS")).tag("1")
-                    Text(L("Every game")).tag("2")
+                    Text(UIScreen.main.maximumFramesPerSecond >= 100 ? L("Every game") : L("Every game below 60 FPS")).tag("2")
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Frame generation"))
@@ -171,6 +171,22 @@ struct N3DSSettingsView: View {
                 if current("render_3d") != "0" {
                     LabeledContent(L("3D depth")) {
                         Slider(value: number("factor_3d"), in: 0...100, step: 5).frame(maxWidth: 180)
+                    }
+                }
+                if current("graphics_api") == "3" {
+                    Toggle(isOn: flag("display_sync")) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("Display sync"))
+                            Text(L("Makes each frame in step with the screen's refreshes: no frame shown twice or skipped, and a steady 30 for games that run at 30. Metal renderer."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Toggle(isOn: flag("metal_fast")) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("Fast shader math"))
+                            Text(L("Faster lighting and shading on Apple GPUs. Turn off only if a game draws wrong (odd colours or lighting). Applies to the next game."))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Toggle("Smooth screen scaling", isOn: flag("filter_mode"))

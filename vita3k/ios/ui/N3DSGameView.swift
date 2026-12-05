@@ -45,6 +45,9 @@ enum N3DSSettings {
         // Metal renderer only: MetalFX upscaling, frame generation (0 off, 1 below 40 FPS, 2 every
         // game; Apple's frame interpolation, iOS 26) and its size (5 adaptive)
         "metalfx_upscale": "0", "frame_generation": "0", "frame_generation_size": "5",
+        // Metal renderer: Neroli's faster shader math (off for a game that draws wrong) and display
+        // sync (frames made in step with the screen, a steady 30 for 30 FPS games)
+        "metal_fast": "1", "display_sync": "1",
     ]
 
     static func value(_ key: String) -> String {
@@ -110,7 +113,8 @@ enum N3DSSettings {
         if vita & 0x500 != 0 { turbo |= 1 << 8 | 1 << 12 }
         if vita & 0xA00 != 0 { turbo |= 1 << 9 | 1 << 13 }
         v3k_n3ds_set_setting("turbo_buttons", String(turbo))
-        // Frame generation makes 120 FPS on a ProMotion screen from a 60 FPS game
+        // Frame generation makes 120 FPS on a ProMotion screen from a 60 FPS game (on a 60 Hz screen
+        // "every game" helps the games below 60)
         v3k_n3ds_set_setting("display_hz", String(UIScreen.main.maximumFramesPerSecond))
         v3k_n3ds_set_setting("layout_option", coreLayout(landscapeLayout))
     }
@@ -238,6 +242,7 @@ enum N3DSLauncher {
             CloudSaves.shared.gameEnded()
             InstantReplay.shared.gameEnded()
             HinokiHandoff.stopped()
+            LiveTranslator.shared.stop()
             MenuMusic.shared.libraryShown()
             BackgroundMotion.shared.setActive(true)
             model.reload()
@@ -2552,6 +2557,11 @@ final class N3DSGameViewController: UIViewController {
             .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
                 self?.closeMenu()
                 InstantReplay.shared.saveClip { self?.showToast($0) }
+            },
+            .init(symbol: "captions.bubble.fill", title: L("Live translation"), active: LiveTranslator.shared.running) { [weak self] in
+                guard let self else { return }
+                self.closeMenu()
+                LiveTranslator.shared.toggle(in: self.view, is3DS: true) { self.showToast($0) }
             },
             .init(symbol: "character.bubble.fill", title: L("Translate screen")) { [weak self] in
                 self?.closeMenu()

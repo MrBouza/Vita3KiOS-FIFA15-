@@ -640,8 +640,12 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
             const unsigned count = frame_gen->new_frame(source_time, refresh_hz);
             const auto between = frame_gen->record(current_cmd_buffer, image_view, layout, viewport, count);
             const unsigned available = between[1] ? 2 : (between[0] ? 1 : 0);
-            const auto spacing = frame_gen->presentation_interval(available + 1, refresh_hz);
-            for (unsigned i = 0; i < available; ++i) {
+            // A slot whose frame couldn't be made this time (the last one's work ran over, a pair too far
+            // apart) shows the game's frame instead: the screen keeps its rhythm and the counter stays at
+            // 60 (59 at worst) instead of dipping to 56 for every missed frame
+            const unsigned slots = count;
+            const auto spacing = frame_gen->presentation_interval(slots + 1, refresh_hz);
+            for (unsigned i = 0; i < slots; ++i) {
                 const Viewport whole{
                     .offset_x = 0,
                     .offset_y = 0,
@@ -650,7 +654,10 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
                     .texture_width = frame_gen->width(),
                     .texture_height = frame_gen->height(),
                 };
-                draw(between[i], vk::ImageLayout::eGeneral, whole);
+                if (i < available)
+                    draw(between[i], vk::ImageLayout::eGeneral, whole);
+                else
+                    draw(image_view, layout, viewport);
                 const auto scheduled = present_not_before;
                 const auto start = std::chrono::steady_clock::now();
                 if (swap_window(false)) {

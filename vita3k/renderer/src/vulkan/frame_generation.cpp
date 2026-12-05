@@ -537,9 +537,14 @@ std::array<vk::ImageView, 2> FrameGenerator::record(vk::CommandBuffer cmd, vk::I
     }
     newest = target;
     history_valid = true;
-    if (still && !repeat_current)
-        // the same picture: shown once, held on screen as long as the game holds it
+    if (still && !repeat_current) {
+        // The same picture: nothing to make or upscale. It still goes to the screen at every slot, so
+        // the frame rate and the refresh rhythm stay as they are (the counter dropped to 56-58 in
+        // scenes that rest for a moment, and the pacing changed with it)
+        if (generated_count)
+            return { hist[target].view, generated_count == 2 ? hist[target].view : vk::ImageView{} };
         return {};
+    }
     if (!make || repeat_current) {
         if (generated_count && continuous_frame_generation_enabled())
             return { hist[target].view, generated_count == 2 ? hist[target].view : vk::ImageView{} };

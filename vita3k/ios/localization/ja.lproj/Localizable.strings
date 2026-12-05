@@ -1009,3 +1009,12 @@
 "Travel mode" = "トラベルモード";
 "Every game runs with the Battery profile (less heat, longer play), Instant replay pauses. Low Power Mode turns it on by itself. Turn it off to go back to each game's own profile." = "すべてのゲームをバッテリープロファイルで動かします（発熱を抑え、長く遊べます）。インスタントリプレイは一時停止します。低電力モード中は自動でオンになります。オフにすると各ゲームのプロファイルに戻ります。";
 "Controller disconnected: game paused" = "コントローラーが切断されました：ゲームを一時停止";
+"Live translation" = "ライブ翻訳";
+"Live translation off" = "ライブ翻訳オフ";
+"Live translation on" = "ライブ翻訳オン";
+"Live translation needs iOS 18" = "ライブ翻訳には iOS 18 が必要です";
+"Every game below 60 FPS" = "60 FPS 未満のすべてのゲーム";
+"Display sync" = "画面と同期";
+"Makes each frame in step with the screen's refreshes: no frame shown twice or skipped, and a steady 30 for games that run at 30. Metal renderer." = "画面の更新に合わせて各フレームを作ります。フレームの重複や飛びがなくなり、30 FPS のゲームは安定した 30 に。Metal レンダラー。";
+"Fast shader math" = "高速シェーダー演算";
+"Faster lighting and shading on Apple GPUs. Turn off only if a game draws wrong (odd colours or lighting). Applies to the next game." = "Apple GPU でライティングとシェーディングを高速化します。表示がおかしい（色や光が変）場合だけオフに。次のゲームから適用。";

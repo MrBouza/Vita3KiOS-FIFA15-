@@ -1009,3 +1009,12 @@
 "Travel mode" = "旅行模式";
 "Every game runs with the Battery profile (less heat, longer play), Instant replay pauses. Low Power Mode turns it on by itself. Turn it off to go back to each game's own profile." = "所有游戏都使用省电配置（发热更少、续航更久），即时回放暂停。低电量模式下会自动开启。关闭后恢复每个游戏自己的配置。";
 "Controller disconnected: game paused" = "手柄已断开：游戏已暂停";
+"Live translation" = "实时翻译";
+"Live translation off" = "实时翻译已关闭";
+"Live translation on" = "实时翻译已开启";
+"Live translation needs iOS 18" = "实时翻译需要 iOS 18";
+"Every game below 60 FPS" = "所有低于 60 FPS 的游戏";
+"Display sync" = "与屏幕同步";
+"Makes each frame in step with the screen's refreshes: no frame shown twice or skipped, and a steady 30 for games that run at 30. Metal renderer." = "按屏幕刷新节奏生成每一帧：不重复、不跳帧，30 FPS 的游戏稳定在 30。Metal 渲染器。";
+"Fast shader math" = "快速着色器运算";
+"Faster lighting and shading on Apple GPUs. Turn off only if a game draws wrong (odd colours or lighting). Applies to the next game." = "在 Apple GPU 上加快光照和着色。只有游戏画面异常（颜色或光照奇怪）时才关闭。下一个游戏生效。";
