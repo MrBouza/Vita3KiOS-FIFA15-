@@ -842,6 +842,12 @@ struct EmulationSections: View {
             Toggle(isOn: binding(\.pstvMode) { model.setBool("pstv-mode", $0) }) {
                 described("PS TV mode", "Tells games they run on a PS TV. Some then use the controller's extra buttons: the touch controls add L2, R2, L3 and R3 while it's on. Touch-only games may refuse to start, and some games draw their HUD wrong. Applies to every game; a game's own page can turn it off for that game.")
             }
+            Toggle(isOn: Binding(get: { InstantReplay.enabled }, set: {
+                UserDefaults.standard.set($0, forKey: InstantReplay.key)
+                if !$0 { InstantReplay.shared.gameEnded() }
+            })) {
+                described("Instant replay", "Keeps the last 30 seconds of play so Save clip in the game menu can turn them into a video. Uses a little more battery.")
+            }
             NavigationLink {
                 PerformanceOverlaySettings()
             } label: {
@@ -1159,6 +1165,11 @@ struct JITSection: View {
                 .font(.footnote)
             if !model.jitEnabled {
                 EnableJITButtons()
+            }
+            NavigationLink {
+                JITDoctorView()
+            } label: {
+                Label(L("JIT doctor"), systemImage: "stethoscope")
             }
             Text("Enable JIT opens your JIT app (StikDebug, StosDebug or TrollStore; through LiveContainer when Hinoki runs inside it) and passes Hinoki's own JIT script where needed, so there's no script to set up. Vita3K notices when JIT attaches, at any time while it's open, and gets ready by itself.")
                 .font(.footnote)

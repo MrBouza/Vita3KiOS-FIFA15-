@@ -213,6 +213,7 @@ enum N3DSLauncher {
         guard let presenter = topController() else { return }
         let controller = N3DSGameViewController(app: app, jit: model.jitEnabled) {
             CloudSaves.shared.gameEnded()
+            InstantReplay.shared.gameEnded()
             MenuMusic.shared.libraryShown()
             BackgroundMotion.shared.setActive(true)
             model.reload()
@@ -914,6 +915,7 @@ final class N3DSGameViewController: UIViewController {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .allButUpsideDown)) { _ in }
         }
         boot()
+        InstantReplay.shared.gameStarted()
     }
 
     private var isPortrait: Bool { view.bounds.height > view.bounds.width }
@@ -2504,6 +2506,10 @@ final class N3DSGameViewController: UIViewController {
                 showToast(holdA ? L("A is held down: tap Hold A in this menu again to let go") : L("A let go"))
             },
             .init(symbol: "arrow.up.arrow.down", title: L("Swap screens")) { [weak self] in self?.swapScreens() },
+            .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
+                self?.closeMenu()
+                InstantReplay.shared.saveClip { self?.showToast($0) }
+            },
             .init(symbol: "rectangle.split.2x1", title: L("Screen layout")) { [weak self] in
                 self?.pauseForSheet()
                 self?.showLayoutPicker()

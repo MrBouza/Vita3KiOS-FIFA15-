@@ -384,6 +384,7 @@ final class LibraryModel: ObservableObject {
         VitaSession.iconPath = app.iconPath
         VitaSession.startedAt = Date()
         v3k_request_launch(app.titleId)
+        InstantReplay.shared.gameStarted()
     }
 
     /// Asks the attached JIT script for executable memory, then reports whether JIT is ready.

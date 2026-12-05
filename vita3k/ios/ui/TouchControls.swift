@@ -864,6 +864,9 @@ final class ControlsOverlayView: UIView {
                 self?.setUserPaused(!paused)
             },
             .init(symbol: "camera.fill", title: L("Screenshot")) { v3k_request_screenshot() },
+            .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
+                InstantReplay.shared.saveClip { self?.showToast($0, duration: 2.5) }
+            },
             .init(symbol: "hand.point.up.left.fill", title: L("Rear touchpad"), active: rear) { [weak self] in self?.rearTapped() },
             .init(symbol: controlsHidden ? "gamecontroller.fill" : "eye.slash.fill",
                   title: controlsHidden ? L("Show controls") : L("Hide controls"), active: controlsHidden) { [weak self] in

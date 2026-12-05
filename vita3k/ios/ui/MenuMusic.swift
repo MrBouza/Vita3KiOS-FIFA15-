@@ -38,7 +38,7 @@ struct MusicStyle {
     let name: String
     let bpm: ClosedRange<Int>
     let swing: Double // 0...0.33, delays every second 16th
-    let leadWave: Int // 0 sine, 1 triangle, 2 square, 3 saw
+    let leadWave: Int // 0 sine, 1 triangle, 2 square, 3 saw, 4 glass bell, 5 marimba, 6 electric piano
     let padWave: Int
     let bassWave: Int
     let arpWave: Int
@@ -64,6 +64,15 @@ let musicStyles: [MusicStyle] = [
                leadCutoff: 2800, drums: 2, arpRate: 2, pad: true, sevenths: false, delayMix: 0.28, minorChance: 0.7),
     MusicStyle(name: "Bossa", bpm: 116...132, swing: 0.1, leadWave: 0, padWave: 1, bassWave: 0, arpWave: 1,
                leadCutoff: 2600, drums: 1, arpRate: 0, pad: true, sevenths: true, delayMix: 0.15, minorChance: 0.4),
+    // Made for the home screen themes: glassy bells and mallets, bright and unhurried
+    MusicStyle(name: "Aero Pop", bpm: 104...116, swing: 0.04, leadWave: 4, padWave: 1, bassWave: 0, arpWave: 5,
+               leadCutoff: 5200, drums: 2, arpRate: 1, pad: true, sevenths: true, delayMix: 0.24, minorChance: 0.15),
+    MusicStyle(name: "Bubble Lounge", bpm: 84...94, swing: 0.14, leadWave: 6, padWave: 0, bassWave: 0, arpWave: 4,
+               leadCutoff: 3800, drums: 5, arpRate: 1, pad: true, sevenths: true, delayMix: 0.3, minorChance: 0.35),
+    MusicStyle(name: "Glass Garden", bpm: 70...80, swing: 0, leadWave: 5, padWave: 0, bassWave: 0, arpWave: 4,
+               leadCutoff: 4800, drums: 0, arpRate: 2, pad: true, sevenths: true, delayMix: 0.34, minorChance: 0.2),
+    MusicStyle(name: "Night Drive", bpm: 92...102, swing: 0, leadWave: 3, padWave: 3, bassWave: 3, arpWave: 6,
+               leadCutoff: 2300, drums: 4, arpRate: 2, pad: true, sevenths: false, delayMix: 0.3, minorChance: 0.75),
 ]
 
 private let majorScale = [0, 2, 4, 5, 7, 9, 11]
@@ -114,6 +123,9 @@ private struct Voice {
     var lowpass = 0.0
     var lowpassCoefficient = 0.2
     var pan = 0.5
+    var modPhase = 0.0 // the modulator of the bell and electric piano (FM)
+    var modRatio = 1.0
+    var brightness = 1.0 // FM depth; fades as the note rings out
 }
 
 /// Renders the music. Runs on the audio thread: no allocations or locks after init.
@@ -251,6 +263,12 @@ final class MusicSynth {
         v.gateSamples = Int(gateSteps * samplesPerStep)
         v.lowpassCoefficient = min(1, 2 * Double.pi * cutoff / sampleRate)
         v.pan = pan
+        switch wave {
+        case 4: v.modRatio = 3.5; v.brightness = 1.6 // glass bell: an inharmonic shimmer
+        case 6: v.modRatio = 1; v.brightness = 1.1 // electric piano: a soft bark on the attack
+        default: break
+        }
+        if wave == 5 { v.decay = pow(0.001, 1 / max(0.45 * sampleRate, 1)) } // mallets ring briefly
         voices[slot] = v
     }
 
@@ -334,6 +352,10 @@ final class MusicSynth {
                 if position % 8 == 0 { kick() }
                 if position == 4 || position == 12 { snare(0.16) }
                 if position % 2 == 0 { hat(0.05) }
+            case 5: // lounge: light kick, rim on the backbeat, shaker sixteenths with accents
+                if position == 0 || position == 8 || position == 11 { kick() }
+                if position == 4 || position == 12 { snare(0.07) }
+                hat(position % 4 == 2 ? 0.05 : 0.022)
             case 4: // four on the floor
                 if position % 4 == 0 { kick() }
                 if position == 4 || position == 12 { snare(0.14) }
@@ -390,6 +412,14 @@ final class MusicSynth {
                 case 1: raw = 4 * abs(v.phase - 0.5) - 1
                 case 2: raw = v.phase < 0.5 ? 0.6 : -0.6
                 case 3: raw = (2 * v.phase - 1) * 0.7
+                case 4, 6:
+                    v.modPhase += v.increment * v.modRatio
+                    if v.modPhase >= 1 { v.modPhase -= 1 }
+                    v.brightness *= 0.99996
+                    raw = sin(2 * Double.pi * v.phase + v.brightness * v.envelope * sin(2 * Double.pi * v.modPhase))
+                case 5:
+                    // marimba: the fundamental with a bright fourth harmonic that dies first
+                    raw = sin(2 * Double.pi * v.phase) + 0.3 * v.envelope * sin(8 * Double.pi * v.phase)
                 default: raw = sin(2 * Double.pi * v.phase)
                 }
                 v.lowpass += v.lowpassCoefficient * (raw - v.lowpass)
@@ -519,7 +549,18 @@ final class MenuMusic: ObservableObject {
 
     func applySettings() {
         synth?.volume = UserDefaults.standard.object(forKey: "v3k.musicVolume") as? Double ?? 0.6
-        synth?.preferredStyle = UserDefaults.standard.object(forKey: "v3k.musicStyle") as? Int ?? -1
+        var style = UserDefaults.standard.object(forKey: "v3k.musicStyle") as? Int ?? -1
+        // "Any style": a drawn home screen theme brings the music that suits it
+        if style < 0, let id = VitaTheme.current().style,
+           let wanted = VitaBackgroundStyle.all.first(where: { $0.id == id })?.music,
+           let index = musicStyles.firstIndex(where: { $0.name == wanted }) {
+            style = index
+        }
+        // a new theme (or style) starts its music now, not after the current song
+        if let synth, synth.preferredStyle != style {
+            synth.preferredStyle = style
+            if style >= 0 && synth.styleIndex != style { synth.skip() }
+        }
     }
 
     /// The library is showing

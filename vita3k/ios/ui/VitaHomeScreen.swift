@@ -554,6 +554,14 @@ struct VitaBackgroundStyle: Identifiable {
     var stars = false // twinkling points of light (night skies)
     var aurora = false // slow ribbons of light across the sky
     var petals = false // blossom petals drifting down
+    var parallax = false // the four shapes at three depths: faint and slow far away, glassy and close up front
+    var ribbons = false // flowing ribbons of light across the screen
+    var glassShapes = false // a few big frosted-glass shapes drifting slowly
+    var neonGrid = false // a glowing grid running to the horizon, neon shapes above it
+    var constellation = false // the shapes drawn as constellations of stars
+    var bokeh = false // soft out-of-focus lights
+    /// The menu-music style that suits it, played while the music setting is on "any style"
+    var music: String? = nil
 
     private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
 
@@ -578,6 +586,20 @@ struct VitaBackgroundStyle: Identifiable {
                             wave: rgb(1.0, 0.72, 0.72), bubbles: 10, shapes: true),
         VitaBackgroundStyle(id: "starfield", name: "Starlit Night", sky: [rgb(0.10, 0.12, 0.34), rgb(0.05, 0.06, 0.20), rgb(0.01, 0.01, 0.08)],
                             wave: rgb(0.70, 0.76, 1.0), bubbles: 4, stars: true),
+        VitaBackgroundStyle(id: "cascade", name: "Shape Cascade", sky: [rgb(0.12, 0.50, 0.95), rgb(0.03, 0.25, 0.72), rgb(0.01, 0.07, 0.30)],
+                            bubbles: 6, parallax: true, ribbons: true, music: "Aero Pop"),
+        VitaBackgroundStyle(id: "ribbons", name: "Light Ribbons", sky: [rgb(0.04, 0.14, 0.42), rgb(0.10, 0.28, 0.68), rgb(0.36, 0.18, 0.60)],
+                            wave: rgb(0.80, 0.90, 1.0), bubbles: 0, ribbons: true, bokeh: true, music: "Bubble Lounge"),
+        VitaBackgroundStyle(id: "glass", name: "Glass Shapes", sky: [rgb(0.94, 0.97, 1.0), rgb(0.70, 0.83, 0.97), rgb(0.38, 0.57, 0.85)],
+                            rays: true, bubbles: 8, glassShapes: true, music: "Glass Garden"),
+        VitaBackgroundStyle(id: "neon", name: "Neon Shapes", sky: [rgb(0.09, 0.02, 0.22), rgb(0.22, 0.04, 0.38), rgb(0.02, 0.0, 0.08)],
+                            wave: rgb(1.0, 0.45, 0.85), bubbles: 0, stars: true, neonGrid: true, music: "Night Drive"),
+        VitaBackgroundStyle(id: "constellation", name: "Constellations", sky: [rgb(0.03, 0.06, 0.18), rgb(0.02, 0.11, 0.26), rgb(0.0, 0.02, 0.08)],
+                            wave: rgb(0.55, 0.78, 1.0), bubbles: 0, stars: true, constellation: true, music: "Dreamy"),
+        VitaBackgroundStyle(id: "sunrise", name: "Sunrise Shapes", sky: [rgb(1.0, 0.85, 0.55), rgb(1.0, 0.52, 0.42), rgb(0.50, 0.22, 0.52)],
+                            rays: true, bubbles: 6, parallax: true, bokeh: true, music: "City Pop"),
+        VitaBackgroundStyle(id: "tide", name: "Deep Tide", sky: [rgb(0.0, 0.46, 0.62), rgb(0.0, 0.24, 0.44), rgb(0.0, 0.06, 0.20)],
+                            wave: rgb(0.6, 1.0, 1.0), rays: true, bubbles: 26, ribbons: true, music: "Bubble Lounge"),
     ]
 }
 
@@ -681,6 +703,15 @@ struct VitaStyledBackground: View {
                         local.stroke(petal, with: .color(petalEdge), lineWidth: 0.8)
                     }
                 }
+                if style.neonGrid { drawNeonGrid(context, w: w, h: h, t: t) }
+                if style.bokeh { drawBokeh(context, w: w, h: h, t: t) }
+                if style.ribbons { drawRibbons(context, w: w, h: h, t: t) }
+                if style.constellation { drawConstellations(context, w: w, h: h, t: t) }
+                if style.parallax {
+                    drawParallax(context, w: w, h: h, t: t, depth: 0)
+                    drawParallax(context, w: w, h: h, t: t, depth: 1)
+                }
+                if style.glassShapes { drawGlassShapes(context, w: w, h: h, t: t) }
                 if style.shapes {
                     for i in 0..<12 {
                         let side = (0.06 + noise(i, 1) * 0.1) * h
@@ -745,9 +776,218 @@ struct VitaStyledBackground: View {
                     context.fill(Path(ellipseIn: CGRect(x: cx - radius * 0.55, y: cy - radius * 0.75, width: radius * 0.8, height: radius * 0.4)),
                                  with: .color(.white.opacity(0.5)))
                 }
+                // the closest shapes pass in front of everything
+                if style.parallax { drawParallax(context, w: w, h: h, t: t, depth: 2) }
             }
         }
         .ignoresSafeArea()
+    }
+
+    // MARK: Shapes and light
+
+    /// Triangle, circle, cross, square, centred on the origin
+    static func shapePath(_ kind: Int, radius r: CGFloat) -> Path {
+        var p = Path()
+        switch kind % 4 {
+        case 0:
+            p.move(to: CGPoint(x: 0, y: -r))
+            p.addLine(to: CGPoint(x: r * 0.95, y: r * 0.72))
+            p.addLine(to: CGPoint(x: -r * 0.95, y: r * 0.72))
+            p.closeSubpath()
+        case 1:
+            p.addEllipse(in: CGRect(x: -r, y: -r, width: r * 2, height: r * 2))
+        case 2:
+            p.move(to: CGPoint(x: -r * 0.85, y: -r * 0.85)); p.addLine(to: CGPoint(x: r * 0.85, y: r * 0.85))
+            p.move(to: CGPoint(x: r * 0.85, y: -r * 0.85)); p.addLine(to: CGPoint(x: -r * 0.85, y: r * 0.85))
+        default:
+            p.addRect(CGRect(x: -r * 0.82, y: -r * 0.82, width: r * 1.64, height: r * 1.64))
+        }
+        return p
+    }
+
+    /// One depth of floating shapes. 0: far (small, faint, slow), 1: middle, 2: near (big glass, faster)
+    private func drawParallax(_ context: GraphicsContext, w: CGFloat, h: CGFloat, t: Double, depth: Int) {
+        let counts = [16, 10, 5]
+        let sizes: [CGFloat] = [0.035, 0.07, 0.14]
+        let speeds: [Double] = [0.004, 0.008, 0.016]
+        let opacities: [Double] = [0.10, 0.18, 0.26]
+        let k = Double(depth) * 40
+        for i in 0..<counts[depth] {
+            let r: CGFloat = (sizes[depth] + noise(i, 20 + k) * sizes[depth] * 0.6) * h
+            let rise: CGFloat = CGFloat((t * speeds[depth] * (0.7 + Double(noise(i, 21 + k)) * 0.6) + Double(noise(i, 22 + k))).truncatingRemainder(dividingBy: 1))
+            let cy: CGFloat = h + r * 2 - rise * (h + r * 4)
+            let sway: CGFloat = CGFloat(sin(t * (0.15 + Double(depth) * 0.05) + Double(i) * 1.7)) * w * 0.02
+            let cx: CGFloat = noise(i, 23 + k) * w + sway
+            var local = context
+            local.translateBy(x: cx, y: cy)
+            local.rotate(by: .radians(t * 0.12 * (Double(noise(i, 24 + k)) - 0.5) + Double(i)))
+            let path = Self.shapePath(i, radius: r)
+            let line: CGFloat = max(r * (depth == 2 ? 0.11 : 0.08), 1.2)
+            if depth == 2 && i % 4 != 2 {
+                // glass: a light fill, brighter at the top, and a highlight along the upper edge
+                local.fill(path, with: .linearGradient(Gradient(colors: [.white.opacity(0.20), .white.opacity(0.03)]),
+                                                       startPoint: CGPoint(x: 0, y: -r), endPoint: CGPoint(x: 0, y: r)))
+            }
+            local.stroke(path, with: .color(.white.opacity(opacities[depth])), lineWidth: line)
+            if depth == 2 {
+                local.stroke(path, with: .color(.white.opacity(0.08)), lineWidth: line * 3)
+            }
+        }
+    }
+
+    /// Flowing light ribbons: a soft band with a bright core, slowly waving
+    private func drawRibbons(_ context: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
+        for band in 0..<4 {
+            let b = Double(band)
+            let base: CGFloat = h * (0.30 + CGFloat(band) * 0.13)
+            let amp: CGFloat = h * (0.10 - CGFloat(band) * 0.015)
+            let thick: CGFloat = h * (0.05 + CGFloat(band % 2) * 0.03)
+            var top = Path(), core = Path()
+            var points: [CGPoint] = []
+            var x: CGFloat = -30
+            while x <= w + 30 {
+                let phase: Double = Double(x / w) * (2.2 + b * 0.4) + t * (0.16 + b * 0.05) + b * 1.3
+                let y: CGFloat = base + CGFloat(sin(phase)) * amp + CGFloat(sin(phase * 0.5 + t * 0.07)) * amp * 0.5
+                points.append(CGPoint(x: x, y: y))
+                x += 14
+            }
+            top.move(to: CGPoint(x: points[0].x, y: points[0].y - thick))
+            for p in points { top.addLine(to: CGPoint(x: p.x, y: p.y - thick)) }
+            for p in points.reversed() { top.addLine(to: CGPoint(x: p.x, y: p.y + thick)) }
+            top.closeSubpath()
+            core.addLines(points)
+            let glow = Gradient(colors: [.white.opacity(0), .white.opacity(0.13), .white.opacity(0)])
+            context.fill(top, with: .linearGradient(glow, startPoint: CGPoint(x: 0, y: base - amp - thick), endPoint: CGPoint(x: 0, y: base + amp + thick)))
+            context.stroke(core, with: .color(.white.opacity(0.22)), lineWidth: 1.2)
+        }
+    }
+
+    /// Big frosted shapes drifting slowly, with a sheen that moves across them
+    private func drawGlassShapes(_ context: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
+        for i in 0..<7 {
+            let r: CGFloat = (0.10 + noise(i, 60) * 0.10) * h
+            let cx: CGFloat = (noise(i, 61) + CGFloat(sin(t * 0.03 + Double(i) * 2.1)) * 0.06) * w
+            let cy: CGFloat = (0.12 + noise(i, 62) * 0.62 + CGFloat(cos(t * 0.04 + Double(i))) * 0.05) * h
+            var local = context
+            local.translateBy(x: cx, y: cy)
+            local.rotate(by: .radians(t * 0.05 * (Double(noise(i, 63)) - 0.5) + Double(i)))
+            let kind = [0, 1, 3, 2, 0, 3, 1][i]
+            let path = Self.shapePath(kind, radius: r)
+            if kind != 2 {
+                local.fill(path, with: .linearGradient(Gradient(colors: [.white.opacity(0.42), .white.opacity(0.08)]),
+                                                       startPoint: CGPoint(x: -r, y: -r), endPoint: CGPoint(x: r, y: r)))
+                // a moving sheen inside the glass
+                var sheen = local
+                sheen.clip(to: path)
+                let s: CGFloat = CGFloat((t * 0.08 + Double(i) * 0.37).truncatingRemainder(dividingBy: 1)) * r * 5 - r * 2.5
+                var band = Path()
+                band.move(to: CGPoint(x: s - r * 0.3, y: -r * 1.2)); band.addLine(to: CGPoint(x: s + r * 0.1, y: -r * 1.2))
+                band.addLine(to: CGPoint(x: s - r * 0.4, y: r * 1.2)); band.addLine(to: CGPoint(x: s - r * 0.8, y: r * 1.2)); band.closeSubpath()
+                sheen.fill(band, with: .color(.white.opacity(0.25)))
+            }
+            local.stroke(path, with: .color(.white.opacity(0.75)), lineWidth: kind == 2 ? r * 0.16 : 1.6)
+            if kind == 2 { local.stroke(path, with: .color(.white.opacity(0.25)), lineWidth: r * 0.3) }
+        }
+    }
+
+    /// A glowing grid running to the horizon, with neon shapes floating above it
+    private func drawNeonGrid(_ context: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
+        let horizon: CGFloat = h * 0.6
+        let pink = Color(red: 1.0, green: 0.35, blue: 0.8), cyan = Color(red: 0.3, green: 0.9, blue: 1.0)
+        // the sun-like glow on the horizon
+        context.fill(Path(ellipseIn: CGRect(x: w * 0.5 - h * 0.5, y: horizon - h * 0.35, width: h, height: h * 0.7)),
+                     with: .radialGradient(Gradient(colors: [pink.opacity(0.45), pink.opacity(0)]), center: CGPoint(x: w * 0.5, y: horizon),
+                                           startRadius: 0, endRadius: h * 0.5))
+        var grid = Path()
+        let vanish = CGPoint(x: w * 0.5, y: horizon)
+        for i in -12...12 {
+            grid.move(to: vanish)
+            grid.addLine(to: CGPoint(x: w * 0.5 + CGFloat(i) * w * 0.14, y: h))
+        }
+        let scroll = CGFloat((t * 0.25).truncatingRemainder(dividingBy: 1))
+        for i in 0..<10 {
+            let d: CGFloat = (CGFloat(i) + scroll) / 10
+            let y: CGFloat = horizon + (h - horizon) * d * d
+            grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: w, y: y))
+        }
+        var below = context
+        below.clip(to: Path(CGRect(x: 0, y: horizon, width: w, height: h - horizon)))
+        below.stroke(grid, with: .color(pink.opacity(0.14)), lineWidth: 4)
+        below.stroke(grid, with: .color(pink.opacity(0.55)), lineWidth: 1)
+        context.stroke(Path { $0.move(to: CGPoint(x: 0, y: horizon)); $0.addLine(to: CGPoint(x: w, y: horizon)) }, with: .color(cyan.opacity(0.7)), lineWidth: 1.5)
+        for i in 0..<8 {
+            let r: CGFloat = (0.04 + noise(i, 70) * 0.05) * h
+            let cx: CGFloat = (0.06 + noise(i, 71) * 0.88) * w
+            let cy: CGFloat = (0.1 + noise(i, 72) * 0.36) * h + CGFloat(sin(t * 0.5 + Double(i) * 1.3)) * h * 0.025
+            var local = context
+            local.translateBy(x: cx, y: cy)
+            local.rotate(by: .radians(t * 0.2 * (Double(noise(i, 73)) - 0.5) + Double(i)))
+            let path = Self.shapePath(i, radius: r)
+            let tint = [cyan, pink, Color(red: 0.6, green: 0.5, blue: 1.0), Color(red: 0.4, green: 1.0, blue: 0.7)][i % 4]
+            let pulse = 0.75 + 0.25 * sin(t * 1.4 + Double(i))
+            local.stroke(path, with: .color(tint.opacity(0.18 * pulse)), lineWidth: r * 0.32)
+            local.stroke(path, with: .color(tint.opacity(0.95 * pulse)), lineWidth: max(r * 0.07, 1.4))
+        }
+    }
+
+    /// The shapes as constellations: stars at the corners and along the edges, joined by faint lines
+    private func drawConstellations(_ context: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
+        for i in 0..<6 {
+            let r: CGFloat = (0.08 + noise(i, 80) * 0.06) * h
+            let cx: CGFloat = (0.08 + CGFloat(i) * 0.16 + (noise(i, 81) - 0.5) * 0.06) * w + CGFloat(sin(t * 0.02 + Double(i))) * w * 0.02
+            let cy: CGFloat = (0.16 + noise(i, 82) * 0.46) * h
+            let turn: Double = t * 0.03 * (i % 2 == 0 ? 1 : -1) + Double(i)
+            var stars: [CGPoint] = []
+            switch i % 4 {
+            case 0: stars = [-90.0, 30, 150].map { a in point(cx, cy, r, a + turn * 57.3) }
+            case 1: stars = stride(from: 0.0, to: 360, by: 40).map { a in point(cx, cy, r, a + turn * 57.3) }
+            case 2: stars = [45.0, 135, 225, 315].map { a in point(cx, cy, r, a + turn * 57.3) } + [CGPoint(x: cx, y: cy)]
+            default: stars = [45.0, 135, 225, 315].map { a in point(cx, cy, r * 1.15, a + turn * 57.3) }
+            }
+            var lines = Path()
+            if i % 4 == 2 {
+                lines.move(to: stars[0]); lines.addLine(to: stars[2]); lines.move(to: stars[1]); lines.addLine(to: stars[3])
+            } else {
+                lines.addLines(stars); lines.closeSubpath()
+            }
+            context.stroke(lines, with: .color(Color(red: 0.7, green: 0.85, blue: 1.0).opacity(0.28)), lineWidth: 1)
+            for (n, star) in stars.enumerated() {
+                let twinkle: Double = 0.55 + 0.45 * sin(t * (1.2 + Double(n) * 0.3) + Double(i * 7 + n))
+                let s: CGFloat = 1.6 + CGFloat(twinkle) * 1.4
+                context.fill(Path(ellipseIn: CGRect(x: star.x - s * 3, y: star.y - s * 3, width: s * 6, height: s * 6)),
+                             with: .radialGradient(Gradient(colors: [.white.opacity(0.35 * twinkle), .clear]), center: star, startRadius: 0, endRadius: s * 3))
+                context.fill(Path(ellipseIn: CGRect(x: star.x - s / 2, y: star.y - s / 2, width: s, height: s)), with: .color(.white.opacity(0.9)))
+            }
+        }
+        // now and then a shooting star
+        let cycle = (t / 7).truncatingRemainder(dividingBy: 1)
+        if cycle < 0.12 {
+            let seed = Int(t / 7)
+            let p = CGFloat(cycle / 0.12)
+            let start = CGPoint(x: noise(seed, 90) * w * 0.7, y: noise(seed, 91) * h * 0.3)
+            let end = CGPoint(x: start.x + w * 0.25 * p, y: start.y + h * 0.12 * p)
+            let trail = CGPoint(x: end.x - w * 0.06, y: end.y - h * 0.03)
+            context.stroke(Path { $0.move(to: trail); $0.addLine(to: end) },
+                           with: .linearGradient(Gradient(colors: [.clear, .white.opacity(0.9 * (1 - Double(p)))]), startPoint: trail, endPoint: end), lineWidth: 1.6)
+        }
+    }
+
+    private func point(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat, _ degrees: Double) -> CGPoint {
+        let a = degrees * .pi / 180
+        return CGPoint(x: cx + CGFloat(cos(a)) * r, y: cy + CGFloat(sin(a)) * r)
+    }
+
+    /// Soft out-of-focus lights drifting and breathing
+    private func drawBokeh(_ context: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
+        for i in 0..<18 {
+            let r: CGFloat = (0.03 + noise(i, 100) * 0.07) * h
+            let cx: CGFloat = (noise(i, 101) + CGFloat(sin(t * 0.04 + Double(i))) * 0.04) * w
+            let cy: CGFloat = (noise(i, 102) * 0.85 + CGFloat(cos(t * 0.05 + Double(i) * 0.7)) * 0.03) * h
+            let breathe: Double = 0.5 + 0.5 * sin(t * 0.35 + Double(i) * 1.9)
+            context.fill(Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                         with: .radialGradient(Gradient(colors: [.white.opacity(0.10 + 0.10 * breathe), .white.opacity(0.06 * breathe), .clear]),
+                                               center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: r))
+        }
     }
 }
 
