@@ -1051,3 +1051,16 @@
 "This state is missing or belongs to a different game version." = "Este estado está faltando ou é de outra versão do jogo.";
 "Your current progress goes into Undo load." = "Seu progresso atual vai para “Desfazer carregamento”.";
 "While you hold a turbo button, the game sees it pressed and released about 12 times a second. 3DS games use the same buttons by position (✕ is B, ○ is A, □ is Y, △ is X)." = "Enquanto você segura um botão turbo, o jogo o vê pressionado e solto cerca de 12 vezes por segundo. Jogos de 3DS usam os mesmos botões pela posição (✕ é B, ○ é A, □ é Y, △ é X).";
+"A smoother 3DS" = "Um 3DS mais fluido";
+"Two new themes" = "Dois temas novos";
+"Controls your way" = "Controles do seu jeito";
+"Handoff and Spotlight" = "Handoff e Spotlight";
+"The native Metal renderer keeps every frame in step with your screen, for smoother play and fewer hitches." = "O renderizador Metal nativo mantém cada quadro no ritmo da sua tela, para jogar com mais fluidez e menos travadas.";
+"Experimental: 30 FPS games on PS Vita and 3DS can be shown at 60 with an in-between frame, and it now holds steady when a frame runs late." = "Experimental: jogos a 30 FPS no PS Vita e no 3DS podem ser exibidos a 60 com um quadro intermediário, e agora isso se mantém estável mesmo quando um quadro atrasa.";
+"Apple's own upscaler, for PS Vita and 3DS games: a sharper picture on the big screen of your iPhone or iPad." = "O upscaler da própria Apple, para jogos de PS Vita e 3DS: uma imagem mais nítida na tela grande do seu iPhone ou iPad.";
+"Subtitles in your language over any game, and Translate screen reads the whole screen in one tap. Needs iOS 18." = "Legendas no seu idioma sobre qualquer jogo, e Traduzir tela lê a tela inteira com um toque. Requer iOS 18.";
+"Sunflower Fields and Forest Glade: animated home screens with their own music, next to new shape themes and menu music." = "Sunflower Fields e Forest Glade: telas iniciais animadas com música própria, ao lado de novos temas de formas e músicas de menu.";
+"Keep the last 30 seconds of play and save them as a clip." = "Guarde os últimos 30 segundos de jogo e salve-os como um clipe.";
+"Turbo and sticky buttons, controls for each game, game speed, and a DualSense touchpad as the front or rear touch." = "Botões turbo e fixos, controles para cada jogo, velocidade do jogo e o touchpad do DualSense como toque frontal ou traseiro.";
+"Open the game you're playing on your other device, and launch any game from Spotlight search." = "Abra o jogo que você está jogando no seu outro dispositivo, e inicie qualquer jogo pela busca do Spotlight.";
+"JIT doctor, travel mode, stereoscopic 3D, camera and microphone for 3DS games, newer PS Vita and 3DS cores, and lots of fixes." = "Doutor JIT, modo viagem, 3D estereoscópico, câmera e microfone para jogos de 3DS, núcleos de PS Vita e 3DS mais recentes e muitas correções.";

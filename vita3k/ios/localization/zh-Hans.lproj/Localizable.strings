@@ -1056,3 +1056,16 @@
 "This state is missing or belongs to a different game version." = "此存档缺失或属于其他游戏版本。";
 "Your current progress goes into Undo load." = "当前进度会存入“撤销读取”。";
 "While you hold a turbo button, the game sees it pressed and released about 12 times a second. 3DS games use the same buttons by position (✕ is B, ○ is A, □ is Y, △ is X)." = "按住连发按键时，游戏会收到每秒约 12 次的按下和松开。3DS 游戏按位置使用相同的按键（✕ 对应 B，○ 对应 A，□ 对应 Y，△ 对应 X）。";
+"A smoother 3DS" = "更流畅的 3DS";
+"Two new themes" = "两款新主题";
+"Controls your way" = "随心所欲的操控";
+"Handoff and Spotlight" = "接力与聚焦搜索";
+"The native Metal renderer keeps every frame in step with your screen, for smoother play and fewer hitches." = "原生 Metal 渲染器让每一帧都与屏幕刷新同步，运行更流畅，卡顿更少。";
+"Experimental: 30 FPS games on PS Vita and 3DS can be shown at 60 with an in-between frame, and it now holds steady when a frame runs late." = "实验性功能：PS Vita 和 3DS 上 30 FPS 的游戏可以通过插帧以 60 FPS 显示，现在即使某一帧延迟也能保持稳定。";
+"Apple's own upscaler, for PS Vita and 3DS games: a sharper picture on the big screen of your iPhone or iPad." = "Apple 自家的超分辨率技术，用于 PS Vita 和 3DS 游戏：在 iPhone 或 iPad 的大屏幕上画面更清晰。";
+"Subtitles in your language over any game, and Translate screen reads the whole screen in one tap. Needs iOS 18." = "在任何游戏上显示你的语言的字幕，「翻译屏幕」轻点一下即可翻译整个屏幕。需要 iOS 18。";
+"Sunflower Fields and Forest Glade: animated home screens with their own music, next to new shape themes and menu music." = "「Sunflower Fields」和「Forest Glade」：带有专属音乐的动态主屏幕，另有新的图形主题和菜单音乐。";
+"Keep the last 30 seconds of play and save them as a clip." = "保留最近 30 秒的游戏画面，并保存为片段。";
+"Turbo and sticky buttons, controls for each game, game speed, and a DualSense touchpad as the front or rear touch." = "连发和锁定按键、每款游戏独立的按键设置、游戏速度，以及把 DualSense 触控板用作前触摸或背触摸。";
+"Open the game you're playing on your other device, and launch any game from Spotlight search." = "在你的另一台设备上打开正在玩的游戏，并可从聚焦搜索启动任何游戏。";
+"JIT doctor, travel mode, stereoscopic 3D, camera and microphone for 3DS games, newer PS Vita and 3DS cores, and lots of fixes." = "JIT 诊断、旅行模式、立体 3D、3DS 游戏的摄像头和麦克风、更新的 PS Vita 与 3DS 核心，以及大量修复。";

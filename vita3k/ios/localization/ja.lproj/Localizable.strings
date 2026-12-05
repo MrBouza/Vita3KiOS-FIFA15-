@@ -1056,3 +1056,16 @@
 "This state is missing or belongs to a different game version." = "このステートは見つからないか、別のバージョンのゲームのものです。";
 "Your current progress goes into Undo load." = "現在の進行状況は「ロードを元に戻す」に保存されます。";
 "While you hold a turbo button, the game sees it pressed and released about 12 times a second. 3DS games use the same buttons by position (✕ is B, ○ is A, □ is Y, △ is X)." = "連射ボタンを押し続けている間、ゲームには 1 秒に約 12 回押して離したように伝わります。3DS のゲームでは同じ位置のボタンに適用されます（✕ は B、○ は A、□ は Y、△ は X）。";
+"A smoother 3DS" = "さらになめらかな3DS";
+"Two new themes" = "2つの新しいテーマ";
+"Controls your way" = "思いどおりの操作";
+"Handoff and Spotlight" = "HandoffとSpotlight";
+"The native Metal renderer keeps every frame in step with your screen, for smoother play and fewer hitches." = "ネイティブのMetalレンダラーが、すべてのフレームを画面のリフレッシュに合わせます。よりなめらかに、カクつきも少なく。";
+"Experimental: 30 FPS games on PS Vita and 3DS can be shown at 60 with an in-between frame, and it now holds steady when a frame runs late." = "試験的機能: PS Vitaと3DSの30 FPSのゲームを、中間フレームで60 FPSで表示できます。フレームが遅れても安定するようになりました。";
+"Apple's own upscaler, for PS Vita and 3DS games: a sharper picture on the big screen of your iPhone or iPad." = "Apple純正のアップスケーラーをPS Vitaと3DSのゲームに。iPhoneやiPadの大きな画面で、よりシャープな映像に。";
+"Subtitles in your language over any game, and Translate screen reads the whole screen in one tap. Needs iOS 18." = "どんなゲームにもあなたの言語で字幕を表示。「画面を翻訳」なら、ワンタップで画面全体を翻訳します。iOS 18が必要です。";
+"Sunflower Fields and Forest Glade: animated home screens with their own music, next to new shape themes and menu music." = "「Sunflower Fields」と「Forest Glade」: それぞれの音楽つきのアニメーションするホーム画面。新しいシェイプテーマとメニュー音楽も。";
+"Keep the last 30 seconds of play and save them as a clip." = "直前30秒のプレイを残して、クリップとして保存できます。";
+"Turbo and sticky buttons, controls for each game, game speed, and a DualSense touchpad as the front or rear touch." = "連射ボタンと押しっぱなしボタン、ゲームごとの操作設定、ゲーム速度、そしてDualSenseのタッチパッドを前面または背面タッチとして。";
+"Open the game you're playing on your other device, and launch any game from Spotlight search." = "プレイ中のゲームをもう一方のデバイスで開けます。Spotlight検索からどのゲームでも起動できます。";
+"JIT doctor, travel mode, stereoscopic 3D, camera and microphone for 3DS games, newer PS Vita and 3DS cores, and lots of fixes." = "JIT ドクター、トラベルモード、立体視3D、3DSゲーム向けのカメラとマイク、新しいPS Vitaと3DSのコア、そして多数の修正。";
