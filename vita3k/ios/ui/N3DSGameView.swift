@@ -40,6 +40,11 @@ enum N3DSSettings {
         // Stereoscopic 3D for AR glasses, 3D TVs and red-cyan glasses: off (one eye only), else Azahar's
         // StereoRenderOption (1 side by side, 2 side by side full width, 3 anaglyph, 6 Cardboard VR)
         "render_3d": "0", "factor_3d": "50",
+        // The iPhone's cameras and microphone for games that use the 3DS's (iOS asks the first time)
+        "camera": "1", "microphone": "1",
+        // Metal renderer only: MetalFX upscaling, frame generation (0 off, 1 below 40 FPS, 2 every
+        // game; Apple's frame interpolation, iOS 26) and its size (5 adaptive)
+        "metalfx_upscale": "0", "frame_generation": "0", "frame_generation_size": "5",
     ]
 
     static func value(_ key: String) -> String {
@@ -95,6 +100,8 @@ enum N3DSSettings {
         for key in defaults.keys where key != "layout_option" && key != "disable_right_eye_render" { v3k_n3ds_set_setting(key, value(key)) }
         // The right eye is only drawn for stereoscopic 3D
         v3k_n3ds_set_setting("disable_right_eye_render", value("render_3d") == "0" ? "1" : "0")
+        // Frame generation makes 120 FPS on a ProMotion screen from a 60 FPS game
+        v3k_n3ds_set_setting("display_hz", String(UIScreen.main.maximumFramesPerSecond))
         v3k_n3ds_set_setting("layout_option", coreLayout(landscapeLayout))
     }
 

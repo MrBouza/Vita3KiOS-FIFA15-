@@ -985,3 +985,14 @@
 "Translation needs iOS 18: showing the text found" = "翻訳には iOS 18 が必要です：見つかった文字を表示しています";
 "Translating..." = "翻訳中...";
 "Couldn't translate this text" = "この文字を翻訳できませんでした";
+"Apple's upscaler takes the screens from the internal resolution to your display's: set the internal resolution low (1× or 2×) for sharp, cool and fast. Uses the Metal renderer." = "Apple のアップスケーラーが画面を内部解像度からディスプレイの解像度まで拡大します。内部解像度を低め（1× か 2×）にすると、くっきり・低発熱・高速になります。Metal レンダラーを使います。";
+"Games below 40 FPS" = "40 FPS 未満のゲーム";
+"Every game" = "すべてのゲーム";
+"Makes a frame between each pair of the game's own: 30 FPS games look like 60, and 60 like 120 on ProMotion. Pauses by itself when the phone can't keep up. Needs iOS 26 and the Metal renderer." = "ゲームのフレームの間に 1 枚ずつフレームを作ります。30 FPS のゲームは 60 FPS に、60 FPS は ProMotion で 120 FPS に見えます。処理が追いつかないときは自動で一時停止します。iOS 26 と Metal レンダラーが必要です。";
+"Frame generation quality" = "フレーム生成の品質";
+"Adaptive" = "自動調整";
+"Full" = "フル";
+"Three quarters" = "4 分の 3";
+"Half" = "半分";
+"Quarter" = "4 分の 1";
+"Microphone" = "マイク";

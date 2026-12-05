@@ -981,3 +981,14 @@
 "Translation needs iOS 18: showing the text found" = "La traduzione richiede iOS 18: viene mostrato il testo trovato";
 "Translating..." = "Traduzione...";
 "Couldn't translate this text" = "Impossibile tradurre questo testo";
+"Apple's upscaler takes the screens from the internal resolution to your display's: set the internal resolution low (1× or 2×) for sharp, cool and fast. Uses the Metal renderer." = "L’upscaler di Apple porta gli schermi dalla risoluzione interna a quella del tuo display: imposta la risoluzione interna bassa (1× o 2×) per nitidezza, meno calore e più velocità. Usa il renderer Metal.";
+"Games below 40 FPS" = "Giochi sotto i 40 FPS";
+"Every game" = "Tutti i giochi";
+"Makes a frame between each pair of the game's own: 30 FPS games look like 60, and 60 like 120 on ProMotion. Pauses by itself when the phone can't keep up. Needs iOS 26 and the Metal renderer." = "Crea un fotogramma tra ogni coppia del gioco: i giochi a 30 FPS sembrano a 60, e quelli a 60 a 120 su ProMotion. Si mette in pausa da sola quando il telefono non regge. Richiede iOS 26 e il renderer Metal.";
+"Frame generation quality" = "Qualità della generazione dei fotogrammi";
+"Adaptive" = "Adattiva";
+"Full" = "Piena";
+"Three quarters" = "Tre quarti";
+"Half" = "Metà";
+"Quarter" = "Un quarto";
+"Microphone" = "Microfono";

@@ -53,6 +53,11 @@
 #include "input_common/main.h"
 #include "video_core/gpu.h"
 #include "video_core/rasterizer_interface.h"
+#include "camera_ios.h"
+#include "frame_generator.h"
+#ifdef ENABLE_METAL
+#include "video_core/renderer_metal/renderer_metal.h"
+#endif
 #include "video_core/renderer_base.h"
 
 #include "hinoki_azahar.h"
@@ -1006,6 +1011,10 @@ bool azh_init(const char* user_dir, const azh_host* host) {
     for (auto& name : Settings::values.camera_name) {
         name = "blank";
     }
+    // The iPhone's cameras for games that use the 3DS's (Settings › 3DS › Camera), and the
+    // Metal renderer's frame generator (Apple's frame interpolation, iOS 26)
+    Camera::RegisterIOSCameraFactory();
+    Hinoki::InstallFrameGenerator();
 
     InputCommon::Init();
     Input::RegisterFactory<Input::ButtonDevice>("hinoki", std::make_shared<ButtonFactory>());
@@ -1488,6 +1497,40 @@ void azh_set_setting(const char* key_c, const char* value_c) {
         v.use_skip_duplicate_frames = ToBool(value);
     } else if (key == "turbo_limit") {
         v.turbo_limit = real;
+    } else if (key == "camera") {
+        // Outer cameras: the back camera; inner: the front one. Off: a blank picture. Next boot.
+        const bool on = ToBool(value);
+        for (std::size_t slot = 0; slot < v.camera_name.size(); slot++) {
+            v.camera_name[slot] = on ? Camera::IOS_CAMERA_NAME : "blank";
+            v.camera_config[slot] = slot == 1 ? "front" : "back";
+            v.camera_flip[slot] = 0;
+        }
+        return;
+    } else if (key == "microphone") {
+        // Hinoki's microphone sits in the Cubeb slot (there is no cubeb on iOS). Next boot.
+        v.input_type = ToBool(value) ? AudioCore::InputType::Cubeb : AudioCore::InputType::Static;
+        return;
+#ifdef ENABLE_METAL
+    } else if (key == "metalfx_upscale") {
+        // Native Metal renderer: MetalFX spatial upscaling of each screen to its size on the display
+        Metal::SetUpscalerMode(ToBool(value) ? Metal::UpscalerMode::Spatial : Metal::UpscalerMode::Off);
+        Metal::SetUpscaleFactor(0.0f);
+        return;
+    } else if (key == "frame_generation" || key == "frame_generation_size" || key == "display_hz") {
+        // Native Metal renderer, games started afterwards: 0 off, 1 games below 40 FPS, 2 every game
+        Metal::QualityOptions options = Metal::GetQualityOptions();
+        if (key == "frame_generation") {
+            options.frame_generation = Hinoki::FrameGenerationSupported() ? std::clamp(number, 0, 2) : 0;
+            // Pauses while the made frames come late (heat, battery), comes back when there is room
+            options.frame_generation_pause = true;
+        } else if (key == "frame_generation_size") {
+            options.frame_generation_size = std::clamp(number, 0, 5);
+        } else {
+            options.display_hz = std::clamp(number, 30, 240);
+        }
+        Metal::SetQualityOptions(options);
+        return;
+#endif
     } else if (key == "match_display") {
         g_match_display = ToBool(value);
         return;

@@ -985,3 +985,14 @@
 "Translation needs iOS 18: showing the text found" = "翻译需要 iOS 18：仅显示识别到的文字";
 "Translating..." = "正在翻译...";
 "Couldn't translate this text" = "无法翻译这段文字";
+"Apple's upscaler takes the screens from the internal resolution to your display's: set the internal resolution low (1× or 2×) for sharp, cool and fast. Uses the Metal renderer." = "Apple 的超分技术将画面从内部分辨率放大到屏幕分辨率：把内部分辨率设低（1× 或 2×），清晰、发热少、更流畅。使用 Metal 渲染器。";
+"Games below 40 FPS" = "低于 40 FPS 的游戏";
+"Every game" = "所有游戏";
+"Makes a frame between each pair of the game's own: 30 FPS games look like 60, and 60 like 120 on ProMotion. Pauses by itself when the phone can't keep up. Needs iOS 26 and the Metal renderer." = "在游戏的每两帧之间生成一帧：30 FPS 的游戏看起来像 60，60 在 ProMotion 上像 120。手机跟不上时会自动暂停。需要 iOS 26 和 Metal 渲染器。";
+"Frame generation quality" = "帧生成质量";
+"Adaptive" = "自适应";
+"Full" = "完整";
+"Three quarters" = "四分之三";
+"Half" = "一半";
+"Quarter" = "四分之一";
+"Microphone" = "麦克风";

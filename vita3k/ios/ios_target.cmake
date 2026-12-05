@@ -109,6 +109,7 @@ target_link_libraries(vita3k PRIVATE
 	"-framework Security"
 	"-framework ReplayKit"
 	"-framework Vision"
+	"-framework VideoToolbox"
 	# iOS 18 and later only (Translate screen); weak so iOS 16 and 17 still launch
 	"-weak_framework Translation"
 )

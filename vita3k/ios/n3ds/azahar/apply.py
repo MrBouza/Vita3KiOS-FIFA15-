@@ -248,6 +248,22 @@ edit(SINK, "constexpr std::array sink_details = {\n", """constexpr std::array si
 #endif
 """)
 
+# ---- 2e2. microphone: Hinoki's (src/hinoki/mic_ios.mm) in the Cubeb slot, like the audio out ----
+INP = "src/audio_core/input_details.cpp"
+edit(INP, "namespace AudioCore {\nnamespace {\n", """namespace AudioCore {
+#ifdef HAVE_HINOKI_SINK
+// HINOKI: the iPhone's microphone (src/hinoki/mic_ios.mm), listed in the Cubeb slot
+std::unique_ptr<Input> CreateHinokiInput(Core::System& system, std::string_view device_id);
+#endif
+namespace {
+""")
+edit(INP, "constexpr std::array input_details = {\n", """constexpr std::array input_details = {
+#ifdef HAVE_HINOKI_SINK
+    InputDetails{InputType::Cubeb, "Hinoki microphone", true, &CreateHinokiInput,
+                 [] { return std::vector<std::string>{"iPhone microphone"}; }},
+#endif
+""")
+
 # ---- 2f. common/apple_utils.mm is macOS only (Cocoa, NSScreen): iOS takes the refresh rate from UIScreen ----
 edit("src/common/apple_utils.mm", """#import <Cocoa/Cocoa.h>
 #import <CoreGraphics/CoreGraphics.h>

@@ -5,6 +5,7 @@
 // Settings › Nintendo 3DS: the 3DS core's own settings, the player's keys, and a 3DS game's page.
 
 import SwiftUI
+import VideoToolbox
 import UniformTypeIdentifiers
 
 struct N3DSKeysInfo: Codable {
@@ -108,6 +109,40 @@ struct N3DSSettingsView: View {
                     Text("Vulkan").tag("2")
                     Text("Metal (experimental)").tag("3")
                 }
+                Toggle(isOn: Binding(get: { current("metalfx_upscale") == "1" }, set: {
+                    store("metalfx_upscale", $0 ? "1" : "0")
+                    if $0 { store("graphics_api", "3") }
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("MetalFX upscaling"))
+                        Text(L("Apple's upscaler takes the screens from the internal resolution to your display's: set the internal resolution low (1× or 2×) for sharp, cool and fast. Uses the Metal renderer."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Picker(selection: Binding(get: { current("frame_generation") }, set: {
+                    store("frame_generation", $0)
+                    if $0 != "0" { store("graphics_api", "3") }
+                })) {
+                    Text(L("Off")).tag("0")
+                    Text(L("Games below 40 FPS")).tag("1")
+                    Text(L("Every game")).tag("2")
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Frame generation"))
+                        Text(L("Makes a frame between each pair of the game's own: 30 FPS games look like 60, and 60 like 120 on ProMotion. Pauses by itself when the phone can't keep up. Needs iOS 26 and the Metal renderer."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!N3DSFeatures.frameGeneration)
+                if current("frame_generation") != "0" {
+                    Picker(L("Frame generation quality"), selection: text("frame_generation_size")) {
+                        Text(L("Adaptive")).tag("5")
+                        Text(L("Full")).tag("0")
+                        Text(L("Three quarters")).tag("4")
+                        Text(L("Half")).tag("1")
+                        Text(L("Quarter")).tag("3")
+                    }
+                }
                 Picker("Internal resolution", selection: text("resolution_factor")) {
                     ForEach(1...10, id: \.self) { factor in
                         Text(N3DSResolution.label(factor)).tag(String(factor))
@@ -207,6 +242,8 @@ struct N3DSSettingsView: View {
 
             Section {
                 Toggle("New 3DS", isOn: flag("is_new_3ds"))
+                Toggle(L("Camera"), isOn: flag("camera"))
+                Toggle(L("Microphone"), isOn: flag("microphone"))
                 Picker("Region", selection: text("region_value")) {
                     Text("Automatic").tag("-1")
                     Text("Japan").tag("0")
@@ -842,5 +879,14 @@ enum N3DSResolution {
     static func label(_ factor: Int) -> String {
         let size = "\(400 * factor)×\(240 * factor)"
         return factor == 9 ? "\(factor)× (\(size), 4K)" : "\(factor)× (\(size))"
+    }
+}
+
+/// What this device can do for the 3DS core
+enum N3DSFeatures {
+    /// Apple's low-latency frame interpolation (iOS 26, newer chips)
+    static var frameGeneration: Bool {
+        if #available(iOS 26.0, *) { return VTLowLatencyFrameInterpolationConfiguration.isSupported }
+        return false
     }
 }
