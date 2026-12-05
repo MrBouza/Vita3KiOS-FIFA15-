@@ -346,9 +346,14 @@ final class LiveTranslator: ObservableObject {
 
     private var captureURL: URL { FileManager.default.temporaryDirectory.appendingPathComponent("hinoki_live_translate.bmp") }
 
+    private var waitingSince = Date.distantPast
+
     private func capture() {
+        // A capture asked for while the game was paused (its menu open) never comes: ask again
+        if waiting && Date().timeIntervalSince(waitingSince) > 5 { waiting = false }
         guard running, !waiting, !ScreenTranslator.busy else { return }
         waiting = true
+        waitingSince = Date()
         if is3DS {
             try? FileManager.default.removeItem(at: captureURL)
             v3k_n3ds_set_setting("translate_capture", captureURL.path)

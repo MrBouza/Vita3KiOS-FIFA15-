@@ -71,6 +71,12 @@ let musicStyles: [MusicStyle] = [
                leadCutoff: 3800, drums: 5, arpRate: 1, pad: true, sevenths: true, delayMix: 0.3, minorChance: 0.35),
     MusicStyle(name: "Glass Garden", bpm: 70...80, swing: 0, leadWave: 5, padWave: 0, bassWave: 0, arpWave: 4,
                leadCutoff: 4800, drums: 0, arpRate: 2, pad: true, sevenths: true, delayMix: 0.34, minorChance: 0.2),
+    // Sunflower Fields: warm and easy, e-piano over mallets with a soft shuffle
+    MusicStyle(name: "Golden Hour", bpm: 88...98, swing: 0.12, leadWave: 6, padWave: 1, bassWave: 0, arpWave: 5,
+               leadCutoff: 3400, drums: 1, arpRate: 1, pad: true, sevenths: true, delayMix: 0.22, minorChance: 0.08),
+    // Forest Glade: unhurried mallets and bells, no drums, lots of air
+    MusicStyle(name: "Forest Walk", bpm: 72...82, swing: 0, leadWave: 5, padWave: 0, bassWave: 0, arpWave: 4,
+               leadCutoff: 4200, drums: 0, arpRate: 1, pad: true, sevenths: true, delayMix: 0.36, minorChance: 0.22),
     MusicStyle(name: "Night Drive", bpm: 92...102, swing: 0, leadWave: 3, padWave: 3, bassWave: 3, arpWave: 6,
                leadCutoff: 2300, drums: 4, arpRate: 2, pad: true, sevenths: false, delayMix: 0.3, minorChance: 0.75),
 ]

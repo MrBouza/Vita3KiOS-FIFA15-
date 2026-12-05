@@ -328,8 +328,10 @@ void PipelineCache::set_async_compilation(bool enable) {
 constexpr uint32_t pipeline_cache_magic = 0xBEEF4321;
 constexpr size_t max_pipeline_cache_bytes = 512ull * 1024 * 1024;
 #if defined(VITA3K_PLATFORM_IOS)
-// below this much free memory the pipeline cache isn't saved (see save_pipeline_cache)
-constexpr size_t min_memory_for_cache_save = 900ull * 1024 * 1024;
+// below this much free memory the pipeline cache isn't saved (see save_pipeline_cache). Games on 4 GB
+// devices play with 550-700 MiB free, and the cache has to keep saving there; the copy's own size is
+// checked against what is free as well, and a failed allocation is caught
+constexpr size_t min_memory_for_cache_save = 400ull * 1024 * 1024;
 #endif
 constexpr size_t max_pipeline_hashes = 1ull << 20;
 

@@ -560,6 +560,10 @@ struct VitaBackgroundStyle: Identifiable {
     var neonGrid = false // a glowing grid running to the horizon, neon shapes above it
     var constellation = false // the shapes drawn as constellations of stars
     var bokeh = false // soft out-of-focus lights
+    /// A whole painted scene instead of the layers above: 1 sunflower fields, 2 forest glade
+    var scene = 0
+    /// Text over it (labels, clock): dark on the light pictures
+    var text: Color = .white
     /// The menu-music style that suits it, played while the music setting is on "any style"
     var music: String? = nil
 
@@ -598,6 +602,10 @@ struct VitaBackgroundStyle: Identifiable {
                             wave: rgb(0.55, 0.78, 1.0), bubbles: 0, stars: true, constellation: true, music: "Dreamy"),
         VitaBackgroundStyle(id: "sunrise", name: "Sunrise Shapes", sky: [rgb(1.0, 0.85, 0.55), rgb(1.0, 0.52, 0.42), rgb(0.50, 0.22, 0.52)],
                             rays: true, bubbles: 6, parallax: true, bokeh: true, music: "City Pop"),
+        VitaBackgroundStyle(id: "sunflower", name: "Sunflower Fields", sky: [rgb(0.42, 0.68, 0.95), rgb(0.80, 0.88, 0.92), rgb(1.0, 0.90, 0.66)],
+                            scene: 1, music: "Golden Hour"),
+        VitaBackgroundStyle(id: "forest", name: "Forest Glade", sky: [rgb(0.80, 0.92, 0.88), rgb(0.88, 0.94, 0.82), rgb(0.70, 0.84, 0.72)],
+                            scene: 2, text: rgb(0.08, 0.20, 0.13), music: "Forest Walk"),
         VitaBackgroundStyle(id: "tide", name: "Deep Tide", sky: [rgb(0.0, 0.46, 0.62), rgb(0.0, 0.24, 0.44), rgb(0.0, 0.06, 0.20)],
                             wave: rgb(0.6, 1.0, 1.0), rays: true, bubbles: 26, ribbons: true, music: "Bubble Lounge"),
     ]
@@ -628,6 +636,8 @@ struct VitaStyledBackground: View {
                 context.fill(Path(ellipseIn: CGRect(x: -w * 0.25, y: -h * 0.9, width: w * 1.1, height: h * 1.6)),
                              with: .radialGradient(Gradient(colors: [.white.opacity(0.38), .clear]),
                                                    center: CGPoint(x: w * 0.2, y: 0), startRadius: 0, endRadius: w * 0.6))
+                if style.scene == 1 { drawSunflowerScene(context, w: w, h: h, t: t); return }
+                if style.scene == 2 { drawForestScene(context, w: w, h: h, t: t); return }
                 if style.rays {
                     for i in 0..<7 {
                         let a = 0.2 + Double(i) * 0.16 + sin(t * 0.12 + Double(i)) * 0.03
@@ -978,6 +988,367 @@ struct VitaStyledBackground: View {
     }
 
     /// Soft out-of-focus lights drifting and breathing
+    // MARK: Nature scenes (whole pictures of their own: no waves or bubbles)
+
+    private static func rgba(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> Color { Color(red: r, green: g, blue: b).opacity(a) }
+
+    /// A soft cumulus cloud: overlapping puffs, lit from above, warm in its shadow
+    private func drawCloud(_ c: GraphicsContext, at p: CGPoint, size s: CGFloat, warm: Bool) {
+        var cloud = Path()
+        let puffs: [(CGFloat, CGFloat, CGFloat)] = [(-0.55, 0.05, 0.42), (-0.2, -0.18, 0.55), (0.22, -0.1, 0.5), (0.58, 0.08, 0.38), (0.0, 0.12, 0.5)]
+        for (dx, dy, r) in puffs {
+            let radius: CGFloat = r * s
+            cloud.addEllipse(in: CGRect(x: p.x + dx * s - radius, y: p.y + dy * s - radius, width: radius * 2, height: radius * 2))
+        }
+        let shade = warm ? Self.rgba(1.0, 0.88, 0.80) : Self.rgba(0.86, 0.92, 0.96)
+        c.fill(cloud, with: .linearGradient(Gradient(colors: [.white.opacity(0.95), shade.opacity(0.85)]),
+                                            startPoint: CGPoint(x: p.x, y: p.y - s * 0.7), endPoint: CGPoint(x: p.x, y: p.y + s * 0.6)))
+    }
+
+    /// Rolling hills along `base`, filled down to the bottom
+    private func hillPath(w: CGFloat, h: CGFloat, base: CGFloat, height: CGFloat, frequency: Double, seed: Double) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: h))
+        var x: CGFloat = -10
+        while x <= w + 10 {
+            let u = Double(x / w)
+            let y: CGFloat = base - height * CGFloat(0.55 + 0.30 * sin(u * frequency + seed) + 0.15 * sin(u * frequency * 2.3 + seed * 1.7))
+            p.addLine(to: CGPoint(x: x, y: y))
+            x += 10
+        }
+        p.addLine(to: CGPoint(x: w + 10, y: h))
+        p.closeSubpath()
+        return p
+    }
+
+    /// One petal pointing up from the centre, from `inner` to `outer`
+    private static func petal(inner: CGFloat, outer: CGFloat, width: CGFloat) -> Path {
+        var p = Path()
+        let mid: CGFloat = -(inner + outer) * 0.5
+        p.move(to: CGPoint(x: 0, y: -inner))
+        p.addQuadCurve(to: CGPoint(x: 0, y: -outer), control: CGPoint(x: width, y: mid))
+        p.addQuadCurve(to: CGPoint(x: 0, y: -inner), control: CGPoint(x: -width, y: mid))
+        return p
+    }
+
+    /// A sunflower head: two rings of petals, a dark disc with its seeds in the golden-angle spiral
+    private func drawSunflowerHead(_ c: GraphicsContext, at p: CGPoint, radius r: CGFloat, tilt: Double, seeds: Int) {
+        var head = c
+        head.translateBy(x: p.x, y: p.y)
+        head.rotate(by: .radians(tilt))
+        head.scaleBy(x: 1, y: 0.9) // turned a little towards the sun
+        let disc: CGFloat = r * 0.42
+        let back = Self.petal(inner: disc * 0.8, outer: r, width: r * 0.17)
+        let front = Self.petal(inner: disc * 0.85, outer: r * 0.88, width: r * 0.15)
+        let count = 21
+        let step: Double = 2 * .pi / Double(count)
+        for i in 0..<count {
+            var ring = head
+            ring.rotate(by: .radians(Double(i) * step))
+            ring.fill(back, with: .color(Self.rgba(0.93, 0.62, 0.08)))
+        }
+        for i in 0..<count {
+            var ring = head
+            ring.rotate(by: .radians((Double(i) + 0.5) * step))
+            ring.fill(front, with: .linearGradient(Gradient(colors: [Self.rgba(1.0, 0.74, 0.10), Self.rgba(1.0, 0.88, 0.32)]),
+                                                   startPoint: CGPoint(x: 0, y: -disc), endPoint: CGPoint(x: 0, y: -r * 0.88)))
+        }
+        let discRect = CGRect(x: -disc, y: -disc, width: disc * 2, height: disc * 2)
+        head.fill(Path(ellipseIn: discRect), with: .radialGradient(Gradient(colors: [Self.rgba(0.46, 0.28, 0.07), Self.rgba(0.22, 0.11, 0.03)]),
+                                                                   center: CGPoint(x: -disc * 0.2, y: -disc * 0.25), startRadius: 0, endRadius: disc))
+        if seeds > 0 {
+            var dots = Path()
+            let dot: CGFloat = disc * 0.07
+            for k in 1...seeds {
+                let distance: CGFloat = disc * 0.9 * CGFloat((Double(k) / Double(seeds)).squareRoot())
+                let angle: Double = Double(k) * 2.399963 // the golden angle
+                let x: CGFloat = distance * CGFloat(cos(angle))
+                let y: CGFloat = distance * CGFloat(sin(angle))
+                dots.addEllipse(in: CGRect(x: x - dot, y: y - dot, width: dot * 2, height: dot * 2))
+            }
+            head.fill(dots, with: .color(Self.rgba(0.62, 0.40, 0.12, 0.85)))
+        }
+        head.stroke(Path(ellipseIn: discRect), with: .color(Self.rgba(0.16, 0.08, 0.02, 0.6)), lineWidth: max(1, disc * 0.06))
+    }
+
+    /// A leaf on a stem: pointed at both ends, with its middle vein
+    private func drawLeaf(_ c: GraphicsContext, at p: CGPoint, length l: CGFloat, angle: Double, color: Color) {
+        var leaf = c
+        leaf.translateBy(x: p.x, y: p.y)
+        leaf.rotate(by: .radians(angle))
+        var shape = Path()
+        shape.move(to: .zero)
+        shape.addQuadCurve(to: CGPoint(x: l, y: 0), control: CGPoint(x: l * 0.5, y: -l * 0.32))
+        shape.addQuadCurve(to: .zero, control: CGPoint(x: l * 0.5, y: l * 0.26))
+        leaf.fill(shape, with: .color(color))
+        var vein = Path()
+        vein.move(to: .zero)
+        vein.addLine(to: CGPoint(x: l * 0.85, y: -l * 0.02))
+        leaf.stroke(vein, with: .color(.white.opacity(0.18)), lineWidth: max(0.6, l * 0.03))
+    }
+
+    private func drawSunflowerScene(_ c: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
+        // A breeze: a slow sway, and now and then a gust that travels across the field from the left
+        func wind(_ x: CGFloat) -> Double {
+            let u = Double(x / max(w, 1))
+            let gust: Double = max(0, sin(t * 0.21 - u * 2.4))
+            return sin(t * 0.8 + u * 3.1) * 0.35 + gust * gust * gust * 1.1
+        }
+
+        // The sun, low and warm, with slow rays
+        let sun = CGPoint(x: w * 0.76, y: h * 0.30)
+        let sunR: CGFloat = h * 0.07
+        c.fill(Path(ellipseIn: CGRect(x: sun.x - h, y: sun.y - h, width: h * 2, height: h * 2)),
+               with: .radialGradient(Gradient(colors: [Self.rgba(1.0, 0.95, 0.76, 0.75), Self.rgba(1.0, 0.82, 0.48, 0.22), .clear]),
+                                     center: sun, startRadius: sunR * 0.6, endRadius: h))
+        for i in 0..<16 {
+            let a: Double = Double(i) / 16 * 2 * .pi + t * 0.015
+            let length: CGFloat = h * (0.8 + 0.25 * CGFloat(sin(t * 0.3 + Double(i) * 1.7)))
+            var ray = Path()
+            ray.move(to: sun)
+            ray.addLine(to: CGPoint(x: sun.x + CGFloat(cos(a - 0.035)) * length, y: sun.y + CGFloat(sin(a - 0.035)) * length))
+            ray.addLine(to: CGPoint(x: sun.x + CGFloat(cos(a + 0.035)) * length, y: sun.y + CGFloat(sin(a + 0.035)) * length))
+            ray.closeSubpath()
+            c.fill(ray, with: .radialGradient(Gradient(colors: [Self.rgba(1.0, 0.95, 0.8, 0.16), .clear]), center: sun, startRadius: sunR, endRadius: length))
+        }
+        c.fill(Path(ellipseIn: CGRect(x: sun.x - sunR, y: sun.y - sunR, width: sunR * 2, height: sunR * 2)),
+               with: .radialGradient(Gradient(colors: [.white, Self.rgba(1.0, 0.93, 0.7)]), center: sun, startRadius: 0, endRadius: sunR))
+
+        // Clouds drifting slowly to the right
+        for i in 0..<5 {
+            let speed: Double = 0.004 + Double(noise(i, 200)) * 0.004
+            let x: CGFloat = CGFloat((Double(noise(i, 201)) + t * speed).truncatingRemainder(dividingBy: 1.4)) - 0.2
+            let y: CGFloat = 0.07 + noise(i, 202) * 0.24
+            drawCloud(c, at: CGPoint(x: x * w, y: y * h), size: (0.07 + noise(i, 203) * 0.07) * h, warm: true)
+        }
+
+        // Hills, softer and bluer the further they are
+        c.fill(hillPath(w: w, h: h, base: h * 0.60, height: h * 0.07, frequency: 3.2, seed: 0.4),
+               with: .color(Self.rgba(0.60, 0.72, 0.62, 0.9)))
+        c.fill(hillPath(w: w, h: h, base: h * 0.64, height: h * 0.06, frequency: 4.4, seed: 2.1),
+               with: .color(Self.rgba(0.44, 0.60, 0.34)))
+        // The field
+        c.fill(Path(CGRect(x: 0, y: h * 0.63, width: w, height: h * 0.37)),
+               with: .linearGradient(Gradient(colors: [Self.rgba(0.52, 0.62, 0.22), Self.rgba(0.30, 0.46, 0.14), Self.rgba(0.16, 0.30, 0.08)]),
+                                     startPoint: CGPoint(x: 0, y: h * 0.63), endPoint: CGPoint(x: 0, y: h)))
+
+        // Rows of sunflowers, small and many far away, bigger and fewer near
+        let rows = 5
+        for row in 0..<rows {
+            let depth: CGFloat = CGFloat(row) / CGFloat(rows - 1)
+            let y: CGFloat = h * (0.655 + 0.27 * depth * depth)
+            let radius: CGFloat = h * (0.008 + 0.034 * depth * depth)
+            let count: Int = 54 - row * 9
+            var stems = Path()
+            var heads: [(CGPoint, Double)] = []
+            for i in 0..<count {
+                let jitter: CGFloat = (noise(i + row * 100, 210) - 0.5) * 0.6
+                let x: CGFloat = (CGFloat(i) + 0.5 + jitter) / CGFloat(count) * w * 1.06 - w * 0.03
+                let rise: CGFloat = radius * (2.0 + noise(i + row * 100, 211) * 1.6)
+                let sway: Double = wind(x) * 0.09 * Double(0.6 + depth * 0.4)
+                let top = CGPoint(x: x + CGFloat(sin(sway)) * rise, y: y - rise * CGFloat(cos(sway)))
+                stems.move(to: CGPoint(x: x, y: y + radius * 3))
+                stems.addQuadCurve(to: top, control: CGPoint(x: x, y: y - rise * 0.4))
+                heads.append((top, sway))
+            }
+            c.stroke(stems, with: .color(Self.rgba(0.24, 0.44, 0.12)), lineWidth: max(1, radius * 0.22))
+            if row < 2 {
+                // far away: a dab of gold with a dark heart
+                var gold = Path(), hearts = Path()
+                for (p, _) in heads {
+                    gold.addEllipse(in: CGRect(x: p.x - radius, y: p.y - radius * 0.9, width: radius * 2, height: radius * 1.8))
+                    hearts.addEllipse(in: CGRect(x: p.x - radius * 0.42, y: p.y - radius * 0.38, width: radius * 0.84, height: radius * 0.76))
+                }
+                c.fill(gold, with: .color(Self.rgba(1.0, 0.78, 0.18)))
+                c.fill(hearts, with: .color(Self.rgba(0.32, 0.18, 0.05)))
+            } else {
+                for (index, item) in heads.enumerated() where row >= 3 && index % 3 == 0 {
+                    drawLeaf(c, at: CGPoint(x: item.0.x, y: item.0.y + radius * 2.2), length: radius * 1.6,
+                             angle: index % 2 == 0 ? -0.5 : .pi + 0.5, color: Self.rgba(0.28, 0.50, 0.14))
+                }
+                // One shape per colour for the whole row (a few fills instead of thousands)
+                var backs = Path(), fronts = Path(), discs = Path(), seedDots = Path()
+                let back = Self.petal(inner: radius * 0.34, outer: radius, width: radius * 0.17)
+                let front = Self.petal(inner: radius * 0.36, outer: radius * 0.88, width: radius * 0.15)
+                let petals = 21
+                let step: Double = 2 * .pi / Double(petals)
+                for (p, sway) in heads {
+                    let place = CGAffineTransform(translationX: p.x, y: p.y)
+                        .rotated(by: CGFloat(sway * 0.6 - 0.15))
+                        .scaledBy(x: 1, y: 0.9)
+                    for k in 0..<petals {
+                        backs.addPath(back, transform: CGAffineTransform(rotationAngle: CGFloat(Double(k) * step)).concatenating(place))
+                        fronts.addPath(front, transform: CGAffineTransform(rotationAngle: CGFloat((Double(k) + 0.5) * step)).concatenating(place))
+                    }
+                    let disc: CGFloat = radius * 0.42
+                    discs.addEllipse(in: CGRect(x: -disc, y: -disc, width: disc * 2, height: disc * 2), transform: place)
+                    if row == rows - 1 {
+                        let dot: CGFloat = disc * 0.08
+                        for k in 1...24 {
+                            let distance: CGFloat = disc * 0.88 * CGFloat((Double(k) / 24).squareRoot())
+                            let angle: Double = Double(k) * 2.399963
+                            seedDots.addEllipse(in: CGRect(x: distance * CGFloat(cos(angle)) - dot, y: distance * CGFloat(sin(angle)) - dot,
+                                                           width: dot * 2, height: dot * 2), transform: place)
+                        }
+                    }
+                }
+                c.fill(backs, with: .color(Self.rgba(0.93, 0.62, 0.08)))
+                c.fill(fronts, with: .color(Self.rgba(1.0, 0.80, 0.20)))
+                c.fill(discs, with: .color(Self.rgba(0.30, 0.16, 0.05)))
+                if row == rows - 1 { c.fill(seedDots, with: .color(Self.rgba(0.62, 0.40, 0.12, 0.85))) }
+            }
+        }
+
+        // The big ones up front, nodding towards the sun
+        let heroes: [(CGFloat, CGFloat, CGFloat)] = [(0.10, 1.02, 0.13), (0.27, 1.10, 0.095), (0.92, 1.05, 0.14)]
+        for (n, hero) in heroes.enumerated() {
+            let base = CGPoint(x: w * hero.0, y: h * hero.1)
+            let radius: CGFloat = h * hero.2
+            let sway: Double = wind(base.x) * 0.06 + sin(t * 0.5 + Double(n)) * 0.02
+            let stemLength: CGFloat = radius * 3.4
+            let top = CGPoint(x: base.x + CGFloat(sin(sway)) * stemLength, y: base.y - stemLength * CGFloat(cos(sway)))
+            var stem = Path()
+            stem.move(to: base)
+            stem.addQuadCurve(to: top, control: CGPoint(x: base.x - radius * 0.3, y: base.y - stemLength * 0.5))
+            c.stroke(stem, with: .linearGradient(Gradient(colors: [Self.rgba(0.20, 0.38, 0.10), Self.rgba(0.36, 0.58, 0.18)]),
+                                                 startPoint: base, endPoint: top), lineWidth: radius * 0.16)
+            drawLeaf(c, at: CGPoint(x: base.x + (top.x - base.x) * 0.45, y: base.y - stemLength * 0.42), length: radius * 1.5,
+                     angle: -0.35 + sway, color: Self.rgba(0.30, 0.54, 0.16))
+            drawLeaf(c, at: CGPoint(x: base.x + (top.x - base.x) * 0.25, y: base.y - stemLength * 0.22), length: radius * 1.3,
+                     angle: .pi + 0.45 + sway, color: Self.rgba(0.24, 0.46, 0.12))
+            drawSunflowerHead(c, at: top, radius: radius, tilt: sway * 0.8 + (base.x < w / 2 ? 0.25 : -0.25), seeds: 110)
+        }
+
+        // Pollen in the light
+        for i in 0..<34 {
+            let speed: Double = 0.01 + Double(noise(i, 220)) * 0.015
+            let travel = CGFloat((t * speed + Double(noise(i, 221))).truncatingRemainder(dividingBy: 1))
+            let x: CGFloat = (noise(i, 222) + travel * 0.35).truncatingRemainder(dividingBy: 1.05) * w
+            let y: CGFloat = h * (0.9 - travel * 0.7) + CGFloat(sin(t * 0.7 + Double(i))) * h * 0.02
+            let r: CGFloat = 0.8 + noise(i, 223) * 1.8
+            let glow: Double = 0.35 + 0.45 * abs(sin(t * 0.9 + Double(i) * 1.3))
+            c.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(Self.rgba(1.0, 0.92, 0.6, glow)))
+        }
+    }
+
+    /// One pine: stacked tiers, a little uneven
+    private func addPine(_ p: inout Path, x: CGFloat, base: CGFloat, height: CGFloat, width: CGFloat, lean: CGFloat) {
+        let tiers = 4
+        for k in 0..<tiers {
+            let f: CGFloat = CGFloat(k) / CGFloat(tiers)
+            let bottom: CGFloat = base - height * f * 0.78
+            let top: CGFloat = bottom - height * 0.42
+            let half: CGFloat = width * (1 - f * 0.62) * 0.5
+            let tip = CGPoint(x: x + lean * (f + 0.4), y: top)
+            p.move(to: tip)
+            p.addQuadCurve(to: CGPoint(x: x + half, y: bottom), control: CGPoint(x: x + half * 0.35, y: bottom - height * 0.08))
+            p.addLine(to: CGPoint(x: x - half, y: bottom))
+            p.addQuadCurve(to: tip, control: CGPoint(x: x - half * 0.35, y: bottom - height * 0.08))
+        }
+        p.addRect(CGRect(x: x - width * 0.05, y: base - height * 0.05, width: width * 0.1, height: height * 0.1))
+    }
+
+    private func drawForestScene(_ c: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
+        // Morning light behind the trees
+        let light = CGPoint(x: w * 0.3, y: h * 0.18)
+        c.fill(Path(ellipseIn: CGRect(x: light.x - h * 1.1, y: light.y - h * 1.1, width: h * 2.2, height: h * 2.2)),
+               with: .radialGradient(Gradient(colors: [Self.rgba(1.0, 0.97, 0.82, 0.8), Self.rgba(0.96, 0.95, 0.7, 0.2), .clear]),
+                                     center: light, startRadius: 0, endRadius: h * 1.1))
+        for i in 0..<3 {
+            drawCloud(c, at: CGPoint(x: (CGFloat((Double(noise(i, 300)) + t * 0.003).truncatingRemainder(dividingBy: 1.3)) - 0.15) * w,
+                                     y: h * (0.08 + noise(i, 301) * 0.14)),
+                      size: h * (0.05 + noise(i, 302) * 0.05), warm: false)
+        }
+
+        // Ridges of pines, from misty and far to dark and near, with mist drifting between them
+        let layers: [(base: CGFloat, height: CGFloat, color: Color, count: Int)] = [
+            (0.56, 0.16, Self.rgba(0.62, 0.76, 0.72), 34),
+            (0.64, 0.20, Self.rgba(0.44, 0.62, 0.54), 26),
+            (0.74, 0.26, Self.rgba(0.25, 0.44, 0.36), 19),
+            (0.88, 0.36, Self.rgba(0.11, 0.25, 0.19), 12),
+        ]
+        for (index, layer) in layers.enumerated() {
+            var trees = Path()
+            let near: CGFloat = CGFloat(index) / CGFloat(layers.count - 1)
+            for i in 0..<layer.count {
+                let x: CGFloat = (CGFloat(i) + noise(i + index * 50, 310) * 0.8) / CGFloat(layer.count) * w * 1.1 - w * 0.05
+                let height: CGFloat = h * layer.height * (0.7 + noise(i + index * 50, 311) * 0.5)
+                let sway: CGFloat = CGFloat(sin(t * 0.45 + Double(i) * 0.9)) * height * 0.012 * near
+                addPine(&trees, x: x, base: h * layer.base + noise(i + index * 50, 312) * h * 0.02, height: height,
+                        width: height * (0.42 + noise(i + index * 50, 313) * 0.12), lean: sway)
+            }
+            trees.addRect(CGRect(x: 0, y: h * layer.base, width: w, height: h * (1 - layer.base)))
+            c.fill(trees, with: .color(layer.color))
+            if index < layers.count - 1 {
+                // mist resting on the ridge
+                let drift: CGFloat = CGFloat(sin(t * 0.05 + Double(index))) * w * 0.06
+                c.fill(Path(ellipseIn: CGRect(x: -w * 0.2 + drift, y: h * (layer.base - 0.04), width: w * 1.4, height: h * 0.12)),
+                       with: .radialGradient(Gradient(colors: [.white.opacity(0.32 - Double(index) * 0.07), .clear]),
+                                             center: CGPoint(x: w * 0.5 + drift, y: h * layer.base), startRadius: 0, endRadius: w * 0.7))
+            }
+        }
+
+        // Sunbeams through the trees
+        for i in 0..<6 {
+            let a: Double = 0.62 + Double(i) * 0.13 + sin(t * 0.07 + Double(i)) * 0.02
+            let spread: Double = 0.025 + Double(noise(i, 320)) * 0.03
+            let reach: CGFloat = h * 1.6
+            var beam = Path()
+            beam.move(to: light)
+            beam.addLine(to: CGPoint(x: light.x + CGFloat(cos(a - spread)) * reach, y: light.y + CGFloat(sin(a - spread)) * reach))
+            beam.addLine(to: CGPoint(x: light.x + CGFloat(cos(a + spread)) * reach, y: light.y + CGFloat(sin(a + spread)) * reach))
+            beam.closeSubpath()
+            let strength: Double = 0.07 + 0.05 * (0.5 + 0.5 * sin(t * 0.2 + Double(i) * 1.4))
+            c.fill(beam, with: .linearGradient(Gradient(colors: [Self.rgba(1.0, 0.97, 0.8, strength), .clear]),
+                                               startPoint: light, endPoint: CGPoint(x: light.x + reach * 0.5, y: light.y + reach * 0.8)))
+        }
+
+        // Grass along the bottom, swaying, with a few wildflowers in it
+        var blades = Path()
+        let bladeCount = 120
+        for i in 0..<bladeCount {
+            let x: CGFloat = (CGFloat(i) + noise(i, 330)) / CGFloat(bladeCount) * w
+            let height: CGFloat = h * (0.06 + noise(i, 331) * 0.08)
+            let sway: CGFloat = CGFloat(sin(t * 0.9 + Double(x / w) * 4 + Double(noise(i, 332)) * 2)) * height * 0.28
+            let base: CGFloat = h + 2
+            blades.move(to: CGPoint(x: x - height * 0.05, y: base))
+            blades.addQuadCurve(to: CGPoint(x: x + sway, y: base - height), control: CGPoint(x: x + sway * 0.2, y: base - height * 0.6))
+            blades.addQuadCurve(to: CGPoint(x: x + height * 0.05, y: base), control: CGPoint(x: x + sway * 0.25, y: base - height * 0.5))
+        }
+        c.fill(blades, with: .linearGradient(Gradient(colors: [Self.rgba(0.10, 0.24, 0.10), Self.rgba(0.36, 0.58, 0.24)]),
+                                             startPoint: CGPoint(x: 0, y: h), endPoint: CGPoint(x: 0, y: h * 0.86)))
+        for i in 0..<14 {
+            let x: CGFloat = noise(i, 340) * w
+            let y: CGFloat = h * (0.92 + noise(i, 341) * 0.05) + CGFloat(sin(t * 0.9 + Double(i))) * 2
+            let r: CGFloat = h * (0.006 + noise(i, 342) * 0.005)
+            let color: Color = i % 3 == 0 ? Self.rgba(1.0, 0.86, 0.3) : Self.rgba(1.0, 0.98, 0.95)
+            var flower = Path()
+            for k in 0..<5 {
+                let a: Double = Double(k) / 5 * 2 * .pi
+                flower.addEllipse(in: CGRect(x: x + CGFloat(cos(a)) * r - r * 0.7, y: y + CGFloat(sin(a)) * r - r * 0.7, width: r * 1.4, height: r * 1.4))
+            }
+            c.fill(flower, with: .color(color))
+            c.fill(Path(ellipseIn: CGRect(x: x - r * 0.5, y: y - r * 0.5, width: r, height: r)), with: .color(Self.rgba(0.95, 0.7, 0.2)))
+        }
+
+        // Leaves drifting down, and dust shining in the beams
+        for i in 0..<9 {
+            let speed: Double = 0.018 + Double(noise(i, 350)) * 0.02
+            let fall = CGFloat((t * speed + Double(noise(i, 351))).truncatingRemainder(dividingBy: 1))
+            let x: CGFloat = (noise(i, 352) + CGFloat(sin(t * 0.6 + Double(i))) * 0.05 + fall * 0.2).truncatingRemainder(dividingBy: 1.1) * w
+            let l: CGFloat = h * (0.018 + noise(i, 353) * 0.012)
+            let tint: Color = i % 3 == 0 ? Self.rgba(0.92, 0.72, 0.22, 0.9) : Self.rgba(0.40, 0.66, 0.26, 0.9)
+            drawLeaf(c, at: CGPoint(x: x, y: -l + fall * (h + l * 2)), length: l, angle: t * (0.8 + Double(noise(i, 354))) + Double(i), color: tint)
+        }
+        for i in 0..<40 {
+            let x: CGFloat = (noise(i, 360) + CGFloat(sin(t * 0.05 + Double(i))) * 0.03) * w
+            let y: CGFloat = (noise(i, 361) * 0.7 + 0.1 + CGFloat(cos(t * 0.06 + Double(i) * 0.7)) * 0.02) * h
+            let glow: Double = 0.25 + 0.5 * abs(sin(t * 0.8 + Double(i) * 2.1))
+            let r: CGFloat = 0.7 + noise(i, 362) * 1.4
+            c.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(Self.rgba(1.0, 0.98, 0.85, glow)))
+        }
+    }
+
     private func drawBokeh(_ context: GraphicsContext, w: CGFloat, h: CGFloat, t: Double) {
         for i in 0..<18 {
             let r: CGFloat = (0.03 + noise(i, 100) * 0.07) * h

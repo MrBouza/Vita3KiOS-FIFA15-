@@ -90,7 +90,8 @@ struct VitaTheme: Identifiable, Hashable {
     static var styled: [VitaTheme] {
         let music = VitaFirmware.exists(VitaFirmware.defaultMusicPath) ? VitaFirmware.defaultMusicPath : nil
         var list: [VitaTheme] = VitaBackgroundStyle.all.filter { $0.id != "vita" }.map { style in
-            var theme = VitaTheme(id: "style." + style.id, name: style.name, wallpapers: [], music: music, fontColor: .white)
+            var theme = VitaTheme(id: "style." + style.id, name: style.name, wallpapers: [], music: music, fontColor: style.text)
+            theme.dateColor = style.text
             theme.style = style.id
             return theme
         }
