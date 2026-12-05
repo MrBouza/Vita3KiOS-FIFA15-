@@ -10,6 +10,11 @@ on:
       - '.ci/ui-preview/**'
       - '.github/workflows/ui-preview.yml'
   workflow_dispatch:
+    inputs:
+      scenarios:
+        description: 'Scenarios to take (space separated); empty for the usual set'
+        required: false
+        default: ''
 
 concurrency:
   group: ui-preview
@@ -25,6 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build and take screenshots
+        env:
+          UI_PREVIEW_SCENARIOS: ${{ inputs.scenarios }}
+          UI_PREVIEW_WAIT: ${{ inputs.scenarios != '' && '8' || '5' }}
         run: bash .ci/ui-preview/run.sh "$RUNNER_TEMP/previews"
       - name: Publish to the ui-previews branch
         if: always()

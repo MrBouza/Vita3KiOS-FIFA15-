@@ -12,7 +12,10 @@ struct PreviewApp: App {
 
     init() {
         let args = ProcessInfo.processInfo.arguments
-        scenario = args.firstIndex(of: "-scenario").map { args[$0 + 1] } ?? "home"
+        let requested = args.firstIndex(of: "-scenario").map { args[$0 + 1] } ?? "home"
+        // "+promo" on the end: made-up game names and symbol icons, for promotional pictures
+        PreviewApp.promo = requested.hasSuffix("+promo")
+        scenario = PreviewApp.promo ? String(requested.dropLast(6)) : requested
         let defaults = UserDefaults.standard
         defaults.set(true, forKey: "v3k.vitaHome")
         defaults.set(scenario == "lock", forKey: "v3k.vitaHome.lockScreen")
@@ -112,10 +115,17 @@ struct PreviewApp: App {
             }
     }
 
+    static var promo = false
+
     static func makeApps(count: Int) -> [GameApp] {
-        let names = ["Gravity Rush", "LittleBigPlanet PlayStation Vita", "Danganronpa Another Episode: Ultra Despair Girls",
+        let promoNames = ["Skyward Drift", "Ember Trails", "Moonlit Harbor", "Pixel Garden", "Neon Run", "Paper Isles",
+                          "Starfall", "Tidecaller", "Lantern Road", "Cloud Atlas Racing", "Frostbite", "Hollow Peak"]
+        let symbols = ["paperplane.fill", "flame.fill", "moon.stars.fill", "leaf.fill", "bolt.fill", "sailboat.fill",
+                       "sparkles", "drop.fill", "lamp.desk.fill", "cloud.fill", "snowflake", "mountain.2.fill"]
+        let realNames = ["Gravity Rush", "LittleBigPlanet PlayStation Vita", "Danganronpa Another Episode: Ultra Despair Girls",
                      "Danganronpa 2: Goodbye Despair", "Minecraft: PlayStation Vita Edition", "Netflix", "Stardew Valley",
                      "Persona 4 Golden", "Killzone Mercenary", "Uncharted: Golden Abyss", "Tearaway", "WipEout 2048"]
+        let names = promo ? promoNames : realNames
         let colors: [UIColor] = [.systemTeal, .systemPurple, .systemPink, .systemRed, .systemGreen, .systemOrange, .systemBlue, .systemYellow]
         let root = (NSHomeDirectory() as NSString).appendingPathComponent("Documents/vita/ux0/app")
         return (0..<count).map { i in
@@ -125,7 +135,14 @@ struct PreviewApp: App {
             let color = colors[i % colors.count]
             let icon = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { ctx in
                 color.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
-                (id.suffix(3) as NSString).draw(at: CGPoint(x: 30, y: 44), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.white])
+                if promo, let glyph = UIImage(systemName: symbols[i % symbols.count],
+                                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 52, weight: .semibold)) {
+                    let tinted = glyph.withTintColor(.white, renderingMode: .alwaysOriginal)
+                    let size = tinted.size
+                    tinted.draw(in: CGRect(x: (128 - size.width) / 2, y: (128 - size.height) / 2, width: size.width, height: size.height))
+                } else {
+                    (id.suffix(3) as NSString).draw(at: CGPoint(x: 30, y: 44), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.white])
+                }
             }
             let iconPath = folder + "/sce_sys/icon0.png"
             try? icon.pngData()?.write(to: URL(fileURLWithPath: iconPath))
