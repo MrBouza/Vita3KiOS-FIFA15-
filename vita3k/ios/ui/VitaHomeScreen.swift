@@ -1096,8 +1096,8 @@ struct VitaStyledBackground: View {
         }
 
         // The sun, low and warm, with slow rays
-        let sun = CGPoint(x: w * 0.76, y: h * 0.30)
-        let sunR: CGFloat = h * 0.07
+        let sun = CGPoint(x: w * 0.91, y: h * 0.21)
+        let sunR: CGFloat = h * 0.06
         c.fill(Path(ellipseIn: CGRect(x: sun.x - h, y: sun.y - h, width: h * 2, height: h * 2)),
                with: .radialGradient(Gradient(colors: [Self.rgba(1.0, 0.95, 0.76, 0.75), Self.rgba(1.0, 0.82, 0.48, 0.22), .clear]),
                                      center: sun, startRadius: sunR * 0.6, endRadius: h))
@@ -1142,11 +1142,13 @@ struct VitaStyledBackground: View {
             var stems = Path()
             var heads: [(CGPoint, Double)] = []
             for i in 0..<count {
-                let jitter: CGFloat = (noise(i + row * 100, 210) - 0.5) * 0.6
+                let seed = i + row * 100
+                if noise(seed, 214) < 0.12 { continue } // gaps here and there
+                let jitter: CGFloat = (noise(seed, 210) - 0.5) * 1.3 + (row % 2 == 0 ? 0 : 0.5)
                 let x: CGFloat = (CGFloat(i) + 0.5 + jitter) / CGFloat(count) * w * 1.06 - w * 0.03
-                let rise: CGFloat = radius * (2.0 + noise(i + row * 100, 211) * 1.6)
+                let rise: CGFloat = radius * (1.6 + noise(seed, 211) * 2.6)
                 let sway: Double = wind(x) * 0.09 * Double(0.6 + depth * 0.4)
-                let top = CGPoint(x: x + CGFloat(sin(sway)) * rise, y: y - rise * CGFloat(cos(sway)))
+                let top = CGPoint(x: x + CGFloat(sin(sway)) * rise, y: y + (noise(seed, 215) - 0.5) * radius * 1.4 - rise * CGFloat(cos(sway)))
                 stems.move(to: CGPoint(x: x, y: y + radius * 3))
                 stems.addQuadCurve(to: top, control: CGPoint(x: x, y: y - rise * 0.4))
                 heads.append((top, sway))
@@ -1298,7 +1300,7 @@ struct VitaStyledBackground: View {
             beam.addLine(to: CGPoint(x: light.x + CGFloat(cos(a - spread)) * reach, y: light.y + CGFloat(sin(a - spread)) * reach))
             beam.addLine(to: CGPoint(x: light.x + CGFloat(cos(a + spread)) * reach, y: light.y + CGFloat(sin(a + spread)) * reach))
             beam.closeSubpath()
-            let strength: Double = 0.07 + 0.05 * (0.5 + 0.5 * sin(t * 0.2 + Double(i) * 1.4))
+            let strength: Double = 0.11 + 0.07 * (0.5 + 0.5 * sin(t * 0.2 + Double(i) * 1.4))
             c.fill(beam, with: .linearGradient(Gradient(colors: [Self.rgba(1.0, 0.97, 0.8, strength), .clear]),
                                                startPoint: light, endPoint: CGPoint(x: light.x + reach * 0.5, y: light.y + reach * 0.8)))
         }
