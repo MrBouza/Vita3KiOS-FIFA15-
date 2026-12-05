@@ -1006,3 +1006,6 @@
 "Turbo" = "連射";
 "Sticky" = "ホールド";
 "Press a sticky button once and it stays held; press it again to let go. For playing with one hand, or games that want a button held for a long time." = "ホールドボタンは 1 回押すと押したままになり、もう一度押すと離れます。片手でのプレイや、ボタンを長く押し続けるゲームに。";
+"Travel mode" = "トラベルモード";
+"Every game runs with the Battery profile (less heat, longer play), Instant replay pauses. Low Power Mode turns it on by itself. Turn it off to go back to each game's own profile." = "すべてのゲームをバッテリープロファイルで動かします（発熱を抑え、長く遊べます）。インスタントリプレイは一時停止します。低電力モード中は自動でオンになります。オフにすると各ゲームのプロファイルに戻ります。";
+"Controller disconnected: game paused" = "コントローラーが切断されました：ゲームを一時停止";

@@ -1002,3 +1002,6 @@
 "Turbo" = "Turbo";
 "Sticky" = "Fissi";
 "Press a sticky button once and it stays held; press it again to let go. For playing with one hand, or games that want a button held for a long time." = "Premi una volta un tasto fisso e resta premuto; premilo di nuovo per rilasciarlo. Per giocare con una mano o nei giochi che chiedono di tenere premuto a lungo.";
+"Travel mode" = "Modalità viaggio";
+"Every game runs with the Battery profile (less heat, longer play), Instant replay pauses. Low Power Mode turns it on by itself. Turn it off to go back to each game's own profile." = "Tutti i giochi usano il profilo Batteria (meno calore, più autonomia) e il replay istantaneo si mette in pausa. La modalità risparmio energetico la attiva da sola. Disattivala per tornare al profilo di ogni gioco.";
+"Controller disconnected: game paused" = "Controller scollegato: gioco in pausa";

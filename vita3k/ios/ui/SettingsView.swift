@@ -640,7 +640,7 @@ struct TouchControlsSection: View {
             } label: {
                 LabeledContent(L("Turbo buttons"), value: TurboButtonsView.mask == 0 && TurboButtonsView.stickyMask == 0 ? L("Off") : L("On"))
             }
-            Picker(selection: Binding(get: { UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? 1 }, set: {
+            Picker(selection: Binding(get: { UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? -1 }, set: {
                 UserDefaults.standard.set($0, forKey: "v3k.touchpadPort")
                 v3k_set_touchpad_port(Int32($0))
             })) {
@@ -857,7 +857,12 @@ struct EmulationSections: View {
             Toggle(isOn: binding(\.pstvMode) { model.setBool("pstv-mode", $0) }) {
                 described("PS TV mode", "Tells games they run on a PS TV. Some then use the controller's extra buttons: the touch controls add L2, R2, L3 and R3 while it's on. Touch-only games may refuse to start, and some games draw their HUD wrong. Applies to every game; a game's own page can turn it off for that game.")
             }
-            Toggle(isOn: Binding(get: { InstantReplay.enabled }, set: {
+            Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: GamePerformanceProfile.travelKey) }, set: {
+                UserDefaults.standard.set($0, forKey: GamePerformanceProfile.travelKey)
+            })) {
+                described("Travel mode", "Every game runs with the Battery profile (less heat, longer play), Instant replay pauses. Low Power Mode turns it on by itself. Turn it off to go back to each game's own profile.")
+            }
+            Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: InstantReplay.key) }, set: {
                 UserDefaults.standard.set($0, forKey: InstantReplay.key)
                 if !$0 { InstantReplay.shared.gameEnded() }
             })) {

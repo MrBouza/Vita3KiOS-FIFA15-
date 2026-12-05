@@ -1963,8 +1963,14 @@ final class N3DSGameViewController: UIViewController {
     }
 
     @objc private func controllersChanged() {
+        let had = gamepad != nil
         gamepad = GCController.current?.extendedGamepad ?? GCController.controllers().first { $0.extendedGamepad != nil }?.extendedGamepad
         applyControlsVisibility()
+        // The last controller went away (battery, out of range): the game waits in its menu
+        if had && gamepad == nil && running && !menuOpen {
+            showMenu()
+            showToast(L("Controller disconnected: game paused"))
+        }
     }
 
     /// The controller read every frame, looked up when controllers come and go (asking GameController

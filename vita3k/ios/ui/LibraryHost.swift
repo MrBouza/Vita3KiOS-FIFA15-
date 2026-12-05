@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vita3K team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import CoreSpotlight
 import SwiftUI
 import UIKit
 
@@ -288,5 +289,33 @@ enum HinokiHandoff {
     static func stopped() {
         activity?.invalidate()
         activity = nil
+    }
+}
+
+/// The library in Spotlight: searching a game's name on the Home Screen shows it, and tapping it starts
+/// the game (ios_platform.mm, take_activity)
+enum HinokiSpotlight {
+    private static let domain = "org.hinoki.games"
+    private static let stampKey = "hinoki.spotlightStamp"
+
+    static func index(_ apps: [GameApp]) {
+        // A stable hash (hashValue changes every launch): reindex only when the library changed
+        let stamp = apps.map { $0.titleId + $0.title }.sorted().joined(separator: "|").utf8
+            .reduce(5381) { ($0 &* 33) ^ Int($1) }
+        guard UserDefaults.standard.integer(forKey: stampKey) != stamp else { return }
+        UserDefaults.standard.set(stamp, forKey: stampKey)
+        let items = apps.map { app -> CSSearchableItem in
+            let attributes = CSSearchableItemAttributeSet(contentType: .content)
+            attributes.title = app.title
+            attributes.contentDescription = app.is3DS ? "Nintendo 3DS · Hinoki" : "PS Vita · Hinoki"
+            if !app.iconPath.isEmpty { attributes.thumbnailURL = URL(fileURLWithPath: app.iconPath) }
+            return CSSearchableItem(uniqueIdentifier: app.titleId, domainIdentifier: domain, attributeSet: attributes)
+        }
+        let index = CSSearchableIndex.default()
+        index.deleteSearchableItems(withDomainIdentifiers: [domain]) { _ in
+            index.indexSearchableItems(items) { error in
+                if let error { v3k_log_ui("Spotlight: \(error.localizedDescription)") }
+            }
+        }
     }
 }

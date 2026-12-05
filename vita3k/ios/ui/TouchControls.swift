@@ -633,7 +633,14 @@ final class ControlsOverlayView: UIView {
             self?.controllerConnected = !GCController.controllers().isEmpty
         }
         center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in
-            self?.controllerConnected = !GCController.controllers().isEmpty
+            guard let self else { return }
+            let had = self.controllerConnected
+            self.controllerConnected = !GCController.controllers().isEmpty
+            // The last controller went away (battery, out of range): the game waits in its menu
+            if had && !self.controllerConnected && self.quickMenu == nil {
+                self.showMenu(fromController: false)
+                self.showToast(L("Controller disconnected: game paused"), duration: 2.5)
+            }
         }
 
         shortcutTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in

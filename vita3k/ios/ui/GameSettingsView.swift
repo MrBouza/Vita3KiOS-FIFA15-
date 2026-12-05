@@ -71,8 +71,13 @@ enum GamePerformanceProfile: String, CaseIterable, Identifiable {
         "hinoki.performance.\(app.is3DS ? "3ds" : "vita").\(app.titleId)"
     }
 
+    /// Travel mode (Settings › System): every game runs with the Battery profile while it's on
+    static let travelKey = "hinoki.travelMode"
+    static var travelMode: Bool { UserDefaults.standard.bool(forKey: travelKey) || ProcessInfo.processInfo.isLowPowerModeEnabled }
+
     static func current(for app: GameApp) -> Self {
-        Self(rawValue: UserDefaults.standard.string(forKey: key(app)) ?? "") ?? .custom
+        if travelMode { return .battery }
+        return Self(rawValue: UserDefaults.standard.string(forKey: key(app)) ?? "") ?? .custom
     }
 }
 
@@ -82,7 +87,8 @@ struct GamePerformanceProfilePicker: View {
 
     init(app: GameApp) {
         self.app = app
-        _profile = State(initialValue: GamePerformanceProfile.current(for: app))
+        // The game's own choice (Travel mode overrides it only while playing)
+        _profile = State(initialValue: GamePerformanceProfile(rawValue: UserDefaults.standard.string(forKey: GamePerformanceProfile.key(app)) ?? "") ?? .custom)
     }
 
     var body: some View {

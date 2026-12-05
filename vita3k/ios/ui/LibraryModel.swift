@@ -254,6 +254,7 @@ final class LibraryModel: ObservableObject {
             let sorted = decoded.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
             if sorted != apps { apps = sorted }
             HinokiGame.remember(sorted)
+            HinokiSpotlight.index(sorted)
         }
         fetch3DSArt()
         // Cloud saves: once per app launch, both ways (newer saves from the user's other devices)
@@ -383,7 +384,7 @@ final class LibraryModel: ObservableObject {
         VitaSession.titleId = app.titleId
         VitaSession.iconPath = app.iconPath
         VitaSession.startedAt = Date()
-        v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? 1))
+        v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? -1))
         v3k_set_turbo_buttons(UInt32(TurboButtonsView.mask))
         v3k_set_sticky_buttons(UInt32(TurboButtonsView.stickyMask))
         VitaButtonMapView.applyGameBinds(app.titleId)

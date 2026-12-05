@@ -1006,3 +1006,6 @@
 "Turbo" = "连发";
 "Sticky" = "锁定";
 "Press a sticky button once and it stays held; press it again to let go. For playing with one hand, or games that want a button held for a long time." = "锁定按键按一次即保持按下，再按一次松开。适合单手游玩，或需要长时间按住按键的游戏。";
+"Travel mode" = "旅行模式";
+"Every game runs with the Battery profile (less heat, longer play), Instant replay pauses. Low Power Mode turns it on by itself. Turn it off to go back to each game's own profile." = "所有游戏都使用省电配置（发热更少、续航更久），即时回放暂停。低电量模式下会自动开启。关闭后恢复每个游戏自己的配置。";
+"Controller disconnected: game paused" = "手柄已断开：游戏已暂停";

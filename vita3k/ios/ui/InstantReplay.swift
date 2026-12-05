@@ -15,7 +15,7 @@ final class InstantReplay {
 
     static let key = "hinoki.instantReplay"
     /// Off unless turned on: buffering costs a little battery
-    static var enabled: Bool { UserDefaults.standard.bool(forKey: key) }
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: key) && !GamePerformanceProfile.travelMode }
 
     private(set) var buffering = false
     private var exporting = false

@@ -667,9 +667,13 @@ bool take_shortcut(UIApplicationShortcutItem *item) {
 // Handoff: a game being played on another device of the same Apple ID (HinokiHandoff in
 // LibraryHost.swift) opens here
 bool take_activity(NSUserActivity *activity) {
-    if (![activity.activityType isEqualToString:@"org.hinoki.play"])
-        return false;
-    NSString *title_id = (NSString *)activity.userInfo[@"titleId"];
+    NSString *title_id = nil;
+    if ([activity.activityType isEqualToString:@"org.hinoki.play"])
+        title_id = (NSString *)activity.userInfo[@"titleId"];
+    // A game picked in Spotlight (HinokiSpotlight in LibraryHost.swift); CSSearchableItemActionType
+    // and CSSearchableItemActivityIdentifier, spelled out
+    else if ([activity.activityType isEqualToString:@"com.apple.corespotlightitem"])
+        title_id = (NSString *)activity.userInfo[@"kCSSearchableItemActivityIdentifier"];
     if (![title_id isKindOfClass:NSString.class] || !title_id.length)
         return false;
     return take_launch_url([NSURL URLWithString:[@"vita3k://launch/" stringByAppendingString:title_id]]);
