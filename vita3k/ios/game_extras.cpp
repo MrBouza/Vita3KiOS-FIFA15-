@@ -103,10 +103,6 @@ extern "C" void v3k_set_portrait_top(float pixels) {
     renderer::tall_window_top().store(pixels, std::memory_order_relaxed);
 }
 
-extern "C" void v3k_set_shell_screen(float x, float y, float width, float height) {
-    renderer::set_shell_aperture(x, y, width, height);
-}
-
 namespace ios::extras {
 
 void session_started(EmuEnvState &emuenv) {

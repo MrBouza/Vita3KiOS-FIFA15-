@@ -899,16 +899,3 @@
 "The experimental quick states PS Vita save states build on." = "Die experimentellen Schnellspeicherstände, auf denen die PS-Vita-Speicherzustände aufbauen.";
 "The native Metal renderer of the 3DS core." = "Der native Metal-Renderer des 3DS-Kerns.";
 "The 3DS core's Metal renderer, from Neroli, is under the GNU GPL v3 or later." = "Der Metal-Renderer des 3DS-Kerns, von Neroli, steht unter der GNU GPL v3 oder später.";
-
-/* Controller skins */
-"Controller skins" = "Controller-Skins";
-"Controller skin" = "Controller-Skin";
-"Onyx" = "Onyx";
-"Pearl" = "Perle";
-"Lagoon" = "Lagune";
-"Ruby" = "Rubin";
-"Slate" = "Schiefer";
-"Violet" = "Violett";
-"Frost" = "Frost";
-"A handheld shell around both screens. The C-stick appears only in New 3DS mode." = "Ein Handheld-Gehäuse um beide Bildschirme. Der C-Stick erscheint nur im New-3DS-Modus.";
-"A handheld shell around the screen, in landscape and portrait." = "Ein Handheld-Gehäuse um den Bildschirm, im Quer- und Hochformat.";

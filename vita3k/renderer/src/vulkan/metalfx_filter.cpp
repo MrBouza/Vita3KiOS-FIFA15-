@@ -437,9 +437,9 @@ void MetalFXScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, 
 
     const std::array<vk::Offset3D, 2> src_area{ vk::Offset3D{ 0, 0, 0 },
         vk::Offset3D{ static_cast<int32_t>(shown.width), static_cast<int32_t>(shown.height), 1 } };
-    auto destination = shell_screen(screen.extent.width, screen.extent.height);
-    if (!destination)
-        destination = { static_cast<int>(output_offset.width), static_cast<int>(output_offset.height), static_cast<int>(output_size.width), static_cast<int>(output_size.height) };
+    const struct {
+        int x, y, width, height;
+    } destination{ static_cast<int>(output_offset.width), static_cast<int>(output_offset.height), static_cast<int>(output_size.width), static_cast<int>(output_size.height) };
     const std::array<vk::Offset3D, 2> dst_area{ vk::Offset3D{ destination.x, destination.y, 0 },
         vk::Offset3D{ destination.x + destination.width, destination.y + destination.height, 1 } };
     const vk::ImageBlit blit{

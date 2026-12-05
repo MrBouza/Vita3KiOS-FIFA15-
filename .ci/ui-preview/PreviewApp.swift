@@ -12,15 +12,8 @@ struct PreviewApp: App {
 
     init() {
         let args = ProcessInfo.processInfo.arguments
-        // "~<finish>" on the end: that controller skin on both systems; "_old" after it: a 3DS in Old 3DS mode
-        let full = args.firstIndex(of: "-scenario").map { args[$0 + 1] } ?? "home"
-        let skinParts = full.split(separator: "~", maxSplits: 1).map(String.init)
-        scenario = skinParts[0]
-        let skinName = skinParts.count > 1 ? skinParts[1].replacingOccurrences(of: "_old", with: "") : "off"
-        let oldThreeDS = full.hasSuffix("_old")
+        scenario = args.firstIndex(of: "-scenario").map { args[$0 + 1] } ?? "home"
         let defaults = UserDefaults.standard
-        defaults.set(skinName, forKey: "v3k.shellSkin")
-        defaults.set(skinName, forKey: "n3ds.shellSkin")
         defaults.set(true, forKey: "v3k.vitaHome")
         defaults.set(scenario == "lock", forKey: "v3k.vitaHome.lockScreen")
         defaults.set(scenario.hasPrefix("theme:") ? "style." + scenario.dropFirst(6) : "default", forKey: "v3k.vitaHome.theme")
@@ -42,7 +35,7 @@ struct PreviewApp: App {
             N3DSGameViewController.layoutPreview = true
             defaults.set(true, forKey: "n3ds.layoutReset3")
             defaults.set(true, forKey: "n3ds.sbsMigrated")
-            defaults.set(oldThreeDS ? "0" : "1", forKey: "n3ds.is_new_3ds")
+            defaults.set("1", forKey: "n3ds.is_new_3ds")
             // "+classic" on the end: the classic control style (comfort otherwise)
             let parts = scene.split(separator: "+")
             defaults.set(parts.count > 1 ? String(parts[1]) : "comfort", forKey: "n3ds.controlStyle")
@@ -51,7 +44,7 @@ struct PreviewApp: App {
     }
 
     /// Upright scenarios turn the simulator's window to portrait (the rest stay landscape)
-    private var portrait: Bool { scenario.hasPrefix("n3ds-portrait") || scenario.hasPrefix("setup") || scenario == "vitapad-portrait" }
+    private var portrait: Bool { scenario.hasPrefix("n3ds-portrait") || scenario.hasPrefix("setup") }
 
     var body: some Scene {
         WindowGroup {
@@ -88,7 +81,7 @@ struct PreviewApp: App {
             } else if scenario == "vitamenu" {
                 // the quick menu HOME opens, over the Vita controls
                 VitaPadPreview(openMenu: true).ignoresSafeArea()
-            } else if scenario == "vitapad" || scenario == "vitapad-portrait" {
+            } else if scenario == "vitapad" {
                 // PS Vita touch controls over a black game
                 VitaPadPreview().ignoresSafeArea()
             } else if scenario == "brand" {

@@ -1399,13 +1399,7 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
                 && !(screen_renderer.extent.height % (DEFAULT_RES_HEIGHT - 4));
             // widescreen hack: 3D draws are narrowed by this factor, so the stretched frame shows a wider view, not a stretched one
             widescreen_x_scale = (widescreen_hack && window_aspect > vita_aspect) ? vita_aspect / window_aspect : 1.0f;
-            if (const auto aperture = shell_screen(fb_w, fb_h)) {
-                display.viewport_x = aperture.x;
-                display.viewport_y = aperture.y;
-                display.viewport_w = aperture.width;
-                display.viewport_h = aperture.height;
-                widescreen_x_scale = 1.0f;
-            } else if ((stretch_the_display_area || widescreen_hack) && !pixel_perfect && can_stretch(fb_w, fb_h)) {
+            if ((stretch_the_display_area || widescreen_hack) && !pixel_perfect && can_stretch(fb_w, fb_h)) {
                 display.viewport_x = 0.0f;
                 display.viewport_y = 0.0f;
                 display.viewport_w = fb_w;

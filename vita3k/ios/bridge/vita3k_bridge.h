@@ -199,7 +199,6 @@ bool v3k_pstv_mode(void);
 void v3k_audio_session_idle(void);
 // Portrait mode: pixels from the top of the screen to the game picture (negative: centred)
 void v3k_set_portrait_top(float pixels);
-void v3k_set_shell_screen(float x, float y, float width, float height);
 
 // ---- Crash reports ----
 // JSON {"report","log"} describing how the previous session ended, or NULL if it ended normally.

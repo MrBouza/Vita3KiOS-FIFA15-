@@ -274,13 +274,6 @@ final class N3DSPadButton: UIView {
     private let label = UILabel()
     private var touchCount = 0
     private let accent: UIColor?
-    private let shellCap = HardwareKeyFinish()
-    var shellSkin: ControllerSkin = .off {
-        didSet {
-            shellCap.show(shellSkin)
-            update(false)
-        }
-    }
 
     /// accent: the face buttons' 3DS colours (the rest are dark grey)
     init(_ key: N3DSKey, title: String, accent: UIColor? = nil, fontSize: CGFloat = 18) {
@@ -295,8 +288,6 @@ final class N3DSPadButton: UIView {
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
         addSubview(label)
-        layer.insertSublayer(shellCap, at: 0)
-        shellCap.show(.off)
         layer.borderWidth = accent == nil ? 1.2 : 1.6
         layer.borderColor = (accent?.withAlphaComponent(0.85) ?? n3dsEdge).cgColor
         layer.shadowColor = UIColor.black.cgColor
@@ -311,34 +302,16 @@ final class N3DSPadButton: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         label.frame = bounds.insetBy(dx: 4, dy: 0)
-        shellCap.fit(in: bounds)
         layer.cornerRadius = min(bounds.width, bounds.height) / 2
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
-        if shellSkin != .off { SkinnedControl.apply(layer, skin: shellSkin, pressed: touchCount > 0) }
     }
 
     private func update(_ pressed: Bool) {
-        shellCap.show(shellSkin, pressed: pressed)
-        if shellSkin != .off {
-            // a raised cap in the shell's plastic; A B X Y keep their colours on the symbol
-            backgroundColor = .clear
-            layer.borderWidth = 0
-            label.textColor = accent ?? shellSkin.finish.glyph ?? .white
-            SkinnedControl.apply(layer, skin: shellSkin, pressed: pressed)
-            transform = pressed ? CGAffineTransform(scaleX: 0.95, y: 0.95) : .identity
-            return
-        }
-        layer.borderWidth = accent == nil ? 1.2 : 1.6
-        layer.shadowOpacity = 0.18
-        layer.shadowRadius = 2
-        layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
         if let accent {
             backgroundColor = pressed ? accent.withAlphaComponent(0.9) : darkened(accent, by: 0.3).withAlphaComponent(0.62)
             label.textColor = pressed ? .white : accent.withAlphaComponent(1)
         } else {
             backgroundColor = pressed ? n3dsPressedFill : n3dsFill
-            label.textColor = .white
         }
         transform = pressed ? CGAffineTransform(scaleX: 0.93, y: 0.93) : .identity
     }
@@ -503,47 +476,6 @@ final class N3DSDpad: UIView {
     private let cross = CAShapeLayer()
     private var arms: [CAShapeLayer] = []
     private var arrows: [CAShapeLayer] = []
-    /// A skin's D-pad: one molded cross, lit from above, with a dimple in the middle
-    private let plastic = CAGradientLayer()
-    private let plasticMask = CAShapeLayer()
-    private let dimple = CAGradientLayer()
-    var shellSkin: ControllerSkin = .off {
-        didSet {
-            guard shellSkin != oldValue else { return }
-            applyLook()
-            setNeedsLayout()
-        }
-    }
-
-    private func applyLook() {
-        let skinned = shellSkin != .off
-        plastic.isHidden = !skinned
-        dimple.isHidden = !skinned
-        cross.fillColor = skinned ? UIColor.clear.cgColor : n3dsFill.cgColor
-        cross.strokeColor = skinned ? UIColor.black.withAlphaComponent(0.55).cgColor : n3dsEdge.cgColor
-        cross.lineWidth = skinned ? 0.9 : 1.2
-        cross.shadowOpacity = skinned ? 0.55 : 0.18
-        cross.shadowRadius = skinned ? 2.2 : 2
-        cross.shadowOffset = CGSize(width: 0, height: skinned ? 1.6 : 1)
-        for arrow in arrows {
-            arrow.fillColor = skinned ? UIColor.black.withAlphaComponent(0.42).cgColor : UIColor.white.withAlphaComponent(0.75).cgColor
-        }
-        guard skinned else { return }
-        let finish = shellSkin.finish
-        plastic.colors = [lighter(finish.cap), finish.cap.cgColor, finish.capDark.cgColor]
-        plastic.locations = [0, 0.5, 1]
-        dimple.type = .radial
-        dimple.colors = [UIColor.black.withAlphaComponent(0.35).cgColor, UIColor.black.withAlphaComponent(0).cgColor]
-        dimple.startPoint = CGPoint(x: 0.5, y: 0.5)
-        dimple.endPoint = CGPoint(x: 1, y: 1)
-        highlight(current)
-    }
-
-    private func lighter(_ color: UIColor) -> CGColor {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        color.getRed(&r, green: &g, blue: &b, alpha: &a)
-        return UIColor(red: r + (1 - r) * 0.16, green: g + (1 - g) * 0.16, blue: b + (1 - b) * 0.16, alpha: a).cgColor
-    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -555,11 +487,6 @@ final class N3DSDpad: UIView {
         cross.shadowRadius = 2
         cross.shadowOffset = CGSize(width: 0, height: 1)
         layer.addSublayer(cross)
-        plastic.mask = plasticMask
-        plastic.isHidden = true
-        layer.addSublayer(plastic)
-        dimple.isHidden = true
-        layer.addSublayer(dimple)
         for _ in 0..<4 {
             let arm = CAShapeLayer()
             arm.fillColor = UIColor.clear.cgColor
@@ -585,14 +512,6 @@ final class N3DSDpad: UIView {
         path.usesEvenOddFillRule = false
         cross.path = path.cgPath
         cross.shadowPath = path.cgPath
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        plastic.frame = bounds
-        plasticMask.frame = bounds
-        plasticMask.path = path.cgPath
-        let dimpleSize = w * 0.62
-        dimple.frame = CGRect(x: bounds.midX - dimpleSize / 2, y: bounds.midY - dimpleSize / 2, width: dimpleSize, height: dimpleSize)
-        CATransaction.commit()
         for (arm, rect) in zip(arms, rects) {
             arm.path = UIBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), cornerRadius: w * 0.2).cgPath
         }
@@ -612,10 +531,8 @@ final class N3DSDpad: UIView {
 
     private func highlight(_ mask: UInt32) {
         let keys: [N3DSKey] = [.up, .down, .left, .right]
-        // a skin's arm tips down into shadow; the flat look lights up
-        let pressedFill = shellSkin == .off ? UIColor.white.withAlphaComponent(0.55) : UIColor.black.withAlphaComponent(0.3)
         for (arm, key) in zip(arms, keys) {
-            arm.fillColor = (mask & key.rawValue != 0 ? pressedFill : UIColor.clear).cgColor
+            arm.fillColor = (mask & key.rawValue != 0 ? UIColor.white.withAlphaComponent(0.55) : UIColor.clear).cgColor
         }
     }
 
@@ -684,52 +601,6 @@ final class N3DSStick: UIView {
     var changed: ((CGFloat, CGFloat) -> Void)?
     private let base = UIView()
     private let knob = UIView()
-    /// The C-stick: a small nub that barely moves, not a sliding pad
-    var isNub = false
-    private let capShade = CAGradientLayer()
-    private let capRing = CAShapeLayer()
-    var shellSkin: ControllerSkin = .off {
-        didSet {
-            guard shellSkin != oldValue else { return }
-            applyLook()
-            setNeedsLayout()
-        }
-    }
-
-    private func applyLook() {
-        if shellSkin == .off {
-            capShade.removeFromSuperlayer()
-            capRing.removeFromSuperlayer()
-            base.backgroundColor = n3dsFill
-            base.layer.borderWidth = 1.2
-            base.layer.shadowOpacity = 0.18
-            knob.backgroundColor = UIColor(white: 0.85, alpha: 0.78)
-            knob.layer.borderColor = UIColor(white: 1, alpha: 0.9).cgColor
-            knob.layer.shadowOpacity = 0.3
-            return
-        }
-        let finish = shellSkin.finish
-        // the well is the shell's; the slot the pad slides in is a shallow dark ring
-        base.backgroundColor = UIColor.black.withAlphaComponent(isNub ? 0.3 : 0.2)
-        base.layer.borderWidth = 0
-        base.layer.shadowOpacity = 0
-        knob.backgroundColor = finish.cap
-        knob.layer.borderColor = UIColor.black.withAlphaComponent(0.6).cgColor
-        knob.layer.shadowOpacity = 0.55
-        capShade.type = .radial
-        capShade.startPoint = CGPoint(x: 0.5, y: isNub ? 0.5 : 0.38)
-        capShade.endPoint = CGPoint(x: 1, y: 1)
-        // the pad: a flat disc with a lit rim; the nub: rubber, darker in the middle
-        capShade.colors = isNub
-            ? [finish.capDark.cgColor, finish.cap.cgColor, UIColor.white.withAlphaComponent(0.12).cgColor]
-            : [UIColor.white.withAlphaComponent(0.1 + 0.12 * finish.gloss).cgColor, finish.cap.cgColor, finish.capDark.cgColor]
-        capShade.locations = [0, 0.72, 1]
-        capRing.fillColor = UIColor.clear.cgColor
-        capRing.strokeColor = UIColor.black.withAlphaComponent(isNub ? 0.25 : 0.32).cgColor
-        capRing.lineWidth = isNub ? 0.8 : 1.4
-        if capShade.superlayer == nil { knob.layer.addSublayer(capShade) }
-        if capRing.superlayer == nil { knob.layer.addSublayer(capRing) }
-    }
     private var touch: UITouch?
     private var origin: CGPoint?
     private(set) var floating = false
@@ -779,23 +650,9 @@ final class N3DSStick: UIView {
         base.center = center
         base.layer.cornerRadius = size / 2
         base.layer.shadowPath = UIBezierPath(ovalIn: base.bounds).cgPath
-        // a skin's pad nearly fills its slot, as the hardware's does
-        let knobSize = size * (shellSkin == .off ? 0.52 : (isNub ? 0.7 : 0.66))
+        let knobSize = size * 0.52
         knob.bounds = CGRect(x: 0, y: 0, width: knobSize, height: knobSize)
         knob.layer.cornerRadius = knobSize / 2
-        knob.layer.shadowPath = UIBezierPath(ovalIn: knob.bounds).cgPath
-        if shellSkin != .off {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            capShade.frame = knob.bounds
-            capShade.cornerRadius = knobSize / 2
-            capRing.frame = knob.bounds
-            // concentric ridges of a sliding pad; one ring on the nub
-            let ring = UIBezierPath(ovalIn: knob.bounds.insetBy(dx: knobSize * 0.18, dy: knobSize * 0.18))
-            if !isNub { ring.append(UIBezierPath(ovalIn: knob.bounds.insetBy(dx: knobSize * 0.34, dy: knobSize * 0.34))) }
-            capRing.path = ring.cgPath
-            CATransaction.commit()
-        }
         if touch == nil { knob.center = center }
     }
 
@@ -933,9 +790,6 @@ final class N3DSGameViewController: UIViewController {
 
     private let gameView = N3DSMetalView()
     private let overlay = N3DSOverlay()
-    private let shell = HandheldShellView(frame: .zero)
-    private var skin = ControllerSkin.selected(is3DS: true)
-    private var shellWasActive = false
     private let miniScreenButton = UIButton(type: .custom)
     private let loadingLabel = UILabel()
     private let loadingSpinner = UIActivityIndicatorView(style: .large)
@@ -1005,7 +859,6 @@ final class N3DSGameViewController: UIViewController {
         gameView.metalLayer.framebufferOnly = true
         gameView.onTouch = { [weak self] phase, point in self?.touch(phase, point) }
         view.addSubview(gameView)
-        view.addSubview(shell)
 
         overlay.isMultipleTouchEnabled = true
         overlay.reach = N3DSSettings.touchReach
@@ -1144,38 +997,7 @@ final class N3DSGameViewController: UIViewController {
         let scale = view.traitCollection.displayScale > 0 ? view.traitCollection.displayScale : (view.window?.screen.scale ?? 2)
         var plan: ScreenPlan?
         var portraitPlan: ScreenPlan?
-        var shellDeck: CGRect?
-        let useShell = skin != .off && !controlsHidden && editor == nil && bounds.width > 160 && bounds.height > 150
-        if useShell != shellWasActive {
-            shellWasActive = useShell
-            lastLayoutSent = ""
-            lastPortraitSent = ""
-            if !useShell {
-                v3k_n3ds_apply_setting("layout_option", N3DSSettings.coreLayout(N3DSSettings.landscapeLayout))
-                v3k_n3ds_apply_setting("swap_screen", N3DSSettings.value("swap_screen"))
-            }
-        }
-        let safeRect = bounds.inset(by: safe)
-        let visibleSkin = useShell ? skin : .off
-        for button in buttons where button.shellSkin != visibleSkin { button.shellSkin = visibleSkin }
-        if dpad.shellSkin != visibleSkin { dpad.shellSkin = visibleSkin }
-        for stick in [circle, cstick] where stick.shellSkin != visibleSkin { stick.shellSkin = visibleSkin }
-        if useShell {
-            let layout = HandheldShellLayout(safe: safeRect, portrait: isPortrait)
-            let swapped = isPortrait ? N3DSSettings.value("swap_screen") == "1" : bottomScreenBig
-            let screens = layout.dualScreens(swapped: swapped,
-                                             topScale: isPortrait ? N3DSSettings.portraitTopSize : N3DSSettings.bigScreenSize,
-                                             touchScale: isPortrait ? N3DSSettings.portraitTouchSize : min(N3DSSettings.smallScreenSize, 1.25))
-            shellDeck = screens.deck
-            if isPortrait {
-                gameView.frame = CGRect(x: 0, y: safeRect.minY, width: bounds.width, height: max(screens.top.maxY, screens.touch.maxY) - safeRect.minY)
-                portraitPlan = ScreenPlan(top: screens.top.offsetBy(dx: 0, dy: -safeRect.minY),
-                                          bottom: screens.touch.offsetBy(dx: 0, dy: -safeRect.minY))
-            } else {
-                gameView.frame = bounds
-                plan = ScreenPlan(top: screens.top, bottom: screens.touch, strip: screens.deck)
-            }
-        } else if isPortrait {
+        if isPortrait {
             // the two screens stacked at the top (400x240 over 320x240), the controls below
             if let custom = portraitScreenPlan(bounds: bounds) {
                 // sized by the player: the screens take only the height they need, the controls get the rest
@@ -1194,40 +1016,9 @@ final class N3DSGameViewController: UIViewController {
             default: break
             }
         }
-        shell.frame = bounds
         overlay.frame = bounds
-        layoutControls(plan: plan, shellDeck: shellDeck)
-        if let deck = shellDeck, let screens = isPortrait ? portraitPlan : plan {
-            let origin = isPortrait ? gameView.frame.minY : 0
-            let top = screens.top.offsetBy(dx: 0, dy: origin), touch = screens.bottom.offsetBy(dx: 0, dy: origin)
-            // portrait: the hinge band between the upper and lower screens, behind both bezels
-            var hinge: CGRect?
-            if isPortrait {
-                let upper = top.minY <= touch.minY ? top : touch, lower = top.minY <= touch.minY ? touch : top
-                let y0 = upper.maxY + 4, y1 = lower.minY - 4
-                if y1 - y0 > 6 { hinge = CGRect(x: 0, y: y0, width: view.bounds.width, height: y1 - y0) }
-            }
-            let faceWell = [N3DSKey.a, .b, .x, .y].compactMap { button($0)?.frame }.reduce(CGRect.null) { $0.union($1) }
-            var wells = [ShellWell(rect: dpad.frame.insetBy(dx: -2, dy: -2), shape: .cross),
-                         ShellWell(rect: circleFrameNow.insetBy(dx: -3, dy: -3), shape: .round),
-                         ShellWell(rect: faceWell.insetBy(dx: -3, dy: -3), shape: .round)]
-            // the C-stick (and its recess) only exist on a New 3DS
-            if N3DSSettings.new3DS, !cstick.isHidden, cstick.frame.width > 1 {
-                wells.append(ShellWell(rect: cstick.frame.insetBy(dx: -1, dy: -1), shape: .nub))
-            }
-            for key in [N3DSKey.select, .home, .start] {
-                if let pill = button(key), !pill.isHidden, pill.frame.width > 1 { wells.append(ShellWell(rect: pill.frame, shape: .pill)) }
-            }
-            shell.show(skin, screens: [ShellScreen(rect: top, glass: true), ShellScreen(rect: touch, glass: false)],
-                       wells: wells, style: .clamshell(hinge: hinge))
-            if inputHUD.active {
-                let width = min(270, deck.width * 0.46)
-                inputHUD.frame = CGRect(x: deck.midX - width / 2, y: deck.minY + 1, width: width, height: 24)
-            }
-        } else {
-            shell.show(.off, screens: [])
-            if inputHUD.active { inputHUD.place(in: view) }
-        }
+        layoutControls(plan: plan)
+        if inputHUD.active { inputHUD.place(in: view) }
         fpsLabel.frame = CGRect(x: max(safe.left, 8) + 4, y: max(safe.top, 4), width: 160, height: 16)
         loadingLabel.frame = CGRect(x: 20, y: gameView.frame.midY + 30, width: bounds.width - 40, height: 44)
         loadingSpinner.center = CGPoint(x: gameView.frame.midX, y: gameView.frame.midY - 10)
@@ -1235,8 +1026,8 @@ final class N3DSGameViewController: UIViewController {
         gameView.metalLayer.contentsScale = scale
         let size = CGSize(width: gameView.bounds.width * scale, height: gameView.bounds.height * scale)
         gameView.metalLayer.drawableSize = size
-        if let plan { sendScreenPlan(plan, scale: scale, temporary: useShell) }
-        if isPortrait { sendPortraitPlan(portraitPlan, scale: scale, temporary: useShell) }
+        if let plan { sendScreenPlan(plan, scale: scale) }
+        if isPortrait { sendPortraitPlan(portraitPlan, scale: scale) }
         if Self.layoutPreview { showPreviewScreens(landscape: plan, portrait: portraitPlan) }
         overlay.touchScreen = touchScreenRect(landscape: plan, portrait: portraitPlan)
         if booted && (size != lastSize || isPortrait != lastPortrait) {
@@ -1277,7 +1068,7 @@ final class N3DSGameViewController: UIViewController {
     private var portraitCustomActive = false
 
     /// Upright: Azahar's custom upright layout (1) with the rectangles above, or the chosen upright layout
-    private func sendPortraitPlan(_ plan: ScreenPlan?, scale: CGFloat, temporary: Bool) {
+    private func sendPortraitPlan(_ plan: ScreenPlan?, scale: CGFloat) {
         guard let plan else {
             if portraitCustomActive {
                 portraitCustomActive = false
@@ -1297,13 +1088,13 @@ final class N3DSGameViewController: UIViewController {
         let signature = values.map { px($0.1) }.joined(separator: ",")
         guard signature != lastPortraitSent else { return }
         lastPortraitSent = signature
-        for (key, value) in values { applyLayoutSetting(key, px(value), temporary: temporary) }
-        applyLayoutSetting("portrait_layout_option", "1", temporary: temporary)
+        for (key, value) in values { v3k_n3ds_set_setting(key, px(value)) }
+        v3k_n3ds_set_setting("portrait_layout_option", "1")
         portraitCustomActive = true
     }
 
     /// Hinoki's layout is Azahar's custom layout (6) with the rectangles worked out here, in pixels
-    private func sendScreenPlan(_ plan: ScreenPlan, scale: CGFloat, temporary: Bool) {
+    private func sendScreenPlan(_ plan: ScreenPlan, scale: CGFloat) {
         func px(_ value: CGFloat) -> String { String(max(Int((value * scale).rounded()), 0)) }
         let values = [("custom_top_x", plan.top.minX), ("custom_top_y", plan.top.minY), ("custom_top_width", plan.top.width),
                       ("custom_top_height", plan.top.height), ("custom_bottom_x", plan.bottom.minX), ("custom_bottom_y", plan.bottom.minY),
@@ -1311,14 +1102,9 @@ final class N3DSGameViewController: UIViewController {
         let signature = values.map { px($0.1) }.joined(separator: ",")
         guard signature != lastLayoutSent else { return }
         lastLayoutSent = signature
-        applyLayoutSetting("swap_screen", "0", temporary: temporary)
-        for (key, value) in values { applyLayoutSetting(key, px(value), temporary: temporary) }
-        applyLayoutSetting("layout_option", "6", temporary: temporary)
-    }
-
-    private func applyLayoutSetting(_ key: String, _ value: String, temporary: Bool) {
-        if temporary { v3k_n3ds_apply_setting(key, value) }
-        else { v3k_n3ds_set_setting(key, value) }
+        v3k_n3ds_set_setting("swap_screen", "0")
+        for (key, value) in values { v3k_n3ds_set_setting(key, px(value)) }
+        v3k_n3ds_set_setting("layout_option", "6")
     }
 
     private var controlUnit: CGFloat {
@@ -1368,7 +1154,6 @@ final class N3DSGameViewController: UIViewController {
         overlay.addSubview(facePad)
         dpad.changed = { [weak self] mask in self?.dpadMask = mask }
         circle.changed = { [weak self] x, y in self?.circleStick = CGPoint(x: x, y: y) }
-        cstick.isNub = true
         cstick.changed = { [weak self] x, y in self?.cStickTouch = CGPoint(x: x, y: y) }
         overlay.addSubview(dpad)
         overlay.addSubview(cstick)
@@ -1385,16 +1170,14 @@ final class N3DSGameViewController: UIViewController {
     /// A B X Y where the right thumb rests (lower right), the D-pad and C-stick just above them, L/ZL and
     /// R/ZR in the top corners, SELECT HOME START (with the menu, fast forward and swap) in one small row.
     /// Then the player's own moves and sizes (Edit controls) on top.
-    private func layoutControls(plan: ScreenPlan?, shellDeck: CGRect?) {
+    private func layoutControls(plan: ScreenPlan?) {
         let bounds = view.bounds, safe = view.safeAreaInsets
         let u = controlUnit
         let newMode = N3DSSettings.new3DS
         var circleFrame = CGRect.zero
         miniScreenButton.isHidden = true
 
-        if let shellDeck {
-            circleFrame = layoutShellDeck(shellDeck, newMode: newMode)
-        } else if comfortStyle {
+        if comfortStyle {
             circleFrame = layoutComfort(plan: plan, u: u, newMode: newMode)
         } else if vitaStyle {
             circleFrame = layoutVita(plan: plan, u: u, newMode: newMode)
@@ -1472,13 +1255,13 @@ final class N3DSGameViewController: UIViewController {
             placeSystemRow(center: CGPoint(x: bounds.midX, y: max(rowY, 15)), pillW: 60 * u, height: 26 * u, withIcons: true)
         }
 
-        if shellDeck == nil { circleFrame = applyPlacements(circleFrame: circleFrame) }
+        circleFrame = applyPlacements(circleFrame: circleFrame)
         circleFrameNow = circleFrame
         facePad.fit()
 
         // Floating Circle Pad: the pad comes to the thumb anywhere around where it's drawn (never over
         // the touch screen)
-        if shellDeck == nil && N3DSSettings.floatingStick && editor == nil {
+        if N3DSSettings.floatingStick && editor == nil {
             var zone = circleFrame.insetBy(dx: -circleFrame.width * 0.6, dy: -circleFrame.width * 0.6).intersection(bounds)
             if isPortrait {
                 zone = zone.intersection(CGRect(x: 0, y: gameView.frame.maxY, width: bounds.width, height: bounds.height - gameView.frame.maxY))
@@ -1506,41 +1289,6 @@ final class N3DSGameViewController: UIViewController {
             circle.configure(floating: false, pad: circleFrame)
         }
         editor?.refresh()
-    }
-
-    private func layoutShellDeck(_ deck: CGRect, newMode: Bool) -> CGRect {
-        let shoulderH = min(32, deck.height * 0.23)
-        let shoulderW = min(83, deck.width * 0.19)
-        placeShoulders(left: deck.minX + 3, right: deck.maxX - 3, top: deck.minY + 1, width: shoulderW, height: shoulderH)
-        let bottom = deck.maxY - 3
-        let bodyHeight = max(1, bottom - deck.minY - shoulderH - 6)
-        let size = min(100, deck.width * 0.22, bodyHeight * (isPortrait ? 0.48 : 0.85))
-        let left = deck.minX + deck.width * (isPortrait ? 0.21 : 0.12)
-        let right = deck.maxX - deck.width * (isPortrait ? 0.21 : 0.12)
-        let y = deck.minY + shoulderH + 7
-        if isPortrait {
-            // As on the hardware: Circle Pad upper left with the D-pad below it, A B X Y on the right with
-            // the C-stick (New 3DS only) above them, the system keys along the bottom
-            let rowSpace = bodyHeight - 34
-            let stick = min(size * 0.95, rowSpace * 0.46)
-            let pad = min(size * 0.9, rowSpace * 0.42)
-            let circleRect = CGRect(x: left - stick / 2, y: y, width: stick, height: stick)
-            dpad.frame = CGRect(x: left - pad / 2, y: circleRect.maxY + max(6, rowSpace * 0.05), width: pad, height: pad)
-            let face = size / 3.2
-            let c = stick * 0.5
-            let faceCenterY = newMode ? min(y + c + 6 + face * 1.7, bottom - 34 - face * 1.7) : circleRect.maxY + max(6, rowSpace * 0.05) - face * 0.2
-            layoutFace(center: CGPoint(x: right, y: faceCenterY), size: face)
-            cstick.frame = newMode ? CGRect(x: right + face * 0.55 - c / 2, y: y, width: c, height: c) : .zero
-            placeSystemRow(center: CGPoint(x: deck.midX + 20, y: bottom - 12), pillW: min(56, deck.width * 0.12), height: 23, withIcons: false)
-            return circleRect
-        }
-        let middleY = min(y + size / 2, bottom - size / 2)
-        dpad.frame = CGRect(x: deck.minX + deck.width * 0.28 - size / 2, y: middleY - size / 2, width: size, height: size)
-        layoutFace(center: CGPoint(x: right, y: middleY), size: size / 3.2)
-        let cSize = size * 0.65
-        cstick.frame = newMode ? CGRect(x: deck.maxX - deck.width * 0.28 - cSize / 2, y: middleY - cSize / 2, width: cSize, height: cSize) : .zero
-        placeSystemRow(center: CGPoint(x: deck.midX + 24, y: bottom - 11), pillW: min(55, deck.width * 0.084), height: 22, withIcons: false)
-        return CGRect(x: left - size / 2, y: middleY - size / 2, width: size, height: size)
     }
 
     private func placeShoulders(left: CGFloat, right: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat, columnWidth: CGFloat? = nil) {
@@ -2166,10 +1914,7 @@ final class N3DSGameViewController: UIViewController {
             }
         }
         if hidden { releaseTouchControls() }
-        if controlsHidden != hidden {
-            controlsHidden = hidden
-            view.setNeedsLayout()
-        }
+        controlsHidden = hidden
     }
 
     private var controlsHidden = false
@@ -2342,7 +2087,7 @@ final class N3DSGameViewController: UIViewController {
     }
 
     @objc private func swapScreens() {
-        if hinokiLayout || (shellWasActive && !isPortrait) {
+        if hinokiLayout {
             bottomScreenBig.toggle()
             UIView.animate(withDuration: 0.2) {
                 self.view.setNeedsLayout()
@@ -2360,7 +2105,7 @@ final class N3DSGameViewController: UIViewController {
         let current = N3DSSettings.landscapeLayout
         let next = order[((order.firstIndex(of: current) ?? 0) + 1) % order.count]
         N3DSSettings.landscapeLayout = next
-        if next != "hinoki" && !shellWasActive {
+        if next != "hinoki" {
             v3k_n3ds_set_setting("swap_screen", N3DSSettings.value("swap_screen"))
         }
         lastLayoutSent = ""; lastPortraitSent = ""
@@ -2732,7 +2477,7 @@ final class N3DSGameViewController: UIViewController {
                     guard let self else { return }
                     inputHUD.active.toggle()
                     UserDefaults.standard.set(inputHUD.active, forKey: "n3ds.showInputs")
-                    view.setNeedsLayout()
+                    inputHUD.place(in: view)
                 },
                 .init(symbol: "timer", title: L("Benchmark scene")) { [weak self] in
                     guard let self else { return }
@@ -2762,17 +2507,6 @@ final class N3DSGameViewController: UIViewController {
             .init(symbol: "rectangle.split.2x1", title: L("Screen layout")) { [weak self] in
                 self?.pauseForSheet()
                 self?.showLayoutPicker()
-            },
-            .init(symbol: "gamecontroller.fill", title: L("Controller skins"), active: skin != .off) { [weak self] in
-                guard let self else { return }
-                pauseForSheet()
-                present(ControllerSkinPicker.controller(is3DS: true) { [weak self] in
-                    guard let self else { return }
-                    skin = ControllerSkin.selected(is3DS: true)
-                    view.setNeedsLayout()
-                    view.layoutIfNeeded()
-                    closeMenu()
-                }, animated: true)
             },
             .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout")) { [weak self] in
                 self?.beginEditingControls()

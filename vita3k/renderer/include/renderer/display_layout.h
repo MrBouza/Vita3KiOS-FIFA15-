@@ -24,38 +24,6 @@
 
 namespace renderer {
 
-struct ScreenAperture {
-    int x{}, y{}, width{}, height{};
-    explicit operator bool() const { return width > 0 && height > 0; }
-};
-
-// Publish all four normalized edges in one operation, including on rotation.
-inline std::atomic<uint64_t> &shell_aperture() {
-    static std::atomic<uint64_t> value{ 0 };
-    return value;
-}
-
-inline void set_shell_aperture(float x, float y, float width, float height) {
-    const auto packed = [](float value) -> uint64_t {
-        return static_cast<uint64_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 65535.0f));
-    };
-    uint64_t rect = 0;
-    if (std::isfinite(x) && std::isfinite(y) && std::isfinite(width) && std::isfinite(height) && width > 0 && height > 0)
-        rect = packed(x) | packed(y) << 16 | packed(x + width) << 32 | packed(y + height) << 48;
-    shell_aperture().store(rect, std::memory_order_relaxed);
-}
-
-inline ScreenAperture shell_screen(float width, float height) {
-    const auto rect = shell_aperture().load(std::memory_order_relaxed);
-    if (!rect)
-        return {};
-    const auto point = [&](int shift, float span) {
-        return static_cast<int>(std::lround(static_cast<float>((rect >> shift) & 65535) * span / 65535.0f));
-    };
-    const auto x = point(0, width), y = point(16, height);
-    return { x, y, point(32, width) - x, point(48, height) - y };
-}
-
 // Where the game picture sits in a window taller than the Vita's 960:544. Normally centred; iOS
 // portrait mode puts it at the top (this many pixels down, below the status area) so the touch
 // controls get the bottom half. Negative means centred.

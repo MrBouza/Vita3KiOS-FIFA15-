@@ -925,16 +925,3 @@
 "The experimental quick states PS Vita save states build on." = "PS Vitaのステートセーブの土台になった試験的なクイックステート。";
 "The native Metal renderer of the 3DS core." = "3DSコアのネイティブMetalレンダラー。";
 "The 3DS core's Metal renderer, from Neroli, is under the GNU GPL v3 or later." = "3DSコアのMetalレンダラー（Neroli由来）はGNU GPL v3以降のライセンスです。";
-
-/* Controller skins */
-"Controller skins" = "コントローラースキン";
-"Controller skin" = "コントローラースキン";
-"Onyx" = "オニキス";
-"Pearl" = "パール";
-"Lagoon" = "ラグーン";
-"Ruby" = "ルビー";
-"Slate" = "スレート";
-"Violet" = "バイオレット";
-"Frost" = "フロスト";
-"A handheld shell around both screens. The C-stick appears only in New 3DS mode." = "両画面を囲む携帯機風のシェル。Cスティックは New 3DS モードでのみ表示されます。";
-"A handheld shell around the screen, in landscape and portrait." = "画面を囲む携帯機風のシェル。横向きと縦向きに対応。";

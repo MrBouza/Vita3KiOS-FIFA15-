@@ -19,7 +19,6 @@ set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/N3DSGameView.swift
 	ios/ui/N3DSSettingsView.swift
 	ios/ui/TouchControls.swift
-	ios/ui/ControllerSkins.swift
 	ios/ui/TouchExtras.swift
 	ios/ui/Localization.swift
 	ios/ui/CloudSaves.swift

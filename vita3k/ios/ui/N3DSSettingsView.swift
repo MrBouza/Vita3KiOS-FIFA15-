@@ -16,7 +16,6 @@ struct N3DSKeysInfo: Codable {
 }
 
 struct N3DSSettingsView: View {
-    @AppStorage("n3ds.shellSkin") private var shellSkin = ControllerSkin.off.rawValue
     @EnvironmentObject var model: LibraryModel
     @State private var keys = N3DSKeysInfo()
     @State private var status = ""
@@ -228,11 +227,6 @@ struct N3DSSettingsView: View {
                 VStack(alignment: .leading) {
                     Text("Touch controls size: \(Int(controlsScale * 100))%")
                     Slider(value: $controlsScale, in: 0.8...1.3, step: 0.05)
-                }
-                NavigationLink {
-                    ControllerSkinPicker(is3DS: true, selection: $shellSkin)
-                } label: {
-                    LabeledContent("Controller skin", value: ControllerSkin.named(shellSkin).title)
                 }
                 Picker("Control layout", selection: $controlStyle) {
                     Text("Comfort").tag("comfort")

@@ -102,21 +102,9 @@ final class PadButtonView: UIView {
     var axis: Int32?
     private let label = UILabel()
     private let feedback = UIImpactFeedbackGenerator(style: .light)
-    private let shellCap = HardwareKeyFinish()
-    var shellSkin: ControllerSkin = .off {
-        didSet {
-            guard shellSkin != oldValue else { return }
-            if oldValue == .off { saveThemeShadow() }
-            shellCap.show(shellSkin)
-            applyLook(pressed: false)
-        }
-    }
 
     private var baseFill = UIColor.black.withAlphaComponent(0.62)
     private var pressedFill = UIColor.white.withAlphaComponent(0.45)
-    /// The theme's own symbol colour and shadow (a skin with light caps darkens the symbol)
-    private var glyphColor = UIColor.white
-    private var themeShadow: (color: CGColor?, radius: CGFloat, opacity: Float, offset: CGSize) = (nil, 3, 0, CGSize(width: 0, height: -3))
     private let haptics = UserDefaults.standard.object(forKey: "v3k.touchHaptics") as? Bool ?? true
 
     init(button: Int32, title: String, fontSize: CGFloat = 18, tint: UIColor = .white) {
@@ -131,8 +119,6 @@ final class PadButtonView: UIView {
         label.layer.shadowRadius = 2
         label.layer.shadowOffset = .zero
         addSubview(label)
-        layer.insertSublayer(shellCap, at: 0)
-        shellCap.show(.off)
         style(color: tint, theme: ControllerTheme.current, faceButton: false)
         layer.borderWidth = 1.5
     }
@@ -141,8 +127,6 @@ final class PadButtonView: UIView {
     func style(title: String? = nil, color: UIColor, theme: ControllerTheme, faceButton: Bool) {
         if let title { label.text = title }
         label.textColor = color
-        glyphColor = color
-        coloredGlyph = theme.coloredFill && faceButton
         // Dark fills on every theme: the controls stay visible over bright scenes (skies, menus)
         if theme.coloredFill && faceButton {
             baseFill = darkened(color, by: 0.22).withAlphaComponent(0.7)
@@ -163,49 +147,18 @@ final class PadButtonView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// A face button in a coloured theme keeps its colour on any cap
-    private var coloredGlyph = false
-
-    private func saveThemeShadow() {
-        themeShadow = (layer.shadowColor, layer.shadowRadius, layer.shadowOpacity, layer.shadowOffset)
-    }
-
-    /// The touch theme's flat look, or a skin's raised cap
-    private func applyLook(pressed: Bool) {
-        if shellSkin == .off {
-            backgroundColor = pressed ? pressedFill : baseFill
-            layer.borderWidth = 1.5
-            label.textColor = glyphColor
-            layer.shadowPath = nil
-            layer.shadowColor = themeShadow.color
-            layer.shadowRadius = themeShadow.radius
-            layer.shadowOpacity = themeShadow.opacity
-            layer.shadowOffset = themeShadow.offset
-            transform = .identity
-            return
-        }
-        backgroundColor = .clear
-        layer.borderWidth = 0
-        label.textColor = coloredGlyph ? glyphColor : (shellSkin.finish.glyph ?? glyphColor)
-        SkinnedControl.apply(layer, skin: shellSkin, pressed: pressed)
-        transform = pressed ? CGAffineTransform(scaleX: 0.95, y: 0.95) : .identity
-    }
-
     override func layoutSubviews() {
         super.layoutSubviews()
         label.frame = bounds
-        shellCap.fit(in: bounds)
         layer.cornerRadius = min(bounds.width, bounds.height) / 2
-        if shellSkin != .off { SkinnedControl.apply(layer, skin: shellSkin, pressed: false) }
     }
 
     /// A button of Hinoki's own (HOME): tapped, not a Vita button held
     var onTap: (() -> Void)?
 
     private func setPressed(_ pressed: Bool) {
-        shellCap.show(shellSkin, pressed: pressed)
         if onTap != nil {
-            applyLook(pressed: pressed)
+            backgroundColor = pressed ? pressedFill : baseFill
             if pressed && haptics { feedback.impactOccurred() }
             return
         }
@@ -214,7 +167,7 @@ final class PadButtonView: UIView {
         } else {
             PadPress.button(TouchMapping.button(for: button), pressed)
         }
-        applyLook(pressed: pressed)
+        backgroundColor = pressed ? pressedFill : baseFill
         if pressed && haptics { feedback.impactOccurred() }
     }
 
@@ -271,57 +224,8 @@ final class StickView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    private var tint = UIColor.white
-    /// A skin's analog stick: the well is drawn by the shell; here a rubber cap with a dished top and a grip ring
-    private let capShade = CAGradientLayer()
-    private let capRing = CAShapeLayer()
-    var shellSkin: ControllerSkin = .off {
-        didSet {
-            guard shellSkin != oldValue else { return }
-            applyLook()
-            setNeedsLayout()
-        }
-    }
-
     func setTint(_ color: UIColor) {
-        tint = color
-        if shellSkin == .off { base.layer.borderColor = color.withAlphaComponent(0.35).cgColor }
-    }
-
-    private func applyLook() {
-        if shellSkin == .off {
-            capShade.removeFromSuperlayer()
-            capRing.removeFromSuperlayer()
-            base.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-            base.layer.borderColor = tint.withAlphaComponent(0.35).cgColor
-            base.layer.borderWidth = 1.5
-            knob.backgroundColor = UIColor(white: 0.32, alpha: 0.85)
-            knob.layer.borderColor = UIColor.white.withAlphaComponent(0.45).cgColor
-            knob.layer.borderWidth = 1
-            knob.layer.shadowOpacity = 0
-            return
-        }
-        let finish = shellSkin.finish
-        base.backgroundColor = UIColor.black.withAlphaComponent(0.18)
-        base.layer.borderWidth = 0
-        knob.backgroundColor = finish.cap
-        knob.layer.borderColor = UIColor.black.withAlphaComponent(0.6).cgColor
-        knob.layer.borderWidth = 1
-        knob.layer.shadowColor = UIColor.black.cgColor
-        knob.layer.shadowOpacity = 0.6
-        knob.layer.shadowRadius = 3
-        knob.layer.shadowOffset = CGSize(width: 0, height: 2.5)
-        // dished top: dark in the middle, lit towards the rim
-        capShade.type = .radial
-        capShade.colors = [finish.capDark.cgColor, finish.cap.cgColor, UIColor.white.withAlphaComponent(0.18 + 0.1 * finish.gloss).cgColor]
-        capShade.locations = [0, 0.7, 1]
-        capShade.startPoint = CGPoint(x: 0.5, y: 0.42)
-        capShade.endPoint = CGPoint(x: 1, y: 1)
-        capRing.fillColor = UIColor.clear.cgColor
-        capRing.strokeColor = UIColor.black.withAlphaComponent(0.35).cgColor
-        capRing.lineWidth = 1.2
-        if capShade.superlayer == nil { knob.layer.addSublayer(capShade) }
-        if capRing.superlayer == nil { knob.layer.addSublayer(capRing) }
+        base.layer.borderColor = color.withAlphaComponent(0.35).cgColor
     }
 
     /// Fixed: the stick fills the view. Otherwise the view is the landing area and `stick` (in the
@@ -345,20 +249,9 @@ final class StickView: UIView {
         base.bounds = CGRect(x: 0, y: 0, width: size, height: size)
         base.center = center
         base.layer.cornerRadius = size / 2
-        // a skin's stick cap is bigger: on hardware the cap nearly fills its well
-        let knobSize = size * (shellSkin == .off ? 0.45 : 0.64)
+        let knobSize = size * 0.45
         knob.bounds = CGRect(x: 0, y: 0, width: knobSize, height: knobSize)
         knob.layer.cornerRadius = knobSize / 2
-        if shellSkin != .off {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            capShade.frame = knob.bounds
-            capShade.cornerRadius = knobSize / 2
-            capRing.frame = knob.bounds
-            capRing.path = UIBezierPath(ovalIn: knob.bounds.insetBy(dx: knobSize * 0.16, dy: knobSize * 0.16)).cgPath
-            knob.layer.shadowPath = UIBezierPath(ovalIn: knob.bounds).cgPath
-            CATransaction.commit()
-        }
         if !tracking { knob.center = center }
         // Screen halves: nothing drawn until a thumb lands
         let shown = style != .zones || tracking
@@ -636,11 +529,6 @@ final class ControlsOverlayView: UIView {
         set { if isPortrait { portraitPlacements = newValue } else { landscapePlacements = newValue } }
     }
     private var portraitControlsArea = CGRect.zero
-    private let shell = HandheldShellView(frame: .zero)
-    private let skin = ControllerSkin.selected(is3DS: false)
-    private var showShell: Bool {
-        skin != .off && !forwardsTouches && editor == nil && !controlsHidden && !(hideWithController && controllerConnected)
-    }
     private var editor: LayoutEditorView?
     private var hiddenBeforeEditing = false
 
@@ -689,7 +577,6 @@ final class ControlsOverlayView: UIView {
         // Under every button: a floating stick's landing area may reach behind them
         insertSubview(rightStick, at: 0)
         insertSubview(leftStick, at: 0)
-        insertSubview(shell, at: 0)
 
         // The Vita's layout: no buttons across the top. HOME (bottom left) opens the quick menu, which has
         // what the top row had (pause, show/hide, rear touchpad, quit) and the rest of the game menu
@@ -738,7 +625,7 @@ final class ControlsOverlayView: UIView {
             stick.setTint(theme.tint)
         }
 
-        controls.forEach { $0.alpha = skin == .off ? opacity : max(opacity, 0.92) }
+        controls.forEach { $0.alpha = opacity }
         applyVisibility()
 
         let center = NotificationCenter.default
@@ -899,7 +786,6 @@ final class ControlsOverlayView: UIView {
             guard forwardsTouches != oldValue else { return }
             backgroundColor = forwardsTouches ? .black : .clear
             if forwardsTouches { showToast(L("Playing on the TV: this phone is the controller")) }
-            setNeedsLayout()
         }
     }
 
@@ -925,7 +811,6 @@ final class ControlsOverlayView: UIView {
         home.isHidden = false
         home.alpha = hidden ? min(opacity, 0.35) : opacity
         if hidden { releaseAll() }
-        setNeedsLayout()
     }
 
     /// Every on-screen and macro press let go
@@ -985,14 +870,6 @@ final class ControlsOverlayView: UIView {
                 self?.controlsHidden.toggle()
             },
             .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout")) { [weak self] in self?.beginEditing() },
-            .init(symbol: "gamecontroller.fill", title: L("Controller skins"), active: skin != .off) { [weak self] in
-                guard let root = self?.window?.rootViewController as? ControlsViewController else { return }
-                v3k_set_game_paused(2, true)
-                root.present(ControllerSkinPicker.controller(is3DS: false) { [weak root] in
-                    root?.reloadControls()
-                    v3k_set_game_paused(2, false)
-                }, animated: true)
-            },
             .init(symbol: "hand.draw.fill", title: L("Touch settings")) { [weak self] in self?.showTouchSettings() },
             .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: hud.active) { [weak self] in
                 self?.togglePerformanceOverlay()
@@ -1330,21 +1207,6 @@ final class ControlsOverlayView: UIView {
         super.layoutSubviews()
         if inputHUD.active { inputHUD.place(in: self) }
         pausedBanner.frame = bounds
-        shell.frame = bounds
-        let shellFits = showShell && bounds.width > 150 && bounds.height > 140
-        let visibleSkin = shellFits ? skin : .off
-        for button in controls.compactMap({ $0 as? PadButtonView }) where button.shellSkin != visibleSkin {
-            button.shellSkin = visibleSkin
-        }
-        for stick in [leftStick, rightStick] where stick.shellSkin != visibleSkin {
-            stick.shellSkin = visibleSkin
-        }
-        if shellFits {
-            layoutShell()
-            return
-        }
-        shell.show(.off, screens: [])
-        v3k_set_shell_screen(0, 0, 0, 0)
         if isPortrait {
             layoutPortrait()
             return
@@ -1449,82 +1311,6 @@ final class ControlsOverlayView: UIView {
         applyStickStyle(zones: stickZones(top: area.minY + unit))
 
         if let editor { bringSubviewToFront(editor); editor.refresh() }
-    }
-
-    private func layoutShell() {
-        let safe = bounds.inset(by: safeAreaInsets)
-        let picture = HandheldShellLayout(safe: safe, portrait: isPortrait).vitaScreen
-        v3k_set_shell_screen(Float(picture.minX / bounds.width), Float(picture.minY / bounds.height),
-                             Float(picture.width / bounds.width), Float(picture.height / bounds.height))
-        let leftDeck: CGRect, rightDeck: CGRect
-        if isPortrait {
-            let start = picture.maxY + 15
-            let height = max(1, safe.maxY - start - 8)
-            let half = safe.width / 2
-            leftDeck = CGRect(x: safe.minX + 10, y: start, width: half - 20, height: height)
-            rightDeck = CGRect(x: safe.midX + 10, y: start, width: half - 20, height: height)
-        } else {
-            // clear of the screen's bezel (it reaches up to 15 points past the picture)
-            leftDeck = CGRect(x: safe.minX + 4, y: safe.minY + 8, width: picture.minX - safe.minX - 24, height: safe.height - 16)
-            rightDeck = CGRect(x: picture.maxX + 20, y: leftDeck.minY, width: safe.maxX - picture.maxX - 24, height: leftDeck.height)
-        }
-        func hardware(in deck: CGRect, shoulder: UIView, trigger: UIView, stick: StickView, stickPress: UIView,
-                      keys: (UIView, UIView, UIView, UIView), mirrored: Bool) -> CGRect {
-            let row = min(32, deck.height * 0.12)
-            let unit = min(58, deck.width / 3.35, deck.height * (pstvActive ? 0.13 : 0.155))
-            let centered = CGRect(x: deck.midX - unit * 0.88, y: deck.minY, width: unit * 1.76, height: row)
-            let shoulderWidth = pstvActive ? deck.width * 0.58 : centered.width
-            shoulder.frame = pstvActive ? CGRect(x: mirrored ? deck.minX : deck.maxX - shoulderWidth, y: deck.minY, width: shoulderWidth, height: row) : centered
-            trigger.frame = CGRect(x: mirrored ? shoulder.frame.maxX + 4 : deck.minX, y: deck.minY,
-                                   width: max(1, deck.width - shoulderWidth - 4), height: row)
-            let top = deck.minY + row + (deck.height - row) * 0.11
-            let cluster = CGRect(x: deck.midX - unit * 1.5, y: top, width: unit * 3, height: unit * 3)
-            layoutDiamond(top: keys.0, right: keys.1, bottom: keys.2, left: keys.3, in: cluster, unit: unit)
-            let stickSize = min(unit * 1.85, deck.height * 0.26)
-            let stickY = min(deck.maxY - row * (pstvActive ? 2.35 : 1.2) - stickSize, cluster.maxY + 10)
-            stick.frame = CGRect(x: deck.midX - stickSize / 2, y: max(cluster.maxY + 3, stickY), width: stickSize, height: stickSize)
-            stick.configure(style: .fixed, stick: stick.frame)
-            stickPress.frame = CGRect(x: deck.midX - 23, y: deck.maxY - row * 2.06, width: 46, height: row * 0.82)
-            return cluster.insetBy(dx: -3, dy: -3)
-        }
-        let lWell = hardware(in: leftDeck, shoulder: l, trigger: l2, stick: leftStick, stickPress: l3,
-                             keys: (up, right, down, left), mirrored: false)
-        let rWell = hardware(in: rightDeck, shoulder: r, trigger: r2, stick: rightStick, stickPress: r3,
-                             keys: (triangle, circle, cross, square), mirrored: true)
-        let row = min(29, leftDeck.height * 0.105)
-        let pill = min(66, (rightDeck.width - 5) / 2)
-        home.frame = CGRect(x: leftDeck.midX - pill / 2, y: leftDeck.maxY - row, width: pill, height: row)
-        select.frame = CGRect(x: rightDeck.midX - pill - 2, y: rightDeck.maxY - row, width: pill, height: row)
-        start.frame = CGRect(x: rightDeck.midX + 2, y: rightDeck.maxY - row, width: pill, height: row)
-
-        var utilityY = min(picture.maxY + 10, safe.maxY - 26)
-        if isPortrait { utilityY = min(safe.maxY - row, picture.maxY + max(46, safe.height * 0.22)) }
-        if inputHUD.active {
-            let width = min(max(picture.width - 20, 1), 310)
-            inputHUD.frame = CGRect(x: picture.midX - width / 2, y: utilityY, width: width, height: 24)
-        }
-        if !hud.isHidden {
-            let size = hud.sizeThatFits(bounds.size)
-            let y = isPortrait ? picture.minY + 6 : max(safe.minY, picture.minY - size.height - 4)
-            hud.frame = CGRect(x: picture.minX + 7, y: y, width: min(size.width, picture.width - 14), height: size.height)
-            hudSize = size
-        }
-        // Macros keep their slots and fit in two small rows along the bottom of the aperture.
-        let macroSize = min(32, picture.width / 6.3)
-        for macro in macroButtons {
-            let position = max(0, (macro.macro.slot ?? 1) - 1)
-            macro.frame = CGRect(x: picture.maxX - CGFloat(position % 5 + 1) * (macroSize + 4),
-                                 y: picture.maxY - CGFloat(position / 5 + 1) * (macroSize + 4),
-                                 width: macroSize, height: macroSize)
-            macro.lookRadius = macroSize * 1.3
-        }
-        var wells = [ShellWell(rect: lWell, shape: .cross), ShellWell(rect: rWell, shape: .round),
-                     ShellWell(rect: leftStick.frame.insetBy(dx: -2, dy: -2), shape: .round),
-                     ShellWell(rect: rightStick.frame.insetBy(dx: -2, dy: -2), shape: .round)]
-        for key in [home, select, start] where !key.isHidden && key.frame.width > 1 {
-            wells.append(ShellWell(rect: key.frame, shape: .pill))
-        }
-        shell.show(skin, screens: [ShellScreen(rect: picture, glass: true)], wells: wells, style: .single)
     }
 
     /// The overlay's size when last laid out (its text changes twice a second; a new layout only when
@@ -1687,7 +1473,6 @@ final class ControlsViewController: UIViewController {
         old.prepareForReplacement()
         let fresh = ControlsOverlayView(frame: old.frame)
         fresh.autoresizingMask = old.autoresizingMask
-        fresh.forwardsTouches = old.forwardsTouches
         old.superview?.insertSubview(fresh, aboveSubview: old)
         old.removeFromSuperview()
         view = fresh
