@@ -30,15 +30,44 @@
 #include <string_view>
 
 #if defined(VITA3K_PLATFORM_IOS)
+#include <array>
 #include <chrono>
+#include <mutex>
 
 namespace {
 // Buttons that repeat by themselves while held (accessibility: turbo), as SCE_CTRL_* bits
 std::atomic<uint32_t> turbo_buttons{ 0 };
+// A game's own button binds (15 SDL gamepad buttons, like controller-binds), while it runs
+std::mutex game_binds_mutex;
+std::array<short, 15> game_binds{};
+bool game_binds_set = false;
 } // namespace
+
+// binds: 15 numbers (the physical button for each SDL gamepad button), or null for the global binds
+extern "C" void v3k_set_game_controller_binds(const short *binds) {
+    const std::lock_guard lock(game_binds_mutex);
+    game_binds_set = binds != nullptr;
+    if (binds) {
+        for (size_t i = 0; i < game_binds.size(); i++)
+            game_binds[i] = binds[i] >= 0 && binds[i] < 15 ? binds[i] : static_cast<short>(i);
+    }
+}
 
 extern "C" void v3k_set_turbo_buttons(uint32_t mask) {
     turbo_buttons.store(mask, std::memory_order_relaxed);
+}
+
+namespace {
+// Sticky buttons (accessibility, one hand): a press holds the button down, the next press lets it go
+std::atomic<uint32_t> sticky_buttons{ 0 };
+std::atomic<uint32_t> sticky_held{ 0 };
+std::atomic<uint32_t> sticky_last_raw{ 0 };
+} // namespace
+
+extern "C" void v3k_set_sticky_buttons(uint32_t mask) {
+    sticky_buttons.store(mask, std::memory_order_relaxed);
+    sticky_held.store(0, std::memory_order_relaxed);
+    sticky_last_raw.store(0, std::memory_order_relaxed);
 }
 #endif
 
@@ -231,41 +260,59 @@ static void apply_keyboard(uint32_t *buttons, float axes[4], bool ext, EmuEnvSta
     axes[3] += kb.axes[3];
 }
 
+// The button binds in use: a game's own (iOS, set before it starts) or the global ones
+static std::array<short, 15> active_binds(const EmuEnvState &emuenv) {
+    std::array<short, 15> binds{};
+#if defined(VITA3K_PLATFORM_IOS)
+    {
+        const std::lock_guard lock(game_binds_mutex);
+        if (game_binds_set) {
+            return game_binds;
+        }
+    }
+#endif
+    for (size_t i = 0; i < binds.size(); i++)
+        binds[i] = i < emuenv.cfg.controller_binds.size() ? emuenv.cfg.controller_binds[i] : static_cast<short>(i);
+    return binds;
+}
+
 static std::array<ControllerBinding, 13> get_controller_bindings(EmuEnvState &emuenv) {
+    const auto binds = active_binds(emuenv);
     return { {
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_BACK]), SCE_CTRL_SELECT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_START]), SCE_CTRL_START },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_UP]), SCE_CTRL_UP },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_RIGHT]), SCE_CTRL_RIGHT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_DOWN]), SCE_CTRL_DOWN },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_LEFT]), SCE_CTRL_LEFT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER]), SCE_CTRL_L },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER]), SCE_CTRL_R },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_NORTH]), SCE_CTRL_TRIANGLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_EAST]), SCE_CTRL_CIRCLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_SOUTH]), SCE_CTRL_CROSS },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_WEST]), SCE_CTRL_SQUARE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_GUIDE]), SCE_CTRL_PSBUTTON },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_BACK]), SCE_CTRL_SELECT },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_START]), SCE_CTRL_START },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_UP]), SCE_CTRL_UP },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_RIGHT]), SCE_CTRL_RIGHT },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_DOWN]), SCE_CTRL_DOWN },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_LEFT]), SCE_CTRL_LEFT },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER]), SCE_CTRL_L },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER]), SCE_CTRL_R },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_NORTH]), SCE_CTRL_TRIANGLE },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_EAST]), SCE_CTRL_CIRCLE },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_SOUTH]), SCE_CTRL_CROSS },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_WEST]), SCE_CTRL_SQUARE },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_GUIDE]), SCE_CTRL_PSBUTTON },
     } };
 }
 
 std::array<ControllerBinding, 15> get_controller_bindings_ext(EmuEnvState &emuenv) {
+    const auto binds = active_binds(emuenv);
     return { {
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_BACK]), SCE_CTRL_SELECT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_LEFT_STICK]), SCE_CTRL_L3 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_RIGHT_STICK]), SCE_CTRL_R3 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_START]), SCE_CTRL_START },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_UP]), SCE_CTRL_UP },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_RIGHT]), SCE_CTRL_RIGHT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_DOWN]), SCE_CTRL_DOWN },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_LEFT]), SCE_CTRL_LEFT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER]), SCE_CTRL_L1 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER]), SCE_CTRL_R1 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_NORTH]), SCE_CTRL_TRIANGLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_EAST]), SCE_CTRL_CIRCLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_SOUTH]), SCE_CTRL_CROSS },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_WEST]), SCE_CTRL_SQUARE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_GUIDE]), SCE_CTRL_PSBUTTON },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_BACK]), SCE_CTRL_SELECT },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_LEFT_STICK]), SCE_CTRL_L3 },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_RIGHT_STICK]), SCE_CTRL_R3 },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_START]), SCE_CTRL_START },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_UP]), SCE_CTRL_UP },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_RIGHT]), SCE_CTRL_RIGHT },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_DOWN]), SCE_CTRL_DOWN },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_DPAD_LEFT]), SCE_CTRL_LEFT },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER]), SCE_CTRL_L1 },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER]), SCE_CTRL_R1 },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_NORTH]), SCE_CTRL_TRIANGLE },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_EAST]), SCE_CTRL_CIRCLE },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_SOUTH]), SCE_CTRL_CROSS },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_WEST]), SCE_CTRL_SQUARE },
+        { static_cast<SDL_GamepadButton>(binds[SDL_GAMEPAD_BUTTON_GUIDE]), SCE_CTRL_PSBUTTON },
     } };
 }
 
@@ -408,6 +455,13 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
     }
 
 #if defined(VITA3K_PLATFORM_IOS)
+    // Sticky: a new press flips the held state; the game sees the held state (port 1 only)
+    if (const uint32_t sticky = sticky_buttons.load(std::memory_order_relaxed); sticky && port == 1) {
+        const uint32_t raw = buttons & sticky;
+        const uint32_t pressed_now = raw & ~sticky_last_raw.exchange(raw, std::memory_order_relaxed);
+        const uint32_t held = sticky_held.fetch_xor(pressed_now, std::memory_order_relaxed) ^ pressed_now;
+        buttons = (buttons & ~sticky) | held;
+    }
     // Turbo: a held turbo button is pressed and released about 12 times a second
     if (const uint32_t turbo = turbo_buttons.load(std::memory_order_relaxed); turbo & buttons) {
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();

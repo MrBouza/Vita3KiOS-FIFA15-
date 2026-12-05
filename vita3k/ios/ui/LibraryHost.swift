@@ -34,6 +34,7 @@ enum LibraryHost {
         // back from a game: its save goes up to the cloud folder (if set up)
         CloudSaves.shared.gameEnded()
         InstantReplay.shared.gameEnded()
+        HinokiHandoff.stopped()
         if window == nil {
             let newWindow: UIWindow
             if let scene = PhoneScene.current {
@@ -267,4 +268,25 @@ public func v3kUIShow() {
 @_cdecl("v3k_ui_hide")
 public func v3kUIHide() {
     MainActor.assumeIsolated { LibraryHost.hide() }
+}
+
+/// Handoff: the game being played shows on the user's other devices (Dock on iPad, app switcher on
+/// iPhone); opening it there starts the same game (from its last save, which iCloud saves bring over)
+@MainActor
+enum HinokiHandoff {
+    private static var activity: NSUserActivity?
+
+    static func playing(titleId: String, title: String) {
+        let activity = NSUserActivity(activityType: "org.hinoki.play")
+        activity.title = title
+        activity.userInfo = ["titleId": titleId]
+        activity.isEligibleForHandoff = true
+        activity.becomeCurrent()
+        self.activity = activity
+    }
+
+    static func stopped() {
+        activity?.invalidate()
+        activity = nil
+    }
 }

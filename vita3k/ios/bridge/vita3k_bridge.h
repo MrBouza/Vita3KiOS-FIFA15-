@@ -195,8 +195,15 @@ bool v3k_rear_touch(void);
 void v3k_set_touchpad_port(int port);
 // Buttons that repeat by themselves while held (turbo), SCE_CTRL_* bits; 0 for none
 void v3k_set_turbo_buttons(uint32_t mask);
+// Sticky buttons: a press holds the button, the next lets it go (SCE_CTRL_* bits; 0 for none)
+void v3k_set_sticky_buttons(uint32_t mask);
 // Captures the game's picture for the screen translator (answers through v3k_translate_frame_ready)
 void v3k_request_translate_capture(void);
+// Game speed in percent: below 100 slow motion, above fast forward (games paced by the vblank)
+void v3k_set_game_speed(int percent);
+// A game's own controller button binds (15 values like the global ones), or NULL for the global binds
+void v3k_set_game_controller_binds(const short *binds);
+int v3k_game_speed(void);
 // The running game uses PlayStation TV mode (Settings or the game's own settings): the touch controls
 // add L2, R2, L3 and R3, which only a PS TV controller has
 bool v3k_pstv_mode(void);

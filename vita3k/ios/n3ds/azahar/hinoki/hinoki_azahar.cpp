@@ -122,6 +122,8 @@ std::string json_escape(const std::string& in) {
 
 // ---- Input: state set by Hinoki, read by the core through "engine:hinoki" devices ----
 std::atomic<uint32_t> g_buttons{0};
+// Turbo (accessibility): these buttons press and release by themselves about 12 times a second while held
+std::atomic<uint32_t> g_turbo{0};
 std::array<std::atomic<float>, 4> g_sticks{}; // circle x, y, c-stick x, y
 std::array<std::atomic<float>, 6> g_motion{}; // gyro xyz, accel xyz
 // When the game last read the motion sensors (steady clock, ns). The core reads them only while the game
@@ -132,7 +134,14 @@ class HinokiButton final : public Input::ButtonDevice {
 public:
     explicit HinokiButton(uint32_t bit_) : bit(bit_) {}
     bool GetStatus() const override {
-        return (g_buttons.load(std::memory_order_relaxed) & bit) != 0;
+        if ((g_buttons.load(std::memory_order_relaxed) & bit) == 0)
+            return false;
+        if ((g_turbo.load(std::memory_order_relaxed) & bit) == 0)
+            return true;
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count();
+        return ((ms / 40) & 1) == 0;
     }
 
 private:
@@ -934,6 +943,35 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
          0, nullptr);
 }
 
+/// 32-bit BGRA pixels, top row first, into an uncompressed BMP (written to a temporary name first, so
+/// the app never reads half a file)
+void WriteBmp(const std::string& path, const u8* bgra, u32 width, u32 height) {
+    const u32 image_size = width * height * 4;
+    u8 header[54] = {'B', 'M'};
+    const auto put32 = [&](int at, u32 v) {
+        for (int i = 0; i < 4; i++)
+            header[at + i] = static_cast<u8>(v >> (8 * i));
+    };
+    put32(2, 54 + image_size);
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, width);
+    put32(22, static_cast<u32>(-static_cast<s32>(height))); // negative: top-down rows
+    header[26] = 1;
+    header[28] = 32;
+    put32(34, image_size);
+    const std::string temporary = path + ".part";
+    if (FILE* file = std::fopen(temporary.c_str(), "wb")) {
+        const bool ok = std::fwrite(header, 1, sizeof(header), file) == sizeof(header) &&
+                        std::fwrite(bgra, 1, image_size, file) == image_size;
+        std::fclose(file);
+        if (ok)
+            std::rename(temporary.c_str(), path.c_str());
+        else
+            std::remove(temporary.c_str());
+    }
+}
+
 bool ToBool(const std::string& value) {
     return value == "1" || value == "true" || value == "yes" || value == "on";
 }
@@ -1497,6 +1535,26 @@ void azh_set_setting(const char* key_c, const char* value_c) {
         v.use_skip_duplicate_frames = ToBool(value);
     } else if (key == "turbo_limit") {
         v.turbo_limit = real;
+    } else if (key == "translate_capture") {
+        // Translate screen: both screens of the next frame, written to `value` as a BMP (the app waits
+        // for the file to appear)
+        auto& system = Core::System::GetInstance();
+        if (!g_running || !system.IsPoweredOn() || value.empty())
+            return;
+        auto& renderer = system.GPU().Renderer();
+        if (renderer.IsScreenshotPending())
+            return;
+        const Layout::FramebufferLayout layout = Layout::DefaultFrameLayout(800, 960, false, false);
+        auto pixels = std::make_shared<std::vector<u8>>(static_cast<std::size_t>(layout.width) * layout.height * 4);
+        const std::string path = value;
+        const u32 width = layout.width, height = layout.height;
+        renderer.RequestScreenshot(pixels->data(), [pixels, path, width, height](bool) {
+            WriteBmp(path, pixels->data(), width, height);
+        }, layout);
+        return;
+    } else if (key == "turbo_buttons") {
+        g_turbo.store(static_cast<uint32_t>(std::max(number, 0)), std::memory_order_relaxed);
+        return;
     } else if (key == "camera") {
         // Outer cameras: the back camera; inner: the front one. Off: a blank picture. Next boot.
         const bool on = ToBool(value);

@@ -210,6 +210,14 @@ jobs:
           path: ${{ env.IPA_PATH }}
           if-no-files-found: error
 
+      # The IPA is still uploaded (Vita testing goes on), but a 3DS core that failed to build must not
+      # pass as green: that IPA has no 3DS
+      - name: Fail if the 3DS core didn't build
+        if: steps.core_build.outcome == 'failure'
+        run: |
+          echo "::error::The 3DS core failed to build: this IPA has no 3DS support"
+          exit 1
+
       - name: Save ccache
         if: always()
         uses: actions/cache/save@v6

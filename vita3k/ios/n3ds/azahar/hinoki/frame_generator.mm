@@ -114,7 +114,7 @@ bool Prepare(void* device_pointer, u32 width, u32 height) {
             LOG_WARNING(Render, "Frame generation: {}x{} frames are not taken", width, height);
             return false;
         }
-        if (![configuration.supportedPixelFormats containsObject:@(kPixelFormat)]) {
+        if (![configuration.frameSupportedPixelFormats containsObject:@(kPixelFormat)]) {
             LOG_WARNING(Render, "Frame generation: 4:2:0 YCbCr frames are not taken");
             return false;
         }

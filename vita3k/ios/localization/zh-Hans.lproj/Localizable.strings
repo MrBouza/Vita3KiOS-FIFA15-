@@ -996,3 +996,13 @@
 "Half" = "一半";
 "Quarter" = "四分之一";
 "Microphone" = "麦克风";
+"Game speed" = "游戏速度";
+"Slow motion: half speed" = "慢动作：半速";
+"Fast forward: %d%%" = "快进：%d%%";
+"Slow motion" = "慢动作";
+"Use the global mapping" = "使用全局映射";
+"Button mapping for this game" = "此游戏的按键映射";
+"Controller buttons" = "手柄按键";
+"Turbo" = "连发";
+"Sticky" = "锁定";
+"Press a sticky button once and it stays held; press it again to let go. For playing with one hand, or games that want a button held for a long time." = "锁定按键按一次即保持按下，再按一次松开。适合单手游玩，或需要长时间按住按键的游戏。";

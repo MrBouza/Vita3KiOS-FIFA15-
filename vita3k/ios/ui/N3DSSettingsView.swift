@@ -5,7 +5,6 @@
 // Settings › Nintendo 3DS: the 3DS core's own settings, the player's keys, and a 3DS game's page.
 
 import SwiftUI
-import VideoToolbox
 import UniformTypeIdentifiers
 
 struct N3DSKeysInfo: Codable {
@@ -885,8 +884,9 @@ enum N3DSResolution {
 /// What this device can do for the 3DS core
 enum N3DSFeatures {
     /// Apple's low-latency frame interpolation (iOS 26, newer chips)
+    /// Looked up by name: the class is only in the iOS 26 SDK
     static var frameGeneration: Bool {
-        if #available(iOS 26.0, *) { return VTLowLatencyFrameInterpolationConfiguration.isSupported }
-        return false
+        guard #available(iOS 26.0, *), let type = NSClassFromString("VTLowLatencyFrameInterpolationConfiguration") else { return false }
+        return (type as AnyObject).value(forKey: "supported") as? Bool ?? false
     }
 }

@@ -140,6 +140,7 @@ namespace ios::extras {
 
 void session_started(EmuEnvState &emuenv) {
     screenshot_requested = false;
+    v3k_set_game_speed(100);
     rear_touch = false;
     rear_touch_applied = false;
     pstv_mode = emuenv.cfg.current_config.pstv_mode;

@@ -678,6 +678,16 @@ struct GameSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            NavigationLink {
+                VitaButtonMapView(titleId: app.titleId)
+            } label: {
+                HStack {
+                    Label(L("Controller buttons"), systemImage: "gamecontroller")
+                    Spacer()
+                    Text(UserDefaults.standard.array(forKey: VitaButtonMapView.gameKey(app.titleId)) != nil ? "This game only" : "Shared")
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 

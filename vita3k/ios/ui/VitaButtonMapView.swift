@@ -34,6 +34,21 @@ struct VitaButtonMapView: View {
         11: "D-pad up", 12: "D-pad down", 13: "D-pad left", 14: "D-pad right",
     ]
 
+    /// A game's own mapping (its page) instead of the global one
+    var titleId: String? = nil
+
+    static func gameKey(_ titleId: String) -> String { "v3k.binds." + titleId }
+
+    /// Sends a game's own mapping to the core before it starts (or the global one when it has none)
+    static func applyGameBinds(_ titleId: String) {
+        if let own = UserDefaults.standard.array(forKey: gameKey(titleId)) as? [Int], own.count >= 15 {
+            var binds = own.prefix(15).map { Int16($0) }
+            binds.withUnsafeMutableBufferPointer { v3k_set_game_controller_binds($0.baseAddress) }
+        } else {
+            v3k_set_game_controller_binds(nil)
+        }
+    }
+
     @State private var binds: [Int32] = Array(0..<15)
     @State private var selected: Int32? = 0
     @State private var side = 0 // 0 front, 1 back
@@ -98,8 +113,12 @@ struct VitaButtonMapView: View {
                     assign(0, binds[1])
                     assign(1, cross)
                 }
-                Button("Reset to default", role: .destructive) {
-                    v3k_reset_controller_binds()
+                Button(titleId == nil ? L("Reset to default") : L("Use the global mapping"), role: .destructive) {
+                    if let titleId {
+                        UserDefaults.standard.removeObject(forKey: Self.gameKey(titleId))
+                    } else {
+                        v3k_reset_controller_binds()
+                    }
                     load()
                 }
                 NavigationLink("List view") { ControllerMappingView() }
@@ -107,7 +126,7 @@ struct VitaButtonMapView: View {
                 Text("Applies to physical controllers; the on-screen buttons follow it automatically. The touch screen and rear touchpad work by touch (rear touch has its own on-screen buttons in games).")
             }
         }
-        .navigationTitle("Button mapping")
+        .navigationTitle(titleId == nil ? L("Button mapping") : L("Button mapping for this game"))
         .onAppear {
             load()
             pad.start()
@@ -124,10 +143,18 @@ struct VitaButtonMapView: View {
 
     private func assign(_ slot: Int32, _ physical: Int32) {
         binds[Int(slot)] = physical
-        _ = v3k_set_controller_bind(slot, physical)
+        if let titleId {
+            UserDefaults.standard.set(binds.map { Int($0) }, forKey: Self.gameKey(titleId))
+        } else {
+            _ = v3k_set_controller_bind(slot, physical)
+        }
     }
 
     private func load() {
+        if let titleId, let own = UserDefaults.standard.array(forKey: Self.gameKey(titleId)) as? [Int], own.count >= 15 {
+            binds = own.prefix(15).map { Int32($0) }
+            return
+        }
         guard let pointer = v3k_controller_binds_json() else { return }
         let json = String(cString: pointer)
         v3k_free_string(pointer)

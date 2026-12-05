@@ -664,6 +664,21 @@ bool take_shortcut(UIApplicationShortcutItem *item) {
     return take_launch_url([NSURL URLWithString:[@"vita3k://launch/" stringByAppendingString:title_id]]);
 }
 
+// Handoff: a game being played on another device of the same Apple ID (HinokiHandoff in
+// LibraryHost.swift) opens here
+bool take_activity(NSUserActivity *activity) {
+    if (![activity.activityType isEqualToString:@"org.hinoki.play"])
+        return false;
+    NSString *title_id = (NSString *)activity.userInfo[@"titleId"];
+    if (![title_id isKindOfClass:NSString.class] || !title_id.length)
+        return false;
+    return take_launch_url([NSURL URLWithString:[@"vita3k://launch/" stringByAppendingString:title_id]]);
+}
+
+void v3k_continue_activity(id, SEL, UIScene *, NSUserActivity *activity) {
+    take_activity(activity);
+}
+
 // Quick action while Vita3K is running
 void v3k_perform_shortcut(id, SEL, UIWindowScene *, UIApplicationShortcutItem *item, void (^completion)(BOOL)) {
     const bool handled = take_shortcut(item);
@@ -705,6 +720,8 @@ void v3k_will_connect(id self, SEL cmd, UIScene *scene, UISceneSession *session,
         return;
     if (options.shortcutItem)
         take_shortcut(options.shortcutItem);
+    for (NSUserActivity *activity in options.userActivities)
+        take_activity(activity);
     if (original_will_connect)
         reinterpret_cast<void (*)(id, SEL, UIScene *, UISceneSession *, UISceneConnectionOptions *)>(original_will_connect)(self, cmd, scene, session, options);
 }
@@ -795,6 +812,7 @@ extern "C" void v3k_tv_placeholder(bool show) {
         original_will_connect = method_setImplementation(method, reinterpret_cast<IMP>(v3k_will_connect));
     class_addMethod(delegate, @selector(windowScene:performActionForShortcutItem:completionHandler:),
         reinterpret_cast<IMP>(v3k_perform_shortcut), "v@:@@@?");
+    class_addMethod(delegate, @selector(scene:continueUserActivity:), reinterpret_cast<IMP>(v3k_continue_activity), "v@:@@");
     const SEL configuration = @selector(application:configurationForConnectingSceneSession:options:);
     if (Method method = class_getInstanceMethod(delegate, configuration))
         original_scene_configuration = method_setImplementation(method, reinterpret_cast<IMP>(v3k_scene_configuration));

@@ -100,6 +100,16 @@ enum N3DSSettings {
         for key in defaults.keys where key != "layout_option" && key != "disable_right_eye_render" { v3k_n3ds_set_setting(key, value(key)) }
         // The right eye is only drawn for stereoscopic 3D
         v3k_n3ds_set_setting("disable_right_eye_render", value("render_3d") == "0" ? "1" : "0")
+        // Turbo buttons (Settings › Controls), by position: bottom B, right A, left Y, top X, L (and ZL), R (and ZR)
+        let vita = TurboButtonsView.mask
+        var turbo = 0
+        if vita & 0x4000 != 0 { turbo |= 1 << 1 }
+        if vita & 0x2000 != 0 { turbo |= 1 << 0 }
+        if vita & 0x8000 != 0 { turbo |= 1 << 3 }
+        if vita & 0x1000 != 0 { turbo |= 1 << 2 }
+        if vita & 0x500 != 0 { turbo |= 1 << 8 | 1 << 12 }
+        if vita & 0xA00 != 0 { turbo |= 1 << 9 | 1 << 13 }
+        v3k_n3ds_set_setting("turbo_buttons", String(turbo))
         // Frame generation makes 120 FPS on a ProMotion screen from a 60 FPS game
         v3k_n3ds_set_setting("display_hz", String(UIScreen.main.maximumFramesPerSecond))
         v3k_n3ds_set_setting("layout_option", coreLayout(landscapeLayout))
@@ -227,6 +237,7 @@ enum N3DSLauncher {
         let controller = N3DSGameViewController(app: app, jit: model.jitEnabled) {
             CloudSaves.shared.gameEnded()
             InstantReplay.shared.gameEnded()
+            HinokiHandoff.stopped()
             MenuMusic.shared.libraryShown()
             BackgroundMotion.shared.setActive(true)
             model.reload()
@@ -842,6 +853,7 @@ final class N3DSGameViewController: UIViewController {
     private var lastPortrait = false
     private var errorShown = false
     private var fastForward = false
+    private var slowMotion = false
     private var rightStickClickWasDown = false
     /// Hinoki's landscape layout: the touch screen is the big one (the top screen goes small)
     private var bottomScreenBig = false
@@ -929,6 +941,7 @@ final class N3DSGameViewController: UIViewController {
         }
         boot()
         InstantReplay.shared.gameStarted()
+        HinokiHandoff.playing(titleId: app.titleId, title: app.title)
     }
 
     private var isPortrait: Bool { view.bounds.height > view.bounds.width }
@@ -2093,8 +2106,18 @@ final class N3DSGameViewController: UIViewController {
 
     // MARK: Fast forward, screens, heat
 
+    /// Half speed, for hard parts and accessibility (the frame limit at 50%)
+    private func toggleSlowMotion() {
+        guard running else { return }
+        slowMotion.toggle()
+        fastForward = false
+        v3k_n3ds_set_fast_forward(slowMotion, 50)
+        showToast(slowMotion ? L("Slow motion: half speed") : L("Normal speed"))
+    }
+
     @objc private func toggleFastForward() {
         guard running else { return }
+        slowMotion = false
         fastForward.toggle()
         v3k_n3ds_set_fast_forward(fastForward, Int32(N3DSSettings.fastForwardSpeed))
         let speed = N3DSSettings.fastForwardSpeed
@@ -2510,6 +2533,7 @@ final class N3DSGameViewController: UIViewController {
                     }, animated: true)
                 },
                 .init(symbol: "forward.fill", title: L("Fast forward"), active: fastForward) { [weak self] in self?.toggleFastForward() },
+                .init(symbol: "tortoise.fill", title: L("Slow motion"), active: slowMotion) { [weak self] in self?.toggleSlowMotion() },
             ]
         }
         items += [
@@ -2522,6 +2546,12 @@ final class N3DSGameViewController: UIViewController {
             .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
                 self?.closeMenu()
                 InstantReplay.shared.saveClip { self?.showToast($0) }
+            },
+            .init(symbol: "character.bubble.fill", title: L("Translate screen")) { [weak self] in
+                self?.closeMenu()
+                ScreenTranslator.start3DS(pause: { v3k_n3ds_set_paused(true) }, resume: { v3k_n3ds_set_paused(false) }) {
+                    self?.showToast($0)
+                }
             },
             .init(symbol: "rectangle.split.2x1", title: L("Screen layout")) { [weak self] in
                 self?.pauseForSheet()

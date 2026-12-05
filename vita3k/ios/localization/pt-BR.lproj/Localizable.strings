@@ -991,3 +991,13 @@
 "Half" = "Metade";
 "Quarter" = "Um quarto";
 "Microphone" = "Microfone";
+"Game speed" = "Velocidade do jogo";
+"Slow motion: half speed" = "Câmera lenta: metade da velocidade";
+"Fast forward: %d%%" = "Avanço rápido: %d%%";
+"Slow motion" = "Câmera lenta";
+"Use the global mapping" = "Usar o mapeamento global";
+"Button mapping for this game" = "Mapeamento de botões deste jogo";
+"Controller buttons" = "Botões do controle";
+"Turbo" = "Turbo";
+"Sticky" = "Fixos";
+"Press a sticky button once and it stays held; press it again to let go. For playing with one hand, or games that want a button held for a long time." = "Pressione um botão fixo uma vez e ele fica pressionado; pressione de novo para soltar. Para jogar com uma mão ou jogos que pedem um botão segurado por muito tempo.";

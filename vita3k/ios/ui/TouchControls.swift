@@ -867,6 +867,20 @@ final class ControlsOverlayView: UIView {
             .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
                 InstantReplay.shared.saveClip { self?.showToast($0, duration: 2.5) }
             },
+            .init(symbol: v3k_game_speed() < 100 ? "tortoise.fill" : "hare.fill",
+                  title: v3k_game_speed() == 100 ? L("Game speed") : "\(L("Game speed")): \(v3k_game_speed())%",
+                  active: v3k_game_speed() != 100) { [weak self] in
+                // Normal -> slow motion -> fast forward -> faster -> normal
+                let next: Int32
+                switch v3k_game_speed() {
+                case 100: next = 50
+                case 50: next = 200
+                case 200: next = 300
+                default: next = 100
+                }
+                v3k_set_game_speed(next)
+                self?.showToast(next == 100 ? L("Normal speed") : next < 100 ? L("Slow motion: half speed") : String(format: L("Fast forward: %d%%"), Int(next)), duration: 2.0)
+            },
             .init(symbol: "character.bubble.fill", title: L("Translate screen")) { [weak self] in
                 self?.releaseAll()
                 ScreenTranslator.start(pause: { v3k_set_game_paused(2, true) }, resume: { v3k_set_game_paused(2, false) }) {

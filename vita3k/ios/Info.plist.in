@@ -139,6 +139,10 @@
 		</dict>
 	</dict>
 
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>org.hinoki.play</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Some PS Vita and 3DS games use the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>

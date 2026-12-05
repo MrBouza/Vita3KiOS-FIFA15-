@@ -638,7 +638,7 @@ struct TouchControlsSection: View {
             NavigationLink {
                 TurboButtonsView()
             } label: {
-                LabeledContent(L("Turbo buttons"), value: TurboButtonsView.mask == 0 ? L("Off") : TurboButtonsView.summary)
+                LabeledContent(L("Turbo buttons"), value: TurboButtonsView.mask == 0 && TurboButtonsView.stickyMask == 0 ? L("Off") : L("On"))
             }
             Picker(selection: Binding(get: { UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? 1 }, set: {
                 UserDefaults.standard.set($0, forKey: "v3k.touchpadPort")
@@ -1456,7 +1456,11 @@ struct TurboButtonsView: View {
     static var mask: Int { UserDefaults.standard.integer(forKey: key) }
     static var summary: String { buttons.filter { mask & $0.1 != 0 }.map(\.0).joined(separator: " ") }
 
+    static let stickyKey = "v3k.stickyMask"
+    static var stickyMask: Int { UserDefaults.standard.integer(forKey: stickyKey) }
+
     @State private var current = TurboButtonsView.mask
+    @State private var sticky = TurboButtonsView.stickyMask
 
     var body: some View {
         List {
@@ -1468,8 +1472,23 @@ struct TurboButtonsView: View {
                         v3k_set_turbo_buttons(UInt32(current))
                     }))
                 }
+            } header: {
+                Text(L("Turbo"))
             } footer: {
                 Text(L("While you hold a turbo button, the game sees it pressed and released about 12 times a second."))
+            }
+            Section {
+                ForEach(Self.buttons, id: \.1) { button in
+                    Toggle(button.0, isOn: Binding(get: { sticky & button.1 != 0 }, set: {
+                        sticky = $0 ? sticky | button.1 : sticky & ~button.1
+                        UserDefaults.standard.set(sticky, forKey: Self.stickyKey)
+                        v3k_set_sticky_buttons(UInt32(sticky))
+                    }))
+                }
+            } header: {
+                Text(L("Sticky"))
+            } footer: {
+                Text(L("Press a sticky button once and it stays held; press it again to let go. For playing with one hand, or games that want a button held for a long time."))
             }
         }
         .navigationTitle(L("Turbo buttons"))

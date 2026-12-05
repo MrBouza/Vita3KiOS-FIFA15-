@@ -996,3 +996,13 @@
 "Half" = "半分";
 "Quarter" = "4 分の 1";
 "Microphone" = "マイク";
+"Game speed" = "ゲーム速度";
+"Slow motion: half speed" = "スロー：半分の速度";
+"Fast forward: %d%%" = "早送り：%d%%";
+"Slow motion" = "スローモーション";
+"Use the global mapping" = "共通の割り当てを使う";
+"Button mapping for this game" = "このゲームのボタン割り当て";
+"Controller buttons" = "コントローラーのボタン";
+"Turbo" = "連射";
+"Sticky" = "ホールド";
+"Press a sticky button once and it stays held; press it again to let go. For playing with one hand, or games that want a button held for a long time." = "ホールドボタンは 1 回押すと押したままになり、もう一度押すと離れます。片手でのプレイや、ボタンを長く押し続けるゲームに。";

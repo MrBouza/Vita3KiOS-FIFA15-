@@ -30,6 +30,30 @@ enum ScreenTranslator {
         v3k_request_translate_capture()
     }
 
+    /// The same for a 3DS game: the core writes both screens of the next frame to a file
+    static func start3DS(pause: @escaping () -> Void, resume: @escaping () -> Void, message: @escaping (String) -> Void) {
+        guard pending == nil else { return }
+        pending = {
+            pause()
+            onClose = resume
+        }
+        failure = message
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hinoki_translate_3ds.bmp")
+        try? FileManager.default.removeItem(at: url)
+        v3k_n3ds_set_setting("translate_capture", url.path)
+        wait(for: url, tries: 30)
+    }
+
+    private static func wait(for url: URL, tries: Int) {
+        if FileManager.default.fileExists(atPath: url.path) {
+            frameReady(url.path)
+        } else if tries <= 0 {
+            frameReady(nil)
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { wait(for: url, tries: tries - 1) }
+        }
+    }
+
     private static var failure: ((String) -> Void)?
 
     fileprivate static func frameReady(_ path: String?) {

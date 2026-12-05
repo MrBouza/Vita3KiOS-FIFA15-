@@ -385,8 +385,11 @@ final class LibraryModel: ObservableObject {
         VitaSession.startedAt = Date()
         v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? 1))
         v3k_set_turbo_buttons(UInt32(TurboButtonsView.mask))
+        v3k_set_sticky_buttons(UInt32(TurboButtonsView.stickyMask))
+        VitaButtonMapView.applyGameBinds(app.titleId)
         v3k_request_launch(app.titleId)
         InstantReplay.shared.gameStarted()
+        HinokiHandoff.playing(titleId: app.titleId, title: app.title)
     }
 
     /// Asks the attached JIT script for executable memory, then reports whether JIT is ready.

@@ -23,6 +23,8 @@
 #include <kernel/state.h>
 #include <renderer/state.h>
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <motion/functions.h>
 #include <touch/functions.h>
@@ -40,6 +42,20 @@ static constexpr int64_t VBLANK_PERIOD_NS = 16'683'333;
 // how many cycles do we need to see before we start predicting the next frame
 static constexpr int predict_threshold = 3;
 static constexpr int max_expected_swapchain_size = 6;
+
+#if defined(VITA3K_PLATFORM_IOS)
+// Game speed in percent (slow motion below 100, fast forward above): the vblank comes this much
+// faster or slower, and games paced by it follow
+static std::atomic<int> game_speed_percent{ 100 };
+
+extern "C" void v3k_set_game_speed(int percent) {
+    game_speed_percent.store(std::clamp(percent, 10, 400), std::memory_order_relaxed);
+}
+
+extern "C" int v3k_game_speed(void) {
+    return game_speed_percent.load(std::memory_order_relaxed);
+}
+#endif
 
 static void vblank_sync_thread(EmuEnvState &emuenv) {
 #if defined(VITA3K_PLATFORM_IOS)
@@ -99,7 +115,12 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             });
         }
         const auto time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        const auto time_left = VBLANK_PERIOD_NS - (time_ns % VBLANK_PERIOD_NS);
+#if defined(VITA3K_PLATFORM_IOS)
+        const int64_t period = VBLANK_PERIOD_NS * 100 / game_speed_percent.load(std::memory_order_relaxed);
+#else
+        const int64_t period = VBLANK_PERIOD_NS;
+#endif
+        const auto time_left = period - (time_ns % period);
         std::this_thread::sleep_for(std::chrono::nanoseconds(time_left));
     }
 }
