@@ -42,6 +42,7 @@ public:
     ~RasterizerMetal() override;
 
     void TickFrame();
+    void SaveDiskResources() override { pipeline_cache.SaveBinaryArchiveWhilePaused(); }
     void LoadDefaultDiskResources(const std::atomic_bool& stop_loading,
                                   const VideoCore::DiskResourceLoadCallback& callback) override;
 

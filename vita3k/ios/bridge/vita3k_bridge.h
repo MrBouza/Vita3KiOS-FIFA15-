@@ -295,6 +295,8 @@ char *v3k_game_fix_json(const char *title_id);
 int v3k_game_fix_flag(const char *title_id, const char *key);
 // Writes the game's recommended settings into its own settings (for games that already have some)
 bool v3k_apply_game_fix(const char *title_id);
+bool v3k_has_game_fix_backup(const char *title_id);
+bool v3k_restore_game_fix_backup(const char *title_id);
 // Zips the logs, the last crash report, device info and settings for sharing; returns its path
 char *v3k_make_problem_report(char **message);
 

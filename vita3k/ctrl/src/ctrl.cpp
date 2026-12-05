@@ -398,12 +398,12 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
 }
 
 int ctrl_get(const SceUID thread_id, EmuEnvState &emuenv, int port, SceCtrlData2 *pData, SceUInt32 count, bool negative, bool is_peek, bool is_v2, bool from_ext) {
+    const char *export_name = "sceCtrl*Buffer*";
     if (!pData || port < 0 || port > SCE_CTRL_MAX_WIRELESS_NUM)
         return RET_ERROR(SCE_CTRL_ERROR_INVALID_ARG);
     if (count == 0)
         return 0;
     if (port > 1 && !emuenv.cfg.current_config.pstv_mode) {
-        const char *export_name = "sceCtrl*Buffer*";
         return RET_ERROR(SCE_CTRL_ERROR_NO_DEVICE);
     }
 

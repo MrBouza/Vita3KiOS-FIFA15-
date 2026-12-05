@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 
 namespace config {
 
@@ -330,10 +331,24 @@ bool save_custom_config(const Config::CurrentConfig &cc, const fs::path &config_
     network_child.append_attribute("psn-signed-in") = cc.psn_signed_in;
 
     const auto custom_cfg_path = get_custom_config_path(config_path, app_path);
+#if defined(VITA3K_PLATFORM_IOS)
+    auto pending = custom_cfg_path;
+    pending += ".tmp";
+    std::error_code ec;
+    if (!doc.save_file(pending.c_str())) {
+        fs::remove(pending, ec);
+        LOG_ERROR("Failed to save custom config xml for app path: {}", app_path);
+        return false;
+    }
+    fs::rename(pending, custom_cfg_path, ec);
+    if (ec)
+        return false;
+#else
     if (!doc.save_file(custom_cfg_path.c_str())) {
         LOG_ERROR("Failed to save custom config xml for app path: {}", app_path);
         return false;
     }
+#endif
 
     return true;
 }
@@ -373,6 +388,66 @@ int delete_all_custom_configs(const fs::path &config_path) {
 
     return removed;
 }
+
+#if defined(VITA3K_PLATFORM_IOS)
+static fs::path backup_path(const fs::path &config_path, const std::string &app_path) {
+    auto path = get_custom_config_path(config_path, app_path);
+    path += ".before-fix";
+    return path;
+}
+
+bool has_custom_config_backup(const fs::path &config_path, const std::string &app_path) {
+    std::error_code ec;
+    return !app_path.empty() && fs::is_regular_file(backup_path(config_path, app_path), ec);
+}
+
+bool backup_custom_config(const fs::path &config_path, const std::string &app_path) {
+    if (app_path.empty())
+        return false;
+    const auto current = get_custom_config_path(config_path, app_path);
+    const auto backup = backup_path(config_path, app_path);
+    auto pending = backup;
+    pending += ".tmp";
+    std::error_code ec;
+    fs::create_directories(current.parent_path(), ec);
+    if (ec)
+        return false;
+    if (fs::exists(current, ec)) {
+        fs::copy_file(current, pending, fs::copy_options::overwrite_existing, ec);
+        if (ec)
+            return false;
+    } else {
+        if (ec)
+            return false;
+        // An empty backup means the game used the inherited settings.
+        std::ofstream marker(pending, std::ios::binary | std::ios::trunc);
+        marker.close();
+        if (!marker)
+            return false;
+    }
+    fs::rename(pending, backup, ec);
+    return !ec;
+}
+
+bool restore_custom_config_backup(const fs::path &config_path, const std::string &app_path) {
+    if (!has_custom_config_backup(config_path, app_path))
+        return false;
+    const auto current = get_custom_config_path(config_path, app_path);
+    const auto backup = backup_path(config_path, app_path);
+    std::error_code ec;
+    const auto size = fs::file_size(backup, ec);
+    if (ec)
+        return false;
+    if (size) {
+        fs::rename(backup, current, ec);
+    } else {
+        fs::remove(current, ec);
+        if (!ec)
+            fs::remove(backup, ec);
+    }
+    return !ec;
+}
+#endif
 
 bool has_custom_config(const fs::path &config_path, const std::string &app_path) {
     if (app_path.empty())

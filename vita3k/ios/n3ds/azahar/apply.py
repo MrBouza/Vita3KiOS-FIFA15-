@@ -850,3 +850,33 @@ if(ENABLE_SDL2)
 '''
 edit("src/video_core/CMakeLists.txt", "if(ENABLE_SDL2)\n", METAL_CMAKE)
 print("Metal renderer ready")
+
+# Recheck descriptor retirement using the refreshed GPU tick before allocating more pools.
+RP = "src/video_core/renderer_vulkan/vk_resource_pool.cpp"
+edit(RP, "#include <optional>\n", "#include <optional>\n#include <stdexcept> // HINOKI\n")
+edit(RP, "[this, gpu_tick](std::size_t begin,", "[this, &gpu_tick](std::size_t begin, // HINOKI")
+old = """    u32 current_pool = 0;
+    vk::DescriptorSetAllocateInfo alloc_info = {
+        .descriptorPool = *pools[current_pool],"""
+new = """    // HINOKI: used descriptor sets are recycled; completed pools won't have space for a new batch.
+    bool appended = false;
+    vk::DescriptorSetAllocateInfo alloc_info = {
+        .descriptorPool = *pools.back(),"""
+edit(RP, old, new)
+edit(RP, """        if (result == vk::Result::eErrorOutOfPoolMemory ||
+            result == vk::Result::eErrorFragmentedPool) {
+            current_pool++;
+            if (current_pool == pools.size()) {
+                LOG_INFO(Render_Vulkan, "Run out of pools, creating new one!");
+                AppendDescriptorPool();
+            }
+            alloc_info.descriptorPool = *pools[current_pool];
+        }""", """        // HINOKI: avoid spinning if the driver refuses a batch even in a fresh pool.
+        if (appended || (result != vk::Result::eErrorOutOfPoolMemory &&
+                         result != vk::Result::eErrorFragmentedPool)) {
+            throw std::runtime_error("Descriptor allocation failed: " + vk::to_string(result));
+        }
+        LOG_INFO(Render_Vulkan, "Allocating another descriptor pool");
+        AppendDescriptorPool();
+        alloc_info.descriptorPool = *pools.back();
+        appended = true;""")

@@ -434,8 +434,8 @@ std::atomic<double> g_fps{0.0};
 std::atomic<double> g_speed{0.0};
 std::atomic<u64> g_program_id{0};
 // A save state asked for by the player: 0 none, 1 save, 2 load (done by the emulation thread)
-std::atomic<int> g_state_request{0};
-std::atomic<int> g_state_slot{0};
+// Zero is idle. The low bits hold the operation; the rest hold the slot.
+std::atomic<unsigned> g_state_request{0};
 
 const char* StatusText(Core::System::ResultStatus status, const std::string& details) {
     using Status = Core::System::ResultStatus;
@@ -485,7 +485,7 @@ const char* StatusText(Core::System::ResultStatus status, const std::string& det
 // works while the game is paused and Hinoki hears how it went
 void HandleStateRequest(Core::System& system, azh_event_fn events, void* context,
                         std::chrono::steady_clock::time_point& waiting_since) {
-    const int request = g_state_request.load();
+    const unsigned request = g_state_request.load();
     if (request == 0) {
         waiting_since = {};
         return;
@@ -493,8 +493,8 @@ void HandleStateRequest(Core::System& system, azh_event_fn events, void* context
     const auto now = std::chrono::steady_clock::now();
     if (waiting_since == std::chrono::steady_clock::time_point{})
         waiting_since = now;
-    const int slot = g_state_slot.load();
-    const int kind = request == 1 ? 0 : 1;
+    const int slot = static_cast<int>(request >> 2);
+    const int kind = (request & 3) == 1 ? 0 : 1;
     const auto send = [&](const char* text) {
         if (events)
             events(context, AZH_EVENT_STATE, kind, slot, text);
@@ -507,10 +507,12 @@ void HandleStateRequest(Core::System& system, azh_event_fn events, void* context
         send("The game was busy (reading or saving). Try again in a moment.");
         return;
     }
-    g_state_request = 0;
+    struct RequestCompletion {
+        ~RequestCompletion() { g_state_request = 0; }
+    } completion;
     waiting_since = {};
     try {
-        if (request == 1) {
+        if (kind == 0) {
             LOG_INFO(Frontend, "Saving state to slot {}", slot);
             system.SaveState(static_cast<u32>(slot));
         } else {
@@ -531,7 +533,7 @@ void HandleStateRequest(Core::System& system, azh_event_fn events, void* context
     } catch (const std::exception& e) {
         LOG_ERROR(Frontend, "Save state {}: {}", slot, e.what());
         static thread_local std::string text;
-        text = request == 1 ? fmt::format("The state could not be saved: {}", e.what())
+        text = kind == 0 ? fmt::format("The state could not be saved: {}", e.what())
                             : fmt::format("The state could not be loaded: {}", e.what());
         send(text.c_str());
     }
@@ -710,10 +712,14 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
             }
             {
                 std::unique_lock lock{g_pause_mutex};
-                const auto ready = [] {
-                    return !g_paused || g_stop || g_state_request != 0 || g_window_update_pending;
+                const bool request_waiting = state_waiting_since != std::chrono::steady_clock::time_point{};
+                const auto ready = [request_waiting] {
+                    return !g_paused || g_stop || (!request_waiting && g_state_request != 0)
+                        || g_window_update_pending;
                 };
-                if (saved_on_pause)
+                if (request_waiting)
+                    g_pause_cv.wait_for(lock, std::chrono::milliseconds(16), ready);
+                else if (saved_on_pause)
                     g_pause_cv.wait(lock, ready);
                 else
                     g_pause_cv.wait_until(lock, cache_write_at, ready);
@@ -1620,9 +1626,9 @@ void azh_set_fast_forward(bool on, int percent) {
 bool azh_save_state(int slot) {
     if (!g_running || slot < 0 || slot >= static_cast<int>(Core::SaveStateSlotCount))
         return false;
-    int none = 0;
-    g_state_slot = slot;
-    if (!g_state_request.compare_exchange_strong(none, 1))
+    unsigned none = 0;
+    const unsigned request = (static_cast<unsigned>(slot) << 2) | 1;
+    if (!g_state_request.compare_exchange_strong(none, request))
         return false;
     g_pause_cv.notify_all();
     return true;
@@ -1631,9 +1637,9 @@ bool azh_save_state(int slot) {
 bool azh_load_state(int slot) {
     if (!g_running || slot < 0 || slot >= static_cast<int>(Core::SaveStateSlotCount))
         return false;
-    int none = 0;
-    g_state_slot = slot;
-    if (!g_state_request.compare_exchange_strong(none, 2))
+    unsigned none = 0;
+    const unsigned request = (static_cast<unsigned>(slot) << 2) | 2;
+    if (!g_state_request.compare_exchange_strong(none, request))
         return false;
     g_pause_cv.notify_all();
     return true;

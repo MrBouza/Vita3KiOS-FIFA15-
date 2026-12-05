@@ -2454,10 +2454,11 @@ final class N3DSGameViewController: UIViewController {
         if running {
             items += [
                 .init(symbol: "square.and.arrow.down.fill", title: L("Quick save")) { [weak self] in
-                    _ = v3k_n3ds_save_state(0)
-                    self?.showToast(L("Saved"))
+                    if !v3k_n3ds_save_state(0) { self?.showToast(L("Save state is busy.")) }
                 },
-                .init(symbol: "clock.arrow.circlepath", title: L("Quick load"), enabled: quick != nil) { _ = v3k_n3ds_load_state(0) },
+                .init(symbol: "clock.arrow.circlepath", title: L("Quick load"), enabled: quick?.ok == true) { [weak self] in
+                    if !v3k_n3ds_load_state(0) { self?.showToast(L("Save state is busy.")) }
+                },
                 .init(symbol: "tray.and.arrow.down.fill", title: L("Save state…")) { [weak self] in
                     self?.pauseForSheet()
                     self?.showStates(saving: true)
@@ -2587,8 +2588,9 @@ final class N3DSGameViewController: UIViewController {
                 title += "empty"
             }
             let action = UIAlertAction(title: title, style: .default) { [weak self] _ in
-                _ = saving ? v3k_n3ds_save_state(Int32(slot)) : v3k_n3ds_load_state(Int32(slot))
+                let queued = saving ? v3k_n3ds_save_state(Int32(slot)) : v3k_n3ds_load_state(Int32(slot))
                 self?.closeMenu()
+                if !queued { self?.showToast(L("Save state is busy.")) }
             }
             action.isEnabled = saving || (state?.ok ?? false)
             sheet.addAction(action)

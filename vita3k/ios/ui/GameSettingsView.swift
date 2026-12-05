@@ -182,6 +182,7 @@ struct GameSettingsView: View {
     @State private var vertexRealignOff = false
     @State private var pstvChoice = 0
     @State private var gameFix: GameFixInfo?
+    @State private var fixBackupAvailable = false
     @State private var showingShortcutHelp = false
     @State private var settings = GameSettings()
     @State private var patches: [GamePatch] = []
@@ -344,21 +345,30 @@ struct GameSettingsView: View {
             if let fix = gameFix {
                 VStack(alignment: .leading, spacing: 4) {
                     let applied = !settings.custom || fix.matches == true
-                    Label(applied ? "Recommended settings applied" : "Recommended settings available", systemImage: "wand.and.stars")
+                    Label(applied ? "Fix pack settings applied" : "Fix pack available", systemImage: "wand.and.stars")
                         .font(.subheadline.weight(.semibold))
                     Text(fix.note.isEmpty ? fix.settings : "\(fix.note) (\(fix.settings))")
                         .font(.caption).foregroundStyle(.secondary)
                     if !applied {
                         Text("This game has settings of its own, so they're not used automatically.")
                             .font(.caption).foregroundStyle(.secondary)
-                        Button("Use recommended settings") {
-                            _ = v3k_apply_game_fix(app.titleId)
+                        Button("Apply fix pack settings") {
+                            if !v3k_apply_game_fix(app.titleId) { message = L("The fix pack settings couldn't be applied.") }
                             load()
                             model.reload()
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     }
+                }
+            }
+            if fixBackupAvailable {
+                Button {
+                    if !v3k_restore_game_fix_backup(app.titleId) { message = L("The previous game settings couldn't be restored.") }
+                    load()
+                    model.reload()
+                } label: {
+                    Label("Restore settings from before the fix pack", systemImage: "arrow.uturn.backward")
                 }
             }
             Button {
@@ -747,6 +757,7 @@ struct GameSettingsView: View {
     // MARK: Helpers
 
     private func load() {
+        fixBackupAvailable = v3k_has_game_fix_backup(app.titleId)
         if let json = takeString(v3k_game_fix_json(app.titleId)), let data = json.data(using: .utf8) {
             gameFix = try? JSONDecoder().decode(GameFixInfo.self, from: data)
         }

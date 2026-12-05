@@ -159,7 +159,9 @@ public:
     /// Writes the pipeline binaries built since the last call to the binary archive.
     void SaveBinaryArchive();
 
-    /// Called once per emulated frame, saves the binary archive from time to time.
+    void SaveBinaryArchiveWhilePaused();
+
+    /// Updates frame-local statistics.
     void TickFrame();
 
     /// Counts a draw with these programs, for the shader dump (QualityOptions::dump_shaders):
@@ -231,7 +233,7 @@ private:
     bool archive_enabled{};
     /// One save at a time (SaveBinaryArchive builds the new archive without archive_mutex).
     std::mutex archive_save_mutex;
-    u32 frames_since_save{};
+    std::unique_ptr<Common::ThreadWorker> archive_worker;
     /// Microseconds this frame spent waiting for pipelines to build (see GetPipeline).
     u32 frame_wait_us{};
 

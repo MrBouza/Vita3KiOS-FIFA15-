@@ -315,6 +315,8 @@ void PipelineCache::set_async_compilation(bool enable) {
 
 // magic number put at the beginning of the pipeline cache file
 constexpr uint32_t pipeline_cache_magic = 0xBEEF4321;
+constexpr size_t max_pipeline_cache_bytes = 512ull * 1024 * 1024;
+constexpr size_t max_pipeline_hashes = 1ull << 20;
 
 // Told when the warm-up starts (iOS: a short note over the game)
 extern "C" __attribute__((weak)) void v3k_pipeline_warmup_started(unsigned count);
@@ -383,39 +385,44 @@ void PipelineCache::read_pipeline_cache() {
     LOG_INFO("Found pipeline cache, reading...");
 
     pipeline_cache_file.seekg(0, std::ifstream::end);
-    size_t pipeline_size = pipeline_cache_file.tellg();
+    const auto file_size = pipeline_cache_file.tellg();
     pipeline_cache_file.seekg(0);
-
-    if (pipeline_size < sizeof(uint32_t) + sizeof(size_t))
+    constexpr size_t header_size = sizeof(uint32_t) + sizeof(size_t);
+    if (file_size < static_cast<std::streamoff>(header_size)
+        || file_size > static_cast<std::streamoff>(header_size + max_pipeline_hashes * sizeof(uint64_t) + max_pipeline_cache_bytes))
         return;
 
-    // read the hashes
-    auto read_integer = [&]<typename T>(T &val) {
-        pipeline_cache_file.read(reinterpret_cast<char *>(&val), sizeof(T));
-    };
-    uint32_t magic_number;
-    read_integer(magic_number);
-    size_t nb_hashes;
-    read_integer(nb_hashes);
-    // safety check
-    size_t hashes_size = sizeof(magic_number) + sizeof(nb_hashes) + nb_hashes * sizeof(uint64_t);
-    if (magic_number != pipeline_cache_magic || pipeline_size < hashes_size) {
+    uint32_t magic_number{};
+    size_t nb_hashes{};
+    pipeline_cache_file.read(reinterpret_cast<char *>(&magic_number), sizeof(magic_number));
+    pipeline_cache_file.read(reinterpret_cast<char *>(&nb_hashes), sizeof(nb_hashes));
+    const size_t payload_size = static_cast<size_t>(file_size) - header_size;
+    if (!pipeline_cache_file || magic_number != pipeline_cache_magic
+        || nb_hashes > max_pipeline_hashes || nb_hashes > payload_size / sizeof(uint64_t)) {
         LOG_WARN("Pipeline cache is corrupted, ignoring it.");
-        pipeline_cache_file.close();
         return;
     }
-    pipeline_size -= hashes_size;
-
-    // insert hashes with null pipeline
-    for (size_t i = 0; i < nb_hashes; i++) {
-        uint64_t hash;
-        read_integer(hash);
-        pipelines[hash] = nullptr;
+    const size_t hashes_size = nb_hashes * sizeof(uint64_t);
+    const size_t pipeline_size = payload_size - hashes_size;
+    if (!pipeline_size || pipeline_size > max_pipeline_cache_bytes)
+        return;
+#if defined(VITA3K_PLATFORM_IOS)
+    // MoltenVK also needs memory to recreate the cache. Leave headroom for game startup.
+    if (pipeline_size >= os_proc_available_memory() / 4) {
+        LOG_INFO("Skipping a {} MiB driver cache due to memory headroom", pipeline_size / (1024 * 1024));
+        return;
     }
-
+#endif
+    std::vector<uint64_t> hashes(nb_hashes);
+    if (hashes_size)
+        pipeline_cache_file.read(reinterpret_cast<char *>(hashes.data()), hashes_size);
     std::vector<char> pipeline_data(pipeline_size);
     pipeline_cache_file.read(pipeline_data.data(), pipeline_size);
+    if (!pipeline_cache_file)
+        return;
     pipeline_cache_file.close();
+    for (const uint64_t hash : hashes)
+        pipelines[hash] = nullptr;
 
     // Turned back into a driver cache on its own thread (see loaded_cache): the game starts at once
     if (cache_loader.joinable())
@@ -480,19 +487,22 @@ void PipelineCache::save_pipeline_cache(bool in_background) {
         // output stream") and a size that made the allocation throw std::bad_alloc on this thread,
         // which closed the app. A few tries, a size that must be sane, and the save is skipped
         // otherwise (the next one comes a minute later).
-        constexpr size_t max_cache_bytes = 512ull * 1024 * 1024;
         std::vector<uint8_t> pipeline_data;
         bool got_data = false;
         for (int attempt = 0; attempt < 3 && !got_data; attempt++) {
             size_t size = 0;
             if (state.device.getPipelineCacheData(active_cache(), &size, nullptr) != vk::Result::eSuccess || size == 0)
                 break;
-            if (size > max_cache_bytes) {
+            if (size > max_pipeline_cache_bytes) {
                 LOG_WARN("Not saving the pipeline cache: the driver reports {} MiB", size / (1024 * 1024));
                 return;
             }
             // room for a few pipelines added between the two calls
-            size_t room = size + size / 8 + 64 * 1024;
+            size_t room = std::min(max_pipeline_cache_bytes, size + size / 8 + 64 * 1024);
+#if defined(VITA3K_PLATFORM_IOS)
+            if (room >= os_proc_available_memory() / 4)
+                return;
+#endif
             pipeline_data.resize(room);
             const vk::Result result = state.device.getPipelineCacheData(active_cache(), &room, pipeline_data.data());
             if (result == vk::Result::eSuccess) {
@@ -526,9 +536,10 @@ void PipelineCache::save_pipeline_cache(bool in_background) {
             pipeline_cache_file.write(reinterpret_cast<const char *>(&val), sizeof(T));
         };
         write_integer(pipeline_cache_magic);
-        write_integer(pipeline_hashes.size());
-        for (const uint64_t hash : pipeline_hashes)
-            write_integer(hash);
+        const size_t hashes_to_save = std::min(pipeline_hashes.size(), max_pipeline_hashes);
+        write_integer(hashes_to_save);
+        if (hashes_to_save)
+            pipeline_cache_file.write(reinterpret_cast<const char *>(pipeline_hashes.data()), hashes_to_save * sizeof(uint64_t));
 
         // then save the cache
         pipeline_cache_file.write(reinterpret_cast<const char *>(pipeline_data.data()), pipeline_data.size());

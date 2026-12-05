@@ -346,6 +346,10 @@ static bool apply_fix_setting(Config::CurrentConfig &cc, const std::string &key,
         return false;
     return true;
 }
+void apply_game_fix(Config::CurrentConfig &config, const GameFix &fix) {
+    for (const auto &[key, value] : fix.settings)
+        apply_fix_setting(config, key, value);
+}
 #endif
 
 #if defined(VITA3K_PLATFORM_IOS)

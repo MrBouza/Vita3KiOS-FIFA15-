@@ -86,6 +86,7 @@ struct GameFix {
     std::string note;
 };
 bool find_game_fix(const fs::path &file, const std::string &title_id, GameFix &fix);
+void apply_game_fix(Config::CurrentConfig &config, const GameFix &fix);
 #endif
 void destroy(EmuEnvState &emuenv);
 

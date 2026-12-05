@@ -2674,29 +2674,28 @@ char *v3k_game_fix_json(const char *title_id) {
 
 bool v3k_apply_game_fix(const char *title_id) {
     auto *emuenv = ios::get_emuenv();
-    if (!emuenv || !title_id)
+    const auto installed = title_id ? app_for(title_id) : std::nullopt;
+    if (!emuenv || !installed)
         return false;
     app::GameFix fix;
-    if (!app::find_game_fix(fs::path(emuenv->cache_path.string()) / "game-fixes.txt", title_id, fix))
+    if (!app::find_game_fix(emuenv->cache_path / "game-fixes.txt", title_id, fix))
         return false;
-    bool ok = true;
-    for (const auto &[key, value] : fix.settings) {
-        const bool on = value == "on" || value == "true" || value == "1" || value == "yes";
-        const char *flag = on ? "true" : "false";
-        if (key == "memory-mapping" || key == "native-buffer" || key == "high-accuracy" || key == "async-shaders" || key == "texture-cache"
-            || key == "shader-cache" || key == "fps-hack" || key == "cpu-opt" || key == "v-sync")
-            ok &= v3k_set_game_setting(title_id, key.c_str(), flag);
-        else if (key == "surface-sync")
-            ok &= v3k_set_game_setting(title_id, "disable-surface-sync", on ? "false" : "true");
-        else if (key == "stretch")
-            ok &= v3k_set_game_setting(title_id, "stretch-display", flag);
-        else if (key == "resolution")
-            ok &= v3k_set_game_setting(title_id, "resolution-multiplier", value.c_str());
-        else if (key == "screen-filter")
-            ok &= v3k_set_game_setting(title_id, "screen-filter", value.c_str());
-    }
-    LOG_INFO("Applied the recommended settings to {}'s own settings", title_id);
-    return ok;
+    auto cc = effective_config(*emuenv, installed->path);
+    app::apply_game_fix(cc, fix);
+    return config::backup_custom_config(emuenv->config_path, installed->path)
+        && config::save_custom_config(cc, emuenv->config_path, installed->path);
+}
+
+bool v3k_has_game_fix_backup(const char *title_id) {
+    const auto *emuenv = ios::get_emuenv();
+    const auto installed = title_id ? app_for(title_id) : std::nullopt;
+    return emuenv && installed && config::has_custom_config_backup(emuenv->config_path, installed->path);
+}
+
+bool v3k_restore_game_fix_backup(const char *title_id) {
+    const auto *emuenv = ios::get_emuenv();
+    const auto installed = title_id ? app_for(title_id) : std::nullopt;
+    return emuenv && installed && config::restore_custom_config_backup(emuenv->config_path, installed->path);
 }
 
 int v3k_game_fix_flag(const char *title_id, const char *key) {

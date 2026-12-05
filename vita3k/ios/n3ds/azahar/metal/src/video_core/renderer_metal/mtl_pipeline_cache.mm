@@ -186,11 +186,13 @@ PipelineCache::PipelineCache(const Instance& instance_, MTLVertexDescriptor* ver
     const u32 cores = std::max(std::thread::hardware_concurrency(), 2u);
     const std::size_t num_workers = std::clamp<u32>(cores - 2, 1, 4);
     workers = std::make_unique<Common::ThreadWorker>(num_workers, "MetalShaderWorker");
+    archive_worker = std::make_unique<Common::ThreadWorker>(1, "MetalArchiveWorker");
 }
 
 PipelineCache::~PipelineCache() {
     // Finish the build in progress, then keep what was built for the next run.
     workers.reset();
+    archive_worker.reset();
     SaveBinaryArchive();
     CloseDiskCache();
 }
@@ -664,12 +666,14 @@ void PipelineCache::BuildPipeline(Pipeline& pipeline) {
             // found in the loaded archive too, it is replaced). Nothing is added to an archive
             // that was loaded or saved: a pipeline added after that could not be packed ("expecting
             // 'fragment' stage in pipeline no. N", always the first one added since).
-            if (state != nil && archivable && !archive_excluded.contains(key_hash)) {
+            if (state != nil && archivable) {
                 std::scoped_lock lock{archive_mutex};
-                archived_descs.push_back(desc);
-                archived_keys.push_back(key);
-                if (!from_archive) {
-                    archive_dirty.store(true, std::memory_order_relaxed);
+                if (!archive_excluded.contains(key_hash)) {
+                    archived_descs.push_back(desc);
+                    archived_keys.push_back(key);
+                    if (!from_archive) {
+                        archive_dirty.store(true, std::memory_order_relaxed);
+                    }
                 }
             }
             pipeline.state = state;
@@ -840,15 +844,14 @@ void PipelineCache::TickFrame() {
         frames_since_dump = 0;
         DumpShaders();
     }
-    // Save new pipeline binaries every minute or so, in the background, so they are not lost if
-    // iOS terminates the app.
-    constexpr u32 SAVE_INTERVAL_FRAMES = 3600;
-    if (++frames_since_save < SAVE_INTERVAL_FRAMES) {
-        return;
-    }
-    frames_since_save = 0;
+}
+
+void PipelineCache::SaveBinaryArchiveWhilePaused() {
     if (archive_dirty.load(std::memory_order_relaxed)) {
-        workers->QueueWork([this] { SaveBinaryArchive(); });
+        archive_worker->QueueWork([this] {
+            pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+            SaveBinaryArchive();
+        });
     }
 }
 
