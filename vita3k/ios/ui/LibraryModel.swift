@@ -383,6 +383,7 @@ final class LibraryModel: ObservableObject {
         VitaSession.titleId = app.titleId
         VitaSession.iconPath = app.iconPath
         VitaSession.startedAt = Date()
+        v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? 1))
         v3k_request_launch(app.titleId)
         InstantReplay.shared.gameStarted()
     }

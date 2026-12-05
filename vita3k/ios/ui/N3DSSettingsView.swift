@@ -121,6 +121,24 @@ struct N3DSSettingsView: View {
                     Text("xBRZ").tag("4")
                     Text("MMPX").tag("5")
                 }
+                Picker(selection: text("render_3d")) {
+                    Text(L("Off")).tag("0")
+                    Text(L("Side by side (AR glasses, 3D TV)")).tag("2")
+                    Text(L("Side by side, half width")).tag("1")
+                    Text(L("Red-cyan glasses")).tag("3")
+                    Text(L("Cardboard VR")).tag("6")
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Stereoscopic 3D"))
+                        Text(L("Draws both eyes like the 3DS's 3D screen, for AR glasses (Xreal, Viture) or a 3D TV in side-by-side mode over a cable. Costs about twice the GPU work."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if current("render_3d") != "0" {
+                    LabeledContent(L("3D depth")) {
+                        Slider(value: number("factor_3d"), in: 0...100, step: 5).frame(maxWidth: 180)
+                    }
+                }
                 Toggle("Smooth screen scaling", isOn: flag("filter_mode"))
                 Toggle("Async shader compilation", isOn: flag("async_shader_compilation"))
                 Toggle("Async presentation", isOn: flag("async_presentation"))

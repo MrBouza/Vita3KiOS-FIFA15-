@@ -67,17 +67,17 @@ static SceTouchData recover_touch_events(const EmuEnvState &emuenv) {
     return touch_data;
 }
 
-static SceTouchData recover_touchpad_events(const EmuEnvState &emuenv) {
+static SceTouchData recover_touchpad_events(const EmuEnvState &emuenv, int port) {
     const auto &touch = emuenv.touch;
     SceTouchData touch_data;
     memset(&touch_data, 0, sizeof(touch_data));
 
     for (uint8_t i = 0; i < touch.touchpad_finger_count; i++) {
         touch_data.report[i].id = static_cast<uint8_t>(touch.touchpad_buffer[i].which);
-        touch_data.report[i].force = touch.force_touch_enabled[touch.touchscreen_port] ? 128 : 0;
+        touch_data.report[i].force = touch.force_touch_enabled[port] ? 128 : 0;
 
         touch_data.report[i].x = static_cast<uint16_t>(touch.touchpad_buffer[i].x * 1920);
-        if (touch.touchscreen_port == SCE_TOUCH_PORT_FRONT) {
+        if (port == SCE_TOUCH_PORT_FRONT) {
             touch_data.report[i].y = static_cast<uint16_t>(touch.touchpad_buffer[i].y * 1088);
         } else {
             touch_data.report[i].y = static_cast<uint16_t>(108 + touch.touchpad_buffer[i].y * 781);
@@ -101,16 +101,23 @@ void touch_vsync_update(EmuEnvState &emuenv) {
     constexpr bool on_android = false;
 #endif
     if (touch.finger_count > 0 || touch.touchpad_finger_count > 0 || on_android) {
-        SceTouchData touch_data = touch.is_touchpad ? recover_touchpad_events(emuenv) : recover_touch_events(emuenv);
-        touch_data.timeStamp = timestamp;
-
         SceTouchData *buffers = touch.touch_buffers[(touch.touch_buffer_idx + 1) % MAX_TOUCH_BUFFER_SAVED];
         for (int port = 0; port < 2; port++) {
             buffers[port].status = 0;
             buffers[port].reportNum = 0;
             buffers[port].timeStamp = timestamp;
         }
-        buffers[touch.touchscreen_port] = touch_data;
+        // The controller's touchpad can go to its own port, so the screen and the pad work together
+        // (front on the screen, rear on the pad)
+        const int pad_port = (touch.touchpad_port == SCE_TOUCH_PORT_FRONT || touch.touchpad_port == SCE_TOUCH_PORT_BACK) ? touch.touchpad_port : touch.touchscreen_port;
+        if (touch.is_touchpad) {
+            buffers[pad_port] = recover_touchpad_events(emuenv, pad_port);
+            buffers[pad_port].timeStamp = timestamp;
+        }
+        if (!touch.is_touchpad || pad_port != touch.touchscreen_port) {
+            buffers[touch.touchscreen_port] = recover_touch_events(emuenv);
+            buffers[touch.touchscreen_port].timeStamp = timestamp;
+        }
 
     } else {
         const auto &ts = emuenv.touch;
@@ -309,7 +316,7 @@ std::vector<SceFVector2> get_touchpad_fingers_pos(const TouchState &state, SceTo
         touchpad_fingers_pos.push_back({ state.touchpad_buffer[i].x, state.touchpad_buffer[i].y });
     }
 
-    port = state.touchscreen_port;
+    port = (state.touchpad_port == SCE_TOUCH_PORT_FRONT || state.touchpad_port == SCE_TOUCH_PORT_BACK) ? static_cast<SceTouchPortType>(state.touchpad_port) : state.touchscreen_port;
 
     return touchpad_fingers_pos;
 }

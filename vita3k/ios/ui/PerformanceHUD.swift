@@ -60,6 +60,7 @@ final class PerformanceHUDView: UIView {
     private var timer: Timer?
     private var helperUse: UInt64 = 0
     private var helperUseCheckedAt = Date.distantPast
+    private var batteryStart: (level: Float, time: TimeInterval)?
     // frame generation: in-between frames counted at the last update
     private var presentedCount = v3k_presented_frame_count()
     private var generatedCount = v3k_frame_generation_count()
@@ -202,7 +203,17 @@ final class PerformanceHUDView: UIView {
             let device = UIDevice.current
             if device.batteryLevel >= 0 {
                 let charging = device.batteryState == .charging || device.batteryState == .full
-                line("Battery \(Int(device.batteryLevel * 100))%\(charging ? " ⚡︎" : "")")
+                let level = device.batteryLevel
+                let now = ProcessInfo.processInfo.systemUptime
+                // Drain per hour and time left, measured from the moment it was last unplugged (after 3 minutes)
+                if charging || batteryStart == nil || level > (batteryStart?.level ?? 0) { batteryStart = charging ? nil : (level, now) }
+                var drain = ""
+                if let start = batteryStart, now - start.time > 180, start.level - level > 0.005 {
+                    let perHour = Double(start.level - level) / ((now - start.time) / 3600)
+                    let left = Double(level) / perHour
+                    drain = " · −\(Int((perHour * 100).rounded()))%/h · \(Int(left))h\(String(format: "%02d", Int(left * 60) % 60))"
+                }
+                line("Battery \(Int(level * 100))%\(charging ? " ⚡︎" : "")\(drain)", color: drain.isEmpty || level > 0.2 ? .white : .systemOrange)
             }
         }
         if HUDSettings.isOn("resolution") {

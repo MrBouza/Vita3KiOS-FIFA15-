@@ -953,3 +953,14 @@
 "Save clip" = "Enregistrer un clip";
 "Instant replay" = "Relecture instantanée";
 "Keeps the last 30 seconds of play so Save clip in the game menu can turn them into a video. Uses a little more battery." = "Garde les 30 dernières secondes de jeu pour qu’Enregistrer un clip, dans le menu du jeu, en fasse une vidéo. Consomme un peu plus de batterie.";
+"Same as the screen" = "Comme l’écran";
+"Front touchscreen" = "Écran tactile avant";
+"Controller touchpad" = "Pavé tactile de la manette";
+"Where a DualSense or DualShock 4 touchpad touches the Vita. Rear lets you use the front on the screen and the rear on the pad at the same time." = "Où le pavé tactile d’une DualSense ou DualShock 4 touche la Vita. Arrière permet d’utiliser l’avant sur l’écran et l’arrière sur le pavé en même temps.";
+"Side by side (AR glasses, 3D TV)" = "Côte à côte (lunettes AR, TV 3D)";
+"Side by side, half width" = "Côte à côte, demi-largeur";
+"Red-cyan glasses" = "Lunettes rouge-cyan";
+"Cardboard VR" = "Cardboard VR";
+"Stereoscopic 3D" = "3D stéréoscopique";
+"Draws both eyes like the 3DS's 3D screen, for AR glasses (Xreal, Viture) or a 3D TV in side-by-side mode over a cable. Costs about twice the GPU work." = "Dessine les deux yeux comme l’écran 3D de la 3DS, pour des lunettes AR (Xreal, Viture) ou une TV 3D en mode côte à côte par câble. Demande environ deux fois plus de GPU.";
+"3D depth" = "Profondeur 3D";

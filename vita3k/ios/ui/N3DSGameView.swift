@@ -37,6 +37,9 @@ enum N3DSSettings {
         "use_skip_duplicate_frames": "1",
         // 2 Vulkan (MoltenVK), 3 native Metal (experimental, from Neroli)
         "graphics_api": "2",
+        // Stereoscopic 3D for AR glasses, 3D TVs and red-cyan glasses: off (one eye only), else Azahar's
+        // StereoRenderOption (1 side by side, 2 side by side full width, 3 anaglyph, 6 Cardboard VR)
+        "render_3d": "0", "factor_3d": "50",
     ]
 
     static func value(_ key: String) -> String {
@@ -46,6 +49,7 @@ enum N3DSSettings {
     static func set(_ key: String, _ value: String) {
         UserDefaults.standard.set(value, forKey: "n3ds." + key)
         v3k_n3ds_set_setting(key, value)
+        if key == "render_3d" { v3k_n3ds_set_setting("disable_right_eye_render", value == "0" ? "1" : "0") }
     }
 
     /// The game being played (its own settings, Game settings on its page, go over the global ones)
@@ -88,7 +92,9 @@ enum N3DSSettings {
 
     /// Every setting sent to the core (before a boot)
     static func sendAll() {
-        for key in defaults.keys where key != "layout_option" { v3k_n3ds_set_setting(key, value(key)) }
+        for key in defaults.keys where key != "layout_option" && key != "disable_right_eye_render" { v3k_n3ds_set_setting(key, value(key)) }
+        // The right eye is only drawn for stereoscopic 3D
+        v3k_n3ds_set_setting("disable_right_eye_render", value("render_3d") == "0" ? "1" : "0")
         v3k_n3ds_set_setting("layout_option", coreLayout(landscapeLayout))
     }
 

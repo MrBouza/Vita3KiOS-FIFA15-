@@ -191,6 +191,8 @@ void v3k_request_screenshot(void);
 // Touches on the game go to the rear touchpad instead of the front screen
 void v3k_set_rear_touch(bool rear);
 bool v3k_rear_touch(void);
+// Where a controller's touchpad goes: -1 the same touchpad as the screen, 0 front, 1 rear
+void v3k_set_touchpad_port(int port);
 // The running game uses PlayStation TV mode (Settings or the game's own settings): the touch controls
 // add L2, R2, L3 and R3, which only a PS TV controller has
 bool v3k_pstv_mode(void);

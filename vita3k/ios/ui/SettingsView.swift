@@ -635,6 +635,16 @@ struct TouchControlsSection: View {
             } label: {
                 Label("Button mapping", systemImage: "gamecontroller")
             }
+            Picker(selection: Binding(get: { UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? 1 }, set: {
+                UserDefaults.standard.set($0, forKey: "v3k.touchpadPort")
+                v3k_set_touchpad_port(Int32($0))
+            })) {
+                Text(L("Same as the screen")).tag(-1)
+                Text(L("Front touchscreen")).tag(0)
+                Text(L("Rear touchpad")).tag(1)
+            } label: {
+                described("Controller touchpad", "Where a DualSense or DualShock 4 touchpad touches the Vita. Rear lets you use the front on the screen and the rear on the pad at the same time.")
+            }
             Toggle("Vita quick-state shortcuts", isOn: $quickStateShortcuts)
         } header: {
             Text("Controls")

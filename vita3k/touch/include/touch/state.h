@@ -27,6 +27,8 @@ struct TouchState {
     std::atomic<uint32_t> shown_touch{ 0 };
 #endif
     uint8_t touchpad_finger_count = 0;
+    // Where a controller's touchpad (DualSense, DualShock 4) goes: -1 same as the screen, else a SceTouchPortType
+    int touchpad_port = -1;
     bool is_touched[2] = { false, false };
     int curr_touch_id[2] = { 0, 0 };
     int next_touch_id = 1;

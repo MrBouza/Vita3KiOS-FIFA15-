@@ -964,3 +964,14 @@
 "Save clip" = "クリップを保存";
 "Instant replay" = "インスタントリプレイ";
 "Keeps the last 30 seconds of play so Save clip in the game menu can turn them into a video. Uses a little more battery." = "直近 30 秒のプレイを保持し、ゲームメニューの「クリップを保存」で動画にできます。バッテリー消費が少し増えます。";
+"Same as the screen" = "画面と同じ";
+"Front touchscreen" = "前面タッチスクリーン";
+"Controller touchpad" = "コントローラーのタッチパッド";
+"Where a DualSense or DualShock 4 touchpad touches the Vita. Rear lets you use the front on the screen and the rear on the pad at the same time." = "DualSense や DualShock 4 のタッチパッドを Vita のどこに割り当てるか。背面にすると、前面は画面、背面はパッドで同時に操作できます。";
+"Side by side (AR glasses, 3D TV)" = "サイドバイサイド（AR グラス、3D テレビ）";
+"Side by side, half width" = "サイドバイサイド（半幅）";
+"Red-cyan glasses" = "赤青メガネ";
+"Cardboard VR" = "Cardboard VR";
+"Stereoscopic 3D" = "立体視 3D";
+"Draws both eyes like the 3DS's 3D screen, for AR glasses (Xreal, Viture) or a 3D TV in side-by-side mode over a cable. Costs about twice the GPU work." = "3DS の 3D 画面のように左右の目を描画します。AR グラス（Xreal、Viture）やケーブル接続したサイドバイサイド対応 3D テレビ向け。GPU 負荷が約 2 倍になります。";
+"3D depth" = "3D の深さ";

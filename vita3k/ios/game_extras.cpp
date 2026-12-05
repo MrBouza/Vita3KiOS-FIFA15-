@@ -47,6 +47,7 @@ namespace {
 
 std::atomic_bool screenshot_requested{ false };
 std::atomic_bool rear_touch{ false };
+std::atomic_int touchpad_port{ -1 };
 std::atomic_bool rear_touch_applied{ false };
 std::atomic_bool pstv_mode{ false };
 int frames_since_rotation_check = 0;
@@ -95,6 +96,10 @@ extern "C" bool v3k_rear_touch(void) {
     return rear_touch;
 }
 
+extern "C" void v3k_set_touchpad_port(int port) {
+    touchpad_port = port;
+}
+
 extern "C" bool v3k_pstv_mode(void) {
     return pstv_mode;
 }
@@ -119,6 +124,8 @@ void session_started(EmuEnvState &emuenv) {
 void frame(EmuEnvState &emuenv) {
     if (screenshot_requested.exchange(false))
         take_screenshot(emuenv);
+
+    emuenv.touch.touchpad_port = touchpad_port.load(std::memory_order_relaxed);
 
     const bool rear = rear_touch;
     if (rear != rear_touch_applied) {
