@@ -220,6 +220,23 @@ void set_screen_always_on(bool on) {
     });
 }
 
+void retire_sdl_window(void *ui_window) {
+    if (!ui_window)
+        return;
+    UIViewController *root = ((__bridge UIWindow *)ui_window).rootViewController;
+    if (!root)
+        return;
+    void (^retire)(void) = ^{
+        [NSNotificationCenter.defaultCenter removeObserver:root];
+        if (root.presentedViewController)
+            [root dismissViewControllerAnimated:NO completion:nil];
+    };
+    if (NSThread.isMainThread)
+        retire();
+    else
+        dispatch_sync(dispatch_get_main_queue(), retire);
+}
+
 // "Native compressed textures" (Settings, on by default)
 bool native_textures_enabled() {
     NSNumber *value = [NSUserDefaults.standardUserDefaults objectForKey:@"v3k.nativeTextures"];

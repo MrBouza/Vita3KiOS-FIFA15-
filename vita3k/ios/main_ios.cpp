@@ -542,16 +542,21 @@ int main(int argc, char *argv[]) {
         // On-screen touch controls: a virtual gamepad plus an overlay on the game window
         const sdl_frontend::Hooks hooks{
             .on_window = [](SDL_Window *window) {
+                // (the UIWindow of the game window that is up, for retire_sdl_window when it goes)
+                static void *game_ui_window = nullptr;
                 if (window) {
                     if (!v3k_pad_attach())
                         LOG_WARN("Touch controls unavailable: {}", SDL_GetError());
                     void *ui_window = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
+                    game_ui_window = ui_window;
                     v3k_controls_attach(ui_window);
                     ios::set_screen_always_on(true);
                 } else {
                     ios::set_screen_always_on(false);
                     v3k_controls_detach();
                     v3k_pad_detach();
+                    ios::retire_sdl_window(game_ui_window);
+                    game_ui_window = nullptr;
                 } },
             // Controller guide / PS button: the in-game menu
             .on_guide_button = [] { v3k_controls_show_menu(); },

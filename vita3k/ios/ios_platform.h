@@ -52,6 +52,11 @@ std::string resolve_custom_storage(std::string &note);
 
 // Keeps the screen from dimming and locking while a game runs
 void set_screen_always_on(bool on);
+// The game's SDL window is about to be destroyed (the game ends, or restarts itself, as loading a save
+// state does). Its view controller can outlive it (something presented on it holds it), and SDL's
+// controller then read the freed window on the next keyboard change and crashed. It stops listening
+// to notifications and drops what is presented on it.
+void retire_sdl_window(void *ui_window);
 void set_vita_high_refresh(bool enabled);
 // Tracks whether the app is in the background (call observe_app_state once at startup)
 void observe_app_state();
