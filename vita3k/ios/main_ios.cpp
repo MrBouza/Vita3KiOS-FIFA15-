@@ -268,6 +268,7 @@ int main(int argc, char *argv[]) {
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
         v3k_set_portrait_unlocked(false);
         v3k_set_portrait_top(-1);
+        v3k_set_shell_screen(0, 0, 0, 0);
 
         // A fresh session controller per launch (as Tsubomi does): no state carried over from the last game
         app::AppSessionController session_controller(*emuenv);

@@ -274,6 +274,13 @@ final class N3DSPadButton: UIView {
     private let label = UILabel()
     private var touchCount = 0
     private let accent: UIColor?
+    private let shellCap = HardwareKeyFinish()
+    var shellSkin: ControllerSkin = .off {
+        didSet {
+            shellCap.show(shellSkin)
+            update(false)
+        }
+    }
 
     /// accent: the face buttons' 3DS colours (the rest are dark grey)
     init(_ key: N3DSKey, title: String, accent: UIColor? = nil, fontSize: CGFloat = 18) {
@@ -288,6 +295,8 @@ final class N3DSPadButton: UIView {
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
         addSubview(label)
+        layer.insertSublayer(shellCap, at: 0)
+        shellCap.show(.off)
         layer.borderWidth = accent == nil ? 1.2 : 1.6
         layer.borderColor = (accent?.withAlphaComponent(0.85) ?? n3dsEdge).cgColor
         layer.shadowColor = UIColor.black.cgColor
@@ -302,11 +311,13 @@ final class N3DSPadButton: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         label.frame = bounds.insetBy(dx: 4, dy: 0)
+        shellCap.fit(in: bounds)
         layer.cornerRadius = min(bounds.width, bounds.height) / 2
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
     }
 
     private func update(_ pressed: Bool) {
+        shellCap.show(shellSkin, pressed: pressed)
         if let accent {
             backgroundColor = pressed ? accent.withAlphaComponent(0.9) : darkened(accent, by: 0.3).withAlphaComponent(0.62)
             label.textColor = pressed ? .white : accent.withAlphaComponent(1)
@@ -790,6 +801,9 @@ final class N3DSGameViewController: UIViewController {
 
     private let gameView = N3DSMetalView()
     private let overlay = N3DSOverlay()
+    private let shell = HandheldShellView(frame: .zero)
+    private var skin = ControllerSkin.selected(is3DS: true)
+    private var shellWasActive = false
     private let miniScreenButton = UIButton(type: .custom)
     private let loadingLabel = UILabel()
     private let loadingSpinner = UIActivityIndicatorView(style: .large)
@@ -859,6 +873,7 @@ final class N3DSGameViewController: UIViewController {
         gameView.metalLayer.framebufferOnly = true
         gameView.onTouch = { [weak self] phase, point in self?.touch(phase, point) }
         view.addSubview(gameView)
+        view.addSubview(shell)
 
         overlay.isMultipleTouchEnabled = true
         overlay.reach = N3DSSettings.touchReach
@@ -997,7 +1012,36 @@ final class N3DSGameViewController: UIViewController {
         let scale = view.traitCollection.displayScale > 0 ? view.traitCollection.displayScale : (view.window?.screen.scale ?? 2)
         var plan: ScreenPlan?
         var portraitPlan: ScreenPlan?
-        if isPortrait {
+        var shellDeck: CGRect?
+        let useShell = skin != .off && !controlsHidden && editor == nil && bounds.width > 160 && bounds.height > 150
+        if useShell != shellWasActive {
+            shellWasActive = useShell
+            lastLayoutSent = ""
+            lastPortraitSent = ""
+            if !useShell {
+                v3k_n3ds_apply_setting("layout_option", N3DSSettings.coreLayout(N3DSSettings.landscapeLayout))
+                v3k_n3ds_apply_setting("swap_screen", N3DSSettings.value("swap_screen"))
+            }
+        }
+        let safeRect = bounds.inset(by: safe)
+        let visibleSkin = useShell ? skin : .off
+        for button in buttons where button.shellSkin != visibleSkin { button.shellSkin = visibleSkin }
+        if useShell {
+            let layout = HandheldShellLayout(safe: safeRect, portrait: isPortrait)
+            let swapped = isPortrait ? N3DSSettings.value("swap_screen") == "1" : bottomScreenBig
+            let screens = layout.dualScreens(swapped: swapped,
+                                             topScale: isPortrait ? N3DSSettings.portraitTopSize : N3DSSettings.bigScreenSize,
+                                             touchScale: isPortrait ? N3DSSettings.portraitTouchSize : min(N3DSSettings.smallScreenSize, 1.25))
+            shellDeck = screens.deck
+            if isPortrait {
+                gameView.frame = CGRect(x: 0, y: safe.minY, width: bounds.width, height: max(screens.top.maxY, screens.touch.maxY) - safe.minY)
+                portraitPlan = ScreenPlan(top: screens.top.offsetBy(dx: 0, dy: -safe.minY),
+                                          bottom: screens.touch.offsetBy(dx: 0, dy: -safe.minY))
+            } else {
+                gameView.frame = bounds
+                plan = ScreenPlan(top: screens.top, bottom: screens.touch, strip: screens.deck)
+            }
+        } else if isPortrait {
             // the two screens stacked at the top (400x240 over 320x240), the controls below
             if let custom = portraitScreenPlan(bounds: bounds) {
                 // sized by the player: the screens take only the height they need, the controls get the rest
@@ -1016,9 +1060,23 @@ final class N3DSGameViewController: UIViewController {
             default: break
             }
         }
+        shell.frame = bounds
         overlay.frame = bounds
-        layoutControls(plan: plan)
-        if inputHUD.active { inputHUD.place(in: view) }
+        layoutControls(plan: plan, shellDeck: shellDeck)
+        if let deck = shellDeck, let screens = isPortrait ? portraitPlan : plan {
+            let origin = isPortrait ? gameView.frame.minY : 0
+            let hinge: CGRect? = isPortrait ? CGRect(x: safeRect.midX - 28, y: min(screens.top.maxY, screens.bottom.maxY) + origin + 5, width: 56, height: 4) : nil
+            let faceWell = [N3DSKey.a, .b, .x, .y].compactMap { button($0)?.frame }.reduce(CGRect.null) { $0.union($1) }
+            shell.show(skin, screens: [screens.top, screens.bottom].map { $0.offsetBy(dx: 0, dy: origin) },
+                       wells: [dpad.frame.insetBy(dx: -2, dy: -2), circleFrameNow.insetBy(dx: -3, dy: -3), faceWell.insetBy(dx: -3, dy: -3)], hinge: hinge)
+            if inputHUD.active {
+                let width = min(270, deck.width * 0.46)
+                inputHUD.frame = CGRect(x: deck.midX - width / 2, y: deck.minY + 1, width: width, height: 24)
+            }
+        } else {
+            shell.show(.off, screens: [])
+            if inputHUD.active { inputHUD.place(in: view) }
+        }
         fpsLabel.frame = CGRect(x: max(safe.left, 8) + 4, y: max(safe.top, 4), width: 160, height: 16)
         loadingLabel.frame = CGRect(x: 20, y: gameView.frame.midY + 30, width: bounds.width - 40, height: 44)
         loadingSpinner.center = CGPoint(x: gameView.frame.midX, y: gameView.frame.midY - 10)
@@ -1026,8 +1084,8 @@ final class N3DSGameViewController: UIViewController {
         gameView.metalLayer.contentsScale = scale
         let size = CGSize(width: gameView.bounds.width * scale, height: gameView.bounds.height * scale)
         gameView.metalLayer.drawableSize = size
-        if let plan { sendScreenPlan(plan, scale: scale) }
-        if isPortrait { sendPortraitPlan(portraitPlan, scale: scale) }
+        if let plan { sendScreenPlan(plan, scale: scale, temporary: useShell) }
+        if isPortrait { sendPortraitPlan(portraitPlan, scale: scale, temporary: useShell) }
         if Self.layoutPreview { showPreviewScreens(landscape: plan, portrait: portraitPlan) }
         overlay.touchScreen = touchScreenRect(landscape: plan, portrait: portraitPlan)
         if booted && (size != lastSize || isPortrait != lastPortrait) {
@@ -1068,7 +1126,7 @@ final class N3DSGameViewController: UIViewController {
     private var portraitCustomActive = false
 
     /// Upright: Azahar's custom upright layout (1) with the rectangles above, or the chosen upright layout
-    private func sendPortraitPlan(_ plan: ScreenPlan?, scale: CGFloat) {
+    private func sendPortraitPlan(_ plan: ScreenPlan?, scale: CGFloat, temporary: Bool) {
         guard let plan else {
             if portraitCustomActive {
                 portraitCustomActive = false
@@ -1088,13 +1146,13 @@ final class N3DSGameViewController: UIViewController {
         let signature = values.map { px($0.1) }.joined(separator: ",")
         guard signature != lastPortraitSent else { return }
         lastPortraitSent = signature
-        for (key, value) in values { v3k_n3ds_set_setting(key, px(value)) }
-        v3k_n3ds_set_setting("portrait_layout_option", "1")
+        for (key, value) in values { applyLayoutSetting(key, px(value), temporary: temporary) }
+        applyLayoutSetting("portrait_layout_option", "1", temporary: temporary)
         portraitCustomActive = true
     }
 
     /// Hinoki's layout is Azahar's custom layout (6) with the rectangles worked out here, in pixels
-    private func sendScreenPlan(_ plan: ScreenPlan, scale: CGFloat) {
+    private func sendScreenPlan(_ plan: ScreenPlan, scale: CGFloat, temporary: Bool) {
         func px(_ value: CGFloat) -> String { String(max(Int((value * scale).rounded()), 0)) }
         let values = [("custom_top_x", plan.top.minX), ("custom_top_y", plan.top.minY), ("custom_top_width", plan.top.width),
                       ("custom_top_height", plan.top.height), ("custom_bottom_x", plan.bottom.minX), ("custom_bottom_y", plan.bottom.minY),
@@ -1102,9 +1160,14 @@ final class N3DSGameViewController: UIViewController {
         let signature = values.map { px($0.1) }.joined(separator: ",")
         guard signature != lastLayoutSent else { return }
         lastLayoutSent = signature
-        v3k_n3ds_set_setting("swap_screen", "0")
-        for (key, value) in values { v3k_n3ds_set_setting(key, px(value)) }
-        v3k_n3ds_set_setting("layout_option", "6")
+        applyLayoutSetting("swap_screen", "0", temporary: temporary)
+        for (key, value) in values { applyLayoutSetting(key, px(value), temporary: temporary) }
+        applyLayoutSetting("layout_option", "6", temporary: temporary)
+    }
+
+    private func applyLayoutSetting(_ key: String, _ value: String, temporary: Bool) {
+        if temporary { v3k_n3ds_apply_setting(key, value) }
+        else { v3k_n3ds_set_setting(key, value) }
     }
 
     private var controlUnit: CGFloat {
@@ -1170,14 +1233,16 @@ final class N3DSGameViewController: UIViewController {
     /// A B X Y where the right thumb rests (lower right), the D-pad and C-stick just above them, L/ZL and
     /// R/ZR in the top corners, SELECT HOME START (with the menu, fast forward and swap) in one small row.
     /// Then the player's own moves and sizes (Edit controls) on top.
-    private func layoutControls(plan: ScreenPlan?) {
+    private func layoutControls(plan: ScreenPlan?, shellDeck: CGRect?) {
         let bounds = view.bounds, safe = view.safeAreaInsets
         let u = controlUnit
         let newMode = N3DSSettings.new3DS
         var circleFrame = CGRect.zero
         miniScreenButton.isHidden = true
 
-        if comfortStyle {
+        if let shellDeck {
+            circleFrame = layoutShellDeck(shellDeck, newMode: newMode)
+        } else if comfortStyle {
             circleFrame = layoutComfort(plan: plan, u: u, newMode: newMode)
         } else if vitaStyle {
             circleFrame = layoutVita(plan: plan, u: u, newMode: newMode)
@@ -1255,13 +1320,13 @@ final class N3DSGameViewController: UIViewController {
             placeSystemRow(center: CGPoint(x: bounds.midX, y: max(rowY, 15)), pillW: 60 * u, height: 26 * u, withIcons: true)
         }
 
-        circleFrame = applyPlacements(circleFrame: circleFrame)
+        if shellDeck == nil { circleFrame = applyPlacements(circleFrame: circleFrame) }
         circleFrameNow = circleFrame
         facePad.fit()
 
         // Floating Circle Pad: the pad comes to the thumb anywhere around where it's drawn (never over
         // the touch screen)
-        if N3DSSettings.floatingStick && editor == nil {
+        if shellDeck == nil && N3DSSettings.floatingStick && editor == nil {
             var zone = circleFrame.insetBy(dx: -circleFrame.width * 0.6, dy: -circleFrame.width * 0.6).intersection(bounds)
             if isPortrait {
                 zone = zone.intersection(CGRect(x: 0, y: gameView.frame.maxY, width: bounds.width, height: bounds.height - gameView.frame.maxY))
@@ -1289,6 +1354,34 @@ final class N3DSGameViewController: UIViewController {
             circle.configure(floating: false, pad: circleFrame)
         }
         editor?.refresh()
+    }
+
+    private func layoutShellDeck(_ deck: CGRect, newMode: Bool) -> CGRect {
+        let shoulderH = min(32, deck.height * 0.23)
+        let shoulderW = min(83, deck.width * 0.19)
+        placeShoulders(left: deck.minX + 3, right: deck.maxX - 3, top: deck.minY + 1, width: shoulderW, height: shoulderH)
+        let bottom = deck.maxY - 3
+        let bodyHeight = max(1, bottom - deck.minY - shoulderH - 6)
+        let size = min(100, deck.width * 0.22, bodyHeight * (isPortrait ? 0.48 : 0.85))
+        let left = deck.minX + deck.width * (isPortrait ? 0.21 : 0.12)
+        let right = deck.maxX - deck.width * (isPortrait ? 0.21 : 0.12)
+        let y = deck.minY + shoulderH + 7
+        if isPortrait {
+            dpad.frame = CGRect(x: left - size / 2, y: y, width: size, height: size)
+            let face = size / 3.2
+            layoutFace(center: CGPoint(x: right, y: y + size / 2), size: face)
+            let stick = min(size * 0.85, bodyHeight * 0.38)
+            cstick.frame = newMode ? CGRect(x: right - stick * 0.29, y: bottom - stick * 0.65, width: stick * 0.65, height: stick * 0.65) : .zero
+            placeSystemRow(center: CGPoint(x: deck.midX + 20, y: bottom - 12), pillW: min(56, deck.width * 0.12), height: 23, withIcons: false)
+            return CGRect(x: left - stick / 2, y: bottom - stick, width: stick, height: stick)
+        }
+        let middleY = min(y + size / 2, bottom - size / 2)
+        dpad.frame = CGRect(x: deck.minX + deck.width * 0.28 - size / 2, y: middleY - size / 2, width: size, height: size)
+        layoutFace(center: CGPoint(x: right, y: middleY), size: size / 3.2)
+        let cSize = size * 0.65
+        cstick.frame = newMode ? CGRect(x: deck.maxX - deck.width * 0.28 - cSize / 2, y: middleY - cSize / 2, width: cSize, height: cSize) : .zero
+        placeSystemRow(center: CGPoint(x: deck.midX + 24, y: bottom - 11), pillW: min(55, deck.width * 0.084), height: 22, withIcons: false)
+        return CGRect(x: left - size / 2, y: middleY - size / 2, width: size, height: size)
     }
 
     private func placeShoulders(left: CGFloat, right: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat, columnWidth: CGFloat? = nil) {
@@ -1914,7 +2007,10 @@ final class N3DSGameViewController: UIViewController {
             }
         }
         if hidden { releaseTouchControls() }
-        controlsHidden = hidden
+        if controlsHidden != hidden {
+            controlsHidden = hidden
+            view.setNeedsLayout()
+        }
     }
 
     private var controlsHidden = false
@@ -2087,7 +2183,7 @@ final class N3DSGameViewController: UIViewController {
     }
 
     @objc private func swapScreens() {
-        if hinokiLayout {
+        if hinokiLayout || (shellWasActive && !isPortrait) {
             bottomScreenBig.toggle()
             UIView.animate(withDuration: 0.2) {
                 self.view.setNeedsLayout()
@@ -2105,7 +2201,7 @@ final class N3DSGameViewController: UIViewController {
         let current = N3DSSettings.landscapeLayout
         let next = order[((order.firstIndex(of: current) ?? 0) + 1) % order.count]
         N3DSSettings.landscapeLayout = next
-        if next != "hinoki" {
+        if next != "hinoki" && !shellWasActive {
             v3k_n3ds_set_setting("swap_screen", N3DSSettings.value("swap_screen"))
         }
         lastLayoutSent = ""; lastPortraitSent = ""
@@ -2477,7 +2573,7 @@ final class N3DSGameViewController: UIViewController {
                     guard let self else { return }
                     inputHUD.active.toggle()
                     UserDefaults.standard.set(inputHUD.active, forKey: "n3ds.showInputs")
-                    inputHUD.place(in: view)
+                    view.setNeedsLayout()
                 },
                 .init(symbol: "timer", title: L("Benchmark scene")) { [weak self] in
                     guard let self else { return }
@@ -2507,6 +2603,17 @@ final class N3DSGameViewController: UIViewController {
             .init(symbol: "rectangle.split.2x1", title: L("Screen layout")) { [weak self] in
                 self?.pauseForSheet()
                 self?.showLayoutPicker()
+            },
+            .init(symbol: "gamecontroller.fill", title: L("Controller skins"), active: skin != .off) { [weak self] in
+                guard let self else { return }
+                pauseForSheet()
+                present(ControllerSkinPicker.controller(is3DS: true) { [weak self] in
+                    guard let self else { return }
+                    skin = ControllerSkin.selected(is3DS: true)
+                    view.setNeedsLayout()
+                    view.layoutIfNeeded()
+                    closeMenu()
+                }, animated: true)
             },
             .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout")) { [weak self] in
                 self?.beginEditingControls()

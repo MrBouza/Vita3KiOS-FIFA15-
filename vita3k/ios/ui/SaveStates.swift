@@ -80,20 +80,33 @@ enum SaveStates {
         }
     }
 
+    /// Older state headers store whole seconds, so quick successive saves can have matching times.
+    private static func checkpointOrder(titleId: String) -> [(index: Int, info: Info?, edited: Date)] {
+        resumeSlots.map { index in
+            let file = path(titleId, slot: index)
+            let edited = (try? URL(fileURLWithPath: file).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return (index, info(atPath: file), edited)
+        }.sorted {
+            let first = $0.info?.savedAt ?? 0
+            let second = $1.info?.savedAt ?? 0
+            if first != second { return first > second }
+            if $0.edited != $1.edited { return $0.edited > $1.edited }
+            return $0.index < $1.index
+        }
+    }
+
     static func checkpoints(for app: GameApp) -> [Slot] {
         guard !app.is3DS else { return [] }
-        return resumeSlots.map { slot(app.titleId, $0) }
-            .filter { $0.info?.titleId == app.titleId && $0.info?.appVersion == app.version }
-            .sorted { ($0.info?.savedAt ?? 0) > ($1.info?.savedAt ?? 0) }
+        return checkpointOrder(titleId: app.titleId).compactMap { checkpoint in
+            guard let info = checkpoint.info, info.titleId == app.titleId, info.appVersion == app.version else { return nil }
+            let file = path(app.titleId, slot: checkpoint.index)
+            return Slot(index: checkpoint.index, path: file, info: info, thumbnail: UIImage(contentsOfFile: file + ".png"))
+        }
     }
 
     @MainActor
     static func saveCheckpoint(_ titleId: String, done: @escaping (String?) -> Void) {
-        let index = resumeSlots.min {
-            (info(atPath: path(titleId, slot: $0))?.savedAt ?? 0) <
-                (info(atPath: path(titleId, slot: $1))?.savedAt ?? 0)
-        } ?? 8
-        save(titleId, slot: index, done: done)
+        save(titleId, slot: checkpointOrder(titleId: titleId).last?.index ?? 8, done: done)
     }
 
     /// Which Hinoki made a state (shown when it can't be loaded)

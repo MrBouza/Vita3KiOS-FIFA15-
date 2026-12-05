@@ -284,7 +284,12 @@ void SinglePassScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_im
         const float window_aspect = static_cast<float>(screen.extent.width) / screen.extent.height;
         constexpr float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
         const bool fullscreen_hd_res_pixel_perfect_en = screen.state.fullscreen_hd_res_pixel_perfect && screen.state.fullscreen && !(screen.extent.width % DEFAULT_RES_WIDTH) && !(screen.extent.height % (DEFAULT_RES_HEIGHT - 4));
-        if ((screen.state.stretch_the_display_area || screen.state.widescreen_hack) && !fullscreen_hd_res_pixel_perfect_en && can_stretch(static_cast<float>(screen.extent.width), static_cast<float>(screen.extent.height))) {
+        if (const auto aperture = shell_screen(screen.extent.width, screen.extent.height)) {
+            vk_viewport.x = aperture.x;
+            vk_viewport.y = aperture.y;
+            vk_viewport.width = aperture.width;
+            vk_viewport.height = aperture.height;
+        } else if ((screen.state.stretch_the_display_area || screen.state.widescreen_hack) && !fullscreen_hd_res_pixel_perfect_en && can_stretch(static_cast<float>(screen.extent.width), static_cast<float>(screen.extent.height))) {
             // Match the aspect ratio to the screen size.
             vk_viewport.width = static_cast<float>(screen.extent.width);
             vk_viewport.height = static_cast<float>(screen.extent.height);
@@ -915,7 +920,12 @@ void SMAAScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk:
         const float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
         const bool pixel_perfect = screen.state.fullscreen_hd_res_pixel_perfect & screen.state.fullscreen
             & !(screen.extent.width % DEFAULT_RES_WIDTH) & !(screen.extent.height % (DEFAULT_RES_HEIGHT - 4));
-        if (screen.state.stretch_the_display_area && !pixel_perfect) {
+        if (const auto aperture = shell_screen(screen.extent.width, screen.extent.height)) {
+            vp.x = aperture.x;
+            vp.y = aperture.y;
+            vp.width = aperture.width;
+            vp.height = aperture.height;
+        } else if ((screen.state.stretch_the_display_area || screen.state.widescreen_hack) && !pixel_perfect && can_stretch(screen.extent.width, screen.extent.height)) {
             vp.width = static_cast<float>(screen.extent.width);
             vp.height = static_cast<float>(screen.extent.height);
             vp.x = 0.0f;
@@ -929,7 +939,7 @@ void SMAAScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk:
             vp.width = static_cast<float>(screen.extent.width);
             vp.height = screen.extent.width / vita_aspect;
             vp.x = 0.0f;
-            vp.y = (screen.extent.height - vp.height) / 2.0f;
+            vp.y = tall_window_y(screen.extent.height, vp.height);
         }
         vp.minDepth = 0.0f;
         vp.maxDepth = 1.0f;
@@ -1254,8 +1264,11 @@ void FSRScreenFilter::render(bool is_pre_renderpass, vk::ImageView src_img, vk::
     // 1:1 blit: places the picture and converts rgba8 to the swapchain's format (BGRA8 on Metal)
     const std::array<vk::Offset3D, 2> src_area{ vk::Offset3D{ 0, 0, 0 },
         vk::Offset3D{ static_cast<int32_t>(output_size.width), static_cast<int32_t>(output_size.height), 1 } };
-    const std::array<vk::Offset3D, 2> dst_area{ vk::Offset3D{ static_cast<int32_t>(output_offset.width), static_cast<int32_t>(output_offset.height), 0 },
-        vk::Offset3D{ static_cast<int32_t>(output_offset.width + output_size.width), static_cast<int32_t>(output_offset.height + output_size.height), 1 } };
+    auto destination = shell_screen(screen.extent.width, screen.extent.height);
+    if (!destination)
+        destination = { static_cast<int>(output_offset.width), static_cast<int>(output_offset.height), static_cast<int>(output_size.width), static_cast<int>(output_size.height) };
+    const std::array<vk::Offset3D, 2> dst_area{ vk::Offset3D{ destination.x, destination.y, 0 },
+        vk::Offset3D{ destination.x + destination.width, destination.y + destination.height, 1 } };
     const vk::ImageBlit blit{
         .srcSubresource = vkutil::color_subresource_layer,
         .srcOffsets = src_area,

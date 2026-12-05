@@ -528,6 +528,7 @@ struct ClearCacheSection: View {
 // MARK: - Touch controls
 
 struct TouchControlsSection: View {
+    @AppStorage("v3k.shellSkin") private var shellSkin = ControllerSkin.off.rawValue
     @AppStorage("v3k.touchOpacity") private var touchOpacity = 0.6
     @AppStorage("v3k.touchScale") private var touchScale = 1.0
     @AppStorage("v3k.touchHideWithController") private var hideWithController = true
@@ -544,6 +545,11 @@ struct TouchControlsSection: View {
 
     var body: some View {
         Section {
+            NavigationLink {
+                ControllerSkinPicker(is3DS: false, selection: $shellSkin)
+            } label: {
+                LabeledContent("Controller skin", value: (ControllerSkin(rawValue: shellSkin) ?? .off).title)
+            }
             Picker("Theme", selection: $controllerTheme) {
                 ForEach(ControllerTheme.allCases) { theme in
                     Text(theme.name).tag(theme.rawValue)

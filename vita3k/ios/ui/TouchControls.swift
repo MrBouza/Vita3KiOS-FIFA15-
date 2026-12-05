@@ -102,6 +102,10 @@ final class PadButtonView: UIView {
     var axis: Int32?
     private let label = UILabel()
     private let feedback = UIImpactFeedbackGenerator(style: .light)
+    private let shellCap = HardwareKeyFinish()
+    var shellSkin: ControllerSkin = .off {
+        didSet { shellCap.show(shellSkin) }
+    }
 
     private var baseFill = UIColor.black.withAlphaComponent(0.62)
     private var pressedFill = UIColor.white.withAlphaComponent(0.45)
@@ -119,6 +123,8 @@ final class PadButtonView: UIView {
         label.layer.shadowRadius = 2
         label.layer.shadowOffset = .zero
         addSubview(label)
+        layer.insertSublayer(shellCap, at: 0)
+        shellCap.show(.off)
         style(color: tint, theme: ControllerTheme.current, faceButton: false)
         layer.borderWidth = 1.5
     }
@@ -150,6 +156,7 @@ final class PadButtonView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         label.frame = bounds
+        shellCap.fit(in: bounds)
         layer.cornerRadius = min(bounds.width, bounds.height) / 2
     }
 
@@ -157,6 +164,7 @@ final class PadButtonView: UIView {
     var onTap: (() -> Void)?
 
     private func setPressed(_ pressed: Bool) {
+        shellCap.show(shellSkin, pressed: pressed)
         if onTap != nil {
             backgroundColor = pressed ? pressedFill : baseFill
             if pressed && haptics { feedback.impactOccurred() }
@@ -529,6 +537,11 @@ final class ControlsOverlayView: UIView {
         set { if isPortrait { portraitPlacements = newValue } else { landscapePlacements = newValue } }
     }
     private var portraitControlsArea = CGRect.zero
+    private let shell = HandheldShellView(frame: .zero)
+    private let skin = ControllerSkin.selected(is3DS: false)
+    private var showShell: Bool {
+        skin != .off && !forwardsTouches && editor == nil && !controlsHidden && !(hideWithController && controllerConnected)
+    }
     private var editor: LayoutEditorView?
     private var hiddenBeforeEditing = false
 
@@ -577,6 +590,7 @@ final class ControlsOverlayView: UIView {
         // Under every button: a floating stick's landing area may reach behind them
         insertSubview(rightStick, at: 0)
         insertSubview(leftStick, at: 0)
+        insertSubview(shell, at: 0)
 
         // The Vita's layout: no buttons across the top. HOME (bottom left) opens the quick menu, which has
         // what the top row had (pause, show/hide, rear touchpad, quit) and the rest of the game menu
@@ -625,7 +639,7 @@ final class ControlsOverlayView: UIView {
             stick.setTint(theme.tint)
         }
 
-        controls.forEach { $0.alpha = opacity }
+        controls.forEach { $0.alpha = skin == .off ? opacity : max(opacity, 0.92) }
         applyVisibility()
 
         let center = NotificationCenter.default
@@ -786,6 +800,7 @@ final class ControlsOverlayView: UIView {
             guard forwardsTouches != oldValue else { return }
             backgroundColor = forwardsTouches ? .black : .clear
             if forwardsTouches { showToast(L("Playing on the TV: this phone is the controller")) }
+            setNeedsLayout()
         }
     }
 
@@ -811,6 +826,7 @@ final class ControlsOverlayView: UIView {
         home.isHidden = false
         home.alpha = hidden ? min(opacity, 0.35) : opacity
         if hidden { releaseAll() }
+        setNeedsLayout()
     }
 
     /// Every on-screen and macro press let go
@@ -870,6 +886,14 @@ final class ControlsOverlayView: UIView {
                 self?.controlsHidden.toggle()
             },
             .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout")) { [weak self] in self?.beginEditing() },
+            .init(symbol: "gamecontroller.fill", title: L("Controller skins"), active: skin != .off) { [weak self] in
+                guard let root = self?.window?.rootViewController as? ControlsViewController else { return }
+                v3k_set_game_paused(2, true)
+                root.present(ControllerSkinPicker.controller(is3DS: false) { [weak root] in
+                    root?.reloadControls()
+                    v3k_set_game_paused(2, false)
+                }, animated: true)
+            },
             .init(symbol: "hand.draw.fill", title: L("Touch settings")) { [weak self] in self?.showTouchSettings() },
             .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: hud.active) { [weak self] in
                 self?.togglePerformanceOverlay()
@@ -1207,6 +1231,17 @@ final class ControlsOverlayView: UIView {
         super.layoutSubviews()
         if inputHUD.active { inputHUD.place(in: self) }
         pausedBanner.frame = bounds
+        shell.frame = bounds
+        let visibleSkin = showShell ? skin : .off
+        for button in controls.compactMap({ $0 as? PadButtonView }) where button.shellSkin != visibleSkin {
+            button.shellSkin = visibleSkin
+        }
+        if showShell && bounds.width > 150 && bounds.height > 140 {
+            layoutShell()
+            return
+        }
+        shell.show(.off, screens: [])
+        v3k_set_shell_screen(0, 0, 0, 0)
         if isPortrait {
             layoutPortrait()
             return
@@ -1311,6 +1346,75 @@ final class ControlsOverlayView: UIView {
         applyStickStyle(zones: stickZones(top: area.minY + unit))
 
         if let editor { bringSubviewToFront(editor); editor.refresh() }
+    }
+
+    private func layoutShell() {
+        let safe = bounds.inset(by: safeAreaInsets)
+        let picture = HandheldShellLayout(safe: safe, portrait: isPortrait).vitaScreen
+        v3k_set_shell_screen(Float(picture.minX / bounds.width), Float(picture.minY / bounds.height),
+                             Float(picture.width / bounds.width), Float(picture.height / bounds.height))
+        let leftDeck: CGRect, rightDeck: CGRect
+        if isPortrait {
+            let start = picture.maxY + 15
+            let height = max(1, safe.maxY - start - 8)
+            let half = safe.width / 2
+            leftDeck = CGRect(x: safe.minX + 10, y: start, width: half - 20, height: height)
+            rightDeck = CGRect(x: safe.midX + 10, y: start, width: half - 20, height: height)
+        } else {
+            leftDeck = CGRect(x: safe.minX + 4, y: safe.minY + 8, width: picture.minX - safe.minX - 12, height: safe.height - 16)
+            rightDeck = CGRect(x: picture.maxX + 8, y: leftDeck.minY, width: safe.maxX - picture.maxX - 12, height: leftDeck.height)
+        }
+        func hardware(in deck: CGRect, shoulder: UIView, trigger: UIView, stick: StickView, stickPress: UIView,
+                      keys: (UIView, UIView, UIView, UIView), mirrored: Bool) -> CGRect {
+            let row = min(32, deck.height * 0.12)
+            let unit = min(58, deck.width / 3.35, deck.height * (pstvActive ? 0.13 : 0.155))
+            let centered = CGRect(x: deck.midX - unit * 0.88, y: deck.minY, width: unit * 1.76, height: row)
+            let shoulderWidth = pstvActive ? deck.width * 0.58 : centered.width
+            shoulder.frame = pstvActive ? CGRect(x: mirrored ? deck.minX : deck.maxX - shoulderWidth, y: deck.minY, width: shoulderWidth, height: row) : centered
+            trigger.frame = CGRect(x: mirrored ? shoulder.frame.maxX + 4 : deck.minX, y: deck.minY,
+                                   width: max(1, deck.width - shoulderWidth - 4), height: row)
+            let top = deck.minY + row + (deck.height - row) * 0.11
+            let cluster = CGRect(x: deck.midX - unit * 1.5, y: top, width: unit * 3, height: unit * 3)
+            layoutDiamond(top: keys.0, right: keys.1, bottom: keys.2, left: keys.3, in: cluster, unit: unit)
+            let stickSize = min(unit * 1.85, deck.height * 0.26)
+            let stickY = min(deck.maxY - row * (pstvActive ? 2.35 : 1.2) - stickSize, cluster.maxY + 10)
+            stick.frame = CGRect(x: deck.midX - stickSize / 2, y: max(cluster.maxY + 3, stickY), width: stickSize, height: stickSize)
+            stick.configure(style: .fixed, stick: stick.frame)
+            stickPress.frame = CGRect(x: deck.midX - 23, y: deck.maxY - row * 2.06, width: 46, height: row * 0.82)
+            return cluster.insetBy(dx: -3, dy: -3)
+        }
+        let lWell = hardware(in: leftDeck, shoulder: l, trigger: l2, stick: leftStick, stickPress: l3,
+                             keys: (up, right, down, left), mirrored: false)
+        let rWell = hardware(in: rightDeck, shoulder: r, trigger: r2, stick: rightStick, stickPress: r3,
+                             keys: (triangle, circle, cross, square), mirrored: true)
+        let row = min(29, leftDeck.height * 0.105)
+        let pill = min(66, (rightDeck.width - 5) / 2)
+        home.frame = CGRect(x: leftDeck.midX - pill / 2, y: leftDeck.maxY - row, width: pill, height: row)
+        select.frame = CGRect(x: rightDeck.midX - pill - 2, y: rightDeck.maxY - row, width: pill, height: row)
+        start.frame = CGRect(x: rightDeck.midX + 2, y: rightDeck.maxY - row, width: pill, height: row)
+
+        var utilityY = min(picture.maxY + 10, safe.maxY - 26)
+        if isPortrait { utilityY = min(safe.maxY - row, picture.maxY + max(46, safe.height * 0.22)) }
+        if inputHUD.active {
+            let width = min(max(picture.width - 20, 1), 310)
+            inputHUD.frame = CGRect(x: picture.midX - width / 2, y: utilityY, width: width, height: 24)
+        }
+        if !hud.isHidden {
+            let size = hud.sizeThatFits(bounds.size)
+            let y = isPortrait ? picture.minY + 6 : max(safe.minY, picture.minY - size.height - 4)
+            hud.frame = CGRect(x: picture.minX + 7, y: y, width: min(size.width, picture.width - 14), height: size.height)
+            hudSize = size
+        }
+        // Macros keep their slots and fit in two small rows along the bottom of the aperture.
+        let macroSize = min(32, picture.width / 6.3)
+        for macro in macroButtons {
+            let position = max(0, (macro.macro.slot ?? 1) - 1)
+            macro.frame = CGRect(x: picture.maxX - CGFloat(position % 5 + 1) * (macroSize + 4),
+                                 y: picture.maxY - CGFloat(position / 5 + 1) * (macroSize + 4),
+                                 width: macroSize, height: macroSize)
+            macro.lookRadius = macroSize * 1.3
+        }
+        shell.show(skin, screens: [picture], wells: [lWell, rWell, leftStick.frame.insetBy(dx: -2, dy: -2), rightStick.frame.insetBy(dx: -2, dy: -2)])
     }
 
     /// The overlay's size when last laid out (its text changes twice a second; a new layout only when
@@ -1473,6 +1577,7 @@ final class ControlsViewController: UIViewController {
         old.prepareForReplacement()
         let fresh = ControlsOverlayView(frame: old.frame)
         fresh.autoresizingMask = old.autoresizingMask
+        fresh.forwardsTouches = old.forwardsTouches
         old.superview?.insertSubview(fresh, aboveSubview: old)
         old.removeFromSuperview()
         view = fresh

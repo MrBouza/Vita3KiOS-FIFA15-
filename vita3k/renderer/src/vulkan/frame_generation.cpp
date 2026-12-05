@@ -292,10 +292,15 @@ unsigned FrameGenerator::new_frame(std::chrono::steady_clock::time_point now, un
             return 0;
         }
         // The old frame is too far away to interpolate. Keep the pair's cadence by
-        // showing the new frame twice, including at startup and after a loading screen.
-        interval_ms = interval_ms > 0.0 ? interval_ms : 1000.0 / 30.0;
+        // repeating the new frame. Keep the established multiplier across a loading screen,
+        // but leave the panel to games which were already using every refresh.
+        const bool starting = interval_ms <= 0.0;
+        if (starting)
+            interval_ms = 1000.0 / 30.0;
         repeat_current = true;
-        return 1;
+        if (interval_ms < 1800.0 / refresh_hz)
+            return 0;
+        return starting || refresh_hz < 100 ? 1 : phases;
     }
     // One hitch or burst does not change the presentation interval abruptly.
     const double sample = interval_ms == 0.0 ? dt : std::clamp(dt, interval_ms * 0.5, interval_ms * 2.0);
@@ -407,7 +412,7 @@ std::array<vk::ImageView, 2> FrameGenerator::record(vk::CommandBuffer cmd, vk::I
     history_valid = true;
     if (!make || repeat_current) {
         if (generated_count && continuous_frame_generation_enabled())
-            return { hist[target].view, {} };
+            return { hist[target].view, generated_count == 2 ? hist[target].view : vk::ImageView{} };
         return {};
     }
     if (generated_count == 2 && !intermediate[1].image) {
