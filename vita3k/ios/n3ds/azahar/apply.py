@@ -640,6 +640,26 @@ edit(SJ, """    ASSERT(setup.cached_shader != nullptr);
     MICROPROFILE_SCOPE(GPU_Shader);
 """)
 
+# ---- 2k2. audio stretching never goes NaN ----
+# RemoteIO sometimes asks for 0 frames. Process() then divided by zero: the stretch ratio became NaN
+# (0 * inf in the low-pass filter) and stayed NaN, and SoundTouch looped forever on the audio thread.
+# The next AudioOutputUnitStop (pause, quit, the game menu) waited for that thread on the main thread
+# until iOS killed the app (0x8BADF00D). An empty request returns at once, and a ratio that isn't
+# finite starts again from 1.
+TS = "src/audio_core/time_stretch.cpp"
+edit(TS, """                                   std::size_t num_out) {
+    const double time_delta = static_cast<double>(num_out) / native_sample_rate; // seconds""", """                                   std::size_t num_out) {
+    if (num_out == 0) { // HINOKI: nothing asked for (and no division by zero below)
+        return 0;
+    }
+    const double time_delta = static_cast<double>(num_out) / native_sample_rate; // seconds""")
+edit(TS, """    stretch_ratio = std::max(stretch_ratio, 0.05);
+    sound_touch->setTempo(stretch_ratio);""", """    stretch_ratio = std::max(stretch_ratio, 0.05);
+    if (!std::isfinite(stretch_ratio)) { // HINOKI: SoundTouch loops forever on a NaN tempo
+        stretch_ratio = 1.0;
+    }
+    sound_touch->setTempo(stretch_ratio);""")
+
 # ---- 2l. frame pacing that matches the screen ----
 # The 3DS draws 59.83 frames a second and the phone's screen refreshes 60 (or 120) times. The 0.3%
 # difference made a frame show twice every ~6 seconds: a small, regular hitch. Running 0.28% faster

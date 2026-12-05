@@ -118,6 +118,11 @@ private:
         auto& buffer = buffers->mBuffers[0];
         auto* samples = static_cast<s16*>(buffer.mData);
         const std::size_t count = std::min<std::size_t>(frames, buffer.mDataByteSize / 4);
+        if (count == 0) {
+            // RemoteIO sometimes asks for nothing: the core's stretcher must not see a request of 0
+            *flags |= kAudioUnitRenderAction_OutputIsSilence;
+            return noErr;
+        }
         std::unique_lock lock{self->callback_mutex, std::try_to_lock};
         if (lock.owns_lock() && self->callback) {
             self->callback(samples, count);
