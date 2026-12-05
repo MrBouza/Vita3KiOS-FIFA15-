@@ -104,11 +104,19 @@ final class PadButtonView: UIView {
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private let shellCap = HardwareKeyFinish()
     var shellSkin: ControllerSkin = .off {
-        didSet { shellCap.show(shellSkin) }
+        didSet {
+            guard shellSkin != oldValue else { return }
+            if oldValue == .off { saveThemeShadow() }
+            shellCap.show(shellSkin)
+            applyLook(pressed: false)
+        }
     }
 
     private var baseFill = UIColor.black.withAlphaComponent(0.62)
     private var pressedFill = UIColor.white.withAlphaComponent(0.45)
+    /// The theme's own symbol colour and shadow (a skin with light caps darkens the symbol)
+    private var glyphColor = UIColor.white
+    private var themeShadow: (color: CGColor?, radius: CGFloat, opacity: Float, offset: CGSize) = (nil, 3, 0, CGSize(width: 0, height: -3))
     private let haptics = UserDefaults.standard.object(forKey: "v3k.touchHaptics") as? Bool ?? true
 
     init(button: Int32, title: String, fontSize: CGFloat = 18, tint: UIColor = .white) {
@@ -133,6 +141,8 @@ final class PadButtonView: UIView {
     func style(title: String? = nil, color: UIColor, theme: ControllerTheme, faceButton: Bool) {
         if let title { label.text = title }
         label.textColor = color
+        glyphColor = color
+        coloredGlyph = theme.coloredFill && faceButton
         // Dark fills on every theme: the controls stay visible over bright scenes (skies, menus)
         if theme.coloredFill && faceButton {
             baseFill = darkened(color, by: 0.22).withAlphaComponent(0.7)
@@ -153,11 +163,40 @@ final class PadButtonView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// A face button in a coloured theme keeps its colour on any cap
+    private var coloredGlyph = false
+
+    private func saveThemeShadow() {
+        themeShadow = (layer.shadowColor, layer.shadowRadius, layer.shadowOpacity, layer.shadowOffset)
+    }
+
+    /// The touch theme's flat look, or a skin's raised cap
+    private func applyLook(pressed: Bool) {
+        if shellSkin == .off {
+            backgroundColor = pressed ? pressedFill : baseFill
+            layer.borderWidth = 1.5
+            label.textColor = glyphColor
+            layer.shadowPath = nil
+            layer.shadowColor = themeShadow.color
+            layer.shadowRadius = themeShadow.radius
+            layer.shadowOpacity = themeShadow.opacity
+            layer.shadowOffset = themeShadow.offset
+            transform = .identity
+            return
+        }
+        backgroundColor = .clear
+        layer.borderWidth = 0
+        label.textColor = coloredGlyph ? glyphColor : (shellSkin.finish.glyph ?? glyphColor)
+        SkinnedControl.apply(layer, skin: shellSkin, pressed: pressed)
+        transform = pressed ? CGAffineTransform(scaleX: 0.95, y: 0.95) : .identity
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         label.frame = bounds
         shellCap.fit(in: bounds)
         layer.cornerRadius = min(bounds.width, bounds.height) / 2
+        if shellSkin != .off { SkinnedControl.apply(layer, skin: shellSkin, pressed: false) }
     }
 
     /// A button of Hinoki's own (HOME): tapped, not a Vita button held
@@ -166,7 +205,7 @@ final class PadButtonView: UIView {
     private func setPressed(_ pressed: Bool) {
         shellCap.show(shellSkin, pressed: pressed)
         if onTap != nil {
-            backgroundColor = pressed ? pressedFill : baseFill
+            applyLook(pressed: pressed)
             if pressed && haptics { feedback.impactOccurred() }
             return
         }
@@ -175,7 +214,7 @@ final class PadButtonView: UIView {
         } else {
             PadPress.button(TouchMapping.button(for: button), pressed)
         }
-        backgroundColor = pressed ? pressedFill : baseFill
+        applyLook(pressed: pressed)
         if pressed && haptics { feedback.impactOccurred() }
     }
 
@@ -232,8 +271,57 @@ final class StickView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    private var tint = UIColor.white
+    /// A skin's analog stick: the well is drawn by the shell; here a rubber cap with a dished top and a grip ring
+    private let capShade = CAGradientLayer()
+    private let capRing = CAShapeLayer()
+    var shellSkin: ControllerSkin = .off {
+        didSet {
+            guard shellSkin != oldValue else { return }
+            applyLook()
+            setNeedsLayout()
+        }
+    }
+
     func setTint(_ color: UIColor) {
-        base.layer.borderColor = color.withAlphaComponent(0.35).cgColor
+        tint = color
+        if shellSkin == .off { base.layer.borderColor = color.withAlphaComponent(0.35).cgColor }
+    }
+
+    private func applyLook() {
+        if shellSkin == .off {
+            capShade.removeFromSuperlayer()
+            capRing.removeFromSuperlayer()
+            base.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+            base.layer.borderColor = tint.withAlphaComponent(0.35).cgColor
+            base.layer.borderWidth = 1.5
+            knob.backgroundColor = UIColor(white: 0.32, alpha: 0.85)
+            knob.layer.borderColor = UIColor.white.withAlphaComponent(0.45).cgColor
+            knob.layer.borderWidth = 1
+            knob.layer.shadowOpacity = 0
+            return
+        }
+        let finish = shellSkin.finish
+        base.backgroundColor = UIColor.black.withAlphaComponent(0.18)
+        base.layer.borderWidth = 0
+        knob.backgroundColor = finish.cap
+        knob.layer.borderColor = UIColor.black.withAlphaComponent(0.6).cgColor
+        knob.layer.borderWidth = 1
+        knob.layer.shadowColor = UIColor.black.cgColor
+        knob.layer.shadowOpacity = 0.6
+        knob.layer.shadowRadius = 3
+        knob.layer.shadowOffset = CGSize(width: 0, height: 2.5)
+        // dished top: dark in the middle, lit towards the rim
+        capShade.type = .radial
+        capShade.colors = [finish.capDark.cgColor, finish.cap.cgColor, UIColor.white.withAlphaComponent(0.18 + 0.1 * finish.gloss).cgColor]
+        capShade.locations = [0, 0.7, 1]
+        capShade.startPoint = CGPoint(x: 0.5, y: 0.42)
+        capShade.endPoint = CGPoint(x: 1, y: 1)
+        capRing.fillColor = UIColor.clear.cgColor
+        capRing.strokeColor = UIColor.black.withAlphaComponent(0.35).cgColor
+        capRing.lineWidth = 1.2
+        if capShade.superlayer == nil { knob.layer.addSublayer(capShade) }
+        if capRing.superlayer == nil { knob.layer.addSublayer(capRing) }
     }
 
     /// Fixed: the stick fills the view. Otherwise the view is the landing area and `stick` (in the
@@ -257,9 +345,20 @@ final class StickView: UIView {
         base.bounds = CGRect(x: 0, y: 0, width: size, height: size)
         base.center = center
         base.layer.cornerRadius = size / 2
-        let knobSize = size * 0.45
+        // a skin's stick cap is bigger: on hardware the cap nearly fills its well
+        let knobSize = size * (shellSkin == .off ? 0.45 : 0.64)
         knob.bounds = CGRect(x: 0, y: 0, width: knobSize, height: knobSize)
         knob.layer.cornerRadius = knobSize / 2
+        if shellSkin != .off {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            capShade.frame = knob.bounds
+            capShade.cornerRadius = knobSize / 2
+            capRing.frame = knob.bounds
+            capRing.path = UIBezierPath(ovalIn: knob.bounds.insetBy(dx: knobSize * 0.16, dy: knobSize * 0.16)).cgPath
+            knob.layer.shadowPath = UIBezierPath(ovalIn: knob.bounds).cgPath
+            CATransaction.commit()
+        }
         if !tracking { knob.center = center }
         // Screen halves: nothing drawn until a thumb lands
         let shown = style != .zones || tracking
@@ -1232,11 +1331,15 @@ final class ControlsOverlayView: UIView {
         if inputHUD.active { inputHUD.place(in: self) }
         pausedBanner.frame = bounds
         shell.frame = bounds
-        let visibleSkin = showShell ? skin : .off
+        let shellFits = showShell && bounds.width > 150 && bounds.height > 140
+        let visibleSkin = shellFits ? skin : .off
         for button in controls.compactMap({ $0 as? PadButtonView }) where button.shellSkin != visibleSkin {
             button.shellSkin = visibleSkin
         }
-        if showShell && bounds.width > 150 && bounds.height > 140 {
+        for stick in [leftStick, rightStick] where stick.shellSkin != visibleSkin {
+            stick.shellSkin = visibleSkin
+        }
+        if shellFits {
             layoutShell()
             return
         }
@@ -1414,7 +1517,13 @@ final class ControlsOverlayView: UIView {
                                  width: macroSize, height: macroSize)
             macro.lookRadius = macroSize * 1.3
         }
-        shell.show(skin, screens: [picture], wells: [lWell, rWell, leftStick.frame.insetBy(dx: -2, dy: -2), rightStick.frame.insetBy(dx: -2, dy: -2)])
+        var wells = [ShellWell(rect: lWell, shape: .cross), ShellWell(rect: rWell, shape: .round),
+                     ShellWell(rect: leftStick.frame.insetBy(dx: -2, dy: -2), shape: .round),
+                     ShellWell(rect: rightStick.frame.insetBy(dx: -2, dy: -2), shape: .round)]
+        for key in [home, select, start] where !key.isHidden && key.frame.width > 1 {
+            wells.append(ShellWell(rect: key.frame, shape: .pill))
+        }
+        shell.show(skin, screens: [ShellScreen(rect: picture, glass: true)], wells: wells, style: .single)
     }
 
     /// The overlay's size when last laid out (its text changes twice a second; a new layout only when

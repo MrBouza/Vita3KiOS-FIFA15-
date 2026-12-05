@@ -314,15 +314,31 @@ final class N3DSPadButton: UIView {
         shellCap.fit(in: bounds)
         layer.cornerRadius = min(bounds.width, bounds.height) / 2
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
+        if shellSkin != .off { SkinnedControl.apply(layer, skin: shellSkin, pressed: touchCount > 0) }
     }
 
     private func update(_ pressed: Bool) {
         shellCap.show(shellSkin, pressed: pressed)
+        if shellSkin != .off {
+            // a raised cap in the shell's plastic; A B X Y keep their colours on the symbol
+            backgroundColor = .clear
+            layer.borderWidth = 0
+            label.textColor = accent ?? shellSkin.finish.glyph ?? .white
+            SkinnedControl.apply(layer, skin: shellSkin, pressed: pressed)
+            transform = pressed ? CGAffineTransform(scaleX: 0.95, y: 0.95) : .identity
+            return
+        }
+        layer.borderWidth = accent == nil ? 1.2 : 1.6
+        layer.shadowOpacity = 0.18
+        layer.shadowRadius = 2
+        layer.shadowOffset = CGSize(width: 0, height: 1)
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
         if let accent {
             backgroundColor = pressed ? accent.withAlphaComponent(0.9) : darkened(accent, by: 0.3).withAlphaComponent(0.62)
             label.textColor = pressed ? .white : accent.withAlphaComponent(1)
         } else {
             backgroundColor = pressed ? n3dsPressedFill : n3dsFill
+            label.textColor = .white
         }
         transform = pressed ? CGAffineTransform(scaleX: 0.93, y: 0.93) : .identity
     }
@@ -487,6 +503,47 @@ final class N3DSDpad: UIView {
     private let cross = CAShapeLayer()
     private var arms: [CAShapeLayer] = []
     private var arrows: [CAShapeLayer] = []
+    /// A skin's D-pad: one molded cross, lit from above, with a dimple in the middle
+    private let plastic = CAGradientLayer()
+    private let plasticMask = CAShapeLayer()
+    private let dimple = CAGradientLayer()
+    var shellSkin: ControllerSkin = .off {
+        didSet {
+            guard shellSkin != oldValue else { return }
+            applyLook()
+            setNeedsLayout()
+        }
+    }
+
+    private func applyLook() {
+        let skinned = shellSkin != .off
+        plastic.isHidden = !skinned
+        dimple.isHidden = !skinned
+        cross.fillColor = skinned ? UIColor.clear.cgColor : n3dsFill.cgColor
+        cross.strokeColor = skinned ? UIColor.black.withAlphaComponent(0.55).cgColor : n3dsEdge.cgColor
+        cross.lineWidth = skinned ? 0.9 : 1.2
+        cross.shadowOpacity = skinned ? 0.55 : 0.18
+        cross.shadowRadius = skinned ? 2.2 : 2
+        cross.shadowOffset = CGSize(width: 0, height: skinned ? 1.6 : 1)
+        for arrow in arrows {
+            arrow.fillColor = skinned ? UIColor.black.withAlphaComponent(0.42).cgColor : UIColor.white.withAlphaComponent(0.75).cgColor
+        }
+        guard skinned else { return }
+        let finish = shellSkin.finish
+        plastic.colors = [lighter(finish.cap), finish.cap.cgColor, finish.capDark.cgColor]
+        plastic.locations = [0, 0.5, 1]
+        dimple.type = .radial
+        dimple.colors = [UIColor.black.withAlphaComponent(0.35).cgColor, UIColor.black.withAlphaComponent(0).cgColor]
+        dimple.startPoint = CGPoint(x: 0.5, y: 0.5)
+        dimple.endPoint = CGPoint(x: 1, y: 1)
+        highlight(current)
+    }
+
+    private func lighter(_ color: UIColor) -> CGColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return UIColor(red: r + (1 - r) * 0.16, green: g + (1 - g) * 0.16, blue: b + (1 - b) * 0.16, alpha: a).cgColor
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -498,6 +555,11 @@ final class N3DSDpad: UIView {
         cross.shadowRadius = 2
         cross.shadowOffset = CGSize(width: 0, height: 1)
         layer.addSublayer(cross)
+        plastic.mask = plasticMask
+        plastic.isHidden = true
+        layer.addSublayer(plastic)
+        dimple.isHidden = true
+        layer.addSublayer(dimple)
         for _ in 0..<4 {
             let arm = CAShapeLayer()
             arm.fillColor = UIColor.clear.cgColor
@@ -523,6 +585,14 @@ final class N3DSDpad: UIView {
         path.usesEvenOddFillRule = false
         cross.path = path.cgPath
         cross.shadowPath = path.cgPath
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        plastic.frame = bounds
+        plasticMask.frame = bounds
+        plasticMask.path = path.cgPath
+        let dimpleSize = w * 0.62
+        dimple.frame = CGRect(x: bounds.midX - dimpleSize / 2, y: bounds.midY - dimpleSize / 2, width: dimpleSize, height: dimpleSize)
+        CATransaction.commit()
         for (arm, rect) in zip(arms, rects) {
             arm.path = UIBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), cornerRadius: w * 0.2).cgPath
         }
@@ -542,8 +612,10 @@ final class N3DSDpad: UIView {
 
     private func highlight(_ mask: UInt32) {
         let keys: [N3DSKey] = [.up, .down, .left, .right]
+        // a skin's arm tips down into shadow; the flat look lights up
+        let pressedFill = shellSkin == .off ? UIColor.white.withAlphaComponent(0.55) : UIColor.black.withAlphaComponent(0.3)
         for (arm, key) in zip(arms, keys) {
-            arm.fillColor = (mask & key.rawValue != 0 ? UIColor.white.withAlphaComponent(0.55) : UIColor.clear).cgColor
+            arm.fillColor = (mask & key.rawValue != 0 ? pressedFill : UIColor.clear).cgColor
         }
     }
 
@@ -612,6 +684,52 @@ final class N3DSStick: UIView {
     var changed: ((CGFloat, CGFloat) -> Void)?
     private let base = UIView()
     private let knob = UIView()
+    /// The C-stick: a small nub that barely moves, not a sliding pad
+    var isNub = false
+    private let capShade = CAGradientLayer()
+    private let capRing = CAShapeLayer()
+    var shellSkin: ControllerSkin = .off {
+        didSet {
+            guard shellSkin != oldValue else { return }
+            applyLook()
+            setNeedsLayout()
+        }
+    }
+
+    private func applyLook() {
+        if shellSkin == .off {
+            capShade.removeFromSuperlayer()
+            capRing.removeFromSuperlayer()
+            base.backgroundColor = n3dsFill
+            base.layer.borderWidth = 1.2
+            base.layer.shadowOpacity = 0.18
+            knob.backgroundColor = UIColor(white: 0.85, alpha: 0.78)
+            knob.layer.borderColor = UIColor(white: 1, alpha: 0.9).cgColor
+            knob.layer.shadowOpacity = 0.3
+            return
+        }
+        let finish = shellSkin.finish
+        // the well is the shell's; the slot the pad slides in is a shallow dark ring
+        base.backgroundColor = UIColor.black.withAlphaComponent(isNub ? 0.3 : 0.2)
+        base.layer.borderWidth = 0
+        base.layer.shadowOpacity = 0
+        knob.backgroundColor = finish.cap
+        knob.layer.borderColor = UIColor.black.withAlphaComponent(0.6).cgColor
+        knob.layer.shadowOpacity = 0.55
+        capShade.type = .radial
+        capShade.startPoint = CGPoint(x: 0.5, y: isNub ? 0.5 : 0.38)
+        capShade.endPoint = CGPoint(x: 1, y: 1)
+        // the pad: a flat disc with a lit rim; the nub: rubber, darker in the middle
+        capShade.colors = isNub
+            ? [finish.capDark.cgColor, finish.cap.cgColor, UIColor.white.withAlphaComponent(0.12).cgColor]
+            : [UIColor.white.withAlphaComponent(0.1 + 0.12 * finish.gloss).cgColor, finish.cap.cgColor, finish.capDark.cgColor]
+        capShade.locations = [0, 0.72, 1]
+        capRing.fillColor = UIColor.clear.cgColor
+        capRing.strokeColor = UIColor.black.withAlphaComponent(isNub ? 0.25 : 0.32).cgColor
+        capRing.lineWidth = isNub ? 0.8 : 1.4
+        if capShade.superlayer == nil { knob.layer.addSublayer(capShade) }
+        if capRing.superlayer == nil { knob.layer.addSublayer(capRing) }
+    }
     private var touch: UITouch?
     private var origin: CGPoint?
     private(set) var floating = false
@@ -661,9 +779,23 @@ final class N3DSStick: UIView {
         base.center = center
         base.layer.cornerRadius = size / 2
         base.layer.shadowPath = UIBezierPath(ovalIn: base.bounds).cgPath
-        let knobSize = size * 0.52
+        // a skin's pad nearly fills its slot, as the hardware's does
+        let knobSize = size * (shellSkin == .off ? 0.52 : (isNub ? 0.7 : 0.66))
         knob.bounds = CGRect(x: 0, y: 0, width: knobSize, height: knobSize)
         knob.layer.cornerRadius = knobSize / 2
+        knob.layer.shadowPath = UIBezierPath(ovalIn: knob.bounds).cgPath
+        if shellSkin != .off {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            capShade.frame = knob.bounds
+            capShade.cornerRadius = knobSize / 2
+            capRing.frame = knob.bounds
+            // concentric ridges of a sliding pad; one ring on the nub
+            let ring = UIBezierPath(ovalIn: knob.bounds.insetBy(dx: knobSize * 0.18, dy: knobSize * 0.18))
+            if !isNub { ring.append(UIBezierPath(ovalIn: knob.bounds.insetBy(dx: knobSize * 0.34, dy: knobSize * 0.34))) }
+            capRing.path = ring.cgPath
+            CATransaction.commit()
+        }
         if touch == nil { knob.center = center }
     }
 
@@ -1026,6 +1158,8 @@ final class N3DSGameViewController: UIViewController {
         let safeRect = bounds.inset(by: safe)
         let visibleSkin = useShell ? skin : .off
         for button in buttons where button.shellSkin != visibleSkin { button.shellSkin = visibleSkin }
+        if dpad.shellSkin != visibleSkin { dpad.shellSkin = visibleSkin }
+        for stick in [circle, cstick] where stick.shellSkin != visibleSkin { stick.shellSkin = visibleSkin }
         if useShell {
             let layout = HandheldShellLayout(safe: safeRect, portrait: isPortrait)
             let swapped = isPortrait ? N3DSSettings.value("swap_screen") == "1" : bottomScreenBig
@@ -1065,10 +1199,27 @@ final class N3DSGameViewController: UIViewController {
         layoutControls(plan: plan, shellDeck: shellDeck)
         if let deck = shellDeck, let screens = isPortrait ? portraitPlan : plan {
             let origin = isPortrait ? gameView.frame.minY : 0
-            let hinge: CGRect? = isPortrait ? CGRect(x: safeRect.midX - 28, y: min(screens.top.maxY, screens.bottom.maxY) + origin + 5, width: 56, height: 4) : nil
+            let top = screens.top.offsetBy(dx: 0, dy: origin), touch = screens.bottom.offsetBy(dx: 0, dy: origin)
+            // portrait: the hinge band between the upper and lower screens, behind both bezels
+            var hinge: CGRect?
+            if isPortrait {
+                let upper = top.minY <= touch.minY ? top : touch, lower = top.minY <= touch.minY ? touch : top
+                let y0 = upper.maxY + 4, y1 = lower.minY - 4
+                if y1 - y0 > 6 { hinge = CGRect(x: 0, y: y0, width: view.bounds.width, height: y1 - y0) }
+            }
             let faceWell = [N3DSKey.a, .b, .x, .y].compactMap { button($0)?.frame }.reduce(CGRect.null) { $0.union($1) }
-            shell.show(skin, screens: [screens.top, screens.bottom].map { $0.offsetBy(dx: 0, dy: origin) },
-                       wells: [dpad.frame.insetBy(dx: -2, dy: -2), circleFrameNow.insetBy(dx: -3, dy: -3), faceWell.insetBy(dx: -3, dy: -3)], hinge: hinge)
+            var wells = [ShellWell(rect: dpad.frame.insetBy(dx: -2, dy: -2), shape: .cross),
+                         ShellWell(rect: circleFrameNow.insetBy(dx: -3, dy: -3), shape: .round),
+                         ShellWell(rect: faceWell.insetBy(dx: -3, dy: -3), shape: .round)]
+            // the C-stick (and its recess) only exist on a New 3DS
+            if N3DSSettings.new3DS, !cstick.isHidden, cstick.frame.width > 1 {
+                wells.append(ShellWell(rect: cstick.frame.insetBy(dx: -1, dy: -1), shape: .nub))
+            }
+            for key in [N3DSKey.select, .home, .start] {
+                if let pill = button(key), !pill.isHidden, pill.frame.width > 1 { wells.append(ShellWell(rect: pill.frame, shape: .pill)) }
+            }
+            shell.show(skin, screens: [ShellScreen(rect: top, glass: true), ShellScreen(rect: touch, glass: false)],
+                       wells: wells, style: .clamshell(hinge: hinge))
             if inputHUD.active {
                 let width = min(270, deck.width * 0.46)
                 inputHUD.frame = CGRect(x: deck.midX - width / 2, y: deck.minY + 1, width: width, height: 24)
@@ -1217,6 +1368,7 @@ final class N3DSGameViewController: UIViewController {
         overlay.addSubview(facePad)
         dpad.changed = { [weak self] mask in self?.dpadMask = mask }
         circle.changed = { [weak self] x, y in self?.circleStick = CGPoint(x: x, y: y) }
+        cstick.isNub = true
         cstick.changed = { [weak self] x, y in self?.cStickTouch = CGPoint(x: x, y: y) }
         overlay.addSubview(dpad)
         overlay.addSubview(cstick)

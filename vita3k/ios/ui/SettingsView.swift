@@ -548,7 +548,7 @@ struct TouchControlsSection: View {
             NavigationLink {
                 ControllerSkinPicker(is3DS: false, selection: $shellSkin)
             } label: {
-                LabeledContent("Controller skin", value: (ControllerSkin(rawValue: shellSkin) ?? .off).title)
+                LabeledContent("Controller skin", value: ControllerSkin.named(shellSkin).title)
             }
             Picker("Theme", selection: $controllerTheme) {
                 ForEach(ControllerTheme.allCases) { theme in

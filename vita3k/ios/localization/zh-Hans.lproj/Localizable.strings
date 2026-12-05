@@ -925,3 +925,16 @@
 "The experimental quick states PS Vita save states build on." = "PS Vita 即时存档所基于的实验性快速存档。";
 "The native Metal renderer of the 3DS core." = "3DS 核心的原生 Metal 渲染器。";
 "The 3DS core's Metal renderer, from Neroli, is under the GNU GPL v3 or later." = "3DS 核心的 Metal 渲染器来自 Neroli，采用 GNU GPL v3 或更高版本授权。";
+
+/* Controller skins */
+"Controller skins" = "控制器外观";
+"Controller skin" = "控制器外观";
+"Onyx" = "玛瑙黑";
+"Pearl" = "珍珠白";
+"Lagoon" = "湖水蓝";
+"Ruby" = "宝石红";
+"Slate" = "岩石灰";
+"Violet" = "紫罗兰";
+"Frost" = "冰霜透明";
+"A handheld shell around both screens. The C-stick appears only in New 3DS mode." = "环绕两块屏幕的掌机外壳。C 摇杆仅在 New 3DS 模式下显示。";
+"A handheld shell around the screen, in landscape and portrait." = "环绕屏幕的掌机外壳，支持横屏和竖屏。";

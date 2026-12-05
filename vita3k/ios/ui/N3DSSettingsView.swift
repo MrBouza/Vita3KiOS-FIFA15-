@@ -232,7 +232,7 @@ struct N3DSSettingsView: View {
                 NavigationLink {
                     ControllerSkinPicker(is3DS: true, selection: $shellSkin)
                 } label: {
-                    LabeledContent("Controller skin", value: (ControllerSkin(rawValue: shellSkin) ?? .off).title)
+                    LabeledContent("Controller skin", value: ControllerSkin.named(shellSkin).title)
                 }
                 Picker("Control layout", selection: $controlStyle) {
                     Text("Comfort").tag("comfort")
