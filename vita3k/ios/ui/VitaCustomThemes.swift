@@ -304,87 +304,131 @@ struct VitaThemeLibraryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(themes) { theme in
-                        tile(theme)
-                            .onAppear { if theme.id == themes.last?.id { Task { await loadMore() } } }
-                    }
-                }
-                .padding(12)
-                if loading {
-                    ProgressView().padding()
-                } else if let failure {
-                    VStack(spacing: 8) {
-                        Text(failure).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button(L("Try again")) { Task { await reload() } }
-                    }
-                    .padding()
-                } else if themes.isEmpty {
-                    Text(L("No themes found.")).foregroundStyle(.secondary).padding()
-                }
-                Button { if let url = URL(string: PSVTClient.host) { openURL(url) } } label: {
-                    Text(L("Themes from psvt.ovh, run by its community on donations.")).font(.caption2).foregroundStyle(.secondary)
-                }
-                .padding(.bottom, 20)
-            }
-            .overlay(alignment: .bottom) {
-                if let status {
-                    Text(status)
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(.bottom, 18)
-                }
-            }
-            .searchable(text: $search, prompt: L("Search themes"))
-            .onSubmit(of: .search) { Task { await reload() } }
-            .onChange(of: search) { _, value in if value.isEmpty { Task { await reload() } } }
-            .navigationTitle(L("Theme library"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Done")) { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Picker(L("Sort"), selection: $sort) {
-                            ForEach(PSVTClient.Sort.allCases) { Text($0.title).tag($0) }
-                        }
-                    } label: { Image(systemName: "arrow.up.arrow.down") }
-                }
-            }
-            .onChange(of: sort) { _, _ in Task { await reload() } }
-            .task { if themes.isEmpty { await reload() } }
+            content
+                .navigationTitle(L("Theme library"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbar }
         }
+    }
+
+    private var content: some View {
+        ScrollView {
+            grid
+            footer
+        }
+        .overlay(alignment: .bottom) { statusPill }
+        .searchable(text: $search, prompt: L("Search themes"))
+        .onSubmit(of: .search) { Task { await reload() } }
+        .onChange(of: search) { _, value in
+            if value.isEmpty { Task { await reload() } }
+        }
+        .onChange(of: sort) { _, _ in Task { await reload() } }
+        .task {
+            if themes.isEmpty { await reload() }
+        }
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: columns, spacing: 14) {
+            ForEach(themes) { (theme: PSVTTheme) in
+                tile(theme).onAppear { appeared(theme) }
+            }
+        }
+        .padding(12)
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        if loading {
+            ProgressView().padding()
+        } else if let failure {
+            VStack(spacing: 8) {
+                Text(failure).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button(L("Try again")) { Task { await reload() } }
+            }
+            .padding()
+        } else if themes.isEmpty {
+            Text(L("No themes found.")).foregroundStyle(.secondary).padding()
+        }
+        Button(action: openSite) {
+            Text(L("Themes from psvt.ovh, run by its community on donations.")).font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(.bottom, 20)
+    }
+
+    @ViewBuilder
+    private var statusPill: some View {
+        if let status {
+            Text(status)
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .background(.ultraThinMaterial, in: Capsule())
+                .padding(.bottom, 18)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(L("Done")) { dismiss() }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Menu {
+                Picker(L("Sort"), selection: $sort) {
+                    ForEach(PSVTClient.Sort.allCases) { (option: PSVTClient.Sort) in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+            }
+        }
+    }
+
+    private func appeared(_ theme: PSVTTheme) {
+        guard theme.id == themes.last?.id else { return }
+        Task { await loadMore() }
+    }
+
+    private func openSite() {
+        if let url = URL(string: PSVTClient.host) { openURL(url) }
     }
 
     private func tile(_ theme: PSVTTheme) -> some View {
         Button { Task { await install(theme) } } label: {
             VStack(alignment: .leading, spacing: 6) {
-                AsyncImage(url: theme.preview) { phase in
-                    if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        Rectangle().fill(.quaternary)
-                    }
-                }
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay {
-                    if working.contains(theme.hash) {
-                        ProgressView().padding(10).background(.ultraThinMaterial, in: Circle())
-                    } else if done.contains(theme.hash) {
-                        Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(.white, .green)
-                    }
-                }
+                preview(theme)
                 Text(theme.title).font(.footnote.weight(.semibold)).lineLimit(1)
                 if let downloads = theme.downloads {
-                    Label("\(downloads)", systemImage: "arrow.down.circle").font(.caption2).foregroundStyle(.secondary)
+                    Label(String(downloads), systemImage: "arrow.down.circle").font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(working.contains(theme.hash))
+    }
+
+    private func preview(_ theme: PSVTTheme) -> some View {
+        AsyncImage(url: theme.preview) { (phase: AsyncImagePhase) in
+            if let image = phase.image {
+                image.resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Rectangle().fill(Color.secondary.opacity(0.15))
+            }
+        }
+        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay { badge(theme) }
+    }
+
+    @ViewBuilder
+    private func badge(_ theme: PSVTTheme) -> some View {
+        if working.contains(theme.hash) {
+            ProgressView().padding(10).background(.ultraThinMaterial, in: Circle())
+        } else if done.contains(theme.hash) {
+            Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(.white, .green)
+        }
     }
 
     private func reload() async {
