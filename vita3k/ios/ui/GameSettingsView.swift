@@ -166,7 +166,8 @@ private enum ZipImport {
 
     var types: [UTType] {
         switch self {
-        case .save, .mod: [.zip, .folder]
+        case .save: [.zip, .folder, .item]
+        case .mod: [.zip, .folder] + [UTType(filenameExtension: "7z")].compactMap { $0 }
         case .content: [.item, .folder]
         case .cheat, .patch: [.item]
         }
@@ -213,6 +214,7 @@ struct GameSettingsView: View {
     @State private var mod = ModInfo()
     @State private var content = GameContent()
     @State private var confirmDeleteMods = false
+    @State private var zrifInput = ""
     @State private var confirmDeleteSave = false
     @State private var confirmDeleteGame = false
     @StateObject private var compression: GameCompressionModel
@@ -294,7 +296,13 @@ struct GameSettingsView: View {
                         load()
                         return
                     }
-                case .cheat: _ = v3k_import_cheat_file(app.titleId, url.path, &text)
+                case .cheat:
+                    // a Vita3K patch .txt picked here (the picker offers both) goes to the patches
+                    if url.pathExtension.lowercased() == "txt" {
+                        _ = v3k_import_patch_file(app.titleId, url.path, &text)
+                    } else {
+                        _ = v3k_import_cheat_file(app.titleId, url.path, &text)
+                    }
                 case .patch: _ = v3k_import_patch_file(app.titleId, url.path, &text)
                 case .content: break
                 }
@@ -586,12 +594,20 @@ struct GameSettingsView: View {
         Section {
             LabeledContent("Update", value: content.update.isEmpty ? "None" : "v\(content.update) · \(size(content.updateBytes))")
             LabeledContent("DLC", value: content.dlc == 0 ? "None" : "\(content.dlc) · \(size(content.dlcBytes))")
+            if let progress = model.installProgress {
+                // The library shows its own progress, but it is under this sheet
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(progress.name).font(.footnote).lineLimit(1)
+                    ProgressView(value: min(max(progress.percent, 0), 100), total: 100)
+                }
+            }
             Button {
                 zipImport = .content
                 importing = true
             } label: {
                 Label("Install update or DLC", systemImage: "arrow.down.app")
             }
+            .disabled(model.installProgress != nil)
             if !content.update.isEmpty {
                 Button("Delete update", role: .destructive) {
                     _ = v3k_delete_game_content(app.titleId, true)
@@ -609,6 +625,37 @@ struct GameSettingsView: View {
         } footer: {
             Text("Install update or DLC takes a .pkg, .vpk, .zip or a dumped folder (also + › Files in the library). Updates don't need a zRIF: they use the game's license.")
         }
+        // The library asks for a DLC's license and reports the result, but the library is under this sheet,
+        // and an alert there never showed: a DLC waited for an answer forever, an update finished unseen
+        .alert("License needed", isPresented: Binding(get: { model.packageNeedingLicense != nil }, set: { _ in })) {
+            TextField("zRIF", text: $zrifInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Install") {
+                model.provideLicense(zrifInput)
+                zrifInput = ""
+            }
+            Button("Install without", role: .cancel) {
+                model.provideLicense("")
+                zrifInput = ""
+            }
+        } message: {
+            Text(licenseMessage)
+        }
+        .alert(model.lastMessage ?? "", isPresented: Binding(get: { model.lastMessage != nil && model.packageNeedingLicense == nil },
+                                                             set: { if !$0 { model.lastMessage = nil } })) {
+            Button("OK", role: .cancel) {
+                model.lastMessage = nil
+                load()
+            }
+        }
+    }
+
+    private var licenseMessage: String {
+        guard let item = model.packageNeedingLicense else { return "" }
+        let what = item.packageTitle.isEmpty ? item.name : item.packageTitle
+        let kind = item.packageKind == "dlc" ? "This DLC" : "This game"
+        return "\(what)\n\(kind) needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)."
     }
 
     private func size(_ bytes: Double) -> String {
@@ -772,7 +819,7 @@ struct GameSettingsView: View {
                 zipImport = .save
                 importing = true
             } label: {
-                Label("Import save data (zip or folder)", systemImage: "square.and.arrow.down")
+                Label("Import save data (zip, folder or file)", systemImage: "square.and.arrow.down")
             }
             Button(role: .destructive) { confirmDeleteSave = true } label: {
                 Label("Delete save data", systemImage: "externaldrive.badge.minus")

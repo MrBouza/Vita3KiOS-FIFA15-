@@ -1868,12 +1868,22 @@ bool v3k_import_save_data(const char *title_id, const char *path, char **message
         }
     } cleanup{ staging };
 
-    // A zip is unpacked first; a folder is read where it is
+    // A zip is unpacked first; a folder is read where it is; one other file (a roster, a profile) is a
+    // save of that one file
     fs::path source = picked;
     if (!fs::is_directory(picked, ec)) {
-        std::string error;
-        if (!unpack_save_zip(picked, staging / "unpacked", error))
-            return result(false, error);
+        std::string ext = fs_utils::path_to_utf8(picked.extension());
+        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+        if (ext == ".zip") {
+            std::string error;
+            if (!unpack_save_zip(picked, staging / "unpacked", error))
+                return result(false, error);
+        } else {
+            fs::create_directories(staging / "unpacked", ec);
+            fs::copy_file(picked, staging / "unpacked" / picked.filename(), fs::copy_options::overwrite_existing, ec);
+            if (ec)
+                return result(false, "The file could not be read: " + ec.message());
+        }
         source = staging / "unpacked";
     }
 
@@ -1895,6 +1905,18 @@ bool v3k_import_save_data(const char *title_id, const char *path, char **message
     const fs::path target = save_folder(*emuenv, *app);
     const fs::path incoming = target.parent_path() / (app->savedata + ".importing");
     fs::remove_all(incoming, ec);
+    // A whole save has its sce_sys folder. Without one it is a few of a save's files (a modded roster):
+    // they go into the current save, which keeps the files the game finds its slots by (sce_sys,
+    // sce_sdslot.dat). Replacing the save with them left a game that found no save at all.
+    const bool partial = !fs::is_directory(root / "sce_sys", ec) && fs::is_directory(target, ec) && !fs::is_empty(target, ec);
+    if (partial) {
+        fs::copy(target, incoming, fs::copy_options::recursive, ec);
+        if (ec) {
+            const std::string reason = ec.message();
+            fs::remove_all(incoming, ec);
+            return result(false, "The current save could not be read: " + reason);
+        }
+    }
     fs::create_directories(incoming, ec);
     ec.clear();
     for (const auto &entry : fs::directory_iterator(root, ec)) {
@@ -1930,6 +1952,11 @@ bool v3k_import_save_data(const char *title_id, const char *path, char **message
         return result(false, "The save could not be put in place: " + ec.message());
 
     const size_t files = count_files(target);
+    if (partial) {
+        const size_t added = count_files(root);
+        LOG_INFO("Added {} file(s) to the save data of {} from {}", added, app->title_id, picked.string());
+        return result(true, fmt::format("Added to the save data ({} file{}); the rest of the save is kept.{}", added, added == 1 ? "" : "s", kept));
+    }
     LOG_INFO("Imported the save data of {} from {} ({} files)", app->title_id, picked.string(), files);
     return result(true, fmt::format("Save data imported ({} file{}).{}", files, files == 1 ? "" : "s", kept));
 }

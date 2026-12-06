@@ -1070,3 +1070,4 @@
 "Open the game you're playing on your other device, and launch any game from Spotlight search." = "プレイ中のゲームをもう一方のデバイスで開けます。Spotlight検索からどのゲームでも起動できます。";
 "JIT doctor, travel mode, stereoscopic 3D, camera and microphone for 3DS games, newer PS Vita and 3DS cores, and lots of fixes." = "JIT ドクター、トラベルモード、立体視3D、3DSゲーム向けのカメラとマイク、新しいPS Vitaと3DSのコア、そして多数の修正。";
 "None of the mod's files match a file of this game, so it won't change anything. It may be for another version or region of the game." = "このModのファイルはどれもこのゲームのファイルと一致しないため、何も変わりません。別のバージョンや地域版のゲーム用かもしれません。";
+"Import save data (zip, folder or file)" = "セーブデータを読み込む（zip、フォルダ、またはファイル）";

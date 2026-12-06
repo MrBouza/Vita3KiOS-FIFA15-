@@ -252,7 +252,7 @@ struct HinokiFilePicker: View {
                 let ext = url.pathExtension.lowercased()
                 usable = isFolder || ext == "zip" || ext == "7z" || ext == "ips" || ext == "bps"
             case .save:
-                usable = isFolder || url.pathExtension.lowercased() == "zip"
+                usable = true // a zip, a folder, or one file of a save (a roster, a profile)
             case .cheat:
                 let ext = url.pathExtension.lowercased()
                 usable = !isFolder && (ext == "txt" || ext == "psv")
