@@ -1165,3 +1165,5 @@
 "No game needed" = "无需游戏";
 "This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "此 DLC 需要它的 zRIF 许可证密钥（更新不需要）。也可以把它放进 .pkg 旁边的 .zrif 文件，或先添加它的 work.bin（+ › 许可证文件）。";
 "This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "此游戏需要它的 zRIF 许可证密钥（更新不需要）。也可以把它放进 .pkg 旁边的 .zrif 文件，或先添加它的 work.bin（+ › 许可证文件）。";
+"Where this port's game files go is on its project page." = "此移植版的游戏文件放在哪里，请见项目页面。";
+"Needs the PS Vita shader compiler (libshacccg.suprx): add it in Plugins." = "需要 PS Vita 着色器编译器（libshacccg.suprx）：请在“插件”中添加。";

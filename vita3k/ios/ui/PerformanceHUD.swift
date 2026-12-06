@@ -17,12 +17,12 @@ enum HUDSettings {
 
     static let items: [Item] = [
         Item(key: "fps", title: "Frame rate", detail: "Frames per second", defaultOn: true),
-        Item(key: "frametime", title: "Frame time", detail: "Milliseconds per frame", defaultOn: false),
+        Item(key: "frametime", title: "Frame time", detail: "Milliseconds per frame", defaultOn: true),
         Item(key: "minmax", title: "Min / average / max FPS", detail: "Over the last seconds", defaultOn: false),
-        Item(key: "cpu", title: "CPU use", detail: "Share of all CPU cores the emulator uses", defaultOn: false),
+        Item(key: "cpu", title: "CPU use", detail: "Share of all CPU cores the emulator uses", defaultOn: true),
         Item(key: "memory", title: "Memory", detail: "Used, and left before iOS would close the app; with RAM helpers on, what they lend", defaultOn: true),
         Item(key: "thermal", title: "Thermal state", detail: "As reported by iOS: Normal, Fair, Serious, Critical", defaultOn: true),
-        Item(key: "battery", title: "Battery", detail: "Level and charging", defaultOn: false),
+        Item(key: "battery", title: "Battery", detail: "Level and charging", defaultOn: true),
         Item(key: "resolution", title: "Resolution", detail: "Internal rendering resolution", defaultOn: false),
         Item(key: "shaders", title: "New shaders", detail: "Shaders compiled recently (stutter source)", defaultOn: false),
     ]
@@ -197,6 +197,11 @@ final class PerformanceHUDView: UIView {
                 // what reaches the screen with frame generation (the in-between frames in it)
                 primary.append(segment("sparkles", "\(outputFPS) (+\(generatedFPS))", color: UIColor.systemTeal, size: small, weight: .semibold))
             }
+        }
+        // Game speed: shown whenever it isn't 100% (slow motion or fast forward is on)
+        let speed = Int(v3k_game_speed())
+        if speed > 0 && speed != 100 {
+            primary.append(segment(speed > 100 ? "forward.fill" : "tortoise.fill", "\(speed)%", color: .systemYellow, size: small, weight: .semibold))
         }
         if HUDSettings.isOn("frametime") {
             primary.append(segment("timer", "\(sample.frameMs) ms", color: dim, size: small, weight: .medium))

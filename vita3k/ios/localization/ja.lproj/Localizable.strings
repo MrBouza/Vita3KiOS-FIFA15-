@@ -1165,3 +1165,5 @@
 "No game needed" = "ゲーム不要";
 "This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "この DLC には zRIF ライセンスキーが必要です（アップデートには不要）。.pkg の隣に .zrif ファイルとして置くか、先に work.bin を追加することもできます（+ › ライセンスファイル）。";
 "This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "このゲームには zRIF ライセンスキーが必要です（アップデートには不要）。.pkg の隣に .zrif ファイルとして置くか、先に work.bin を追加することもできます（+ › ライセンスファイル）。";
+"Where this port's game files go is on its project page." = "この移植版のゲームファイルの置き場所はプロジェクトページに書かれています。";
+"Needs the PS Vita shader compiler (libshacccg.suprx): add it in Plugins." = "PS Vita のシェーダーコンパイラ（libshacccg.suprx）が必要です。プラグインで追加してください。";

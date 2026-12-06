@@ -46,12 +46,24 @@ struct RecompProject: Codable, Identifiable, Hashable {
     let author: String?
     /// how often the port was downloaded (for sorting by popularity)
     let downloads: Int?
+    /// the .vpk's address as the list last saw it, and its version: used when GitHub can't be asked
+    let vpk: String?
+    let version: String?
 
     var subtitle: String {
         [kind, original].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var needsGameFiles: Bool { free != true }
+
+    /// Draws with vitaGL: needs the Vita's shader compiler (libshacccg.suprx), which players add themselves
+    var needsShaderCompiler: Bool {
+        "\(requires) \(summary)".range(of: "libshacccg", options: .caseInsensitive) != nil
+    }
+
+    static var shaderCompilerInstalled: Bool {
+        FileManager.default.fileExists(atPath: URL(fileURLWithPath: VitaFirmware.root).appendingPathComponent("ur0/data/libshacccg.suprx").path)
+    }
 
     var iconURL: URL? {
         guard let icon, !icon.isEmpty else { return nil }
@@ -164,6 +176,21 @@ final class RecompStore: ObservableObject {
     }
 
     private static func fetchRelease(of project: RecompProject) async throws -> RecompRelease {
+        do {
+            return try await lookUpRelease(of: project)
+        } catch {
+            // GitHub limiting lookups, or offline for its API: the .vpk the list knows still installs
+            if let known = project.vpk.flatMap(URL.init(string:)),
+               let page = URL(string: "https://github.com/\(project.repo)/releases") {
+                return RecompRelease(version: project.version ?? "", vpk: known, page: page, extras: [])
+            }
+            throw error
+        }
+    }
+
+    /// The newest release that has the port's .vpk: the latest one often has none (a source-only tag, a
+    /// pre-release, an asset renamed), or the project has only pre-releases ("latest" then answers 404)
+    private static func lookUpRelease(of project: RecompProject) async throws -> RecompRelease {
         struct Release: Decodable {
             struct Asset: Decodable {
                 let name: String
@@ -172,8 +199,10 @@ final class RecompStore: ObservableObject {
             let tag_name: String
             let html_url: URL
             let assets: [Asset]
+            let draft: Bool?
+            let prerelease: Bool?
         }
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(project.repo)/releases/latest")!)
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(project.repo)/releases?per_page=15")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -185,16 +214,21 @@ final class RecompStore: ObservableObject {
                 throw URLError(.resourceUnavailable, userInfo: [NSLocalizedDescriptionKey: L("GitHub is limiting lookups for now: try again in a few minutes.")])
             }
         }
-        let release = try JSONDecoder().decode(Release.self, from: data)
-        func first(matching expression: String, fallback suffix: String) -> URL? {
+        let releases = try JSONDecoder().decode([Release].self, from: data).filter { $0.draft != true }
+        func first(in release: Release, matching expression: String, fallback suffix: String) -> URL? {
             let pattern = try? NSRegularExpression(pattern: expression)
             return release.assets.first { asset in
                 if let pattern { return pattern.firstMatch(in: asset.name, range: NSRange(asset.name.startIndex..., in: asset.name)) != nil }
                 return asset.name.lowercased().hasSuffix(suffix)
             }?.browser_download_url
         }
-        let extras = (project.extras ?? []).compactMap { extra in first(matching: extra.asset, fallback: ".zip").map { (url: $0, to: extra.to) } }
-        return RecompRelease(version: release.tag_name, vpk: first(matching: project.asset, fallback: ".vpk"), page: release.html_url, extras: extras)
+        // stable releases first, newest first (the API's order)
+        let ordered = releases.filter { $0.prerelease != true } + releases.filter { $0.prerelease == true }
+        guard let release = ordered.first(where: { first(in: $0, matching: project.asset, fallback: ".vpk") != nil }) ?? releases.first else {
+            throw URLError(.fileDoesNotExist, userInfo: [NSLocalizedDescriptionKey: L("This project has no release yet.")])
+        }
+        let extras = (project.extras ?? []).compactMap { extra in first(in: release, matching: extra.asset, fallback: ".zip").map { (url: $0, to: extra.to) } }
+        return RecompRelease(version: release.tag_name, vpk: first(in: release, matching: project.asset, fallback: ".vpk"), page: release.html_url, extras: extras)
     }
 
     /// Extracts one of the port's own zips into a Vita folder, merging with what's there
@@ -471,12 +505,24 @@ private struct RecompProjectView: View {
                 Section(L("You need")) {
                     Label(project.requires, systemImage: "opticaldisc")
                     if let size = project.size { LabeledContent(L("Size"), value: size) }
+                    if project.needsShaderCompiler && !RecompProject.shaderCompilerInstalled {
+                        NavigationLink {
+                            PluginsView()
+                        } label: {
+                            Label(L("Needs the PS Vita shader compiler (libshacccg.suprx): add it in Plugins."), systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                        }
+                    }
                     Toggle(L("I have my own copy of this game"), isOn: $confirmed)
                 }
             }
             portSection
             if project.dataFolder != nil && (project.needsGameFiles || project.steps != nil) {
                 filesSection
+            } else if project.needsGameFiles {
+                Section(L("2. Your game files")) {
+                    Text(L("Where this port's game files go is on its project page.")).font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             linksSection
         }

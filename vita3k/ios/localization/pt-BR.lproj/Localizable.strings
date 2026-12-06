@@ -1160,3 +1160,5 @@
 "No game needed" = "Não precisa do jogo";
 "This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "Este DLC precisa da sua chave de licença zRIF (atualizações não precisam). Você também pode colocá-la num arquivo .zrif ao lado do .pkg, ou adicionar antes o work.bin (+ › Arquivo de licença).";
 "This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "Este jogo precisa da sua chave de licença zRIF (atualizações não precisam). Você também pode colocá-la num arquivo .zrif ao lado do .pkg, ou adicionar antes o work.bin (+ › Arquivo de licença).";
+"Where this port's game files go is on its project page." = "Onde ficam os arquivos do jogo deste port está na página do projeto.";
+"Needs the PS Vita shader compiler (libshacccg.suprx): add it in Plugins." = "Precisa do compilador de shaders do PS Vita (libshacccg.suprx): adicione-o em Plugins.";
