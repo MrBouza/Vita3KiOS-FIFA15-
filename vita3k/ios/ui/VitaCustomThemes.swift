@@ -319,10 +319,10 @@ struct VitaThemeLibraryView: View {
         .overlay(alignment: .bottom) { statusPill }
         .searchable(text: $search, prompt: L("Search themes"))
         .onSubmit(of: .search) { Task { await reload() } }
-        .onChange(of: search) { _, value in
+        .onChange(of: search) { value in
             if value.isEmpty { Task { await reload() } }
         }
-        .onChange(of: sort) { _, _ in Task { await reload() } }
+        .onChange(of: sort) { _ in Task { await reload() } }
         .task {
             if themes.isEmpty { await reload() }
         }
