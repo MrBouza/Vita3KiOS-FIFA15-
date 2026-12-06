@@ -38,8 +38,15 @@ extern "C" {
 
 bool v3k_pad_attach(void) {
     std::lock_guard lock(pad_mutex);
-    if (pad)
+    // A pad from before SDL was shut down and started again (a game started again, a state loaded)
+    // is gone even though we still hold it: the touch controls would talk to nothing. Attach a new one.
+    if (pad && SDL_WasInit(SDL_INIT_JOYSTICK) && SDL_JoystickConnected(pad))
         return true;
+    if (pad) {
+        SDL_Log("Vita3K: the touch controller was stale, attaching it again");
+        pad = nullptr;
+        pad_id = 0;
+    }
 
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);

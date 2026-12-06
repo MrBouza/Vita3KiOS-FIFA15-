@@ -23,6 +23,11 @@ PCSF00024 surface-sync=on | Surface sync on: fixes the over-bright bloom (Vita3K
 PCSE00120 memory-mapping=off precise-math=on | GPU memory mapping off: removes the spikes in 3D scenes. Precise shader math: for the white ground in the rainy morning scene (fast maths can turn lighting into NaN, drawn white)
 PCSB00245 memory-mapping=off precise-math=on | GPU memory mapping off: removes the spikes in 3D scenes. Precise shader math: for the white ground in the rainy morning scene (fast maths can turn lighting into NaN, drawn white)
 
+# Dead or Alive 5 Plus (US, JP): stages and fighters thrown into long spikes with GPU memory mapping, the same
+# symptom as Persona 4 Golden's (reported on 2.0.0 with the default Double buffer mapping)
+PCSE00235 memory-mapping=off | GPU memory mapping off: removes the spikes in the stages and fighters
+PCSG00167 memory-mapping=off | GPU memory mapping off: removes the spikes in the stages and fighters
+
 # Madden NFL 13: players are skinned on the GPU (needs memory mapping). Surface sync on: what the GPU draws
 # into textures (sky, crowd, sideline lighting, stadium screens) only reaches the game with it; without it some
 # stadiums show a plain blue sky, empty stands and black sideline players. It used to write a 16-bit surface
