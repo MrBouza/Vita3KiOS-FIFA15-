@@ -905,7 +905,9 @@ void TextureCache::keep_within_budget(const TextureCacheInfo *keep) {
         const uint64_t before = memory_used;
         // Past a quarter over the budget (a scene bigger than the budget, or a low-memory warning that
         // lowered it), recent textures go too: running out of memory closes the game, re-uploading doesn't
-        const bool over_ceiling = memory_used > effective_budget + effective_budget / 4;
+        // (measured against the real budget: low headroom only drops textures no recent frame used, or
+        // every frame uploaded its textures again and games crawled)
+        const bool over_ceiling = memory_used > memory_budget + memory_budget / 4;
         texture_queue.for_each_from_lru([&](TextureCacheInfo *candidate) {
             if (memory_used <= effective_budget - effective_budget / 8)
                 return false;
