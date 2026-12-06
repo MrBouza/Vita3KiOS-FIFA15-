@@ -129,6 +129,10 @@ struct SettingsPage: Identifiable {
                  "mods mod catalog library download install translation english patch enhancement restoration rom hack layeredfs repatch luma") {
                 AnyView(ModCatalogView())
             },
+            page("recomp", "Recomp store", "Recompiled ports for iPhone; bring your own game files", "shippingbox.fill", .orange,
+                 "recomp recompiled recompilation decompilation decomp port store native ipa sideload") {
+                AnyView(RecompStoreView())
+            },
             page("patcher", "Patch a game file", "xdelta, IPS, UPS and BPS patches, applied on the phone", "bandage.fill", .teal,
                  "patch patcher xdelta vcdiff ips ups bps rom hack translation apply file checksum sha") {
                 AnyView(PatcherPage())
@@ -249,6 +253,7 @@ struct AppearanceSection: View {
                 .onValueChange(of: vitaTheme) { _, _ in MenuMusic.shared.settingsChanged() }
                 Text("Themes installed in Hinoki (ux0/theme) show up here, with their wallpapers.")
                     .font(.caption).foregroundStyle(.secondary)
+                VitaCustomThemeButtons(selection: $vitaTheme)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 12)], spacing: 12) {
                 ForEach(AppTheme.allCases) { theme in

@@ -112,6 +112,9 @@ struct VitaTheme: Identifiable, Hashable {
 
     /// The selected theme. Read again after a few seconds, so a theme installed meanwhile shows up, but not on
     /// every redraw (a theme.xml is parsed each time it is loaded)
+    /// Forgets the parsed themes (one was installed or removed)
+    static func forgetCache() { cache.removeAll() }
+
     static func current() -> VitaTheme {
         let id = UserDefaults.standard.string(forKey: "v3k.vitaHome.theme") ?? defaultId
         if let cached = cache[id], Date().timeIntervalSince(cached.time) < 5 { return cached.theme }
@@ -120,7 +123,7 @@ struct VitaTheme: Identifiable, Hashable {
         return theme
     }
 
-    private static func load(id: String) -> VitaTheme? {
+    static func load(id: String) -> VitaTheme? {
         let dir = "ux0/theme/" + id
         guard let data = FileManager.default.contents(atPath: VitaFirmware.absolute(dir + "/theme.xml")) else { return nil }
         let parser = ThemeXML()

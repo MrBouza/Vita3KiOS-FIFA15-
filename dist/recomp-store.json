@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "note": "Recompiled and decompiled ports with iPhone builds. Hinoki installs the app from the project's own latest GitHub release; the player supplies their own game files. Edit this file to add a project: id, name, game, console, kind, repo (owner/name), summary, requires, asset (a regular expression for the release's .ipa).",
+  "projects": [
+    {
+      "id": "ghostship",
+      "name": "Ghostship",
+      "game": "Super Mario 64",
+      "console": "Nintendo 64",
+      "kind": "Decompilation port",
+      "repo": "HarbourMasters/Ghostship",
+      "summary": "HarbourMasters' native port of the Super Mario 64 decompilation on libultraship, with widescreen, high frame rates and mods.",
+      "requires": "Your own Super Mario 64 ROM (US or PAL), imported in the app.",
+      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+    },
+    {
+      "id": "unleashed-recompiled-ios",
+      "name": "Unleashed Recompiled for iOS",
+      "game": "Sonic Unleashed",
+      "console": "Xbox 360",
+      "kind": "Static recompilation",
+      "repo": "ITSeniy/unleashed-recompiled-ios",
+      "summary": "The Xbox 360 game turned into native code and brought to iOS: Metal, MetalFX upscaling and touch controls, no JIT needed.",
+      "requires": "The game files from your own copy of Sonic Unleashed for Xbox 360.",
+      "asset": "(?i)\\.ipa$"
+    },
+    {
+      "id": "skyrecompiled",
+      "name": "SkyRecompiled",
+      "game": "Pokémon Mystery Dungeon: Explorers of Sky",
+      "console": "Nintendo DS",
+      "kind": "Static recompilation",
+      "repo": "DarthMDev/pmd-sky-recomp",
+      "summary": "An ahead-of-time recompilation of the DS game: import the ROM, the app compiles it on the phone, then play with touch controls or a controller.",
+      "requires": "Your own clean USA or Europe Explorers of Sky .nds dump.",
+      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+    },
+    {
+      "id": "dkr-r",
+      "name": "DKR-R",
+      "game": "Diddy Kong Racing",
+      "console": "Nintendo 64",
+      "kind": "Decompilation port",
+      "repo": "ThatGuyMcd/DKR-R",
+      "summary": "A native port of the Diddy Kong Racing decompilation.",
+      "requires": "Your own Diddy Kong Racing ROM.",
+      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+    },
+    {
+      "id": "free-riders-recompiled",
+      "name": "Free Riders Recompiled",
+      "game": "Sonic Free Riders",
+      "console": "Xbox 360",
+      "kind": "Static recompilation",
+      "repo": "YuutaTsubasa/Free-Riders-Recompiled",
+      "summary": "A static recompilation of the Xbox 360 game.",
+      "requires": "The game files from your own copy of Sonic Free Riders.",
+      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+    },
+    {
+      "id": "speedbreaker",
+      "name": "SpeedBreaker",
+      "game": "Need for Speed: Most Wanted (2005)",
+      "console": "PC / consoles",
+      "kind": "Native port",
+      "repo": "SpeedBreakerProject/speedbreaker",
+      "summary": "A native port of Need for Speed: Most Wanted (2005).",
+      "requires": "The game files from your own copy of the game.",
+      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+    },
+    {
+      "id": "silent-hill-pc",
+      "name": "Silent Hill port",
+      "game": "Silent Hill",
+      "console": "PlayStation",
+      "kind": "Decompilation port",
+      "repo": "SlickAmogus/silent-hill-decomp",
+      "summary": "A native port built on the Silent Hill decompilation.",
+      "requires": "Your own Silent Hill disc image.",
+      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+    },
+    {
+      "id": "paperpad",
+      "name": "PaperPad",
+      "game": "Paper Mario",
+      "console": "Nintendo 64",
+      "kind": "Decompilation port",
+      "repo": "chrissotraidis/paperpad",
+      "summary": "Paper Mario for iPhone and iPad. Its releases come as a recipe you build into your own app on a Mac (PadMint), not as a ready app.",
+      "requires": "Your own Paper Mario ROM, and an Apple Silicon Mac to build the app.",
+      "asset": "(?i)\\.ipa$"
+    }
+  ]
+}

@@ -206,7 +206,7 @@ enum VitaHomeLayout {
 /// One thing on the home screen: a game, or one of the system applications
 enum VitaHomeItem: Identifiable, Hashable {
     case game(GameApp)
-    case search, contentManager, trophies, settings, themes, music, classicLibrary
+    case search, contentManager, trophies, recompStore, settings, themes, music, classicLibrary
 
     var id: String {
         switch self {
@@ -214,6 +214,7 @@ enum VitaHomeItem: Identifiable, Hashable {
         case .search: "sys.search"
         case .contentManager: "sys.content"
         case .trophies: "sys.trophies"
+        case .recompStore: "sys.recomp"
         case .settings: "sys.settings"
         case .themes: "sys.themes"
         case .music: "sys.music"
@@ -227,6 +228,7 @@ enum VitaHomeItem: Identifiable, Hashable {
         case .search: "Search"
         case .contentManager: "Content Manager"
         case .trophies: "Trophies"
+        case .recompStore: "Recomp store"
         case .settings: "Settings"
         case .themes: "Themes"
         case .music: "Music"
@@ -267,9 +269,9 @@ struct VitaHomeView: View {
     private var items: [VitaHomeItem] {
         // The Vita puts the system applications on the first page and new games after them
         let games = apps.sorted { ($0.lastPlayed, $1.title) > ($1.lastPlayed, $0.title) }.map { VitaHomeItem.game($0) }
-        // Content Manager and Trophies stay bubbles (always on the first page), as on the Vita; the other
-        // system applications are buttons in the information bar
-        return [.contentManager, .trophies] + games
+        // Content Manager, Trophies and the Recomp store stay bubbles (always on the first page), as the
+        // Vita's own applications do; the other system applications are buttons in the information bar
+        return [.contentManager, .trophies, .recompStore] + games
     }
 
     private var recentApps: [GameApp] {
@@ -428,6 +430,7 @@ struct VitaHomeView: View {
         case .search: withAnimation(.easeOut(duration: 0.2)) { searching = true }
         case .contentManager: openPanel(.contentManager)
         case .trophies: openPanel(.trophies)
+        case .recompStore: openPanel(.recompStore)
         case .settings: openPanel(.settings)
         case .themes: openPanel(.themes)
         case .music: openPanel(.music)
@@ -447,6 +450,7 @@ struct VitaHomeView: View {
             case "music": panel = .music
             case "content": panel = .contentManager
             case "trophies": panel = .trophies
+            case "recomp": panel = .recompStore
             default: break
             }
         }
@@ -1537,6 +1541,8 @@ struct VitaBubbleView: View {
                     systemIcon("arrow.down.circle", [Color(red: 0.25, green: 0.7, blue: 0.95), Color(red: 0.05, green: 0.4, blue: 0.75)])
                 case .trophies:
                     systemIcon("trophy.fill", [Color(red: 0.3, green: 0.55, blue: 0.95), Color(red: 0.12, green: 0.22, blue: 0.6)])
+                case .recompStore:
+                    systemIcon("shippingbox.fill", [Color(red: 1.0, green: 0.62, blue: 0.25), Color(red: 0.85, green: 0.3, blue: 0.1)])
                 case .settings:
                     systemIcon("gearshape.fill", [Color(white: 0.62), Color(white: 0.32)])
                 case .themes:
@@ -2521,12 +2527,13 @@ struct VitaSearch: View {
 // MARK: - System panels
 
 enum VitaPanelKind: Hashable {
-    case contentManager, trophies, settings, themes, music, notifications
+    case contentManager, trophies, recompStore, settings, themes, music, notifications
 
     var title: String {
         switch self {
         case .contentManager: "Content Manager"
         case .trophies: "Trophies"
+        case .recompStore: "Recomp store"
         case .settings: "Settings"
         case .themes: "Themes"
         case .music: "Music"
@@ -2538,6 +2545,7 @@ enum VitaPanelKind: Hashable {
         switch self {
         case .contentManager: "arrow.down.circle"
         case .trophies: "trophy.fill"
+        case .recompStore: "shippingbox.fill"
         case .settings: "gearshape.fill"
         case .themes: "paintpalette.fill"
         case .music: "music.note"
@@ -2614,6 +2622,12 @@ struct VitaPanel: View {
             NavigationStack {
                 // the panel's title bar names it already
                 TrophiesView().scrollContentBackground(.hidden).toolbar(.hidden, for: .navigationBar)
+                    .modifier(ClearNavigationBackground())
+            }
+                .padding(.horizontal, space.len(max(space.inset, 0)))
+        case .recompStore:
+            NavigationStack {
+                RecompStoreView().scrollContentBackground(.hidden).toolbar(.hidden, for: .navigationBar)
                     .modifier(ClearNavigationBackground())
             }
                 .padding(.horizontal, space.len(max(space.inset, 0)))
@@ -2720,6 +2734,16 @@ struct VitaPanel: View {
                     .font(VitaFont.font(space.len(15))).foregroundStyle(.white.opacity(0.6))
                     .padding(.bottom, space.len(20))
             }
+            // custom themes from modded Vitas: the library, a zip or folder, and removing one
+            VStack(alignment: .leading, spacing: space.len(12)) {
+                VitaCustomThemeButtons(selection: $themeId)
+            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .font(VitaFont.font(space.len(16)))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, space.len(40))
+            .padding(.bottom, space.len(30))
         }
     }
 

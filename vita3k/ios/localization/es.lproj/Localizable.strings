@@ -1086,3 +1086,33 @@
 "Serious" = "Caliente";
 "Critical" = "Crítico";
 "Nominal" = "Normal";
+
+/* Custom Vita themes */
+"This isn't a PS Vita theme: there is no theme.xml in it." = "No es un tema de PS Vita: no contiene theme.xml.";
+"This theme has no home screen pictures Hinoki can show." = "Este tema no tiene imágenes de inicio que Hinoki pueda mostrar.";
+"The zip could not be opened." = "No se pudo abrir el zip.";
+"Get themes" = "Obtener temas";
+"Import theme (zip or folder)" = "Importar tema (zip o carpeta)";
+"Remove this theme" = "Eliminar este tema";
+"Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them; tap Download on one and Hinoki installs it." = "También funcionan los temas personalizados de PS Vita modificadas: un zip o carpeta con theme.xml. Obtener temas abre una biblioteca con miles; toca Descargar en uno y Hinoki lo instala.";
+"Installed %@" = "%@ instalado";
+"Theme library" = "Biblioteca de temas";
+
+/* Recomp store */
+"Recomp store" = "Tienda de recomps";
+"Recompiled ports for iPhone; bring your own game files" = "Ports recompilados para iPhone; aporta tus propios archivos del juego";
+"Every app here needs your own copy of its game. Hinoki doesn't provide game files." = "Cada app de aquí necesita tu propia copia del juego. Hinoki no proporciona archivos de juegos.";
+"Ports from their own projects, installed by your sideloading app (SideStore, AltStore, LiveContainer…) or saved to Files." = "Ports de sus propios proyectos, instalados con tu app de sideload (SideStore, AltStore, LiveContainer…) o guardados en Archivos.";
+"This project has no release yet." = "Este proyecto aún no tiene versiones.";
+"You need" = "Necesitas";
+"I have my own copy of this game" = "Tengo mi propia copia de este juego";
+"Latest release" = "Última versión";
+"Install with SideStore" = "Instalar con SideStore";
+"Install with AltStore" = "Instalar con AltStore";
+"Install with LiveContainer" = "Instalar con LiveContainer";
+"Download the app (.ipa)" = "Descargar la app (.ipa)";
+"This release has no ready iPhone app: the project's page says how to get it." = "Esta versión no trae una app de iPhone lista: la página del proyecto explica cómo obtenerla.";
+"Release notes" = "Notas de la versión";
+"Looking for the latest release…" = "Buscando la última versión…";
+"Project page" = "Página del proyecto";
+"The app is the project's own: Hinoki only fetches its latest release. Install it like any other sideloaded app, then give it your game files as its project page explains." = "La app es del propio proyecto: Hinoki solo obtiene su última versión. Instálala como cualquier app de sideload y dale tus archivos del juego como explica la página del proyecto.";

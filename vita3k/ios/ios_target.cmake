@@ -46,6 +46,8 @@ set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/AnimatedBackground.swift
 	ios/ui/VitaHomeView.swift
 	ios/ui/VitaHomeScreen.swift
+	ios/ui/VitaCustomThemes.swift
+	ios/ui/RecompStore.swift
 )
 
 add_executable(vita3k MACOSX_BUNDLE
@@ -111,6 +113,7 @@ target_link_libraries(vita3k PRIVATE
 	"-framework Vision"
 	"-framework VideoToolbox"
 	"-framework CoreSpotlight"
+	"-framework WebKit"
 	# iOS 18 and later only (Translate screen); weak so iOS 16 and 17 still launch
 	"-weak_framework Translation"
 )
