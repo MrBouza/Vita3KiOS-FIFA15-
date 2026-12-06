@@ -291,6 +291,8 @@ char *v3k_cheats_folder(void);
 // JSON {"path","files","bytes","enabled"}
 char *v3k_mod_info_json(const char *title_id);
 bool v3k_import_mod(const char *title_id, const char *zip_path, char **message);
+// How many of the installed mod's files replace files of the game (-1: no mods); 0 means the mod changes nothing
+int v3k_mod_matching_files(const char *title_id);
 // A VitaCheat .psv or a Vita3K patch .txt for one game (named so its title ID leads)
 bool v3k_import_cheat_file(const char *title_id, const char *path, char **message);
 bool v3k_import_patch_file(const char *title_id, const char *path, char **message);

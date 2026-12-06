@@ -57,6 +57,8 @@
 #include <util/log.h>
 #include <util/presentation.h>
 #include <util/string_utils.h>
+
+#include <unordered_map>
 #include <util/vector_utils.h>
 
 #include <fmt/format.h>
@@ -2209,6 +2211,24 @@ char *v3k_mod_info_json(const char *title_id) {
         fs::is_directory(mod_backup(*emuenv, title_id), ec) ? "true" : "false"));
 }
 
+int v3k_mod_matching_files(const char *title_id) {
+    auto *emuenv = ios::get_emuenv();
+    const auto app = app_for(title_id);
+    if (!emuenv || !app)
+        return -1;
+    const fs::path mods = mod_folder(*emuenv, title_id, true);
+    const fs::path game_dir = emuenv->vita_fs_path / "ux0" / "app" / app->path;
+    std::error_code ec;
+    if (!fs::is_directory(mods, ec))
+        return -1;
+    int matching = 0;
+    for (auto it = fs::recursive_directory_iterator(mods, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (it->is_regular_file(ec) && fs::is_regular_file(game_dir / it->path().lexically_relative(mods), ec))
+            ++matching;
+    }
+    return matching;
+}
+
 bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) {
     // A .7z: unpacked to a temporary folder, which is then installed like a folder
     if (zip_path && v3k_is_7z(zip_path)) {
@@ -2265,7 +2285,7 @@ bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) 
         ok = !ec;
     }
 
-    const auto relative_name = [&](std::string name) -> fs::path {
+    const auto relative_name_in_mod = [&](std::string name) -> fs::path {
         std::replace(name.begin(), name.end(), '\\', '/');
         const auto path = fs_utils::utf8_to_path(name);
         if (path.is_absolute() || std::ranges::any_of(path, [](const auto &part) { return part == ".."; }))
@@ -2278,6 +2298,45 @@ bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) 
             return {};
         const auto entry = fs_utils::utf8_to_path(name).lexically_normal();
         return entry.is_absolute() || entry == "." ? fs::path{} : entry;
+    };
+
+    // The game's own files (lower-cased path -> the path as the game spells it). Each file of the mod goes
+    // where the game file it replaces is, whatever folder the zip wraps it in ("Overhaul v2/rePatch/...")
+    // and however it is capitalised: iOS file names are case-sensitive, and a file that missed the game's
+    // spelling was installed but never read
+    const fs::path game_dir = emuenv->vita_fs_path / "ux0" / "app" / app->path;
+    std::unordered_map<std::string, fs::path> game_files;
+    {
+        std::error_code scan;
+        for (auto it = fs::recursive_directory_iterator(game_dir, scan); !scan && it != fs::recursive_directory_iterator(); it.increment(scan)) {
+            if (it->is_regular_file(scan)) {
+                const fs::path rel = it->path().lexically_relative(game_dir);
+                game_files.emplace(string_utils::tolower(fs_utils::path_to_utf8(rel)), rel);
+            }
+        }
+    }
+    int matched = 0;
+    std::vector<std::string> placed;
+    const auto relative_name = [&](const std::string &name) -> fs::path {
+        const fs::path entry = relative_name_in_mod(name);
+        if (entry.empty())
+            return entry;
+        const std::vector<fs::path> parts(entry.begin(), entry.end());
+        for (std::size_t first = 0; first < parts.size(); ++first) { // the longest tail that is a game file
+            fs::path tail;
+            for (std::size_t i = first; i < parts.size(); ++i)
+                tail /= parts[i];
+            const auto found = game_files.find(string_utils::tolower(fs_utils::path_to_utf8(tail)));
+            if (found != game_files.end()) {
+                ++matched;
+                if (placed.size() < 40)
+                    placed.push_back(fmt::format("{} -> {}", name, fs_utils::path_to_utf8(found->second)));
+                return found->second;
+            }
+        }
+        if (placed.size() < 40)
+            placed.push_back(fmt::format("{} -> {} (new file)", name, fs_utils::path_to_utf8(entry)));
+        return entry;
     };
 
     int written = 0;
@@ -2345,7 +2404,9 @@ bool v3k_import_mod(const char *title_id, const char *zip_path, char **message) 
         }
         fs::remove_all(stage, ec);
     }
-    LOG_INFO("Installed a mod for {}: {} files ({} replaced)", id, written, overwritten);
+    LOG_INFO("Installed a mod for {}: {} files ({} replaced), {} of them replace files of the game", id, written, overwritten, matched);
+    for (const auto &line : placed)
+        LOG_INFO("  {}", line);
     return result(true, fmt::format("Mod installed ({} files, {} replaced). It applies the next time the game starts.", written, overwritten));
 }
 

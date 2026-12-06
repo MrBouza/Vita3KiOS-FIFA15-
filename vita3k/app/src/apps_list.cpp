@@ -684,6 +684,20 @@ bool set_app_info(EmuEnvState &emuenv, const std::string &app_path) {
     std::error_code mod_error;
     emuenv.io.mod_files_enabled = !(clean_boot && clean_boot[0] == '1')
         && fs::is_directory(emuenv.vita_fs_path / "ux0" / "rePatch" / it->title_id, mod_error);
+    if (emuenv.io.mod_files_enabled) {
+        // How many of the mod's files take the place of a game file: 0 is a mod that changes nothing
+        const fs::path mods = emuenv.vita_fs_path / "ux0" / "rePatch" / it->title_id;
+        const fs::path game = emuenv.vita_fs_path / "ux0" / "app" / it->path;
+        int files = 0, replacing = 0;
+        for (auto entry = fs::recursive_directory_iterator(mods, mod_error); !mod_error && entry != fs::recursive_directory_iterator(); entry.increment(mod_error)) {
+            if (!entry->is_regular_file(mod_error))
+                continue;
+            ++files;
+            if (fs::is_regular_file(game / entry->path().lexically_relative(mods), mod_error))
+                ++replacing;
+        }
+        LOG_INFO("Mods for {}: {} files in ux0:rePatch/{}, {} of them replace files of the game", it->title_id, files, it->title_id, replacing);
+    }
 #endif
     emuenv.io.addcont = it->addcont;
     emuenv.io.content_id = it->content_id;

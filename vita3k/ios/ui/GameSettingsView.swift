@@ -287,7 +287,13 @@ struct GameSettingsView: View {
                 var text: UnsafeMutablePointer<CChar>?
                 switch kind {
                 case .save: _ = v3k_import_save_data(app.titleId, url.path, &text)
-                case .mod: _ = v3k_import_mod(app.titleId, url.path, &text)
+                case .mod:
+                    if v3k_import_mod(app.titleId, url.path, &text), v3k_mod_matching_files(app.titleId) == 0 {
+                        let installed = takeString(text) ?? ""
+                        message = installed + "\n\n" + L("None of the mod's files match a file of this game, so it won't change anything. It may be for another version or region of the game.")
+                        load()
+                        return
+                    }
                 case .cheat: _ = v3k_import_cheat_file(app.titleId, url.path, &text)
                 case .patch: _ = v3k_import_patch_file(app.titleId, url.path, &text)
                 case .content: break
