@@ -4,7 +4,6 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
-import WebKit
 
 /// Custom PS Vita themes, the ones modded Vitas use (Custom Themes Manager, Imago, ThemeBUILDER): a folder
 /// with a theme.xml and its pictures (and music), usually shared as a zip. Installed in ux0/theme/<id>, where
@@ -133,7 +132,7 @@ struct VitaCustomThemeButtons: View {
                 Label(L("Remove this theme"), systemImage: "trash")
             }
         }
-        Text(L("Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them; tap Download on one and Hinoki installs it."))
+        Text(L("Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them: tap one and Hinoki installs it."))
             .font(.caption).foregroundStyle(.secondary)
             .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .folder]) { result in
                 guard case let .success(url) = result else { return }
@@ -162,126 +161,277 @@ struct VitaCustomThemeButtons: View {
     }
 }
 
-/// A community theme library (psvt.ovh, the repository Imago and Custom Themes Manager users share
-/// themes on) in a web view: what it downloads is installed as a theme
+/// A theme from psvt.ovh, the repository Imago and Custom Themes Manager users share themes on
+struct PSVTTheme: Identifiable, Hashable {
+    let id: UInt32
+    /// sha1 used for the preview picture and the download
+    let hash: String
+    let title: String
+    let subtitle: String
+    let downloads: Int?
+
+    var preview: URL? { URL(string: "https://wsrv.nl/?url=psvt.ovh/themes/\(hash).png&w=320&output=jpg&q=82&maxage=1y") }
+    var download: URL? { URL(string: "http://psvt.ovh/download.php?id=\(hash)") }
+}
+
+/// The site's list pages, read the way Imago reads them (index.php?m=list&p=<page>&o=<sort>&s=<search>)
+enum PSVTClient {
+    enum Sort: String, CaseIterable, Identifiable {
+        case downloads, trending, popular, id
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .downloads: L("Most downloaded")
+            case .trending: L("Trending")
+            case .popular: L("Popular")
+            case .id: L("Newest")
+            }
+        }
+    }
+
+    static let host = "http://psvt.ovh"
+
+    static func listURL(page: Int, sort: Sort, search: String) -> URL? {
+        var components = URLComponents(string: host + "/index.php")
+        var items = [URLQueryItem(name: "m", value: "list"), URLQueryItem(name: "p", value: String(page)), URLQueryItem(name: "o", value: sort.rawValue)]
+        let query = search.trimmingCharacters(in: .whitespaces)
+        if !query.isEmpty { items.append(URLQueryItem(name: "s", value: query)) }
+        components?.queryItems = items
+        return components?.url
+    }
+
+    static func page(_ page: Int, sort: Sort, search: String) async throws -> (themes: [PSVTTheme], pages: Int) {
+        guard let url = listURL(page: page, sort: sort, search: search) else { return ([], 0) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let html = String(decoding: data, as: UTF8.self)
+        return parse(html)
+    }
+
+    static func parse(_ html: String) -> (themes: [PSVTTheme], pages: Int) {
+        var pages = 1
+        if let range = html.range(of: "<span class=\"small ms-1 text-nowrap\">of ") {
+            pages = Int(html[range.upperBound...].prefix { $0.isNumber }) ?? 1
+        }
+        var themes: [PSVTTheme] = []
+        let marker = "<a href=\"theme.php?id="
+        var cursor = html.startIndex
+        while let start = html.range(of: marker, range: cursor..<html.endIndex) {
+            guard let end = html.range(of: "</a>", range: start.upperBound..<html.endIndex) else { break }
+            cursor = end.upperBound
+            let item = html[start.upperBound..<end.lowerBound]
+            guard let tagEnd = item.firstIndex(of: ">"), item[..<tagEnd].contains("list-group-item-action") else { continue }
+            guard let id = UInt32(item.prefix { $0.isNumber }) else { continue }
+            var hash = ""
+            if let image = item.range(of: "/themes/") {
+                hash = String(item[image.upperBound...].prefix { $0.isHexDigit }.prefix(40)).lowercased()
+            }
+            let title = text(between: "<h5", and: "</h5>", in: item, stripOpeningTag: true)
+            let subtitle = text(between: "<p class=\"mb-1 text-muted small\">", and: "</p>", in: item)
+            let count = text(between: "<span class=\"badge bg-secondary rounded-pill fs-6\">", and: "<", in: item)
+            guard hash.count == 40, !title.isEmpty else { continue }
+            themes.append(PSVTTheme(id: id, hash: hash, title: title, subtitle: subtitle, downloads: parseCount(count)))
+        }
+        return (themes, pages)
+    }
+
+    private static func text(between open: String, and close: String, in source: Substring, stripOpeningTag: Bool = false) -> String {
+        guard let a = source.range(of: open), let b = source.range(of: close, range: a.upperBound..<source.endIndex) else { return "" }
+        var inner = source[a.upperBound..<b.lowerBound]
+        if stripOpeningTag, let gt = inner.firstIndex(of: ">") { inner = inner[inner.index(after: gt)...] }
+        // drop inline tags, decode the usual entities, squeeze spaces
+        var plain = ""
+        var inTag = false
+        for character in inner {
+            if character == "<" { inTag = true; plain.append(" "); continue }
+            if character == ">" { inTag = false; continue }
+            if !inTag { plain.append(character) }
+        }
+        let entities = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#039;": "'", "&#39;": "'", "&apos;": "'", "&nbsp;": " "]
+        for (entity, value) in entities { plain = plain.replacingOccurrences(of: entity, with: value) }
+        return plain.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    /// "1,234" / "1.2k" / "3K"
+    private static func parseCount(_ text: String) -> Int? {
+        let lower = text.lowercased().replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
+        guard !lower.isEmpty else { return nil }
+        if lower.hasSuffix("k"), let value = Double(lower.dropLast()) { return Int(value * 1000) }
+        if lower.hasSuffix("m"), let value = Double(lower.dropLast()) { return Int(value * 1_000_000) }
+        return Int(lower.filter(\.isNumber))
+    }
+
+    /// Downloads a theme's zip and installs it; returns the new theme's id
+    static func install(_ theme: PSVTTheme) async throws -> String {
+        guard let url = theme.download else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 60
+        let (temporary, response) = try await URLSession.shared.download(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            try? FileManager.default.removeItem(at: temporary)
+            throw URLError(.badServerResponse)
+        }
+        let name = theme.title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("theme-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let zip = folder.appendingPathComponent((name.isEmpty ? theme.hash : name) + ".zip")
+        try FileManager.default.moveItem(at: temporary, to: zip)
+        // on the main actor: VitaTheme's picture cache isn't thread-safe (theme zips are small)
+        return try await MainActor.run { try VitaThemeInstaller.install(from: zip) }
+    }
+}
+
+/// The theme library: thousands of community themes from psvt.ovh, searchable; tap one to install it
 struct VitaThemeLibraryView: View {
     let installed: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var model = VitaThemeLibraryModel()
+    @Environment(\.openURL) private var openURL
+    @State private var themes: [PSVTTheme] = []
+    @State private var page = 0
+    @State private var pages = 1
+    @State private var sort: PSVTClient.Sort = .downloads
+    @State private var search = ""
+    @State private var loading = false
+    @State private var failure: String?
+    @State private var working: Set<String> = []
+    @State private var done: Set<String> = []
+    @State private var status: String?
+    @State private var generation = 0
 
-    static let home = URL(string: "https://psvt.ovh/")!
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
     var body: some View {
         NavigationStack {
-            VitaThemeWebView(model: model)
-                .ignoresSafeArea(edges: .bottom)
-                .overlay(alignment: .bottom) {
-                    if let status = model.status {
-                        Text(status)
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 14).padding(.vertical, 9)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .padding(.bottom, 18)
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(themes) { theme in
+                        tile(theme)
+                            .onAppear { if theme.id == themes.last?.id { Task { await loadMore() } } }
                     }
                 }
-                .navigationTitle(L("Theme library"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(L("Done")) { dismiss() } }
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button { model.web?.goBack() } label: { Image(systemName: "chevron.backward") }
-                            .disabled(!model.canGoBack)
-                        Button { model.web?.load(URLRequest(url: Self.home)) } label: { Image(systemName: "house") }
+                .padding(12)
+                if loading {
+                    ProgressView().padding()
+                } else if let failure {
+                    VStack(spacing: 8) {
+                        Text(failure).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button(L("Try again")) { Task { await reload() } }
+                    }
+                    .padding()
+                } else if themes.isEmpty {
+                    Text(L("No themes found.")).foregroundStyle(.secondary).padding()
+                }
+                Button { if let url = URL(string: PSVTClient.host) { openURL(url) } } label: {
+                    Text(L("Themes from psvt.ovh, run by its community on donations.")).font(.caption2).foregroundStyle(.secondary)
+                }
+                .padding(.bottom, 20)
+            }
+            .overlay(alignment: .bottom) {
+                if let status {
+                    Text(status)
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.bottom, 18)
+                }
+            }
+            .searchable(text: $search, prompt: L("Search themes"))
+            .onSubmit(of: .search) { Task { await reload() } }
+            .onChange(of: search) { _, value in if value.isEmpty { Task { await reload() } } }
+            .navigationTitle(L("Theme library"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Done")) { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Picker(L("Sort"), selection: $sort) {
+                            ForEach(PSVTClient.Sort.allCases) { Text($0.title).tag($0) }
+                        }
+                    } label: { Image(systemName: "arrow.up.arrow.down") }
+                }
+            }
+            .onChange(of: sort) { _, _ in Task { await reload() } }
+            .task { if themes.isEmpty { await reload() } }
+        }
+    }
+
+    private func tile(_ theme: PSVTTheme) -> some View {
+        Button { Task { await install(theme) } } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                AsyncImage(url: theme.preview) { phase in
+                    if let image = phase.image {
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        Rectangle().fill(.quaternary)
                     }
                 }
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    if working.contains(theme.hash) {
+                        ProgressView().padding(10).background(.ultraThinMaterial, in: Circle())
+                    } else if done.contains(theme.hash) {
+                        Image(systemName: "checkmark.circle.fill").font(.title).foregroundStyle(.white, .green)
+                    }
+                }
+                Text(theme.title).font(.footnote.weight(.semibold)).lineLimit(1)
+                if let downloads = theme.downloads {
+                    Label("\(downloads)", systemImage: "arrow.down.circle").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
         }
-        .onAppear { model.installed = installed }
-    }
-}
-
-@MainActor
-final class VitaThemeLibraryModel: NSObject, ObservableObject, WKNavigationDelegate, WKDownloadDelegate {
-    @Published var status: String?
-    @Published var canGoBack = false
-    weak var web: WKWebView?
-    var installed: ((String) -> Void)?
-    private var destinations: [ObjectIdentifier: URL] = [:]
-
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-        let response = navigationResponse.response
-        let disposition = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
-        let name = response.suggestedFilename?.lowercased() ?? ""
-        let zip = name.hasSuffix(".zip") || response.mimeType == "application/zip" || response.mimeType == "application/x-zip-compressed"
-        if zip || disposition.lowercased().contains("attachment") || !navigationResponse.canShowMIMEType {
-            return .download
-        }
-        return .allow
+        .buttonStyle(.plain)
+        .disabled(working.contains(theme.hash))
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        navigationAction.shouldPerformDownload ? .download : .allow
+    private func reload() async {
+        generation += 1
+        themes = []
+        page = 0
+        pages = 1
+        failure = nil
+        await loadMore()
     }
 
-    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        download.delegate = self
-        status = L("Downloading…")
-    }
-
-    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        download.delegate = self
-        status = L("Downloading…")
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        canGoBack = webView.canGoBack
-    }
-
-    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("theme-downloads", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(UUID().uuidString + "-" + (suggestedFilename.isEmpty ? "theme.zip" : suggestedFilename))
-        destinations[ObjectIdentifier(download)] = url
-        return url
-    }
-
-    func downloadDidFinish(_ download: WKDownload) {
-        guard let url = destinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        defer { try? FileManager.default.removeItem(at: url) }
+    private func loadMore() async {
+        guard !loading, page < pages else { return }
+        let ticket = generation
+        loading = true
+        defer { loading = false }
         do {
-            let id = try VitaThemeInstaller.install(from: url)
-            status = String(format: L("Installed %@"), VitaTheme.load(id: id)?.name ?? id)
-            installed?(id)
+            let result = try await PSVTClient.page(page + 1, sort: sort, search: search)
+            guard ticket == generation else { return }
+            page += 1
+            pages = max(result.pages, page)
+            let known = Set(themes.map(\.id))
+            themes += result.themes.filter { !known.contains($0.id) }
+            if result.themes.isEmpty { pages = page }
+            failure = nil
+        } catch {
+            guard ticket == generation else { return }
+            failure = String(format: L("The theme library could not be reached: %@"), error.localizedDescription)
+        }
+    }
+
+    private func install(_ theme: PSVTTheme) async {
+        working.insert(theme.hash)
+        status = String(format: L("Downloading %@…"), theme.title)
+        defer { working.remove(theme.hash) }
+        do {
+            let id = try await PSVTClient.install(theme)
+            done.insert(theme.hash)
+            installed(id)
+            status = String(format: L("Installed %@"), VitaTheme.load(id: id)?.name ?? theme.title)
         } catch {
             status = error.localizedDescription
         }
-        clearStatusSoon()
-    }
-
-    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        destinations.removeValue(forKey: ObjectIdentifier(download))
-        status = error.localizedDescription
-        clearStatusSoon()
-    }
-
-    private func clearStatusSoon() {
-        Task { @MainActor [weak self] in
+        let shown = status
+        Task { @MainActor in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
-            self?.status = nil
+            if status == shown { status = nil }
         }
     }
-}
-
-private struct VitaThemeWebView: UIViewRepresentable {
-    let model: VitaThemeLibraryModel
-
-    func makeUIView(context: Context) -> WKWebView {
-        let web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        web.navigationDelegate = model
-        web.allowsBackForwardNavigationGestures = true
-        model.web = web
-        web.load(URLRequest(url: VitaThemeLibraryView.home))
-        return web
-    }
-
-    func updateUIView(_ web: WKWebView, context: Context) {}
 }

@@ -1083,7 +1083,7 @@
 "Get themes" = "Obtenir des thèmes";
 "Import theme (zip or folder)" = "Importer un thème (zip ou dossier)";
 "Remove this theme" = "Supprimer ce thème";
-"Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them; tap Download on one and Hinoki installs it." = "Les thèmes personnalisés des PS Vita modifiées marchent aussi : un zip ou un dossier avec un theme.xml. Obtenir des thèmes ouvre une bibliothèque de milliers de thèmes ; touchez Télécharger et Hinoki l’installe.";
+"Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them: tap one and Hinoki installs it." = "Les thèmes personnalisés des PS Vita modifiées fonctionnent aussi : un zip ou un dossier avec un theme.xml. Obtenir des thèmes ouvre une bibliothèque de milliers de thèmes : touchez-en un et Hinoki l’installe.";
 "Installed %@" = "%@ installé";
 "Theme library" = "Bibliothèque de thèmes";
 
@@ -1105,3 +1105,34 @@
 "Looking for the latest release…" = "Recherche de la dernière version…";
 "Project page" = "Page du projet";
 "The app is the project's own: Hinoki only fetches its latest release. Install it like any other sideloaded app, then give it your game files as its project page explains." = "L’app appartient au projet : Hinoki récupère seulement sa dernière version. Installez-la comme toute app en sideload, puis donnez-lui vos fichiers de jeu comme l’explique la page du projet.";
+
+/* Recomp store: PS Vita ports */
+"%lld items copied into %@." = "%lld éléments copiés dans %@.";
+"1. The port" = "1. Le portage";
+"2. Your game files" = "2. Vos fichiers de jeu";
+"Add files (.obb, data folders…)" = "Ajouter des fichiers (.obb, dossiers de données…)";
+"Choose your .apk" = "Choisir votre .apk";
+"Copying your game files…" = "Copie de vos fichiers de jeu…";
+"Data folder" = "Dossier de données";
+"Game files are in place" = "Les fichiers du jeu sont en place";
+"Install the port" = "Installer le portage";
+"Installation failed." = "L’installation a échoué.";
+"Installed." = "Installé.";
+"Installing…" = "Installation…";
+"No game files yet" = "Pas encore de fichiers de jeu";
+"None of the files this port needs are in this .apk: check its version on the project page." = "Aucun des fichiers requis par ce portage n’est dans cette .apk : vérifiez sa version sur la page du projet.";
+"PS Vita ports that run a game's own code, installed like on a modded Vita. Each needs your own copy of its game: Hinoki doesn't provide game files." = "Des portages PS Vita qui exécutent le code d’origine d’un jeu, installés comme sur une Vita modifiée. Chacun demande votre propre copie du jeu : Hinoki ne fournit aucun fichier de jeu.";
+"Ports are made for real PS Vitas: some need features Hinoki doesn't have yet, and may not start." = "Les portages sont faits pour de vraies PS Vita : certains demandent des fonctions que Hinoki n’a pas encore et peuvent ne pas démarrer.";
+"The .apk could not be opened." = "Impossible d’ouvrir la .apk.";
+"This release has no .vpk: the project's page says how to get it." = "Cette version n’a pas de .vpk : la page du projet explique comment l’obtenir.";
+
+/* Theme library */
+"Most downloaded" = "Les plus téléchargés";
+"Trending" = "Tendances";
+"Popular" = "Populaires";
+"Newest" = "Les plus récents";
+"No themes found." = "Aucun thème trouvé.";
+"Themes from psvt.ovh, run by its community on donations." = "Thèmes de psvt.ovh, financé par sa communauté grâce aux dons.";
+"Search themes" = "Rechercher des thèmes";
+"The theme library could not be reached: %@" = "Impossible d’accéder à la bibliothèque de thèmes : %@";
+"Downloading %@…" = "Téléchargement de %@…";

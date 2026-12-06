@@ -1094,7 +1094,7 @@
 "Get themes" = "获取主题";
 "Import theme (zip or folder)" = "导入主题（zip 或文件夹）";
 "Remove this theme" = "移除此主题";
-"Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them; tap Download on one and Hinoki installs it." = "也支持为改机 PS Vita 制作的自定义主题：包含 theme.xml 的 zip 或文件夹。“获取主题”会打开包含数千个主题的库；点按“下载”，Hinoki 就会安装。";
+"Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them: tap one and Hinoki installs it." = "破解 PS Vita 的自定义主题同样可用：包含 theme.xml 的 zip 或文件夹。“获取主题”会打开包含数千个主题的库：轻点一个，Hinoki 就会安装它。";
 "Installed %@" = "已安装 %@";
 "Theme library" = "主题库";
 
@@ -1116,3 +1116,34 @@
 "Looking for the latest release…" = "正在查找最新版本…";
 "Project page" = "项目页面";
 "The app is the project's own: Hinoki only fetches its latest release. Install it like any other sideloaded app, then give it your game files as its project page explains." = "应用属于各项目本身：Hinoki 只获取其最新版本。像其他侧载应用一样安装，然后按项目页面的说明提供你的游戏文件。";
+
+/* Recomp store: PS Vita ports */
+"%lld items copied into %@." = "已将 %lld 个项目复制到 %@。";
+"1. The port" = "1. 移植版";
+"2. Your game files" = "2. 你的游戏文件";
+"Add files (.obb, data folders…)" = "添加文件（.obb、数据文件夹等）";
+"Choose your .apk" = "选择你的 .apk";
+"Copying your game files…" = "正在复制游戏文件…";
+"Data folder" = "数据文件夹";
+"Game files are in place" = "游戏文件已就位";
+"Install the port" = "安装移植版";
+"Installation failed." = "安装失败。";
+"Installed." = "已安装。";
+"Installing…" = "正在安装…";
+"No game files yet" = "还没有游戏文件";
+"None of the files this port needs are in this .apk: check its version on the project page." = "此 .apk 中没有该移植版需要的文件：请在项目页面确认版本。";
+"PS Vita ports that run a game's own code, installed like on a modded Vita. Each needs your own copy of its game: Hinoki doesn't provide game files." = "运行游戏原生代码的 PS Vita 移植版，安装方式与破解 Vita 相同。每个都需要你自己的游戏副本：Hinoki 不提供游戏文件。";
+"Ports are made for real PS Vitas: some need features Hinoki doesn't have yet, and may not start." = "移植版为真实 PS Vita 制作：部分需要 Hinoki 尚未支持的功能，可能无法启动。";
+"The .apk could not be opened." = "无法打开 .apk。";
+"This release has no .vpk: the project's page says how to get it." = "此版本没有 .vpk：项目页面说明了获取方法。";
+
+/* Theme library */
+"Most downloaded" = "下载最多";
+"Trending" = "热门趋势";
+"Popular" = "受欢迎";
+"Newest" = "最新";
+"No themes found." = "未找到主题。";
+"Themes from psvt.ovh, run by its community on donations." = "主题来自 psvt.ovh，由社区靠捐助运营。";
+"Search themes" = "搜索主题";
+"The theme library could not be reached: %@" = "无法连接主题库：%@";
+"Downloading %@…" = "正在下载 %@…";

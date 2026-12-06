@@ -1094,7 +1094,7 @@
 "Get themes" = "テーマを入手";
 "Import theme (zip or folder)" = "テーマを読み込む（zipまたはフォルダ）";
 "Remove this theme" = "このテーマを削除";
-"Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them; tap Download on one and Hinoki installs it." = "改造したPS Vita向けのカスタムテーマも使えます（theme.xmlを含むzipまたはフォルダ）。「テーマを入手」で数千のテーマが並ぶライブラリを開き、ダウンロードをタップするとHinokiがインストールします。";
+"Custom themes made for modded PS Vitas work too: a zip or folder with a theme.xml. Get themes opens a library of thousands of them: tap one and Hinoki installs it." = "改造 PS Vita 用のカスタムテーマも使えます（theme.xml を含む zip またはフォルダ）。「テーマを入手」で数千のテーマのライブラリが開きます。タップするだけで Hinoki がインストールします。";
 "Installed %@" = "%@をインストールしました";
 "Theme library" = "テーマライブラリ";
 
@@ -1116,3 +1116,34 @@
 "Looking for the latest release…" = "最新リリースを確認中…";
 "Project page" = "プロジェクトのページ";
 "The app is the project's own: Hinoki only fetches its latest release. Install it like any other sideloaded app, then give it your game files as its project page explains." = "アプリは各プロジェクトのものです。Hinokiは最新リリースを取得するだけです。ほかのサイドロードアプリと同様にインストールし、プロジェクトのページの説明に従ってゲームファイルを渡してください。";
+
+/* Recomp store: PS Vita ports */
+"%lld items copied into %@." = "%2$@ に %1$lld 個の項目をコピーしました。";
+"1. The port" = "1. 移植版";
+"2. Your game files" = "2. ゲームファイル";
+"Add files (.obb, data folders…)" = "ファイルを追加（.obb、データフォルダなど）";
+"Choose your .apk" = ".apk を選択";
+"Copying your game files…" = "ゲームファイルをコピー中…";
+"Data folder" = "データフォルダ";
+"Game files are in place" = "ゲームファイルは揃っています";
+"Install the port" = "移植版をインストール";
+"Installation failed." = "インストールに失敗しました。";
+"Installed." = "インストールしました。";
+"Installing…" = "インストール中…";
+"No game files yet" = "ゲームファイルはまだありません";
+"None of the files this port needs are in this .apk: check its version on the project page." = "この .apk には移植版に必要なファイルがありません。プロジェクトページでバージョンを確認してください。";
+"PS Vita ports that run a game's own code, installed like on a modded Vita. Each needs your own copy of its game: Hinoki doesn't provide game files." = "ゲーム本来のコードを動かす PS Vita 向け移植版を、改造 Vita と同じようにインストールします。それぞれお持ちのゲームが必要です。Hinoki はゲームファイルを提供しません。";
+"Ports are made for real PS Vitas: some need features Hinoki doesn't have yet, and may not start." = "移植版は実機の PS Vita 向けです。Hinoki がまだ対応していない機能が必要なものは起動しないことがあります。";
+"The .apk could not be opened." = ".apk を開けませんでした。";
+"This release has no .vpk: the project's page says how to get it." = "このリリースには .vpk がありません。入手方法はプロジェクトページをご覧ください。";
+
+/* Theme library */
+"Most downloaded" = "ダウンロード数順";
+"Trending" = "トレンド";
+"Popular" = "人気";
+"Newest" = "新着";
+"No themes found." = "テーマが見つかりません。";
+"Themes from psvt.ovh, run by its community on donations." = "テーマは psvt.ovh から。寄付で運営されているコミュニティサイトです。";
+"Search themes" = "テーマを検索";
+"The theme library could not be reached: %@" = "テーマライブラリに接続できません：%@";
+"Downloading %@…" = "%@ をダウンロード中…";

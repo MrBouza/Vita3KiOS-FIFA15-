@@ -1,94 +1,132 @@
 {
-  "version": 1,
-  "note": "Recompiled and decompiled ports with iPhone builds. Hinoki installs the app from the project's own latest GitHub release; the player supplies their own game files. Edit this file to add a project: id, name, game, console, kind, repo (owner/name), summary, requires, asset (a regular expression for the release's .ipa).",
+  "version": 2,
+  "note": "PS Vita ports: homebrew that runs a game's own code on the Vita (Android .so loader ports, engine and decompilation ports), installed into Hinoki like on a modded Vita. Hinoki installs the port's .vpk from its project's latest GitHub release; the player supplies their own game files, which go into the port's data folder. Fields: id, name, game, original (where the game files come from), kind, repo (owner/name), summary, requires, asset (regular expression for the .vpk), data (the port's data folder, ux0:data/...), apk (files Hinoki copies from the player's .apk: from = a path or folder inside the .apk, to = a folder inside the data folder, empty for the data folder itself), steps (what the player does, shown in the app).",
   "projects": [
     {
-      "id": "ghostship",
-      "name": "Ghostship",
-      "game": "Super Mario 64",
-      "console": "Nintendo 64",
-      "kind": "Decompilation port",
-      "repo": "HarbourMasters/Ghostship",
-      "summary": "HarbourMasters' native port of the Super Mario 64 decompilation on libultraship, with widescreen, high frame rates and mods.",
-      "requires": "Your own Super Mario 64 ROM (US or PAL), imported in the app.",
-      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+      "id": "32secs",
+      "name": "32 Secs",
+      "game": "32 Secs",
+      "original": "Android",
+      "kind": "Android port (.so loader)",
+      "repo": "Rinnegatamante/32secs_vita",
+      "summary": "Rinnegatamante's port: the Android game's own code runs on the Vita in a small Android-like environment.",
+      "requires": "Your own 32 Secs for Android (.apk).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/32secs",
+      "apk": [
+        {
+          "from": "lib/armeabi-v7a/libgame.so",
+          "to": ""
+        },
+        {
+          "from": "assets/",
+          "to": ""
+        }
+      ],
+      "steps": [
+        "Install the port.",
+        "Choose your .apk: Hinoki copies libgame.so and the assets folder into ux0:data/32secs."
+      ]
     },
     {
-      "id": "unleashed-recompiled-ios",
-      "name": "Unleashed Recompiled for iOS",
-      "game": "Sonic Unleashed",
-      "console": "Xbox 360",
-      "kind": "Static recompilation",
-      "repo": "ITSeniy/unleashed-recompiled-ios",
-      "summary": "The Xbox 360 game turned into native code and brought to iOS: Metal, MetalFX upscaling and touch controls, no JIT needed.",
-      "requires": "The game files from your own copy of Sonic Unleashed for Xbox 360.",
-      "asset": "(?i)\\.ipa$"
+      "id": "mad-bullets",
+      "name": "Mad Bullets",
+      "game": "Mad Bullets",
+      "original": "Android",
+      "kind": "Android port (.so loader)",
+      "repo": "Rinnegatamante/mad-bullets-vita",
+      "summary": "Rinnegatamante's port of the Android game.",
+      "requires": "Your own Mad Bullets for Android (.apk).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/bullets",
+      "apk": [
+        {
+          "from": "lib/armeabi-v7a/libengine.so",
+          "to": ""
+        },
+        {
+          "from": "assets/",
+          "to": ""
+        }
+      ],
+      "steps": [
+        "Install the port.",
+        "Choose your .apk: Hinoki copies libengine.so and the game's assets into ux0:data/bullets.",
+        "If the project page lists more files, add them with Add files."
+      ]
     },
     {
-      "id": "skyrecompiled",
-      "name": "SkyRecompiled",
-      "game": "Pokémon Mystery Dungeon: Explorers of Sky",
-      "console": "Nintendo DS",
-      "kind": "Static recompilation",
-      "repo": "DarthMDev/pmd-sky-recomp",
-      "summary": "An ahead-of-time recompilation of the DS game: import the ROM, the app compiles it on the phone, then play with touch controls or a controller.",
-      "requires": "Your own clean USA or Europe Explorers of Sky .nds dump.",
-      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+      "id": "homm3hd",
+      "name": "Heroes of Might and Magic III HD",
+      "game": "Heroes of Might and Magic III HD Edition",
+      "original": "Android",
+      "kind": "Android port (.so loader)",
+      "repo": "Northfear/homm3hd-vita",
+      "summary": "Northfear's loader for the Android release of the HD Edition.",
+      "requires": "Your own Heroes of Might and Magic III HD for Android (.apk, and its .obb data).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/homm3hd",
+      "apk": [
+        {
+          "from": "lib/armeabi-v7a/libhomm3.so",
+          "to": ""
+        }
+      ],
+      "steps": [
+        "Install the port.",
+        "Choose your .apk: Hinoki copies libhomm3.so into ux0:data/homm3hd.",
+        "Add the game's data (the .obb or its contents) with Add files, as the project page describes."
+      ]
     },
     {
-      "id": "dkr-r",
-      "name": "DKR-R",
-      "game": "Diddy Kong Racing",
-      "console": "Nintendo 64",
-      "kind": "Decompilation port",
-      "repo": "ThatGuyMcd/DKR-R",
-      "summary": "A native port of the Diddy Kong Racing decompilation.",
-      "requires": "Your own Diddy Kong Racing ROM.",
-      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
+      "id": "bc2",
+      "name": "Battlefield: Bad Company 2",
+      "game": "Battlefield: Bad Company 2",
+      "original": "Android",
+      "kind": "Android port (.so loader)",
+      "repo": "TheOfficialFloW/bc2_vita",
+      "summary": "TheFloW's port of the Android game.",
+      "requires": "Your own Battlefield: Bad Company 2 for Android (.apk and its sdcard/android/obb/bc2 folder).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/bc2",
+      "apk": [
+        {
+          "from": "lib/armeabi/libbc2.so",
+          "to": ""
+        }
+      ],
+      "steps": [
+        "Install the port.",
+        "Choose your .apk: Hinoki copies libbc2.so into ux0:data/bc2.",
+        "Add the contents of the game's obb/bc2 folder with Add files."
+      ]
     },
     {
-      "id": "free-riders-recompiled",
-      "name": "Free Riders Recompiled",
-      "game": "Sonic Free Riders",
-      "console": "Xbox 360",
-      "kind": "Static recompilation",
-      "repo": "YuutaTsubasa/Free-Riders-Recompiled",
-      "summary": "A static recompilation of the Xbox 360 game.",
-      "requires": "The game files from your own copy of Sonic Free Riders.",
-      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
-    },
-    {
-      "id": "speedbreaker",
-      "name": "SpeedBreaker",
-      "game": "Need for Speed: Most Wanted (2005)",
-      "console": "PC / consoles",
-      "kind": "Native port",
-      "repo": "SpeedBreakerProject/speedbreaker",
-      "summary": "A native port of Need for Speed: Most Wanted (2005).",
-      "requires": "The game files from your own copy of the game.",
-      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
-    },
-    {
-      "id": "silent-hill-pc",
-      "name": "Silent Hill port",
-      "game": "Silent Hill",
-      "console": "PlayStation",
-      "kind": "Decompilation port",
-      "repo": "SlickAmogus/silent-hill-decomp",
-      "summary": "A native port built on the Silent Hill decompilation.",
-      "requires": "Your own Silent Hill disc image.",
-      "asset": "(?i)ios.*\\.ipa$|\\.ipa$"
-    },
-    {
-      "id": "paperpad",
-      "name": "PaperPad",
-      "game": "Paper Mario",
-      "console": "Nintendo 64",
-      "kind": "Decompilation port",
-      "repo": "chrissotraidis/paperpad",
-      "summary": "Paper Mario for iPhone and iPad. Its releases come as a recipe you build into your own app on a Mac (PadMint), not as a ready app.",
-      "requires": "Your own Paper Mario ROM, and an Apple Silicon Mac to build the app.",
-      "asset": "(?i)\\.ipa$"
+      "id": "gtactw",
+      "name": "GTA: Chinatown Wars",
+      "game": "Grand Theft Auto: Chinatown Wars",
+      "original": "Android (v1.04)",
+      "kind": "Android port (.so loader)",
+      "repo": "TheOfficialFloW/gtactw_vita",
+      "summary": "TheFloW's port of the Android version.",
+      "requires": "Your own Grand Theft Auto: Chinatown Wars v1.04 for Android (.apk and its .obb files).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/gtactw",
+      "apk": [
+        {
+          "from": "assets/",
+          "to": ""
+        },
+        {
+          "from": "lib/armeabi-v7a/",
+          "to": ""
+        }
+      ],
+      "steps": [
+        "Install the port.",
+        "Choose your .apk: Hinoki copies its assets folder and game library into ux0:data/gtactw.",
+        "Add your .obb file(s) with Add files, as the project page describes."
+      ]
     }
   ]
 }
