@@ -61,7 +61,7 @@ struct SettingsView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(page.color.gradient))
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(LinearGradient(colors: [page.color.opacity(0.82), page.color], startPoint: .top, endPoint: .bottom)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L(page.title))
                     Text(L(subtitle(page))).font(.caption).foregroundStyle(.secondary).lineLimit(2)

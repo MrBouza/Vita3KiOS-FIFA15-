@@ -381,7 +381,7 @@ struct VitaHomeView: View {
         .ignoresSafeArea()
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden(true)
-        .persistentSystemOverlays(.hidden)
+        .compatHiddenSystemOverlays()
         .sheet(item: $infoApp) { app in GameInfoView(app: app).environmentObject(LibraryHost.model) }
         .onAppear(perform: applyPreview)
         // Deleting games can leave fewer pages than the one being shown

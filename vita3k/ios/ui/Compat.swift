@@ -292,3 +292,15 @@ extension UIViewController {
         }
     }
 }
+
+extension View {
+    /// The home indicator and other system overlays hidden (iOS 16 and later)
+    @ViewBuilder
+    func compatHiddenSystemOverlays() -> some View {
+        if #available(iOS 16.0, *) {
+            persistentSystemOverlays(.hidden)
+        } else {
+            self
+        }
+    }
+}
