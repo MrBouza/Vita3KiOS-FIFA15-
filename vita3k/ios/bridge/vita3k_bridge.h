@@ -38,6 +38,10 @@ char *v3k_jit_status_text(void);
 bool v3k_jit_preparing(void);
 // True when a JIT script is attached and v3k_jit_request can set up JIT (iOS 26)
 bool v3k_jit_can_request(void);
+// iOS 26: JIT was granted but the debugger left before Hinoki was ready (it has to attach again)
+bool v3k_jit_needs_reattach(void);
+// The JIT app attached without a script that answers Hinoki's requests
+bool v3k_jit_request_unanswered(void);
 // JIT regions prepared so far, and how many are wanted
 int v3k_jit_progress(void);
 int v3k_jit_target(void);

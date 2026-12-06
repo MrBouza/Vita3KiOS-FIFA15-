@@ -37,6 +37,10 @@ bool jit_capability_enabled(); // CS_DEBUGGED or attached
 bool jit_available(); // pool prepared, or a debugger is attached to prepare one
 bool jit_pool_ready();
 bool jit_can_prepare(); // JIT is enabled and the pool can be prepared now
+// iOS 26: JIT was granted (CS_DEBUGGED) but the debugger left before the pool was prepared
+bool jit_needs_reattach();
+// The JIT app attached but didn't answer Hinoki's JIT requests (its script doesn't speak "universal")
+bool jit_request_unanswered();
 
 // Reserves guest memory, then prepares the JIT region pool. Blocks while StikDebug works.
 bool prepare_jit_pool();

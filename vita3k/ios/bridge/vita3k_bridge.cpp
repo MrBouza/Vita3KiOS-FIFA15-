@@ -731,6 +731,14 @@ bool v3k_jit_can_request(void) {
     return ios::jit_can_prepare();
 }
 
+bool v3k_jit_needs_reattach(void) {
+    return ios::jit_needs_reattach();
+}
+
+bool v3k_jit_request_unanswered(void) {
+    return ios::jit_request_unanswered();
+}
+
 void v3k_log_jit_state(const char *why) {
     LOG_INFO("JIT state ({}): {}", why ? why : "", ios::jit_state_line());
 }

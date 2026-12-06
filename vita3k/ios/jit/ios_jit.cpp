@@ -169,6 +169,14 @@ bool jit_can_prepare() {
     return os_major_version() < 26 || debugger_attached();
 }
 
+bool jit_request_unanswered() {
+    return !jit_pool_ready() && g_unhandled_universal_jit_breakpoint.load(std::memory_order_relaxed);
+}
+
+bool jit_needs_reattach() {
+    return !jit_pool_ready() && os_major_version() >= 26 && jit_capability_enabled() && !debugger_attached();
+}
+
 // iOS 26 needs the debugger attached while the RX/RW region pool is prepared. CS_DEBUGGED survives a
 // detach but is not enough to answer oaknut's request. Once the pool is complete, detaching is safe.
 // Before iOS 26 the debugger flag alone is enough.
@@ -201,10 +209,28 @@ bool prepare_jit_pool() {
 
     g_unhandled_universal_jit_breakpoint.store(false, std::memory_order_relaxed);
     try {
-        if (!prewarm_ios_jit_code_cache_pool()) {
-            if (auto logger = spdlog::default_logger())
-                logger->flush();
-            return false;
+        // While the debugger is still there, what's missing is asked for again (each try only asks for
+        // the caches still missing): a request the JIT app dropped under load, or memory that was short
+        // a moment ago, used to leave JIT off until the next Enable JIT
+        bool complete = false;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            complete = prewarm_ios_jit_code_cache_pool();
+            if (complete || !debugger_attached() || g_unhandled_universal_jit_breakpoint.load())
+                break;
+            LOG_WARN("iOS JIT: code caches incomplete, asking again ({} of 3)", attempt + 2);
+            usleep(150 * 1000);
+        }
+        if (!complete) {
+            // Enough caches for games (one per guest CPU thread, the threads of one game rarely pass a
+            // dozen): JIT works, a little more memory is prepared per thread later if needed
+            const int available = jit_pool_available();
+            constexpr int enough = 16;
+            if (available < enough) {
+                if (auto logger = spdlog::default_logger())
+                    logger->flush();
+                return false;
+            }
+            LOG_WARN("iOS JIT: {} of {} code caches ready: enough to play, going on", available, jit_pool_target());
         }
     } catch (const std::exception &error) {
         LOG_ERROR("iOS JIT region pool preparation failed: {}{}", error.what(),

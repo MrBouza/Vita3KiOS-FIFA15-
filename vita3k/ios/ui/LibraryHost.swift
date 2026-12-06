@@ -88,6 +88,8 @@ enum LibraryHost {
             // menu music only once that's done, so the music doesn't stutter as it begins
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 requestJIT()
+                // and keep at it if that setup doesn't finish the job
+                watchForJITScript(until: .distantFuture)
             }
         } else {
             MenuMusic.shared.libraryShown()
@@ -111,33 +113,67 @@ enum LibraryHost {
     }
 
     private static var watchingForJIT = false
+    /// JIT setups started while the same debugger stayed attached, and when the last one started
+    private static var jitAttempts = 0
+    private static var lastJITAttempt = Date.distantPast
+    private static var lastBuiltinFallback = Date.distantPast
+    private static var askedStikDebugAgain = false
 
-    /// Prepares JIT as soon as a debugger attaches, checking twice a second until the deadline (and
-    /// again whenever Vita3K comes back on screen, see init of the observer below)
+    /// Keeps JIT coming until it's ready, for as long as Hinoki is open: checks 5 times a second for a
+    /// debugger (StikDebug, LiveContainer, SideStore, built-in JIT), prepares JIT the moment one is there,
+    /// tries again if a setup fails while it's still attached, and when the debugger let go too early on
+    /// iOS 26 uses the built-in JIT (pairing file) by itself. It used to stop at its first try: a setup that
+    /// failed, or a debugger that came during a game, left JIT off until the next Enable JIT.
     static func watchForJITScript(until deadline: Date) {
         guard !watchingForJIT else { return }
         watchingForJIT = true
         func check() {
-            if v3k_is_jit_enabled() || v3k_jit_preparing() {
+            if v3k_is_jit_enabled() {
                 watchingForJIT = false
+                jitAttempts = 0
                 model.reloadJIT()
-                return
-            }
-            if v3k_jit_can_request() {
-                watchingForJIT = false
-                v3k_log_ui("JIT: debugger attached after launch, preparing JIT now")
-                // Not during a game: the library is where the pause is expected
-                if window?.isHidden == false {
-                    MenuMusic.shared.libraryHidden()
-                    requestJIT()
-                }
                 return
             }
             if Date() > deadline {
                 watchingForJIT = false
                 return
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { check() }
+            let interval = 0.2
+            if v3k_jit_preparing() {
+                // a setup is running: look again after it (it may fail and need another)
+                DispatchQueue.main.asyncAfter(deadline: .now() + interval) { check() }
+                return
+            }
+            if v3k_jit_can_request() {
+                // the library is where the short pause of a setup is expected; during a game, after it
+                let backoff = min(0.4 * Double(jitAttempts), 3.0)
+                if window?.isHidden == false && Date().timeIntervalSince(lastJITAttempt) >= backoff && jitAttempts < 8 {
+                    jitAttempts += 1
+                    lastJITAttempt = Date()
+                    v3k_log_ui(jitAttempts == 1 ? "JIT: debugger attached, preparing JIT now" : "JIT: setting up again (try \(jitAttempts))")
+                    MenuMusic.shared.libraryHidden()
+                    requestJIT()
+                }
+            } else {
+                jitAttempts = 0
+                // JIT was granted but the debugger left before Hinoki was ready (iOS 26), or the app
+                // that attached had a script that doesn't answer Hinoki (LiveContainer's own, an old
+                // StikDebug script): attach again with Hinoki's own script. The built-in JIT does it with
+                // no app switch where a pairing file was imported; otherwise StikDebug, once per launch
+                let stranded = v3k_jit_needs_reattach() || v3k_jit_request_unanswered()
+                if stranded && window?.isHidden == false {
+                    if BuiltinJIT.usable && !BuiltinJIT.shared.busy && Date().timeIntervalSince(lastBuiltinFallback) > 20 {
+                        lastBuiltinFallback = Date()
+                        v3k_log_ui("JIT: attached without being made ready, attaching the built-in JIT")
+                        BuiltinJIT.shared.enable()
+                    } else if !BuiltinJIT.usable && !askedStikDebugAgain && JITProvider.stikDebug.isInstalled {
+                        askedStikDebugAgain = true
+                        v3k_log_ui("JIT: attached without being made ready, asking StikDebug again with Hinoki's script")
+                        JITEnabler.enable(with: .stikDebug)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + interval) { check() }
         }
         check()
     }
