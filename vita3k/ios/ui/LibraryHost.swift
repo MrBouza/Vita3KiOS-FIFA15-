@@ -262,13 +262,13 @@ enum LibraryHost {
 
     static func updateOrientation() {
         guard let window, let controller = window.rootViewController else { return }
-        controller.setNeedsUpdateOfSupportedInterfaceOrientations()
+        controller.compatUpdateSupportedOrientations()
         controller.setNeedsStatusBarAppearanceUpdate()
         controller.setNeedsUpdateOfHomeIndicatorAutoHidden()
         controller.setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
         if let scene = window.windowScene {
             let mask: UIInterfaceOrientationMask = wantsLandscape ? .landscape : .allButUpsideDown
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+            scene.compatRequestOrientations(mask) { error in
                 v3k_log_ui("Library orientation: \(error.localizedDescription)")
             }
         }

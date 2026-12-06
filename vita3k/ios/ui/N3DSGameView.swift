@@ -955,7 +955,7 @@ final class N3DSGameViewController: UIViewController {
         super.viewDidAppear(animated)
         UIApplication.shared.isIdleTimerDisabled = true
         if let scene = view.window?.windowScene {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .allButUpsideDown)) { _ in }
+            scene.compatRequestOrientations(.allButUpsideDown)
         }
         boot()
         InstantReplay.shared.gameStarted()

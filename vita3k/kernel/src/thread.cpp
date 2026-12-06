@@ -329,11 +329,16 @@ std::optional<uint32_t> ThreadState::run_guest(std::unique_lock<std::mutex> &loc
                 lock.lock();
                 kernel_call_nid = outer_nid;
                 kernel_call_depth = outer_depth;
-                lock.unlock();
+                // (kept locked for what follows: one lock and unlock less per kernel call, the most
+                // frequent thing a game does)
+            } else {
+                lock.lock();
             }
-            if (cpu->abort_pending.exchange(false))
+            if (cpu->abort_pending.exchange(false)) {
+                lock.unlock();
                 dispatch_abort();
-            lock.lock();
+                lock.lock();
+            }
             // A finished step or a breakpoint holds the thread for the debugger
             if (stepped || hit_breakpoint(*cpu))
                 holds.debugger = true;

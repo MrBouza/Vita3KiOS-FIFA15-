@@ -248,3 +248,47 @@ extension View {
         }
     }
 }
+
+extension UIWindowScene {
+    /// Turns the scene to one of these orientations (requestGeometryUpdate on iOS 16 and later; on iOS 15
+    /// the device orientation is set and the controllers asked to rotate)
+    func compatRequestOrientations(_ mask: UIInterfaceOrientationMask, failed: ((Error) -> Void)? = nil) {
+        if #available(iOS 16.0, *) {
+            requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in failed?(error) }
+        } else {
+            let orientation: UIInterfaceOrientation
+            if mask.contains(.landscapeRight) || mask == .landscape {
+                orientation = .landscapeRight
+            } else if mask.contains(.landscapeLeft) {
+                orientation = .landscapeLeft
+            } else {
+                orientation = .portrait
+            }
+            let current = interfaceOrientation
+            let allowed: Bool = {
+                switch current {
+                case .portrait: return mask.contains(.portrait)
+                case .portraitUpsideDown: return mask.contains(.portraitUpsideDown)
+                case .landscapeLeft: return mask.contains(.landscapeLeft)
+                case .landscapeRight: return mask.contains(.landscapeRight)
+                default: return false
+                }
+            }()
+            if !allowed {
+                UIDevice.current.setValue(orientation.rawValue, forKey: "orientation")
+            }
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+}
+
+extension UIViewController {
+    /// setNeedsUpdateOfSupportedInterfaceOrientations on iOS 16 and later
+    func compatUpdateSupportedOrientations() {
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+        } else {
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+}

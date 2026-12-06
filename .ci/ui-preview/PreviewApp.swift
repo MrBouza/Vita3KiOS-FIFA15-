@@ -58,7 +58,7 @@ struct PreviewApp: App {
                     for delay in [0.0, 1.0] {
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                             guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
-                            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+                            if #available(iOS 16.0, *) { scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in } }
                         }
                     }
                 }
@@ -76,11 +76,11 @@ struct PreviewApp: App {
                 SetupGuideView(startAt: Int(scenario.split(separator: ":").last ?? "") ?? 0).environmentObject(model)
             } else if scenario == "deadzones" {
                 // Settings › Controls › Stick dead zones
-                NavigationStack { StickDeadZoneView() }
+                CompatNavigationStack { StickDeadZoneView() }
             } else if scenario == "xdelta" {
-                NavigationStack { XdeltaPatcherView(model: model) }
+                CompatNavigationStack { XdeltaPatcherView(model: model) }
             } else if scenario == "screensize" {
-                NavigationStack { N3DSScreenSizeView() }
+                CompatNavigationStack { N3DSScreenSizeView() }
             } else if scenario == "vitamenu" {
                 // the quick menu HOME opens, over the Vita controls
                 VitaPadPreview(openMenu: true).ignoresSafeArea()

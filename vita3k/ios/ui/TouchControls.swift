@@ -475,11 +475,11 @@ public func v3kSetPortraitUnlocked(_ unlocked: Bool) {
             // the TV's scene (TV mode) has no orientation to change
             guard let windowScene = scene as? UIWindowScene, !PhoneScene.isExternal(windowScene) else { continue }
             for window in windowScene.windows {
-                window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                window.rootViewController?.compatUpdateSupportedOrientations()
             }
             // Held upright already: turn to portrait now rather than waiting for the phone to move
             if unlocked && PortraitMode.enabled && UIDevice.current.orientation == .portrait {
-                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+                windowScene.compatRequestOrientations(.portrait)
             }
         }
     }
@@ -1684,9 +1684,9 @@ enum TVMode {
     private static func setOverlay(tv: Bool) {
         guard let overlayWindow = ControlsHost.window else { return }
         (overlayWindow.rootViewController?.view as? ControlsOverlayView)?.forwardsTouches = tv
-        overlayWindow.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        overlayWindow.rootViewController?.compatUpdateSupportedOrientations()
         if tv, let scene = overlayWindow.windowScene, scene.interfaceOrientation.isPortrait {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { _ in }
+            scene.compatRequestOrientations(.landscape)
         }
     }
 }
