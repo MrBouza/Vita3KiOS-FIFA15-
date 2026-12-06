@@ -1149,3 +1149,17 @@
 "Downloading %@…" = "正在下载 %@…";
 "Installing the port's data…" = "正在安装移植版的数据…";
 "GitHub is limiting lookups for now: try again in a few minutes." = "GitHub 暂时限制了查询：请几分钟后再试。";
+"A to Z" = "按名称";
+"Android" = "Android";
+"Decomps" = "反编译";
+"Files" = "文件";
+"Kind" = "类型";
+"Native" = "原生";
+"PS Vita ports that run a game's own code, installed like on a modded Vita. Most need your own copy of the game: Hinoki doesn't provide game files." = "运行游戏原生代码的 PS Vita 移植版，安装方式与破解 Vita 相同。大多需要你自己的游戏副本：Hinoki 不提供游戏文件。";
+"Reinstall or update the port" = "重新安装或更新移植版";
+"Search ports" = "搜索移植版";
+"The port" = "移植版";
+"Unzip an archive into it" = "解压压缩包到此处";
+"Unzipped into %@." = "已解压到 %@。";
+"Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "解压会把压缩包里的内容（压缩的游戏文件夹、.obb）放进数据文件夹。";
+"No game needed" = "无需游戏";

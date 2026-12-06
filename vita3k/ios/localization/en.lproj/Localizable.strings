@@ -84,3 +84,17 @@
 "Downloading %@…" = "Downloading %@…";
 "Installing the port's data…" = "Installing the port's data…";
 "GitHub is limiting lookups for now: try again in a few minutes." = "GitHub is limiting lookups for now: try again in a few minutes.";
+"A to Z" = "A to Z";
+"Android" = "Android";
+"Decomps" = "Decomps";
+"Files" = "Files";
+"Kind" = "Kind";
+"Native" = "Native";
+"PS Vita ports that run a game's own code, installed like on a modded Vita. Most need your own copy of the game: Hinoki doesn't provide game files." = "PS Vita ports that run a game's own code, installed like on a modded Vita. Most need your own copy of the game: Hinoki doesn't provide game files.";
+"Reinstall or update the port" = "Reinstall or update the port";
+"Search ports" = "Search ports";
+"The port" = "The port";
+"Unzip an archive into it" = "Unzip an archive into it";
+"Unzipped into %@." = "Unzipped into %@.";
+"Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder.";
+"No game needed" = "No game needed";

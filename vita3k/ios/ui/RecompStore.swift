@@ -21,7 +21,7 @@ struct RecompProject: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let game: String
-    let original: String
+    let original: String?
     let kind: String
     let repo: String
     let summary: String
@@ -35,6 +35,33 @@ struct RecompProject: Codable, Identifiable, Hashable {
     let extras: [Extra]?
     /// a file (path inside the data folder) that's only there once the player's game files are
     let check: String?
+    /// needs no game files (open games, freeware, shareware data included)
+    let free: Bool?
+    /// picture, relative to the list's folder (dist/)
+    let icon: String?
+    /// the .vpk's title ID, to tell that it's installed
+    let titleId: String?
+    /// how big the player's game files are
+    let size: String?
+    let author: String?
+    /// how often the port was downloaded (for sorting by popularity)
+    let downloads: Int?
+
+    var subtitle: String {
+        [kind, original].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var needsGameFiles: Bool { free != true }
+
+    var iconURL: URL? {
+        guard let icon, !icon.isEmpty else { return nil }
+        return URL(string: icon, relativeTo: RecompStore.base)
+    }
+
+    var isInstalled: Bool {
+        guard let titleId, !titleId.isEmpty, !titleId.contains("/"), !titleId.contains("..") else { return false }
+        return FileManager.default.fileExists(atPath: URL(fileURLWithPath: VitaFirmware.root).appendingPathComponent("ux0/app/\(titleId)/eboot.bin").path)
+    }
 
     struct Extra: Codable, Hashable {
         let asset: String
@@ -78,6 +105,7 @@ struct RecompProject: Codable, Identifiable, Hashable {
 
 private struct RecompCatalog: Codable {
     let projects: [RecompProject]
+    let credits: String?
 }
 
 struct RecompRelease {
@@ -94,15 +122,18 @@ final class RecompStore: ObservableObject {
     @Published var loading = false
     @Published var failure: String?
 
-    static let source = URL(string: "https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/recomp-store.json")!
+    nonisolated static let base = URL(string: "https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/")!
+    nonisolated static let source = URL(string: "recomp-store.json", relativeTo: base)!.absoluteURL
+    @Published var credits: String?
     private static var cacheFile: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("recomp-store-v2.json")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("recomp-store-v4.json")
     }
 
     func load() async {
         if projects.isEmpty, let data = try? Data(contentsOf: Self.cacheFile),
            let catalog = try? JSONDecoder().decode(RecompCatalog.self, from: data) {
             projects = catalog.projects
+            credits = catalog.credits
         }
         loading = true
         defer { loading = false }
@@ -113,6 +144,7 @@ final class RecompStore: ObservableObject {
             let (data, _) = try await URLSession.shared.data(for: request)
             let catalog = try JSONDecoder().decode(RecompCatalog.self, from: data)
             projects = catalog.projects
+            credits = catalog.credits
             failure = nil
             try? data.write(to: Self.cacheFile, options: .atomic)
         } catch {
@@ -235,6 +267,13 @@ final class RecompStore: ObservableObject {
         return copied
     }
 
+    /// Extracts a zip the player picked (a zipped game folder, an .obb, an .apk) into the data folder
+    nonisolated static func unzipIntoData(_ zip: URL, for project: RecompProject) throws {
+        let scoped = zip.startAccessingSecurityScopedResource()
+        defer { if scoped { zip.stopAccessingSecurityScopedResource() } }
+        try installExtra(zip, to: project.data)
+    }
+
     /// Copies files or folders the player picked into the project's data folder
     nonisolated static func addFiles(_ urls: [URL], for project: RecompProject) throws -> Int {
         guard let destination = project.dataFolder else { return 0 }
@@ -264,14 +303,58 @@ final class RecompStore: ObservableObject {
 }
 
 struct RecompStoreView: View {
+    enum Filter: String, CaseIterable, Identifiable {
+        case all, android, decomp, native
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: L("All")
+            case .android: L("Android")
+            case .decomp: L("Decomps")
+            case .native: L("Native")
+            }
+        }
+        func matches(_ project: RecompProject) -> Bool {
+            let kind = project.kind.lowercased()
+            switch self {
+            case .all: return true
+            case .android: return kind.contains("android")
+            case .decomp: return kind.contains("decomp")
+            case .native: return !kind.contains("android") && !kind.contains("decomp")
+            }
+        }
+    }
+
     @StateObject private var store = RecompStore()
+    @State private var search = ""
+    @State private var filter: Filter = .all
+    @State private var popular = true
+    /// title IDs installed, read once per appearance (not per row)
+    @State private var installed: Set<String> = []
+
+    private var shown: [RecompProject] {
+        let words = search.lowercased().split(separator: " ")
+        let matching = store.projects.filter { project in
+            guard filter.matches(project) else { return false }
+            guard !words.isEmpty else { return true }
+            let text = "\(project.name) \(project.game) \(project.author ?? "") \(project.repo) \(project.summary)".lowercased()
+            return words.allSatisfy { text.contains($0) }
+        }
+        guard popular else { return matching.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
+        return matching.sorted { ($0.downloads ?? 0, $1.name) > ($1.downloads ?? 0, $0.name) }
+    }
 
     var body: some View {
         List {
             Section {
-                Label(L("PS Vita ports that run a game's own code, installed like on a modded Vita. Each needs your own copy of its game: Hinoki doesn't provide game files."), systemImage: "exclamationmark.shield")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Picker(L("Kind"), selection: $filter) {
+                    ForEach(Filter.allCases) { (option: Filter) in Text(option.title).tag(option) }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } footer: {
+                Text(L("PS Vita ports that run a game's own code, installed like on a modded Vita. Most need your own copy of the game: Hinoki doesn't provide game files."))
             }
             if let failure = store.failure {
                 Section {
@@ -280,26 +363,85 @@ struct RecompStoreView: View {
                 }
             }
             Section {
-                ForEach(store.projects) { project in
+                ForEach(shown) { (project: RecompProject) in
                     NavigationLink {
                         RecompProjectView(project: project)
                     } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(project.name).font(.body.weight(.semibold))
-                            Text("\(project.kind) · \(project.original)").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 2)
+                        RecompRow(project: project, installed: project.titleId.map(installed.contains) ?? false)
                     }
                 }
+            } footer: {
+                if let credits = store.credits { Text(credits) }
             }
         }
         .overlay {
             if store.loading && store.projects.isEmpty { ProgressView() }
         }
+        .searchable(text: $search, prompt: L("Search ports"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Picker(L("Sort"), selection: $popular) {
+                        Text(L("Popular")).tag(true)
+                        Text(L("A to Z")).tag(false)
+                    }
+                } label: { Image(systemName: "arrow.up.arrow.down") }
+            }
+        }
         .navigationTitle(L("Recomp store"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.load() }
-        .task { await store.load() }
+        .task {
+            URLCache.growForPictures()
+            await store.load()
+        }
+        .onAppear { installed = Self.installedTitles() }
+    }
+
+    private static func installedTitles() -> Set<String> {
+        let apps = URL(fileURLWithPath: VitaFirmware.root).appendingPathComponent("ux0/app")
+        return Set((try? FileManager.default.contentsOfDirectory(atPath: apps.path)) ?? [])
+    }
+}
+
+private struct RecompIcon: View {
+    let url: URL?
+    var size: CGFloat = 44
+
+    var body: some View {
+        AsyncImage(url: url) { (phase: AsyncImagePhase) in
+            if let image = phase.image {
+                image.resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: "shippingbox.fill").font(.system(size: size * 0.4)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Color.secondary.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+    }
+}
+
+private struct RecompRow: View {
+    let project: RecompProject
+    let installed: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RecompIcon(url: project.iconURL)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(project.name).font(.body.weight(.semibold)).lineLimit(1)
+                Text(project.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if installed {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel(L("Installed"))
+            } else if project.free == true {
+                Text(L("No game needed")).font(.caption2.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -313,66 +455,30 @@ private struct RecompProjectView: View {
     @State private var working: String?
     @State private var message: String?
     @State private var picking = false
-    /// what the importer is for: the .apk (one file) or other files
-    @State private var pickingAPK = false
+    /// what the importer is for
+    @State private var pickMode: PickMode = .files
     @State private var hasData = false
+    @State private var installed = false
+
+    enum PickMode { case apk, files, zip }
+
+    private var allowed: Bool { (confirmed || !project.needsGameFiles) && working == nil }
 
     var body: some View {
         List {
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(project.name).font(.title3.weight(.bold))
-                    Text("\(project.kind) · \(project.original)").font(.caption).foregroundStyle(.secondary)
-                    Text(project.summary).font(.subheadline).padding(.top, 4)
-                }
-                .padding(.vertical, 4)
-            }
-            Section(L("You need")) {
-                Label(project.requires, systemImage: "opticaldisc")
-                Toggle(L("I have my own copy of this game"), isOn: $confirmed)
-            }
-            Section(L("1. The port")) {
-                if let release {
-                    LabeledContent(L("Latest release"), value: release.version)
-                    if let vpk = release.vpk {
-                        Button { Task { await install(vpk) } } label: { Label(L("Install the port"), systemImage: "arrow.down.circle.fill") }
-                            .disabled(!confirmed || working != nil)
-                    } else {
-                        Text(L("This release has no .vpk: the project's page says how to get it.")).foregroundStyle(.secondary)
-                    }
-                } else if let failure {
-                    Text(failure).foregroundStyle(.secondary)
-                    Button(L("Try again")) { Task { await fetch() } }
-                } else {
-                    HStack { ProgressView(); Text(L("Looking for the latest release…")).foregroundStyle(.secondary) }
+            header
+            if project.needsGameFiles {
+                Section(L("You need")) {
+                    Label(project.requires, systemImage: "opticaldisc")
+                    if let size = project.size { LabeledContent(L("Size"), value: size) }
+                    Toggle(L("I have my own copy of this game"), isOn: $confirmed)
                 }
             }
-            Section {
-                if let steps = project.steps {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                        Text("\(index + 1). \(step)").font(.subheadline)
-                    }
-                }
-                if project.apk?.isEmpty == false {
-                    Button { pickingAPK = true; picking = true } label: { Label(L("Choose your .apk"), systemImage: "doc.zipper") }
-                        .disabled(!confirmed || working != nil)
-                }
-                Button { pickingAPK = false; picking = true } label: { Label(L("Add files (.obb, data folders…)"), systemImage: "folder.badge.plus") }
-                    .disabled(!confirmed || working != nil)
-                LabeledContent(L("Data folder"), value: project.data)
-                Label(hasData ? L("Game files are in place") : L("No game files yet"), systemImage: hasData ? "checkmark.circle.fill" : "circle.dashed")
-                    .foregroundStyle(hasData ? .green : .secondary)
-            } header: {
-                Text(L("2. Your game files"))
+            portSection
+            if project.dataFolder != nil && (project.needsGameFiles || project.steps != nil) {
+                filesSection
             }
-            Section {
-                if let release { Button { openURL(release.page) } label: { Label(L("Release notes"), systemImage: "doc.text") } }
-                if let page = URL(string: "https://github.com/\(project.repo)") {
-                    Button { openURL(page) } label: { Label(L("Project page"), systemImage: "globe") }
-                }
-            } footer: {
-                Text(L("Ports are made for real PS Vitas: some need features Hinoki doesn't have yet, and may not start."))
-            }
+            linksSection
         }
         .overlay {
             if let working {
@@ -380,16 +486,14 @@ private struct RecompProjectView: View {
                     .padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
         }
-        // one importer for both (two on one view don't both work)
-        .fileImporter(isPresented: $picking,
-                      allowedContentTypes: pickingAPK ? [UTType(filenameExtension: "apk") ?? .zip, .zip, .data] : [.item, .folder],
-                      allowsMultipleSelection: !pickingAPK) { result in
-            let apk = pickingAPK
-            guard case let .success(urls) = result, !urls.isEmpty else { return }
-            if apk {
-                Task { await importAPK(urls[0]) }
-            } else {
-                Task { await addFiles(urls) }
+        // one importer for all (several on one view don't all work)
+        .fileImporter(isPresented: $picking, allowedContentTypes: allowedTypes, allowsMultipleSelection: pickMode == .files) { result in
+            let mode = pickMode
+            guard case let .success(urls) = result, let first = urls.first else { return }
+            switch mode {
+            case .apk: Task { await importAPK(first) }
+            case .zip: Task { await unzip(first) }
+            case .files: Task { await addFiles(urls) }
             }
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -399,8 +503,99 @@ private struct RecompProjectView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             hasData = project.hasData
+            installed = project.isInstalled
             await fetch()
         }
+    }
+
+    private var allowedTypes: [UTType] {
+        switch pickMode {
+        case .apk: [UTType(filenameExtension: "apk") ?? .zip, .zip, .data]
+        case .zip: [.zip, UTType(filenameExtension: "obb") ?? .data, UTType(filenameExtension: "apk") ?? .data, .data]
+        case .files: [.item, .folder]
+        }
+    }
+
+    private var header: some View {
+        Section {
+            HStack(alignment: .top, spacing: 14) {
+                RecompIcon(url: project.iconURL, size: 64)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(project.name).font(.title3.weight(.bold))
+                    Text(project.subtitle).font(.caption).foregroundStyle(.secondary)
+                    if let author = project.author { Text(author).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+            .padding(.vertical, 4)
+            Text(project.summary).font(.subheadline)
+        }
+    }
+
+    private var portSection: some View {
+        Section(project.needsGameFiles ? L("1. The port") : L("The port")) {
+            if let release {
+                LabeledContent(L("Latest release"), value: release.version)
+                if let vpk = release.vpk {
+                    Button { Task { await install(vpk) } } label: {
+                        Label(installed ? L("Reinstall or update the port") : L("Install the port"), systemImage: "arrow.down.circle.fill")
+                    }
+                    .disabled(!allowed)
+                } else {
+                    Text(L("This release has no .vpk: the project's page says how to get it.")).foregroundStyle(.secondary)
+                }
+            } else if let failure {
+                Text(failure).foregroundStyle(.secondary)
+                Button(L("Try again")) { Task { await fetch() } }
+            } else {
+                HStack { ProgressView(); Text(L("Looking for the latest release…")).foregroundStyle(.secondary) }
+            }
+            if installed {
+                Label(L("Installed"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+        }
+    }
+
+    private var filesSection: some View {
+        Section {
+            if let steps = project.steps {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    Text("\(index + 1). \(step)").font(.subheadline)
+                }
+            }
+            if project.apk?.isEmpty == false {
+                Button { pick(.apk) } label: { Label(L("Choose your .apk"), systemImage: "doc.zipper") }
+                    .disabled(!allowed)
+            }
+            Button { pick(.files) } label: { Label(L("Add files (.obb, data folders…)"), systemImage: "folder.badge.plus") }
+                .disabled(!allowed)
+            Button { pick(.zip) } label: { Label(L("Unzip an archive into it"), systemImage: "archivebox") }
+                .disabled(!allowed)
+            LabeledContent(L("Data folder"), value: project.data)
+            if project.needsGameFiles {
+                Label(hasData ? L("Game files are in place") : L("No game files yet"), systemImage: hasData ? "checkmark.circle.fill" : "circle.dashed")
+                    .foregroundStyle(hasData ? .green : .secondary)
+            }
+        } header: {
+            Text(project.needsGameFiles ? L("2. Your game files") : L("Files"))
+        } footer: {
+            Text(L("Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder."))
+        }
+    }
+
+    private var linksSection: some View {
+        Section {
+            if let release { Button { openURL(release.page) } label: { Label(L("Release notes"), systemImage: "doc.text") } }
+            if let page = URL(string: "https://github.com/\(project.repo)") {
+                Button { openURL(page) } label: { Label(L("Project page"), systemImage: "globe") }
+            }
+        } footer: {
+            Text(L("Ports are made for real PS Vitas: some need features Hinoki doesn't have yet, and may not start."))
+        }
+    }
+
+    private func pick(_ mode: PickMode) {
+        pickMode = mode
+        picking = true
     }
 
     private func fetch() async {
@@ -440,6 +635,7 @@ private struct RecompProjectView: View {
                 }
             }
             message = text
+            installed = project.isInstalled
             model.reload()
         } catch {
             message = error.localizedDescription
@@ -457,6 +653,20 @@ private struct RecompProjectView: View {
         }.value
         switch result {
         case let .success(count): message = String(format: L("%lld items copied into %@."), count, project.data)
+        case let .failure(error): message = error.localizedDescription
+        }
+        hasData = project.hasData
+    }
+
+    private func unzip(_ url: URL) async {
+        working = L("Copying your game files…")
+        defer { working = nil }
+        let project = project
+        let result: Result<Void, Error> = await Task.detached(priority: .userInitiated) {
+            Result { try RecompStore.unzipIntoData(url, for: project) }
+        }.value
+        switch result {
+        case .success: message = String(format: L("Unzipped into %@."), project.data)
         case let .failure(error): message = error.localizedDescription
         }
         hasData = project.hasData

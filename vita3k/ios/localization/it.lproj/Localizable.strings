@@ -1145,3 +1145,17 @@
 "Downloading %@…" = "Download di %@…";
 "Installing the port's data…" = "Installazione dei dati del port…";
 "GitHub is limiting lookups for now: try again in a few minutes." = "GitHub sta limitando le richieste: riprova tra qualche minuto.";
+"A to Z" = "Dalla A alla Z";
+"Android" = "Android";
+"Decomps" = "Decomp";
+"Files" = "File";
+"Kind" = "Tipo";
+"Native" = "Nativi";
+"PS Vita ports that run a game's own code, installed like on a modded Vita. Most need your own copy of the game: Hinoki doesn't provide game files." = "Port per PS Vita che eseguono il codice originale di un gioco, installati come su una Vita modificata. La maggior parte richiede una tua copia del gioco: Hinoki non fornisce file di gioco.";
+"Reinstall or update the port" = "Reinstalla o aggiorna il port";
+"Search ports" = "Cerca port";
+"The port" = "Il port";
+"Unzip an archive into it" = "Estrai un archivio qui";
+"Unzipped into %@." = "Estratto in %@.";
+"Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "L’estrazione mette il contenuto dell’archivio (una cartella di gioco compressa, un .obb) nella cartella dati.";
+"No game needed" = "Nessun gioco richiesto";

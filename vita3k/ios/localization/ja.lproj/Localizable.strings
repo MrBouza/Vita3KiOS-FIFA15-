@@ -1149,3 +1149,17 @@
 "Downloading %@…" = "%@ をダウンロード中…";
 "Installing the port's data…" = "移植版のデータをインストール中…";
 "GitHub is limiting lookups for now: try again in a few minutes." = "GitHub が一時的に問い合わせを制限しています。数分後にもう一度お試しください。";
+"A to Z" = "名前順";
+"Android" = "Android";
+"Decomps" = "デコンパイル";
+"Files" = "ファイル";
+"Kind" = "種類";
+"Native" = "ネイティブ";
+"PS Vita ports that run a game's own code, installed like on a modded Vita. Most need your own copy of the game: Hinoki doesn't provide game files." = "ゲーム本来のコードを動かす PS Vita 向け移植版を、改造 Vita と同じようにインストールします。ほとんどはお持ちのゲームが必要です。Hinoki はゲームファイルを提供しません。";
+"Reinstall or update the port" = "移植版を再インストール・更新";
+"Search ports" = "移植版を検索";
+"The port" = "移植版";
+"Unzip an archive into it" = "アーカイブを展開して追加";
+"Unzipped into %@." = "%@ に展開しました。";
+"Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "展開すると、アーカイブの中身（圧縮したゲームフォルダ、.obb など）がデータフォルダに入ります。";
+"No game needed" = "ゲーム不要";
