@@ -368,7 +368,58 @@ void ScreenRenderer::create_swapchain() {
     }
 }
 
+void ScreenRenderer::destroy_present_markers() {
+    for (vk::Fence marker : present_markers)
+        state.device.destroy(marker);
+    present_markers.clear();
+    present_marker_pending.clear();
+    presents_marked = 0;
+}
+
+// MoltenVK hands submits and presents to a thread of its own (MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS off),
+// but vkAcquireNextImageKHR runs here, at once, and picks an image even when none is free: the one
+// acquired longest ago, whose present can still be waiting on that thread. Acquiring releases the image's
+// CAMetalDrawable right away, while that thread is fetching or presenting it, and the drawable ended up
+// released twice. Core Animation then crashed on it a little later, in its own threads (Madden NFL 13,
+// mid-game, with frame generation's extra presents, both times right after a slowdown).
+// So: after each present, an empty submit with a fence (it runs after the present on that thread); before
+// acquiring, wait for the one of the present swapchain_size presents ago, the oldest an acquire can pick.
+// At full speed this is the same frame the image's own fence waits for just after, so it costs nothing.
+void ScreenRenderer::mark_present_processed() {
+    if (swapchain_size < 2)
+        return;
+    if (present_markers.size() != swapchain_size) {
+        destroy_present_markers();
+        present_markers.resize(swapchain_size);
+        for (auto &marker : present_markers)
+            marker = state.device.createFence(vk::FenceCreateInfo{ .flags = vk::FenceCreateFlagBits::eSignaled });
+        present_marker_pending.assign(swapchain_size, false);
+    }
+    const size_t slot = presents_marked % present_markers.size();
+    if (present_marker_pending[slot]) {
+        // normally already waited for before the acquire
+        (void)tolerate_device_lost("a present wait", [&] { return state.device.waitForFences(present_markers[slot], VK_TRUE, 1'000'000'000ULL); });
+    }
+    state.device.resetFences(present_markers[slot]);
+    tolerate_device_lost("a present marker", [&] { state.general_queue.submit(vk::SubmitInfo{}, present_markers[slot]); });
+    present_marker_pending[slot] = true;
+    presents_marked++;
+}
+
+void ScreenRenderer::wait_for_present_processed() {
+    if (present_markers.empty())
+        return;
+    const size_t slot = presents_marked % present_markers.size();
+    if (!present_marker_pending[slot])
+        return;
+    const auto result = tolerate_device_lost("a present wait", [&] { return state.device.waitForFences(present_markers[slot], VK_TRUE, 1'000'000'000ULL); });
+    if (result == vk::Result::eTimeout)
+        LOG_WARN_ONCE("A frame handed to the screen a while ago is still not processed");
+    present_marker_pending[slot] = false;
+}
+
 void ScreenRenderer::destroy_swapchain() {
+    destroy_present_markers();
     for (vk::Framebuffer framebuffer : swapchain_framebuffers)
         state.device.destroy(framebuffer);
     swapchain_framebuffers.clear();
@@ -415,6 +466,7 @@ void ScreenRenderer::cleanup() {
 
     state.device.destroy(swapchain);
     swapchain = nullptr;
+    destroy_present_markers();
 
     for (uint32_t i = 0; i <= swapchain_size; i++) {
         if (i != swapchain_size)
@@ -531,6 +583,10 @@ bool ScreenRenderer::acquire_swapchain_image() {
     }
 
     const auto acquire_start = std::chrono::steady_clock::now();
+#ifdef __APPLE__
+    if (swapchain)
+        wait_for_present_processed();
+#endif
     if (swapchain)
         acquire_result = state.device.acquireNextImageKHR(swapchain,
             vsync ? next_image_timeout : 0, image_acquired_semaphores[current_frame], vk::Fence(), &swapchain_image_idx);
@@ -803,6 +859,9 @@ bool ScreenRenderer::swap_window(bool last_in_group) {
         if (last_in_group)
             fence_frame_generation();
         result = state.general_queue.presentKHR(&present_info);
+#ifdef __APPLE__
+        mark_present_processed();
+#endif
         presentation::counters().wait_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - present_start).count();
     }
     if (result == vk::Result::eSuboptimalKHR) {

@@ -78,6 +78,14 @@ public:
     std::vector<vk::Framebuffer> swapchain_framebuffers;
     std::vector<vk::CommandBuffer> command_buffers;
     std::vector<vk::Fence> fences;
+    // Presents MoltenVK may not have processed yet: an empty submit with a fence after each present (one
+    // per swapchain image, in turn). See wait_for_present_processed().
+    std::vector<vk::Fence> present_markers;
+    std::vector<bool> present_marker_pending;
+    uint64_t presents_marked = 0;
+    void mark_present_processed();
+    void wait_for_present_processed();
+    void destroy_present_markers();
     std::vector<vk::Semaphore> image_acquired_semaphores;
     std::vector<vk::Semaphore> image_ready_semaphores;
 
