@@ -1071,3 +1071,11 @@
 "JIT doctor, travel mode, stereoscopic 3D, camera and microphone for 3DS games, newer PS Vita and 3DS cores, and lots of fixes." = "JIT 诊断、旅行模式、立体 3D、3DS 游戏的摄像头和麦克风、更新的 PS Vita 与 3DS 核心，以及大量修复。";
 "None of the mod's files match a file of this game, so it won't change anything. It may be for another version or region of the game." = "此 Mod 的文件与该游戏的文件均不匹配，因此不会有任何改变。它可能适用于该游戏的其他版本或地区。";
 "Import save data (zip, folder or file)" = "导入存档（zip、文件夹或文件）";
+
+/* Quick menu sections and choices */
+"Speed & performance" = "速度与性能";
+"Tools" = "工具";
+"Controls & screens" = "控制与屏幕";
+"Normal (100%)" = "正常（100%）";
+"Continuous" = "持续";
+"Unlimited" = "无限制";

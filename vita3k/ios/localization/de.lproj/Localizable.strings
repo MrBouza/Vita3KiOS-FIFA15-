@@ -1050,3 +1050,11 @@
 "JIT doctor, travel mode, stereoscopic 3D, camera and microphone for 3DS games, newer PS Vita and 3DS cores, and lots of fixes." = "JIT-Doktor, Reisemodus, stereoskopisches 3D, Kamera und Mikrofon für 3DS-Spiele, neuere PS-Vita- und 3DS-Kerne und viele Fehlerbehebungen.";
 "None of the mod's files match a file of this game, so it won't change anything. It may be for another version or region of the game." = "Keine Datei der Mod passt zu einer Datei dieses Spiels, sie ändert also nichts. Vielleicht ist sie für eine andere Version oder Region des Spiels.";
 "Import save data (zip, folder or file)" = "Spielstand importieren (Zip, Ordner oder Datei)";
+
+/* Quick menu sections and choices */
+"Speed & performance" = "Tempo & Leistung";
+"Tools" = "Werkzeuge";
+"Controls & screens" = "Steuerung & Bildschirme";
+"Normal (100%)" = "Normal (100 %)";
+"Continuous" = "Durchgehend";
+"Unlimited" = "Unbegrenzt";

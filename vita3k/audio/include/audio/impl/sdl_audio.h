@@ -55,6 +55,7 @@ using AudioStreamPtr = std::shared_ptr<SDL_AudioStream>;
 
 struct SDLAudioOutPort : public AudioOutPort {
     int channels = 2;
+    int speed_percent = 100; // the game speed the stream plays at
     AudioStreamPtr stream;
     SDLAudioAdapter &adapter;
     std::mutex mutex;

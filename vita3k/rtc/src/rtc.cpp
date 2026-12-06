@@ -16,13 +16,15 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <rtc/rtc.h>
+#include <util/game_speed.h>
 
 #include <util/log.h>
 
 static std::uint64_t rtc_ticks_since_epoch() {
     const auto now = std::chrono::high_resolution_clock::now();
     const auto now_timepoint = std::chrono::time_point_cast<VitaClocks>(now);
-    return now_timepoint.time_since_epoch().count();
+    // the game's clock runs at the game speed (the same as real time at 100%)
+    return game_speed::clock(now_timepoint.time_since_epoch().count());
 }
 
 std::uint64_t rtc_base_ticks() {

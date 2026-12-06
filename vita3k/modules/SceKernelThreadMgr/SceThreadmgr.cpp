@@ -29,6 +29,7 @@
 #include <thread>
 #include <utility>
 
+#include <util/game_speed.h>
 #include <util/presentation.h>
 #include <util/tracy.h>
 TRACY_MODULE_NAME(SceThreadmgr);
@@ -1397,6 +1398,8 @@ static int delay_thread(KernelState &kernel, SceUID thread_id, SceUInt delay_us)
     // Shorter delays last 200 microseconds, as on a PS Vita (upstream f0e72e3c). Games that poll with
     // tiny delays otherwise spin a core on the phone.
     delay_us = std::max(delay_us, 200u);
+    // the game's time runs at the game speed: its sleeps too
+    delay_us = static_cast<SceUInt>(std::clamp<uint64_t>(game_speed::scale_duration(delay_us), 100, UINT32_MAX));
     const ThreadStatePtr thread = kernel.get_thread(thread_id);
     const auto start = std::chrono::steady_clock::now();
     const Deadline deadline = early_deadline(start, delay_us, delay_late_us);
@@ -1415,6 +1418,7 @@ static int delay_thread_cb(KernelState &kernel, SceUID thread_id, SceUInt delay_
         return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
 
     delay_us = std::max(delay_us, 200u);
+    delay_us = static_cast<SceUInt>(std::clamp<uint64_t>(game_speed::scale_duration(delay_us), 100, UINT32_MAX));
     // Time spent in callbacks counts toward the delay
     const Deadline deadline = early_deadline(std::chrono::steady_clock::now(), delay_us, delay_late_us);
     const ThreadStatePtr thread = kernel.get_thread(thread_id);

@@ -1,1 +1,9 @@
 /* Hinoki: English is the source language (the keys themselves). */
+
+/* Quick menu sections and choices */
+"Speed & performance" = "Speed & performance";
+"Tools" = "Tools";
+"Controls & screens" = "Controls & screens";
+"Normal (100%)" = "Normal (100%)";
+"Continuous" = "Continuous";
+"Unlimited" = "Unlimited";

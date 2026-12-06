@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include "audio/impl/sdl_audio.h"
+#include "util/game_speed.h"
 #include "util/log.h"
 
 #include <SDL3/SDL_audio.h>
@@ -174,6 +175,13 @@ void SDLAudioAdapter::audio_output(AudioOutPort &out_port, const void *buffer) {
 
     //  Put audio to the port's stream and see how much is left to play.
     SDLAudioOutPort &port = static_cast<SDLAudioOutPort &>(out_port);
+    // Game speed: the stream plays faster or slower (higher or lower pitch), and the wait below paces the
+    // game's audio thread, and everything it times by its audio, at that speed
+    const int speed = game_speed::percent();
+    if (speed != port.speed_percent) {
+        port.speed_percent = speed;
+        SDL_SetAudioStreamFrequencyRatio(port.stream.get(), static_cast<float>(speed) / 100.0f);
+    }
     // If there's lots of audio left to play, stop this thread until the device has played it down.
     // The game's audio thread is paced by this wait (a Vita blocks here until its buffer is out), and
     // so is everything a game times by its audio: voices, subtitles, cutscenes. The device callback
@@ -189,7 +197,7 @@ void SDLAudioAdapter::audio_output(AudioOutPort &out_port, const void *buffer) {
         static_cast<int>(static_cast<uint64_t>(out_port.len_microseconds) * std::max(dst_spec.freq, 1) / 1'000'000ULL) });
     // never longer than a few buffers in all: a device that stopped consuming (closed off screen, iOS
     // interrupting the audio) must not hang the game's audio thread
-    const auto give_up = std::chrono::steady_clock::now() + std::chrono::microseconds(out_port.len_microseconds * 4 + 20'000);
+    const auto give_up = std::chrono::steady_clock::now() + std::chrono::microseconds(game_speed::scale_duration(out_port.len_microseconds * 4) + 20'000);
     while (get_rest_sample(port) > threshold && std::chrono::steady_clock::now() < give_up) {
         std::unique_lock<std::mutex> lock(port.mutex);
         port.cond_var.wait_until(lock, std::min(give_up, std::chrono::steady_clock::now() + std::chrono::microseconds(out_port.len_microseconds)));

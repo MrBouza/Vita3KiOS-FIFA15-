@@ -859,6 +859,8 @@ final class N3DSGameViewController: UIViewController {
     private var errorShown = false
     private var fastForward = false
     private var slowMotion = false
+    /// the game speed in percent (0: as fast as possible)
+    private var speedPercent: Int32 = 100
     private var rightStickClickWasDown = false
     /// Hinoki's landscape layout: the touch screen is the big one (the top screen goes small)
     private var bottomScreenBig = false
@@ -2122,14 +2124,32 @@ final class N3DSGameViewController: UIViewController {
         guard running else { return }
         slowMotion.toggle()
         fastForward = false
+        speedPercent = slowMotion ? 50 : 100
         v3k_n3ds_set_fast_forward(slowMotion, 50)
         showToast(slowMotion ? L("Slow motion: half speed") : L("Normal speed"))
+    }
+
+    /// Game speeds the quick menu offers (percent; 0 is as fast as possible)
+    private static let gameSpeeds: [Int32] = [25, 50, 75, 100, 150, 200, 300, 400, 0]
+
+    private static func speedName(_ percent: Int32) -> String {
+        percent == 0 ? L("Unlimited") : percent == 100 ? L("Normal (100%)") : "\(percent)%"
+    }
+
+    /// The quick menu's game speed: applies at once (the game runs at it when the menu closes)
+    private func setSpeed(_ percent: Int32) {
+        guard running else { return }
+        speedPercent = percent
+        fastForward = percent == 0 || percent > 100
+        slowMotion = percent != 0 && percent < 100
+        v3k_n3ds_set_fast_forward(percent != 100, percent)
     }
 
     @objc private func toggleFastForward() {
         guard running else { return }
         slowMotion = false
         fastForward.toggle()
+        speedPercent = fastForward ? Int32(N3DSSettings.fastForwardSpeed) : 100
         v3k_n3ds_set_fast_forward(fastForward, Int32(N3DSSettings.fastForwardSpeed))
         let speed = N3DSSettings.fastForwardSpeed
         showToast(fastForward ? (speed == 0 ? "Fast forward: as fast as possible" : "Fast forward: \(speed)%") : "Normal speed")
@@ -2504,38 +2524,46 @@ final class N3DSGameViewController: UIViewController {
         menuOpen = true
         releaseTouchControls()
         if running { v3k_n3ds_set_paused(true) }
+        let menu = GameQuickMenuView(items: quickMenuItems(), paused: false, title: app.title, iconPath: app.iconPath, startedAt: startedAt,
+                                     detail: L("Paused"), rebuild: { [weak self] in self?.quickMenuItems() ?? [] }, resume: {}, onClose: { [weak self] in self?.closeMenu() })
+        quickMenu = menu
+        menu.present(in: view)
+    }
+
+    /// The quick menu's items, as things are now (the menu asks again after a toggle or a choice)
+    private func quickMenuItems() -> [GameQuickMenuView.Item] {
         let quick = saveStates().first { $0.slot == 0 }
         var items: [GameQuickMenuView.Item] = []
         if running {
             items += [
-                .init(symbol: "square.and.arrow.down.fill", title: L("Quick save")) { [weak self] in
+                .init(symbol: "square.and.arrow.down.fill", title: L("Quick save"), section: .game) { [weak self] in
                     if !v3k_n3ds_save_state(0) { self?.showToast(L("Save state is busy.")) }
                 },
-                .init(symbol: "clock.arrow.circlepath", title: L("Quick load"), enabled: quick?.ok == true) { [weak self] in
+                .init(symbol: "clock.arrow.circlepath", title: L("Quick load"), enabled: quick?.ok == true, section: .game) { [weak self] in
                     if !v3k_n3ds_load_state(0) { self?.showToast(L("Save state is busy.")) }
                 },
-                .init(symbol: "tray.and.arrow.down.fill", title: L("Save state…")) { [weak self] in
+                .init(symbol: "tray.and.arrow.down.fill", title: L("Save state…"), section: .game) { [weak self] in
                     self?.pauseForSheet()
                     self?.showStates(saving: true)
                 },
-                .init(symbol: "tray.and.arrow.up.fill", title: L("Load state…")) { [weak self] in
+                .init(symbol: "tray.and.arrow.up.fill", title: L("Load state…"), section: .game) { [weak self] in
                     self?.pauseForSheet()
                     self?.showStates(saving: false)
                 },
-                .init(symbol: "gamecontroller", title: L("Input overlay"), active: inputHUD.active) { [weak self] in
+                .init(symbol: "gamecontroller", title: L("Input overlay"), active: inputHUD.active, section: .tools, value: inputHUD.active ? L("On") : L("Off")) { [weak self] in
                     guard let self else { return }
                     inputHUD.active.toggle()
                     UserDefaults.standard.set(inputHUD.active, forKey: "n3ds.showInputs")
                     inputHUD.place(in: view)
                 },
-                .init(symbol: "timer", title: L("Benchmark scene")) { [weak self] in
+                .init(symbol: "timer", title: L("Benchmark scene"), section: .performance) { [weak self] in
                     guard let self else { return }
                     benchmark.start(titleId: app.titleId, is3DS: true, profile: GamePerformanceProfile.current(for: app)) { [weak self] in
                         self?.showToast(L("Benchmark saved in game settings"))
                     }
                     showToast(L("Benchmarking the next 10 seconds"))
                 },
-                .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
+                .init(symbol: "waveform.path", title: L("Hitch report"), section: .performance) { [weak self] in
                     guard let self else { return }
                     pauseForSheet()
                     let settings = N3DSSettings.perGameKeys.sorted().map { "\($0)=\(N3DSSettings.effective($0))" }.joined(separator: ", ")
@@ -2543,67 +2571,66 @@ final class N3DSGameViewController: UIViewController {
                         self?.closeMenu()
                     }, animated: true)
                 },
-                .init(symbol: "forward.fill", title: L("Fast forward"), active: fastForward) { [weak self] in self?.toggleFastForward() },
-                .init(symbol: "tortoise.fill", title: L("Slow motion"), active: slowMotion) { [weak self] in self?.toggleSlowMotion() },
+                .init(symbol: speedPercent != 0 && speedPercent < 100 ? "tortoise.fill" : "hare.fill", title: L("Game speed"),
+                      active: speedPercent != 100, section: .performance, value: Self.speedName(speedPercent),
+                      choices: Self.gameSpeeds.map(Self.speedName), selectedChoice: Self.gameSpeeds.firstIndex(of: speedPercent) ?? -1,
+                      choose: { [weak self] index in self?.setSpeed(Self.gameSpeeds[index]) }) {},
             ]
         }
         items += [
-            .init(symbol: "a.circle.fill", title: L("Hold A"), active: holdA) { [weak self] in
+            .init(symbol: "a.circle.fill", title: L("Hold A"), active: holdA, section: .controls, value: holdA ? L("On") : L("Off"), keepsOpen: true) { [weak self] in
                 guard let self else { return }
                 holdA.toggle()
                 showToast(holdA ? L("A is held down: tap Hold A in this menu again to let go") : L("A let go"))
             },
-            .init(symbol: "arrow.up.arrow.down", title: L("Swap screens")) { [weak self] in self?.swapScreens() },
-            .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
+            .init(symbol: "arrow.up.arrow.down", title: L("Swap screens"), section: .controls) { [weak self] in self?.swapScreens() },
+            .init(symbol: "film.stack", title: L("Save clip"), section: .tools) { [weak self] in
                 self?.closeMenu()
                 InstantReplay.shared.saveClip { self?.showToast($0) }
             },
-            .init(symbol: "captions.bubble.fill", title: L("Live translation"), active: LiveTranslator.shared.running) { [weak self] in
+            .init(symbol: "captions.bubble.fill", title: L("Live translation"), active: LiveTranslator.shared.running, section: .tools) { [weak self] in
                 guard let self else { return }
                 self.closeMenu()
                 LiveTranslator.shared.toggle(in: self.view, is3DS: true) { self.showToast($0) }
             },
-            .init(symbol: "character.bubble.fill", title: L("Translate screen")) { [weak self] in
+            .init(symbol: "character.bubble.fill", title: L("Translate screen"), section: .tools) { [weak self] in
                 self?.closeMenu()
                 ScreenTranslator.start3DS(pause: { v3k_n3ds_set_paused(true) }, resume: { v3k_n3ds_set_paused(false) }) {
                     self?.showToast($0)
                 }
             },
-            .init(symbol: "rectangle.split.2x1", title: L("Screen layout")) { [weak self] in
+            .init(symbol: "rectangle.split.2x1", title: L("Screen layout"), section: .controls) { [weak self] in
                 self?.pauseForSheet()
                 self?.showLayoutPicker()
             },
-            .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout")) { [weak self] in
+            .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout"), section: .controls) { [weak self] in
                 self?.beginEditingControls()
             },
-            .init(symbol: "arrow.up.left.and.arrow.down.right", title: L("Screen size")) { [weak self] in
+            .init(symbol: "arrow.up.left.and.arrow.down.right", title: L("Screen size"), section: .controls) { [weak self] in
                 self?.showScreenSizePanel()
             },
-            .init(symbol: "gamecontroller", title: L("Control layout")) { [weak self] in
+            .init(symbol: "gamecontroller", title: L("Control layout"), section: .controls) { [weak self] in
                 self?.pauseForSheet()
                 self?.showControlStylePicker()
             },
-            .init(symbol: "dot.circle.and.hand.point.up.left.fill", title: L("Stick dead zones")) { [weak self] in
+            .init(symbol: "dot.circle.and.hand.point.up.left.fill", title: L("Stick dead zones"), section: .controls) { [weak self] in
                 guard let self else { return }
                 pauseForSheet()
                 present(StickDeadZoneView.sheet { [weak self] in self?.closeMenu() }, animated: true)
             },
             .init(symbol: controlsHidden ? "gamecontroller.fill" : "eye.slash.fill",
-                  title: controlsHidden ? L("Show controls") : L("Hide controls"), active: controlsHidden) { [weak self] in
+                  title: controlsHidden ? L("Show controls") : L("Hide controls"), active: controlsHidden, section: .controls, keepsOpen: true) { [weak self] in
                 guard let self else { return }
                 setControlsHidden(!controlsHidden)
             },
-            .init(symbol: "house.fill", title: L("3DS HOME")) { [weak self] in
+            .init(symbol: "house.fill", title: L("3DS HOME"), section: .game) { [weak self] in
                 guard let self else { return }
                 touchMask |= N3DSKey.home.rawValue
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.touchMask &= ~N3DSKey.home.rawValue }
             },
-            .init(symbol: "xmark.circle.fill", title: L("Quit game"), destructive: true) { [weak self] in self?.quit() },
+            .init(symbol: "xmark.circle.fill", title: L("Quit game"), destructive: true, section: .game) { [weak self] in self?.quit() },
         ]
-        let menu = GameQuickMenuView(items: items, paused: false, title: app.title, iconPath: app.iconPath, startedAt: startedAt,
-                                     detail: L("Paused"), resume: {}, onClose: { [weak self] in self?.closeMenu() })
-        quickMenu = menu
-        menu.present(in: view)
+        return items
     }
 
     /// Screen size over the running game: each slider move lays the screens out again at once

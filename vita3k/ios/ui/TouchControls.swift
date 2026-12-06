@@ -863,107 +863,119 @@ final class ControlsOverlayView: UIView {
         releaseAll()
         v3k_set_game_paused(2, true)
         let paused = v3k_game_paused_by_user()
+        let menu = GameQuickMenuView(items: quickMenuItems(), paused: paused,
+                                     rebuild: { [weak self] in self?.quickMenuItems() ?? [] },
+                                     resume: { [weak self] in self?.setUserPaused(false) },
+                                     onClose: { [weak self] in self?.menuClosed() })
+        quickMenu = menu
+        menu.present(in: host)
+    }
+
+    /// Game speeds the quick menu offers (percent)
+    private static let gameSpeeds: [Int32] = [25, 50, 75, 100, 150, 200, 300, 400]
+
+    private static func speedName(_ percent: Int32) -> String {
+        percent == 100 ? L("Normal (100%)") : "\(percent)%"
+    }
+
+    /// The quick menu's items, as things are now (the menu asks again after a toggle or a choice)
+    private func quickMenuItems() -> [GameQuickMenuView.Item] {
+        let paused = v3k_game_paused_by_user()
         let rear = v3k_rear_touch()
         let titleId = VitaSession.titleId ?? ""
         let manualPages = VitaSession.gamePath.map { VitaManual.pages(appPath: $0) } ?? []
+        let speed = v3k_game_speed()
+        let frameGen = !v3k_frame_generation_enabled() ? 0 : (v3k_frame_generation_continuous() ? 2 : 1)
+        let frameGenNames = [L("Off"), L("On"), L("Continuous")]
+        let quickInfo = SaveStates.info(atPath: SaveStates.path(titleId, slot: SaveStates.quickSlot))
+
         var items: [GameQuickMenuView.Item] = [
-            .init(symbol: paused ? "play.fill" : "pause.fill", title: paused ? L("Resume game") : L("Pause game"), active: paused) { [weak self] in
+            // Game
+            .init(symbol: paused ? "play.fill" : "pause.fill", title: paused ? L("Resume game") : L("Pause game"), active: paused, section: .game) { [weak self] in
                 self?.setUserPaused(!paused)
             },
-            .init(symbol: "camera.fill", title: L("Screenshot")) { v3k_request_screenshot() },
-            .init(symbol: "film.stack", title: L("Save clip")) { [weak self] in
-                InstantReplay.shared.saveClip { self?.showToast($0, duration: 2.5) }
+            .init(symbol: "bolt.fill", title: L("Quick save"), section: .game) { [weak self] in self?.saveQuickState(quit: false) },
+            .init(symbol: "bolt.arrow.circlepath", title: L("Quick load"), enabled: quickInfo != nil, section: .game) { [weak self] in
+                self?.loadQuickState(confirm: true)
             },
-            .init(symbol: v3k_game_speed() < 100 ? "tortoise.fill" : "hare.fill",
-                  title: v3k_game_speed() == 100 ? L("Game speed") : "\(L("Game speed")): \(v3k_game_speed())%",
-                  active: v3k_game_speed() != 100) { [weak self] in
-                // Normal -> slow motion -> fast forward -> faster -> normal
-                let next: Int32
-                switch v3k_game_speed() {
-                case 100: next = 50
-                case 50: next = 200
-                case 200: next = 300
-                default: next = 100
-                }
-                v3k_set_game_speed(next)
-                self?.showToast(next == 100 ? L("Normal speed") : next < 100 ? L("Slow motion: half speed") : String(format: L("Fast forward: %d%%"), Int(next)), duration: 2.0)
-            },
-            .init(symbol: "captions.bubble.fill", title: L("Live translation"), active: LiveTranslator.shared.running) { [weak self] in
-                guard let self, let host = self.window?.rootViewController?.view else { return }
-                LiveTranslator.shared.toggle(in: host, is3DS: false) { self.showToast($0, duration: 2.0) }
-            },
-            .init(symbol: "character.bubble.fill", title: L("Translate screen")) { [weak self] in
-                self?.releaseAll()
-                ScreenTranslator.start(pause: { v3k_set_game_paused(2, true) }, resume: { v3k_set_game_paused(2, false) }) {
-                    self?.showToast($0, duration: 2.5)
-                }
-            },
-            .init(symbol: "hand.point.up.left.fill", title: L("Rear touchpad"), active: rear) { [weak self] in self?.rearTapped() },
-            .init(symbol: controlsHidden ? "gamecontroller.fill" : "eye.slash.fill",
-                  title: controlsHidden ? L("Show controls") : L("Hide controls"), active: controlsHidden) { [weak self] in
-                self?.controlsHidden.toggle()
-            },
-            .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout")) { [weak self] in self?.beginEditing() },
-            .init(symbol: "hand.draw.fill", title: L("Touch settings")) { [weak self] in self?.showTouchSettings() },
-            .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: hud.active) { [weak self] in
+            .init(symbol: "square.and.arrow.down.on.square.fill", title: L("Save state"), section: .game) { [weak self] in self?.showSaveStates(.save) },
+            .init(symbol: "clock.arrow.circlepath", title: L("Load state"), section: .game) { [weak self] in self?.showSaveStates(.load) },
+            .init(symbol: "door.left.hand.closed", title: L("Save & Quit"), section: .game) { [weak self] in self?.saveQuickState(quit: true) },
+            .init(symbol: "xmark.circle.fill", title: L("Quit game"), destructive: true, section: .game) { [weak self] in self?.confirmQuit() },
+
+            // Speed & performance
+            .init(symbol: speed < 100 ? "tortoise.fill" : "hare.fill", title: L("Game speed"), active: speed != 100,
+                  section: .performance, value: Self.speedName(speed),
+                  choices: Self.gameSpeeds.map(Self.speedName), selectedChoice: Self.gameSpeeds.firstIndex(of: speed) ?? -1,
+                  choose: { index in v3k_set_game_speed(Self.gameSpeeds[index]) }) {},
+            .init(symbol: "square.stack.3d.forward.dottedline.fill", title: L("Frame generation"), active: frameGen != 0,
+                  section: .performance, value: frameGenNames[frameGen],
+                  choices: frameGenNames, selectedChoice: frameGen,
+                  choose: { index in
+                      let titleId = VitaSession.titleId ?? ""
+                      FrameGeneration.setContinuous(index == 2, for: titleId)
+                      FrameGeneration.set(index != 0, for: titleId)
+                  }) {},
+            .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: hud.active, section: .performance,
+                  value: hud.active ? L("On") : L("Off"), keepsOpen: true) { [weak self] in
                 self?.togglePerformanceOverlay()
             },
-            .init(symbol: "square.stack.3d.forward.dottedline.fill",
-                  title: v3k_frame_generation_enabled() && v3k_frame_generation_continuous() ? L("Frame gen: continuous") : L("Frame generation"),
-                  active: v3k_frame_generation_enabled()) { [weak self] in
-                // Off -> on -> continuous -> off
-                let titleId = VitaSession.titleId ?? ""
-                let message: String
-                if !v3k_frame_generation_enabled() {
-                    FrameGeneration.setContinuous(false, for: titleId)
-                    FrameGeneration.set(true, for: titleId)
-                    message = L("Frame generation on")
-                } else if !v3k_frame_generation_continuous() {
-                    FrameGeneration.setContinuous(true, for: titleId)
-                    message = L("Frame generation: continuous")
-                } else {
-                    FrameGeneration.set(false, for: titleId)
-                    FrameGeneration.setContinuous(false, for: titleId)
-                    message = L("Frame generation off")
-                }
-                self?.showToast(message, duration: 2.0)
-            },
-            .init(symbol: "square.and.arrow.down.on.square.fill", title: L("Save state")) { [weak self] in self?.showSaveStates(.save) },
-            .init(symbol: "clock.arrow.circlepath", title: L("Load state")) { [weak self] in self?.showSaveStates(.load) },
-            .init(symbol: "gamecontroller", title: L("Input overlay"), active: inputHUD.active) { [weak self] in
-                guard let self else { return }
-                let enabled = !inputHUD.active
-                UserDefaults.standard.set(enabled, forKey: "v3k.showInputs")
-                setInputHUD(enabled)
-            },
-            .init(symbol: "timer", title: L("Benchmark scene"), enabled: !paused) { [weak self] in
+            .init(symbol: "timer", title: L("Benchmark scene"), enabled: !paused, section: .performance) { [weak self] in
                 guard let self else { return }
                 hud.benchmark.start(titleId: titleId, is3DS: false, profile: VitaSession.performanceProfile) { [weak self] in
                     self?.showToast(L("Benchmark saved in game settings"))
                 }
                 showToast(L("Benchmarking the next 10 seconds"))
             },
-            .init(symbol: "waveform.path", title: L("Hitch report")) { [weak self] in
+            .init(symbol: "waveform.path", title: L("Hitch report"), section: .performance) { [weak self] in
                 guard let self, let root = window?.rootViewController else { return }
                 v3k_set_game_paused(2, true)
                 root.present(hud.hitchReport(title: VitaSession.title ?? titleId, id: titleId) {
                     v3k_set_game_paused(2, false)
                 }, animated: true)
             },
-            .init(symbol: "bolt.fill", title: L("Quick save")) { [weak self] in self?.saveQuickState(quit: false) },
-            .init(symbol: "bolt.arrow.circlepath", title: L("Quick load"), enabled: SaveStates.info(atPath: SaveStates.path(titleId, slot: SaveStates.quickSlot)) != nil) { [weak self] in self?.loadQuickState(confirm: true) },
-            .init(symbol: "door.left.hand.closed", title: L("Save & Quit")) { [weak self] in self?.saveQuickState(quit: true) },
-            .init(symbol: "xmark.circle.fill", title: L("Quit game"), destructive: true) { [weak self] in self?.confirmQuit() },
+
+            // Tools
+            .init(symbol: "camera.fill", title: L("Screenshot"), section: .tools) { v3k_request_screenshot() },
+            .init(symbol: "film.stack", title: L("Save clip"), section: .tools) { [weak self] in
+                InstantReplay.shared.saveClip { self?.showToast($0, duration: 2.5) }
+            },
+            .init(symbol: "captions.bubble.fill", title: L("Live translation"), active: LiveTranslator.shared.running, section: .tools) { [weak self] in
+                guard let self, let host = self.window?.rootViewController?.view else { return }
+                LiveTranslator.shared.toggle(in: host, is3DS: false) { self.showToast($0, duration: 2.0) }
+            },
+            .init(symbol: "character.bubble.fill", title: L("Translate screen"), section: .tools) { [weak self] in
+                self?.releaseAll()
+                ScreenTranslator.start(pause: { v3k_set_game_paused(2, true) }, resume: { v3k_set_game_paused(2, false) }) {
+                    self?.showToast($0, duration: 2.5)
+                }
+            },
+            .init(symbol: "gamecontroller", title: L("Input overlay"), active: inputHUD.active, section: .tools,
+                  value: inputHUD.active ? L("On") : L("Off"), keepsOpen: true) { [weak self] in
+                guard let self else { return }
+                let enabled = !inputHUD.active
+                UserDefaults.standard.set(enabled, forKey: "v3k.showInputs")
+                setInputHUD(enabled)
+            },
+
+            // Controls & screens
+            .init(symbol: "hand.point.up.left.fill", title: L("Rear touchpad"), active: rear, section: .controls,
+                  value: rear ? L("On") : L("Off"), keepsOpen: true) {
+                v3k_set_rear_touch(!v3k_rear_touch())
+            },
+            .init(symbol: controlsHidden ? "gamecontroller.fill" : "eye.slash.fill",
+                  title: controlsHidden ? L("Show controls") : L("Hide controls"), active: controlsHidden, section: .controls, keepsOpen: true) { [weak self] in
+                self?.controlsHidden.toggle()
+            },
+            .init(symbol: "slider.horizontal.below.square.and.square.filled", title: L("Edit layout"), section: .controls) { [weak self] in self?.beginEditing() },
+            .init(symbol: "hand.draw.fill", title: L("Touch settings"), section: .controls) { [weak self] in self?.showTouchSettings() },
         ]
         if !manualPages.isEmpty {
-            items.insert(.init(symbol: "book.fill", title: L("Game manual")) { [weak self] in
+            items.insert(.init(symbol: "book.fill", title: L("Game manual"), section: .tools) { [weak self] in
                 self?.showManual(pages: manualPages, titleId: titleId)
-            }, at: items.count - 1)
+            }, at: items.firstIndex { $0.title == L("Input overlay") } ?? items.count)
         }
-        let menu = GameQuickMenuView(items: items, paused: paused, resume: { [weak self] in self?.setUserPaused(false) },
-                                     onClose: { [weak self] in self?.menuClosed() })
-        quickMenu = menu
-        menu.present(in: host)
+        return items
     }
 
     /// Quick menu › Touch settings: Advanced touch and the macros over the paused game; Done puts the

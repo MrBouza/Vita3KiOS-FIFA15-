@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <display/functions.h>
+#include <util/game_speed.h>
 
 #include <dialog/state.h>
 #include <display/state.h>
@@ -44,16 +45,14 @@ static constexpr int predict_threshold = 3;
 static constexpr int max_expected_swapchain_size = 6;
 
 #if defined(VITA3K_PLATFORM_IOS)
-// Game speed in percent (slow motion below 100, fast forward above): the vblank comes this much
-// faster or slower, and games paced by it follow
-static std::atomic<int> game_speed_percent{ 100 };
-
+// Game speed in percent (slow motion below 100, fast forward above): see util/game_speed.h for every
+// clock it changes (the vblank here, the game's sleeps, its clock and its audio)
 extern "C" void v3k_set_game_speed(int percent) {
-    game_speed_percent.store(std::clamp(percent, 10, 400), std::memory_order_relaxed);
+    game_speed::set_percent(percent);
 }
 
 extern "C" int v3k_game_speed(void) {
-    return game_speed_percent.load(std::memory_order_relaxed);
+    return game_speed::percent();
 }
 #endif
 
@@ -116,7 +115,7 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
         }
         const auto time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 #if defined(VITA3K_PLATFORM_IOS)
-        const int64_t period = VBLANK_PERIOD_NS * 100 / game_speed_percent.load(std::memory_order_relaxed);
+        const int64_t period = VBLANK_PERIOD_NS * 100 / game_speed::percent();
 #else
         const int64_t period = VBLANK_PERIOD_NS;
 #endif
