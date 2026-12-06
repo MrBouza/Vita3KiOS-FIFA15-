@@ -298,10 +298,17 @@ std::optional<uint32_t> ThreadState::run_guest(std::unique_lock<std::mutex> &loc
             if (resume) {
                 std::function<void(ThreadState &)> call = std::move(resume);
                 resume = nullptr;
+                // It is inside that call again, like any kernel call: without this a restored thread
+                // waiting in it (an I/O thread waiting for work, most of the time) never counted as
+                // settled, and every save after a load failed with "thread ... is busy (status 8)"
+                const uint32_t outer_nid = std::exchange(kernel_call_nid, resume_nid);
+                const int outer_depth = std::exchange(kernel_call_depth, guest_depth);
                 lock.unlock();
                 call(*this);
                 clear_exclusive(*cpu);
                 lock.lock();
+                kernel_call_nid = outer_nid;
+                kernel_call_depth = outer_depth;
                 after_kernel_call = true;
                 continue;
             }
@@ -938,8 +945,10 @@ bool ThreadState::load_snapshot(state::Reader &in, const std::function<void(Thre
     notified_callbacks = saved_notified_callbacks;
     // Held until the whole state is back
     snapshot_hold = true;
-    if (restored_status == ThreadStatus::running && point.in_kernel_call)
+    if (restored_status == ThreadStatus::running && point.in_kernel_call) {
         resume = [resume_call, point](ThreadState &thread) { resume_call(thread, point); };
+        resume_nid = point.kernel_call_nid;
+    }
     update_status(restored_status);
     return true;
 }

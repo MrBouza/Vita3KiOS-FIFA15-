@@ -1697,6 +1697,9 @@ enum ControlsHost {
 
     static func attach(over gameWindow: UIWindow) {
         detach()
+        // A press the old controls never saw end (they went away under the finger, as when a state
+        // loads) would otherwise keep its button counted as held: every new press of it then did nothing
+        PadPress.releaseAll()
         TouchMapping.load()
         // SDL creates its window on whichever scene is active: with a TV connected that can be the TV's.
         // The game starts on the phone; TV mode moves it if it should be on the TV

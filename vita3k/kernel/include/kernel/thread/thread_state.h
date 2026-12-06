@@ -372,6 +372,7 @@ private:
     uint64_t wake_count = 0;
     // Made before the next guest instruction of a restored thread
     std::function<void(ThreadState &)> resume;
+    uint32_t resume_nid = 0; // the kernel call resume makes again
     // Whether a snapshot keeps the gate shut at this level. With mutex held.
     bool snapshot_holds_gate() const { return snapshot_freeze || (snapshot_hold && guest_depth <= 1); }
 

@@ -67,6 +67,11 @@ bool AppSessionController::begin_launch(const AppLaunchRequest &launch_request, 
     runtime_initialized = false;
     active_pause_reasons.store(0, std::memory_order_release);
     input_intercepted = false;
+    // No pause reason is left, so nothing may drop the controls either: a game left paused (a state
+    // loaded from the game menu ends the game while the menu holds it paused) must not start with
+    // its input still cut off
+    emuenv.drop_inputs = false;
+    emuenv.ctrl.overlay_input_intercepted.store(false, std::memory_order_relaxed);
     set_phase(AppSessionPhase::Launching);
     return true;
 }
