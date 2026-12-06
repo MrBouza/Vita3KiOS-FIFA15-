@@ -1163,3 +1163,5 @@
 "Unzipped into %@." = "%@ に展開しました。";
 "Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "展開すると、アーカイブの中身（圧縮したゲームフォルダ、.obb など）がデータフォルダに入ります。";
 "No game needed" = "ゲーム不要";
+"This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "この DLC には zRIF ライセンスキーが必要です（アップデートには不要）。.pkg の隣に .zrif ファイルとして置くか、先に work.bin を追加することもできます（+ › ライセンスファイル）。";
+"This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "このゲームには zRIF ライセンスキーが必要です（アップデートには不要）。.pkg の隣に .zrif ファイルとして置くか、先に work.bin を追加することもできます（+ › ライセンスファイル）。";

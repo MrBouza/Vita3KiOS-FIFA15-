@@ -1152,3 +1152,5 @@
 "Unzipped into %@." = "Décompressé dans %@.";
 "Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "La décompression place le contenu de l’archive (un dossier de jeu compressé, un .obb) dans le dossier de données.";
 "No game needed" = "Aucun jeu requis";
+"This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "Ce DLC a besoin de sa clé de licence zRIF (pas les mises à jour). Vous pouvez aussi la mettre dans un fichier .zrif à côté du .pkg, ou ajouter d’abord son work.bin (+ › Fichier de licence).";
+"This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "Ce jeu a besoin de sa clé de licence zRIF (pas les mises à jour). Vous pouvez aussi la mettre dans un fichier .zrif à côté du .pkg, ou ajouter d’abord son work.bin (+ › Fichier de licence).";

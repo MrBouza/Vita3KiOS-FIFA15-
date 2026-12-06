@@ -98,3 +98,5 @@
 "Unzipped into %@." = "Unzipped into %@.";
 "Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder.";
 "No game needed" = "No game needed";
+"This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file).";
+"This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file).";

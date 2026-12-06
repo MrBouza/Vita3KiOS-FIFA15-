@@ -1163,3 +1163,5 @@
 "Unzipped into %@." = "已解压到 %@。";
 "Unzipping puts what's inside the archive (a zipped game folder, an .obb) into the data folder." = "解压会把压缩包里的内容（压缩的游戏文件夹、.obb）放进数据文件夹。";
 "No game needed" = "无需游戏";
+"This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "此 DLC 需要它的 zRIF 许可证密钥（更新不需要）。也可以把它放进 .pkg 旁边的 .zrif 文件，或先添加它的 work.bin（+ › 许可证文件）。";
+"This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "此游戏需要它的 zRIF 许可证密钥（更新不需要）。也可以把它放进 .pkg 旁边的 .zrif 文件，或先添加它的 work.bin（+ › 许可证文件）。";

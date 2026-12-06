@@ -326,8 +326,10 @@ struct LibraryView: View {
     private var licenseMessage: String {
         guard let item = model.packageNeedingLicense else { return "" }
         let what = item.packageTitle.isEmpty ? item.name : item.packageTitle
-        let kind = item.packageKind == "dlc" ? "This DLC" : "This game"
-        return "\(what)\n\(kind) needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)."
+        let text = item.packageKind == "dlc"
+            ? L("This DLC needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file).")
+            : L("This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file).")
+        return "\(what)\n\(text)"
     }
 
     private func openImporter(_ types: [UTType]) {
