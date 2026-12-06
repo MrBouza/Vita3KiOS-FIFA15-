@@ -226,10 +226,16 @@ void retire_sdl_window(void *ui_window) {
     UIViewController *root = ((__bridge UIWindow *)ui_window).rootViewController;
     if (!root)
         return;
+    // Only the keyboard notifications SDL's controller listens to. Removing every observer and dismissing
+    // what was presented on it (the first version of this) also tore down UIKit's own bookkeeping for the
+    // controller mid-teardown, and the next game started in the same run crashed in Core Animation
     void (^retire)(void) = ^{
-        [NSNotificationCenter.defaultCenter removeObserver:root];
-        if (root.presentedViewController)
-            [root dismissViewControllerAnimated:NO completion:nil];
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        for (NSNotificationName name in @[ UIKeyboardWillShowNotification, UIKeyboardDidShowNotification,
+                 UIKeyboardWillHideNotification, UIKeyboardDidHideNotification,
+                 UIKeyboardWillChangeFrameNotification, UIKeyboardDidChangeFrameNotification,
+                 UITextInputCurrentInputModeDidChangeNotification ])
+            [center removeObserver:root name:name object:nil];
     };
     if (NSThread.isMainThread)
         retire();
