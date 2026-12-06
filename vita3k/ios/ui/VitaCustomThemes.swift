@@ -303,7 +303,7 @@ struct VitaThemeLibraryView: View {
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             content
                 .navigationTitle(L("Theme library"))
                 .navigationBarTitleDisplayMode(.inline)

@@ -203,7 +203,7 @@ struct UpdateSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
@@ -283,7 +283,7 @@ struct UpdatesSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("This version", value: Updater.isReleaseBuild
+            LabeledRow("This version", value: Updater.isReleaseBuild
                            ? Updater.currentVersion
                            : String(format: NSLocalizedString("Test build %@", comment: ""), Updater.commit ?? "?"))
             Button {
@@ -303,7 +303,7 @@ struct UpdatesSection: View {
             }
             Toggle("Check automatically", isOn: $updater.autoCheck)
             if let profile = SigningInfo.profile {
-                LabeledContent("Signed until", value: profile.expires.formatted(date: .abbreviated, time: .shortened))
+                LabeledRow("Signed until", value: profile.expires.formatted(date: .abbreviated, time: .shortened))
             }
         } footer: {
             Text("Hinoki looks for a new release on its GitHub page and offers to install it with LiveContainer, TrollStore, SideStore or AltStore. Test builds are only offered releases made after them.")

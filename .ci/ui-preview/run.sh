@@ -11,7 +11,7 @@ mkdir -p "$app" "$out"
 
 python3 "$repo/.ci/ui-preview/gen_stubs.py" "$repo/vita3k/ios/bridge/vita3k_bridge.h" "$repo/vita3k/ios/controls/virtual_pad.h" \
     "$repo/vita3k/ios/ramhelper/ram_helpers.h" "$repo/vita3k/ios/ramhelper/builtin_jit.h" "$repo/vita3k/ios/n3ds/n3ds.h" "$repo/vita3k/ios/patcher/xdelta_patch.h" "$repo/vita3k/ios/patcher/rom_patch.h" "$repo/vita3k/ios/patcher/archive_7z.h" > "$work/stubs.c"
-target=arm64-apple-ios16.0-simulator
+target=arm64-apple-ios15.0-simulator
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 xcrun --sdk iphonesimulator clang -target "$target" -isysroot "$sdk" -c "$work/stubs.c" -o "$work/stubs.o"
 xcrun --sdk iphonesimulator swiftc -target "$target" -sdk "$sdk" -swift-version 5 -parse-as-library \

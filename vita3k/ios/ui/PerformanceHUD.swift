@@ -337,7 +337,7 @@ private struct HitchReportPreview: View {
     let done: () -> Void
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             ScrollView {
                 Text(report)
                     .font(.system(.footnote, design: .monospaced))
@@ -350,7 +350,7 @@ private struct HitchReportPreview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done", action: done) }
-                ToolbarItem(placement: .primaryAction) { ShareLink(item: report) }
+                ToolbarItem(placement: .primaryAction) { CompatShareLink(item: report) }
             }
         }
     }

@@ -90,3 +90,161 @@ struct EmptyStateView: View {
         }
     }
 }
+
+// MARK: - iOS 15 stand-ins for what came with iOS 16
+
+/// NavigationStack on iOS 16 and later, a stack-style NavigationView on iOS 15
+struct CompatNavigationStack<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            NavigationStack(root: content)
+        } else {
+            NavigationView(content: content).navigationViewStyle(.stack)
+        }
+    }
+}
+
+/// A label with its value at the trailing edge (LabeledContent on iOS 16 and later)
+struct LabeledRow<Label: View, Content: View>: View {
+    private let label: Label
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.content = content()
+        self.label = label()
+    }
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            LabeledContent { content } label: { label }
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                label
+                Spacer(minLength: 12)
+                content
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+    }
+}
+
+extension LabeledRow where Label == Text, Content == Text {
+    init<V: StringProtocol>(_ titleKey: LocalizedStringKey, value: V) {
+        self.init(content: { Text(value) }, label: { Text(titleKey) })
+    }
+
+    @_disfavoredOverload
+    init<S: StringProtocol, V: StringProtocol>(_ title: S, value: V) {
+        self.init(content: { Text(value) }, label: { Text(title) })
+    }
+}
+
+extension LabeledRow where Label == Text {
+    init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(content: content, label: { Text(titleKey) })
+    }
+
+    @_disfavoredOverload
+    init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
+        self.init(content: content, label: { Text(title) })
+    }
+}
+
+/// ShareLink on iOS 16 and later; on iOS 15 a button that opens the share sheet
+struct CompatShareLink<Label: View>: View {
+    private let items: [Any]
+    private let label: Label
+
+    init(items: [URL], @ViewBuilder label: () -> Label) {
+        self.items = items
+        self.label = label()
+    }
+
+    init(item: URL, @ViewBuilder label: () -> Label) {
+        self.init(items: [item], label: label)
+    }
+
+    init(item: String, @ViewBuilder label: () -> Label) {
+        self.items = [item]
+        self.label = label()
+    }
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            if let urls = items as? [URL] {
+                ShareLink(items: urls) { label }
+            } else if let text = items.first as? String {
+                ShareLink(item: text) { label }
+            }
+        } else {
+            Button {
+                CompatShareSheet.present(items)
+            } label: {
+                label
+            }
+        }
+    }
+}
+
+extension CompatShareLink where Label == SwiftUI.Label<Text, Image> {
+    init(item: URL) {
+        self.init(item: item) { SwiftUI.Label("Share", systemImage: "square.and.arrow.up") }
+    }
+
+    init(item: String) {
+        self.init(item: item) { SwiftUI.Label("Share", systemImage: "square.and.arrow.up") }
+    }
+}
+
+@MainActor
+enum CompatShareSheet {
+    static func present(_ items: [Any]) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        guard var top = scene?.windows.first(where: \.isKeyWindow)?.rootViewController ?? scene?.windows.first?.rootViewController else { return }
+        while let presented = top.presentedViewController { top = presented }
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.popoverPresentationController?.sourceView = top.view
+        controller.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+        top.present(controller, animated: true)
+    }
+}
+
+extension View {
+    /// navigationDestination(isPresented:) on iOS 16 and later, a hidden link on iOS 15
+    @ViewBuilder
+    func compatNavigationDestination<Destination: View>(isPresented: Binding<Bool>, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        if #available(iOS 16.0, *) {
+            navigationDestination(isPresented: isPresented, destination: destination)
+        } else {
+            background(NavigationLink(isActive: isPresented, destination: destination) { EmptyView() }.hidden())
+        }
+    }
+
+    /// The list's own background hidden (iOS 16 and later; iOS 15 keeps it)
+    @ViewBuilder
+    func compatHiddenListBackground() -> some View {
+        if #available(iOS 16.0, *) {
+            scrollContentBackground(.hidden)
+        } else {
+            self
+        }
+    }
+
+    /// The navigation bar hidden (iOS 16's toolbar(.hidden, for:), navigationBarHidden on iOS 15)
+    @ViewBuilder
+    func compatHiddenNavigationBar() -> some View {
+        if #available(iOS 16.0, *) {
+            toolbar(.hidden, for: .navigationBar)
+        } else {
+            navigationBarHidden(true)
+        }
+    }
+}

@@ -970,7 +970,7 @@ struct InGameTouchSettingsView: View {
     let done: () -> Void
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             AdvancedTouchView(inGame: true)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -1069,7 +1069,7 @@ struct StickDeadZoneView: View {
     @MainActor
     static func sheet(closed: @escaping () -> Void) -> UIViewController {
         let sheet = UIHostingController(rootView: AnyView(EmptyView()))
-        sheet.rootView = AnyView(NavigationStack {
+        sheet.rootView = AnyView(CompatNavigationStack {
             StickDeadZoneView(done: { [weak sheet] in sheet?.dismiss(animated: true, completion: closed) })
         })
         sheet.modalPresentationStyle = .formSheet

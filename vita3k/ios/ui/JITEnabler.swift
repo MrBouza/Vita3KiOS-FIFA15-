@@ -605,7 +605,7 @@ struct BuiltinJITSection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                LabeledContent("Pairing file", value: hasPairing ? "Imported" : "None")
+                LabeledRow("Pairing file", value: hasPairing ? "Imported" : "None")
                 Button(hasPairing ? "Replace pairing file" : "Import pairing file") { importing = true }
                 if hasPairing && !model.jitEnabled {
                     Button {

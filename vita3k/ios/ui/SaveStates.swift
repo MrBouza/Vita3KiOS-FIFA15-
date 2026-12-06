@@ -483,7 +483,7 @@ struct SaveStatesSection: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(slot.info?.titleId != app.titleId || slot.info?.appVersion != app.version)
                 .accessibilityLabel(L("Load state"))
-                ShareLink(item: URL(fileURLWithPath: slot.path)) {
+                CompatShareLink(item: URL(fileURLWithPath: slot.path)) {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .buttonStyle(.bordered)

@@ -180,7 +180,7 @@ struct GameCompressionSection: View {
     var body: some View {
         Section {
             if !model.sizeText.isEmpty {
-                LabeledContent("Size", value: model.sizeText)
+                LabeledRow("Size", value: model.sizeText)
             }
             if model.running {
                 VStack(alignment: .leading, spacing: 6) {

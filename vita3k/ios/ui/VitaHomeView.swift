@@ -328,7 +328,7 @@ struct GameInfoView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             List {
                 Section {
                     HStack(spacing: 14) {
@@ -359,12 +359,12 @@ struct GameInfoView: View {
                 }
                 Section("Details") {
                     if app.is3DS {
-                        LabeledContent("System", value: app.version == "Homebrew" ? "Nintendo 3DS (homebrew)" : "Nintendo 3DS")
+                        LabeledRow("System", value: app.version == "Homebrew" ? "Nintendo 3DS (homebrew)" : "Nintendo 3DS")
                     } else {
-                        if !app.version.isEmpty { LabeledContent("Version", value: app.version) }
-                        if !app.category.isEmpty { LabeledContent("Type", value: app.category) }
+                        if !app.version.isEmpty { LabeledRow("Version", value: app.version) }
+                        if !app.category.isEmpty { LabeledRow("Type", value: app.category) }
                     }
-                    LabeledContent("Last played", value: lastPlayedText)
+                    LabeledRow("Last played", value: lastPlayedText)
                     Text(app.playTimeText)
                 }
                 if let compatibility = app.compatibility {

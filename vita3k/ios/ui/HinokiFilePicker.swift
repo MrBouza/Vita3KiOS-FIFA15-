@@ -46,7 +46,7 @@ struct HinokiFilePicker: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             List {
                 if directory.standardizedFileURL == Self.root.standardizedFileURL {
                     Section {

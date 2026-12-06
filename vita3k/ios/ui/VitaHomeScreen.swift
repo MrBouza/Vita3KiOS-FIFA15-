@@ -2619,15 +2619,15 @@ struct VitaPanel: View {
         case .contentManager: contentManager
         case .trophies:
             // the trophy list, inside the panel like the Vita's Trophies application
-            NavigationStack {
+            CompatNavigationStack {
                 // the panel's title bar names it already
-                TrophiesView().scrollContentBackground(.hidden).toolbar(.hidden, for: .navigationBar)
+                TrophiesView().compatHiddenListBackground().compatHiddenNavigationBar()
                     .modifier(ClearNavigationBackground())
             }
                 .padding(.horizontal, space.len(max(space.inset, 0)))
         case .recompStore:
-            NavigationStack {
-                RecompStoreView().scrollContentBackground(.hidden).toolbar(.hidden, for: .navigationBar)
+            CompatNavigationStack {
+                RecompStoreView().compatHiddenListBackground().compatHiddenNavigationBar()
                     .modifier(ClearNavigationBackground())
             }
                 .padding(.horizontal, space.len(max(space.inset, 0)))

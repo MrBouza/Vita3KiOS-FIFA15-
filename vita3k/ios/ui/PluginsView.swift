@@ -78,7 +78,7 @@ struct PluginsView: View {
             }
 
             Section {
-                LabeledContent {
+                LabeledRow {
                     Text(info.shaderCompiler ? "Installed" : "Not installed")
                         .foregroundStyle(info.shaderCompiler ? .green : .secondary)
                 } label: {
@@ -90,7 +90,7 @@ struct PluginsView: View {
                         reload()
                     }
                 }
-                LabeledContent {
+                LabeledRow {
                     Text("Built in").foregroundStyle(.green)
                 } label: {
                     Label("kubridge", systemImage: "puzzlepiece.extension")

@@ -486,7 +486,7 @@ struct CloudSavesView: View {
         Form {
             Section {
                 if let name = cloud.folderName {
-                    LabeledContent("Folder") {
+                    LabeledRow("Folder") {
                         Label(name, systemImage: cloud.inICloud ? "icloud.fill" : "folder.fill")
                             .foregroundStyle(cloud.inICloud ? Color.accentColor : Color.secondary)
                     }
@@ -539,7 +539,7 @@ struct CloudSavesView: View {
                     if !cloud.status.isEmpty {
                         Text(cloud.status).font(.footnote)
                     }
-                    LabeledContent("Last sync") {
+                    LabeledRow("Last sync") {
                         Text(cloud.lastSync.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never")
                     }
                 }

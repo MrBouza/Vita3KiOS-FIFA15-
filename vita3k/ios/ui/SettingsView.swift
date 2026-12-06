@@ -16,7 +16,7 @@ struct SettingsView: View {
     var onDone: (() -> Void)?
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             List {
                 if search.isEmpty {
                     ForEach(SettingsPage.groups, id: \.title) { group in
@@ -362,10 +362,10 @@ struct StorageSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Location", value: locationName)
+            LabeledRow("Location", value: locationName)
             if model.storage.totalBytes > 0 {
-                LabeledContent("Free", value: model.storage.freeText)
-                LabeledContent("Used", value: model.storage.usedText)
+                LabeledRow("Free", value: model.storage.freeText)
+                LabeledRow("Used", value: model.storage.usedText)
             }
             if !model.storage.note.isEmpty {
                 Label(model.storage.note, systemImage: "exclamationmark.triangle.fill")
@@ -476,7 +476,7 @@ struct ClearCacheSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Can be cleared", value: found.map(Self.text) ?? "—")
+            LabeledRow("Can be cleared", value: found.map(Self.text) ?? "—")
             Button(role: .destructive) {
                 confirming = true
             } label: {
@@ -643,7 +643,7 @@ struct TouchControlsSection: View {
             NavigationLink {
                 TurboButtonsView()
             } label: {
-                LabeledContent(L("Turbo buttons"), value: TurboButtonsView.mask == 0 && TurboButtonsView.stickyMask == 0 ? L("Off") : L("On"))
+                LabeledRow(L("Turbo buttons"), value: TurboButtonsView.mask == 0 && TurboButtonsView.stickyMask == 0 ? L("Off") : L("On"))
             }
             Picker(selection: Binding(get: { UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? -1 }, set: {
                 UserDefaults.standard.set($0, forKey: "v3k.touchpadPort")
@@ -677,7 +677,7 @@ struct MultiplayerSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("This phone", value: ownAddress ?? "Not on Wi-Fi")
+            LabeledRow("This phone", value: ownAddress ?? "Not on Wi-Fi")
             TextField("Other player's IP, e.g. 192.168.1.23", text: $peers)
                 .keyboardType(.numbersAndPunctuation)
                 .textInputAutocapitalization(.never)
@@ -876,7 +876,7 @@ struct EmulationSections: View {
             NavigationLink {
                 PerformanceOverlaySettings()
             } label: {
-                LabeledContent("Performance overlay", value: UserDefaults.standard.bool(forKey: "v3k.hud.enabled") ? "On" : "Off")
+                LabeledRow("Performance overlay", value: UserDefaults.standard.bool(forKey: "v3k.hud.enabled") ? "On" : "Off")
             }
         }
 
@@ -935,7 +935,7 @@ struct AdhocSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Player name") {
+            LabeledRow("Player name") {
                 TextField("3-16 letters or digits", text: $name)
                     .multilineTextAlignment(.trailing)
                     .textInputAutocapitalization(.never)
@@ -960,7 +960,7 @@ struct AdhocSection: View {
                 }
             }
             if model.settings.adhocRelay {
-                LabeledContent("Server") {
+                LabeledRow("Server") {
                     TextField("myserver.duckdns.org", text: $server)
                         .multilineTextAlignment(.trailing)
                         .textInputAutocapitalization(.never)
@@ -968,14 +968,14 @@ struct AdhocSection: View {
                         .keyboardType(.URL)
                         .onSubmit(saveAll)
                 }
-                LabeledContent("Room") {
+                LabeledRow("Room") {
                     TextField("public", text: $room)
                         .multilineTextAlignment(.trailing)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onSubmit(saveAll)
                 }
-                LabeledContent("Key") {
+                LabeledRow("Key") {
                     SecureField("none", text: $key)
                         .multilineTextAlignment(.trailing)
                         .onSubmit(saveAll)
@@ -1081,7 +1081,7 @@ struct MemorySection: View {
             }
             if ramHelpers {
                 Stepper(value: $helperCount, in: 1...4) {
-                    LabeledContent("Helper processes", value: "\(helperCount)")
+                    LabeledRow("Helper processes", value: "\(helperCount)")
                 }
                 ContainerHelperSetupNote()
             }
@@ -1119,12 +1119,12 @@ struct RAMCheckerView: View {
             let inUse = v3k_ram_helpers_in_use()
             Form {
                 Section("This device") {
-                    LabeledContent("Installed RAM", value: mib(v3k_memory_physical()))
+                    LabeledRow("Installed RAM", value: mib(v3k_memory_physical()))
                 }
                 Section {
-                    LabeledContent("Using now", value: mib(footprint))
-                    LabeledContent("Left before iOS closes it", value: mib(available))
-                    LabeledContent("Limit", value: mib(limit))
+                    LabeledRow("Using now", value: mib(footprint))
+                    LabeledRow("Left before iOS closes it", value: mib(available))
+                    LabeledRow("Limit", value: mib(limit))
                     ProgressView(value: limit > 0 ? Double(footprint) / Double(limit) : 0)
                         .tint(available < 300 * 1024 * 1024 ? .red : available < 800 * 1024 * 1024 ? .orange : .green)
                 } header: {
@@ -1135,15 +1135,15 @@ struct RAMCheckerView: View {
                          : "The Increased Memory Limit entitlement looks active.")
                 }
                 Section {
-                    LabeledContent("Setting", value: ramHelpers ? "On" : "Off")
-                    LabeledContent("Helper extension", value: v3k_ram_helpers_bundled() ? "Included" : "Missing")
+                    LabeledRow("Setting", value: ramHelpers ? "On" : "Off")
+                    LabeledRow("Helper extension", value: v3k_ram_helpers_bundled() ? "Included" : "Missing")
                     if v3k_ram_helpers_in_livecontainer() {
-                        LabeledContent("Running in", value: ContainerHelperSetupNote.placeDescription)
+                        LabeledRow("Running in", value: ContainerHelperSetupNote.placeDescription)
                         ContainerHelperSetupNote()
                     }
-                    LabeledContent("Helpers running", value: "\(v3k_ram_helpers_live())")
-                    LabeledContent("Lent this game", value: mib(backed))
-                    LabeledContent("Of that, in use", value: mib(inUse))
+                    LabeledRow("Helpers running", value: "\(v3k_ram_helpers_live())")
+                    LabeledRow("Lent this game", value: mib(backed))
+                    LabeledRow("Of that, in use", value: mib(inUse))
                     Text(String(cString: v3k_ram_helpers_status()))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -1185,7 +1185,7 @@ struct JITSection: View {
     var body: some View {
         BuiltinJITSection()
         Section("JIT") {
-            LabeledContent("Status", value: model.jitEnabled ? "Ready" : "Not ready")
+            LabeledRow("Status", value: model.jitEnabled ? "Ready" : "Not ready")
             Text(model.jitStatus)
                 .font(.footnote)
             if !model.jitEnabled {
@@ -1251,8 +1251,8 @@ struct AboutSection: View {
         Section("About") {
             HinokiLockup()
                 .padding(.vertical, 6)
-            LabeledContent("Version", value: appVersion)
-            LabeledContent("Core", value: model.version)
+            LabeledRow("Version", value: appVersion)
+            LabeledRow("Core", value: model.version)
             NavigationLink {
                 SetupCheckView()
             } label: {
@@ -1265,11 +1265,11 @@ struct AboutSection: View {
                     Label("What's new", systemImage: "sparkles")
                 }
             }
-            ShareLink(item: URL(fileURLWithPath: String(cString: v3k_log_path()))) {
+            CompatShareLink(item: URL(fileURLWithPath: String(cString: v3k_log_path()))) {
                 Label("Share log", systemImage: "square.and.arrow.up")
             }
             if FileManager.default.fileExists(atPath: previousLog) {
-                ShareLink(item: URL(fileURLWithPath: previousLog)) {
+                CompatShareLink(item: URL(fileURLWithPath: previousLog)) {
                     Label("Share previous session's log", systemImage: "clock.arrow.circlepath")
                 }
             }

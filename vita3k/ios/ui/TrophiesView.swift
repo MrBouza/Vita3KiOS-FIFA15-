@@ -134,8 +134,8 @@ struct TrophiesView: View {
                     Section {
                         let earned = collections.reduce(0) { $0 + $1.unlocked }
                         let total = collections.reduce(0) { $0 + $1.total }
-                        LabeledContent("Earned", value: "\(earned) / \(total)")
-                        LabeledContent("Platinum", value: "\(collections.reduce(0) { $0 + $1.platinum })")
+                        LabeledRow("Earned", value: "\(earned) / \(total)")
+                        LabeledRow("Platinum", value: "\(collections.reduce(0) { $0 + $1.platinum })")
                     }
                     Section("Games") {
                         ForEach(collections) { collection in

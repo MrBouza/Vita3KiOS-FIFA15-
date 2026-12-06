@@ -44,7 +44,7 @@ struct N3DSSettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Core") {
+                LabeledRow("Core") {
                     Text(available ? status : "Not available")
                         .foregroundStyle(available ? Color.secondary : Color.orange)
                 }
@@ -169,7 +169,7 @@ struct N3DSSettingsView: View {
                     }
                 }
                 if current("render_3d") != "0" {
-                    LabeledContent(L("3D depth")) {
+                    LabeledRow(L("3D depth")) {
                         Slider(value: number("factor_3d"), in: 0...100, step: 5).frame(maxWidth: 180)
                     }
                 }
@@ -367,12 +367,12 @@ struct N3DSSettingsView: View {
 
     private var keysSection: some View {
         Section {
-            LabeledContent("aes_keys.txt") {
+            LabeledRow("aes_keys.txt") {
                 Label(keys.ncch ? "Added" : (keys.aesKeys ? "Incomplete" : "Not added"),
                       systemImage: keys.ncch ? "checkmark.circle.fill" : "exclamationmark.circle")
                     .foregroundStyle(keys.ncch ? .green : .orange)
             }
-            LabeledContent("seeddb.bin") {
+            LabeledRow("seeddb.bin") {
                 Text(keys.seeds > 0 ? "\(keys.seeds) seeds" : "Not added")
                     .foregroundStyle(keys.seeds > 0 ? Color.green : Color.secondary)
             }
@@ -585,7 +585,7 @@ struct N3DSGameDetailsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             Form {
                 Section {
                     HStack(spacing: 16) {
@@ -860,7 +860,7 @@ struct N3DSLayoutPresetsView: View {
         Form {
             Section {
                 if let export {
-                    ShareLink(item: export) { Label("Share current 3DS layout", systemImage: "square.and.arrow.up") }
+                    CompatShareLink(item: export) { Label("Share current 3DS layout", systemImage: "square.and.arrow.up") }
                 }
                 Button { importing = true } label: {
                     Label("Import a 3DS layout", systemImage: "square.and.arrow.down")

@@ -86,7 +86,7 @@ struct VitaButtonMapView: View {
 
             if let slot = selected, let button = Self.buttons[slot] {
                 Section {
-                    LabeledContent("PS Vita button", value: "\(button.glyph == button.name ? "" : button.glyph + "  ")\(button.name)")
+                    LabeledRow("PS Vita button", value: "\(button.glyph == button.name ? "" : button.glyph + "  ")\(button.name)")
                     Picker("Controller button", selection: Binding(
                         get: { binds[Int(slot)] },
                         set: { assign(slot, $0) })) {

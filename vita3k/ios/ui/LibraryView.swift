@@ -127,7 +127,7 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             ZStack {
                 AnimatedBackground().ignoresSafeArea()
 
@@ -253,7 +253,7 @@ struct LibraryView: View {
                 SetupGuideView().environmentObject(model)
             }
             .sheet(isPresented: $showingTrophies) {
-                NavigationStack {
+                CompatNavigationStack {
                     TrophiesView().toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button("Done") { showingTrophies = false } }
                     }
@@ -709,7 +709,7 @@ struct CrashReportView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Label("The last session didn't end normally", systemImage: "exclamationmark.triangle.fill")
@@ -724,7 +724,7 @@ struct CrashReportView: View {
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-                    ShareLink(items: [reportFile, URL(fileURLWithPath: report.log)]) {
+                    CompatShareLink(items: [reportFile, URL(fileURLWithPath: report.log)]) {
                         Label("Share report and log", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }

@@ -8,6 +8,7 @@ import Foundation
 /// Siri and Shortcuts: "Play <game> in Hinoki", and a Play a game action for automations (start a
 /// game when a controller connects, from a Home Screen shortcut, ...). The games come from a small
 /// list the library keeps up to date, so asking for them never needs the emulator started.
+@available(iOS 16.0, *)
 struct HinokiGame: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Game"
     static var defaultQuery = HinokiGameQuery()
@@ -33,6 +34,7 @@ struct HinokiGame: AppEntity {
     }
 }
 
+@available(iOS 16.0, *)
 struct HinokiGameQuery: EntityStringQuery {
     func entities(for identifiers: [String]) async throws -> [HinokiGame] {
         HinokiGame.all().filter { identifiers.contains($0.id) }
@@ -45,6 +47,7 @@ struct HinokiGameQuery: EntityStringQuery {
     func suggestedEntities() async throws -> [HinokiGame] { HinokiGame.all() }
 }
 
+@available(iOS 16.0, *)
 struct PlayGameIntent: AppIntent {
     static var title: LocalizedStringResource = "Play a game"
     static var description = IntentDescription("Opens Hinoki and starts the game.")
@@ -61,6 +64,7 @@ struct PlayGameIntent: AppIntent {
     }
 }
 
+@available(iOS 16.0, *)
 struct HinokiShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: PlayGameIntent(), phrases: ["Play \(\.$game) in \(.applicationName)", "Start \(\.$game) in \(.applicationName)"],

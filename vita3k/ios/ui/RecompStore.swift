@@ -504,7 +504,7 @@ private struct RecompProjectView: View {
             if project.needsGameFiles {
                 Section(L("You need")) {
                     Label(project.requires, systemImage: "opticaldisc")
-                    if let size = project.size { LabeledContent(L("Size"), value: size) }
+                    if let size = project.size { LabeledRow(L("Size"), value: size) }
                     if project.needsShaderCompiler && !RecompProject.shaderCompilerInstalled {
                         NavigationLink {
                             PluginsView()
@@ -580,7 +580,7 @@ private struct RecompProjectView: View {
     private var portSection: some View {
         Section(project.needsGameFiles ? L("1. The port") : L("The port")) {
             if let release {
-                LabeledContent(L("Latest release"), value: release.version)
+                LabeledRow(L("Latest release"), value: release.version)
                 if let vpk = release.vpk {
                     Button { Task { await install(vpk) } } label: {
                         Label(installed ? L("Reinstall or update the port") : L("Install the port"), systemImage: "arrow.down.circle.fill")
@@ -616,7 +616,7 @@ private struct RecompProjectView: View {
                 .disabled(!allowed)
             Button { pick(.zip) } label: { Label(L("Unzip an archive into it"), systemImage: "archivebox") }
                 .disabled(!allowed)
-            LabeledContent(L("Data folder"), value: project.data)
+            LabeledRow(L("Data folder"), value: project.data)
             if project.needsGameFiles {
                 Label(hasData ? L("Game files are in place") : L("No game files yet"), systemImage: hasData ? "checkmark.circle.fill" : "circle.dashed")
                     .foregroundStyle(hasData ? .green : .secondary)

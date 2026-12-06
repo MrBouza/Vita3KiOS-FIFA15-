@@ -270,7 +270,7 @@ struct N3DSArtPicker: View {
     private let columns = [GridItem(.adaptive(minimum: 104), spacing: 10)]
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
@@ -466,12 +466,12 @@ struct N3DSInfoSections: View {
                 Text("Shown on the home screen and in the LiveArea.")
             }
             Section("About this game") {
-                if !info.publisher.isEmpty { LabeledContent("Publisher", value: info.publisher) }
-                if !info.regions.isEmpty { LabeledContent("Regions", value: info.regions.replacingOccurrences(of: ",", with: ", ")) }
-                if !info.product.isEmpty { LabeledContent("Product code", value: info.product) }
-                if !info.titleId.isEmpty { LabeledContent("Title ID", value: info.titleId).font(.callout.monospaced()) }
-                LabeledContent("Format", value: formatText)
-                if info.bytes > 0 { LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(info.bytes), countStyle: .file)) }
+                if !info.publisher.isEmpty { LabeledRow("Publisher", value: info.publisher) }
+                if !info.regions.isEmpty { LabeledRow("Regions", value: info.regions.replacingOccurrences(of: ",", with: ", ")) }
+                if !info.product.isEmpty { LabeledRow("Product code", value: info.product) }
+                if !info.titleId.isEmpty { LabeledRow("Title ID", value: info.titleId).font(.callout.monospaced()) }
+                LabeledRow("Format", value: formatText)
+                if info.bytes > 0 { LabeledRow("Size", value: ByteCountFormatter.string(fromByteCount: Int64(info.bytes), countStyle: .file)) }
             }
             Section {
                 Button {

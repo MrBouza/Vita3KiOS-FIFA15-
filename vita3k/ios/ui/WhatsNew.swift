@@ -86,7 +86,7 @@ struct WhatsNewView: View {
         if pushed {
             content
         } else {
-            NavigationStack { content }
+            CompatNavigationStack { content }
                 .onDisappear { WhatsNew.markSeen() }
         }
     }

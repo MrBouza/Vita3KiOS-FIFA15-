@@ -229,7 +229,7 @@ struct GameSettingsView: View {
     private let filters = ["Nearest", "Bilinear", "Bicubic", "FXAA", "SMAA", "FSR", "MetalFX"]
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             Form {
                 header
                 Section {
@@ -592,8 +592,8 @@ struct GameSettingsView: View {
 
     private var contentSection: some View {
         Section {
-            LabeledContent("Update", value: content.update.isEmpty ? "None" : "v\(content.update) · \(size(content.updateBytes))")
-            LabeledContent("DLC", value: content.dlc == 0 ? "None" : "\(content.dlc) · \(size(content.dlcBytes))")
+            LabeledRow("Update", value: content.update.isEmpty ? "None" : "v\(content.update) · \(size(content.updateBytes))")
+            LabeledRow("DLC", value: content.dlc == 0 ? "None" : "\(content.dlc) · \(size(content.dlcBytes))")
             if let progress = model.installProgress {
                 // The library shows its own progress, but it is under this sheet
                 VStack(alignment: .leading, spacing: 4) {
@@ -799,7 +799,7 @@ struct GameSettingsView: View {
 
     private var storageSection: some View {
         Section {
-            LabeledContent("Shader cache", value: shaderCacheBytes > 0 ? ByteCountFormatter.string(fromByteCount: Int64(shaderCacheBytes), countStyle: .file) : "Empty")
+            LabeledRow("Shader cache", value: shaderCacheBytes > 0 ? ByteCountFormatter.string(fromByteCount: Int64(shaderCacheBytes), countStyle: .file) : "Empty")
             if shaderCacheBytes > 0 {
                 Button("Delete shader cache", role: .destructive) {
                     _ = v3k_delete_shader_cache(app.titleId)

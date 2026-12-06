@@ -325,8 +325,8 @@ struct N3DSGameExtrasSections: View {
         }
 
         Section {
-            LabeledContent("Update", value: extras.extras.update ? "Installed · \(bytesText(extras.extras.updateBytes))" : "None")
-            LabeledContent("DLC", value: extras.extras.dlc ? "Installed · \(bytesText(extras.extras.dlcBytes))" : "None")
+            LabeledRow("Update", value: extras.extras.update ? "Installed · \(bytesText(extras.extras.updateBytes))" : "None")
+            LabeledRow("DLC", value: extras.extras.dlc ? "Installed · \(bytesText(extras.extras.dlcBytes))" : "None")
             Button {
                 extras.pick(.update)
             } label: {
@@ -367,7 +367,7 @@ struct N3DSGameExtrasSections: View {
                 N3DSCheatsView(app: app)
                     .onDisappear { extras.load() }
             } label: {
-                LabeledContent {
+                LabeledRow {
                     Text(extras.cheatCount == 0 ? "None" : "\(extras.cheatCount)")
                 } label: {
                     Label("Cheats", systemImage: "wand.and.stars")
@@ -378,7 +378,7 @@ struct N3DSGameExtrasSections: View {
         }
 
         Section {
-            LabeledContent("Installed", value: extras.modSummary.isEmpty ? "None" : extras.modSummary)
+            LabeledRow("Installed", value: extras.modSummary.isEmpty ? "None" : extras.modSummary)
             NavigationLink {
                 ModCatalogView(titleId: app.titleId)
                     .onDisappear { extras.load() }
@@ -563,7 +563,7 @@ private struct N3DSCheatEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        CompatNavigationStack {
             Form {
                 Section("Name") {
                     TextField("Infinite lives", text: $cheat.name)
@@ -583,7 +583,11 @@ private struct N3DSCheatEditor: View {
                         .foregroundStyle(cheat.code.isEmpty || N3DSCheatFile.validCode(cheat.code) ? Color.secondary : Color.orange)
                 }
                 Section("Notes") {
-                    TextField("Optional", text: $cheat.notes, axis: .vertical)
+                    if #available(iOS 16.0, *) {
+                        TextField("Optional", text: $cheat.notes, axis: .vertical)
+                    } else {
+                        TextField("Optional", text: $cheat.notes)
+                    }
                 }
                 Section {
                     Toggle("On", isOn: $cheat.enabled)
@@ -870,7 +874,7 @@ struct XdeltaPatcherView: View {
 
             if let result {
                 Section {
-                    LabeledContent(result.lastPathComponent) {
+                    LabeledRow(result.lastPathComponent) {
                         Text(ByteCountFormatter.string(fromByteCount: fileSize(result), countStyle: .file))
                     }
                     if !resultHash.isEmpty {
@@ -899,7 +903,7 @@ struct XdeltaPatcherView: View {
                     } label: {
                         Label("Add to the library", systemImage: "plus.square.on.square")
                     }
-                    ShareLink(item: result) {
+                    CompatShareLink(item: result) {
                         Label("Share or save to Files…", systemImage: "square.and.arrow.up")
                     }
                 } header: {

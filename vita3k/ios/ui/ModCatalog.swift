@@ -563,24 +563,24 @@ struct ModDetailView: View {
 
             Section {
                 if let release {
-                    LabeledContent("Newest version", value: release.tag)
+                    LabeledRow("Newest version", value: release.tag)
                     if let date = release.date {
-                        LabeledContent("Released", value: date.formatted(date: .abbreviated, time: .omitted))
+                        LabeledRow("Released", value: date.formatted(date: .abbreviated, time: .omitted))
                     }
                     if let file, file.size > 0 {
-                        LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))
+                        LabeledRow("Download", value: ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))
                     }
                 } else if mod.repo != nil && !mod.isPatchFile {
                     HStack { ProgressView(); Text("Checking the newest version…").foregroundStyle(.secondary) }
                 }
                 if mod.isPatchFile, let game {
-                    LabeledContent("Your version", value: game.version)
+                    LabeledRow("Your version", value: game.version)
                     if mod.patchFile(for: game.version) == nil {
                         Text("This patch isn't made for your version of the game.").foregroundStyle(.orange)
                     }
                 }
                 if let installed = catalog.installs[mod.id] {
-                    LabeledContent(mod.isPatch ? "Downloaded" : "Installed", value: installed.tag)
+                    LabeledRow(mod.isPatch ? "Downloaded" : "Installed", value: installed.tag)
                 }
             }
 
@@ -635,7 +635,7 @@ struct ModDetailView: View {
         }
         .navigationTitle(mod.name)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showPatcher) {
+        .compatNavigationDestination(isPresented: $showPatcher) {
             XdeltaPatcherView(model: model, initialPatch: patch, expectedSHA256: mod.resultSHA256)
         }
         .task { await catalog.checkRelease(mod) }
