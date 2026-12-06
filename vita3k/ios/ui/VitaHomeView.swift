@@ -91,7 +91,8 @@ struct VitaTheme: Identifiable, Hashable {
         let music = VitaFirmware.exists(VitaFirmware.defaultMusicPath) ? VitaFirmware.defaultMusicPath : nil
         var list: [VitaTheme] = VitaBackgroundStyle.all.filter { $0.id != "vita" }.map { style in
             var theme = VitaTheme(id: "style." + style.id, name: style.name, wallpapers: [], music: music, fontColor: style.text)
-            theme.dateColor = style.text
+            // (the start screen's clock stays white: it is drawn over the default dark background, not
+            // the style's scene, and a colour picked for a light scene, like Forest Glade's, vanished there)
             theme.style = style.id
             return theme
         }
