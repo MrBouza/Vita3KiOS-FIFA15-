@@ -360,7 +360,10 @@ final class GameQuickMenuView: UIView {
         guard let rebuild else { return }
         items = rebuild()
         fillTiles()
-        if let choosingTitle, let item = items.first(where: { $0.title == choosingTitle || $0.symbol == chooserSymbol }) {
+        // the same setting: by its title, else (a title that shows its value changed) by its icon
+        if let choosingTitle,
+           let item = items.first(where: { $0.title == choosingTitle && !$0.choices.isEmpty })
+           ?? items.first(where: { $0.symbol == chooserSymbol && !$0.choices.isEmpty }) {
             fillChooser(item)
         }
         layoutIfNeeded()

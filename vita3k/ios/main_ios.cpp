@@ -330,16 +330,28 @@ int main(int argc, char *argv[]) {
                         last_lend = now;
                         void *host = nullptr;
                         uint64_t size = 0;
-                        for (size_t part = 0; v3k_ram_helpers_unbacked(part, &host, &size); part++) {
-                            const uint64_t chunk = std::min<uint64_t>(size, 64ull * 1024 * 1024);
-                            const auto offset = static_cast<uint8_t *>(host) - emuenv->mem.memory.get();
-                            if (offset <= 0 || uint64_t(offset) + chunk > (uint64_t(1) << 32))
+                        // the first 64 MiB stretch of an unbacked part the game hasn't allocated any of
+                        constexpr uint64_t CHUNK = 64ull * 1024 * 1024;
+                        bool lent = false;
+                        bool helpers_ready = true;
+                        for (size_t part = 0; !lent && helpers_ready && v3k_ram_helpers_unbacked(part, &host, &size); part++) {
+                            const auto start = static_cast<uint8_t *>(host) - emuenv->mem.memory.get();
+                            if (start <= 0 || uint64_t(start) + size > (uint64_t(1) << 32))
                                 continue;
-                            if (!v3k_ram_helpers_ready_for(chunk))
-                                break;
-                            if (with_unallocated_range(emuenv->mem, static_cast<Address>(offset), chunk,
-                                    [](uint8_t *range, uint64_t length) { return v3k_ram_helpers_lend_more(range, length); }))
-                                break;
+                            for (uint64_t at = 0; at < size; at += CHUNK) {
+                                const uint64_t chunk = std::min<uint64_t>(size - at, CHUNK);
+                                if (chunk < 4ull * 1024 * 1024)
+                                    break;
+                                if (!v3k_ram_helpers_ready_for(chunk)) {
+                                    helpers_ready = false;
+                                    break;
+                                }
+                                if (with_unallocated_range(emuenv->mem, static_cast<Address>(uint64_t(start) + at), chunk,
+                                        [](uint8_t *range, uint64_t length) { return v3k_ram_helpers_lend_more(range, length); })) {
+                                    lent = true;
+                                    break;
+                                }
+                            }
                         }
                     }
                 }

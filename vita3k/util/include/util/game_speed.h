@@ -38,8 +38,17 @@ inline int percent() {
     return percent_storage().load(std::memory_order_relaxed);
 }
 
+// set once the speed was ever not 100%: until then the game's clock is the real one, read without a lock
+inline std::atomic<bool> &speed_changed() {
+    static std::atomic<bool> v{ false };
+    return v;
+}
+
 inline void set_percent(int value) {
-    percent_storage().store(std::clamp(value, 10, 400), std::memory_order_relaxed);
+    const int clamped = std::clamp(value, 10, 400);
+    if (clamped != 100)
+        speed_changed().store(true, std::memory_order_release);
+    percent_storage().store(clamped, std::memory_order_relaxed);
 }
 
 // A real duration (a sleep the game asked for) as it passes at this speed
@@ -51,6 +60,9 @@ inline uint64_t scale_duration(uint64_t real) {
 // The game's clock from the real one (any unit): it runs at this speed and never goes backwards, also
 // when the speed changes (the clock is re-anchored where it stands then)
 inline uint64_t clock(uint64_t real) {
+    // games read their clock very often, from several threads: no lock while the speed was never changed
+    if (!speed_changed().load(std::memory_order_acquire))
+        return real;
     static std::mutex mutex;
     static uint64_t anchor_real = 0;
     static uint64_t anchor_game = 0;

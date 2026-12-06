@@ -922,11 +922,11 @@ bool v3k_ram_helpers_ready_for(uint64_t size) {
 
 bool v3k_ram_helpers_lend_more(void *host, uint64_t size) {
     const mach_vm_address_t base = reinterpret_cast<mach_vm_address_t>(host);
+    // anywhere inside an unbacked part (its start may be memory the game already uses)
+    const auto containing = [&](const Backed &b) { return b.base <= base && base + size <= b.base + b.size; };
     {
-        // only the start of an unbacked part, so the parts stay contiguous
         std::lock_guard lock(g_lock);
-        const auto part = std::find_if(g_unbacked.begin(), g_unbacked.end(), [&](const Backed &b) { return b.base == base; });
-        if (part == g_unbacked.end() || size > part->size)
+        if (size == 0 || std::none_of(g_unbacked.begin(), g_unbacked.end(), containing))
             return false;
     }
     // (helper_with_room doesn't start a helper here: v3k_ram_helpers_ready_for did, outside the guest's lock)
@@ -944,12 +944,15 @@ bool v3k_ram_helpers_lend_more(void *host, uint64_t size) {
         return false;
     {
         std::lock_guard lock(g_lock);
-        const auto part = std::find_if(g_unbacked.begin(), g_unbacked.end(), [&](const Backed &b) { return b.base == base; });
+        const auto part = std::find_if(g_unbacked.begin(), g_unbacked.end(), containing);
         if (part != g_unbacked.end()) {
-            part->base += size;
-            part->size -= size;
-            if (part->size == 0)
-                g_unbacked.erase(part);
+            const Backed whole = *part;
+            g_unbacked.erase(part);
+            // what's left before and after the lent chunk stays unbacked
+            if (base > whole.base)
+                g_unbacked.push_back({ whole.base, base - whole.base });
+            if (base + size < whole.base + whole.size)
+                g_unbacked.push_back({ base + size, whole.base + whole.size - (base + size) });
         }
         g_backed.push_back({ base, size });
         g_lending = true;

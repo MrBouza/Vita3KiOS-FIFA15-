@@ -369,6 +369,12 @@ void ScreenRenderer::create_swapchain() {
 }
 
 void ScreenRenderer::destroy_present_markers() {
+    // a fence must not be destroyed while its submit is pending (callers wait for the GPU first; this
+    // also covers a path that doesn't)
+    for (size_t i = 0; i < present_markers.size(); i++) {
+        if (i < present_marker_pending.size() && present_marker_pending[i])
+            (void)tolerate_device_lost("a present wait", [&] { return state.device.waitForFences(present_markers[i], VK_TRUE, 500'000'000ULL); });
+    }
     for (vk::Fence marker : present_markers)
         state.device.destroy(marker);
     present_markers.clear();

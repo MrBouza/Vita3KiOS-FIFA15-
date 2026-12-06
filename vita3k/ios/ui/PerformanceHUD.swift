@@ -129,12 +129,23 @@ final class PerformanceHUDView: UIView {
         label.frame = bounds.insetBy(dx: 10, dy: 4.5)
     }
 
+    /// The overlay redraws twice a second: its few icons are drawn once and kept
+    private var symbolCache: [String: UIImage] = [:]
+
+    private func symbolImage(_ symbol: String, color: UIColor, size: CGFloat) -> UIImage? {
+        let key = "\(symbol)|\(color.hashValue)|\(size)"
+        if let cached = symbolCache[key] { return cached }
+        let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.82, weight: .semibold))?
+            .withTintColor(color.withAlphaComponent(0.8), renderingMode: .alwaysOriginal)
+        if let image, symbolCache.count < 64 { symbolCache[key] = image }
+        return image
+    }
+
     /// A value with its icon, e.g. a gauge and "30"
     private func segment(_ symbol: String, _ value: String, color: UIColor = .white, size: CGFloat, weight: UIFont.Weight) -> NSAttributedString {
         let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
         let out = NSMutableAttributedString()
-        if let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.82, weight: .semibold))?
-            .withTintColor(color.withAlphaComponent(0.8), renderingMode: .alwaysOriginal) {
+        if let image = symbolImage(symbol, color: color, size: size) {
             let attachment = NSTextAttachment(image: image)
             attachment.bounds = CGRect(x: 0, y: (font.capHeight - image.size.height) / 2, width: image.size.width, height: image.size.height)
             out.append(NSAttributedString(attachment: attachment))
