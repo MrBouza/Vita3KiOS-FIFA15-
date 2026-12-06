@@ -1147,3 +1147,5 @@
 "Search themes" = "搜索主题";
 "The theme library could not be reached: %@" = "无法连接主题库：%@";
 "Downloading %@…" = "正在下载 %@…";
+"Installing the port's data…" = "正在安装移植版的数据…";
+"GitHub is limiting lookups for now: try again in a few minutes." = "GitHub 暂时限制了查询：请几分钟后再试。";

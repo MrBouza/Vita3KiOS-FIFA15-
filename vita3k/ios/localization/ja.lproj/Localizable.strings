@@ -1147,3 +1147,5 @@
 "Search themes" = "テーマを検索";
 "The theme library could not be reached: %@" = "テーマライブラリに接続できません：%@";
 "Downloading %@…" = "%@ をダウンロード中…";
+"Installing the port's data…" = "移植版のデータをインストール中…";
+"GitHub is limiting lookups for now: try again in a few minutes." = "GitHub が一時的に問い合わせを制限しています。数分後にもう一度お試しください。";

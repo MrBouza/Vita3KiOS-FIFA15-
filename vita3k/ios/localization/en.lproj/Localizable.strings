@@ -82,3 +82,5 @@
 "Sort" = "Sort";
 "The theme library could not be reached: %@" = "The theme library could not be reached: %@";
 "Downloading %@…" = "Downloading %@…";
+"Installing the port's data…" = "Installing the port's data…";
+"GitHub is limiting lookups for now: try again in a few minutes." = "GitHub is limiting lookups for now: try again in a few minutes.";

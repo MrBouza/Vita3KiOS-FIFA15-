@@ -1147,3 +1147,5 @@
 "Search themes" = "Buscar temas";
 "The theme library could not be reached: %@" = "No se pudo acceder a la biblioteca de temas: %@";
 "Downloading %@…" = "Descargando %@…";
+"Installing the port's data…" = "Instalando los datos del port…";
+"GitHub is limiting lookups for now: try again in a few minutes." = "GitHub está limitando las consultas: inténtalo de nuevo en unos minutos.";

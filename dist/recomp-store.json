@@ -1,7 +1,116 @@
 {
-  "version": 2,
-  "note": "PS Vita ports: homebrew that runs a game's own code on the Vita (Android .so loader ports, engine and decompilation ports), installed into Hinoki like on a modded Vita. Hinoki installs the port's .vpk from its project's latest GitHub release; the player supplies their own game files, which go into the port's data folder. Fields: id, name, game, original (where the game files come from), kind, repo (owner/name), summary, requires, asset (regular expression for the .vpk), data (the port's data folder, ux0:data/...), apk (files Hinoki copies from the player's .apk: from = a path or folder inside the .apk, to = a folder inside the data folder, empty for the data folder itself), steps (what the player does, shown in the app).",
+  "version": 3,
+  "note": "PS Vita ports: homebrew that runs a game's own code on the Vita (Android .so loader ports, engine and decompilation ports), installed into Hinoki like on a modded Vita. Hinoki installs the port's .vpk from its project's latest GitHub release; the player supplies their own game files, which go into the port's data folder. Fields: id, name, game, original (where the game files come from), kind, repo (owner/name), summary, requires, asset (regular expression for the .vpk), data (the port's data folder, ux0:data/...), apk (files Hinoki copies from the player's .apk: from = a path or folder inside the .apk, to = a folder inside the data folder, empty for the data folder itself), steps (what the player does, shown in the app). Optional: extras (zips from the same release with the port's own data: asset = regular expression, to = Vita folder such as ux0:), check (a file inside the data folder that is only there once the player's game files are, any letter case).",
   "projects": [
+    {
+      "id": "vitaquake",
+      "name": "vitaQuake",
+      "game": "Quake",
+      "original": "PC",
+      "kind": "Source port",
+      "repo": "Rinnegatamante/vitaQuake",
+      "summary": "Rinnegatamante's Quake port, based on glQuake with features from ProQuake and other source ports.",
+      "requires": "Your own Quake for PC (its id1 folder; the free shareware pak0.pak works too).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/Quake",
+      "check": "id1/pak0.pak",
+      "steps": [
+        "Install the port.",
+        "Add files: pick the id1 folder from your Quake install (and hipnotic / rogue for the mission packs).",
+        "File names should be lowercase (pak0.pak, not PAK0.PAK)."
+      ]
+    },
+    {
+      "id": "vitaquake2",
+      "name": "vitaQuakeII",
+      "game": "Quake II",
+      "original": "PC",
+      "kind": "Source port",
+      "repo": "Rinnegatamante/vitaQuakeII",
+      "summary": "Rinnegatamante's Quake II port, with multiplayer.",
+      "requires": "Your own Quake II for PC (its baseq2 folder).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/quake2",
+      "check": "baseq2/pak0.pak",
+      "steps": [
+        "Install the port.",
+        "Add files: pick the baseq2 folder from your Quake II install (rogue and xatrix for the mission packs)."
+      ]
+    },
+    {
+      "id": "vitaquake3",
+      "name": "vitaQuakeIII",
+      "game": "Quake III Arena",
+      "original": "PC",
+      "kind": "Source port (ioquake3)",
+      "repo": "Rinnegatamante/vitaQuakeIII",
+      "summary": "Rinnegatamante's ioquake3 port.",
+      "requires": "Your own Quake III Arena for PC, updated to the latest patch (its baseq3 folder).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/ioq3",
+      "check": "baseq3/pak0.pk3",
+      "steps": [
+        "Install the port.",
+        "Add files: pick the baseq3 folder from your Quake III install (missionpack for Team Arena)."
+      ]
+    },
+    {
+      "id": "vitartcw",
+      "name": "vitaRTCW",
+      "game": "Return to Castle Wolfenstein",
+      "original": "PC",
+      "kind": "Source port (iortcw)",
+      "repo": "Rinnegatamante/vitaRTCW",
+      "summary": "Rinnegatamante's iortcw port.",
+      "requires": "Your own Return to Castle Wolfenstein for PC (pak0.pk3, sp_pak1-2.pk3 and the mp_*.pk3 files from its main folder).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/iortcw",
+      "check": "main/pak0.pk3",
+      "steps": [
+        "Install the port.",
+        "Add files: pick the main folder from your Return to Castle Wolfenstein install.",
+        "The port's own data files are on its release page: check the project page."
+      ]
+    },
+    {
+      "id": "devilutionx",
+      "name": "DevilutionX",
+      "game": "Diablo",
+      "original": "PC",
+      "kind": "Source port (reverse-engineered)",
+      "repo": "diasurgical/devilutionX",
+      "summary": "The community's rebuilt Diablo engine, with a PS Vita version.",
+      "requires": "Your own Diablo for PC: DIABDAT.MPQ from the CD or GOG version (or spawn.mpq from the shareware), plus the hellfire*.mpq files for Hellfire.",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/diasurgical/devilution",
+      "steps": [
+        "Install the port.",
+        "Add files: pick DIABDAT.MPQ (and the Hellfire .mpq files if you have them)."
+      ]
+    },
+    {
+      "id": "vitaxash3d",
+      "name": "vitaXash3D",
+      "game": "Half-Life",
+      "original": "PC",
+      "kind": "Engine re-creation (Xash3D)",
+      "repo": "fgsfdsfgs/vitaXash3D",
+      "summary": "fgsfdsfgs's port of Xash3D, an open re-creation of the GoldSrc engine: Half-Life, Counter-Strike and their mods.",
+      "requires": "Your own Half-Life for PC (its valve folder; the Steam version is best).",
+      "asset": "(?i)\\.vpk$",
+      "data": "ux0:data/xash3d",
+      "check": "valve/halflife.wad",
+      "extras": [
+        {
+          "asset": "(?i)^data\\.zip$",
+          "to": "ux0:"
+        }
+      ],
+      "steps": [
+        "Install the port: Hinoki also puts the port's data.zip in place.",
+        "Add files: pick the valve folder from your Half-Life install (bshift / gearbox for the expansions)."
+      ]
+    },
     {
       "id": "32secs",
       "name": "32 Secs",

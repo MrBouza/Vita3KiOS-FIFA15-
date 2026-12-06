@@ -324,6 +324,7 @@ struct VitaThemeLibraryView: View {
         }
         .onChange(of: sort) { _ in Task { await reload() } }
         .task {
+            Self.growImageCache()
             if themes.isEmpty { await reload() }
         }
     }
@@ -382,6 +383,16 @@ struct VitaThemeLibraryView: View {
             } label: {
                 Image(systemName: "arrow.up.arrow.down")
             }
+        }
+    }
+
+    /// Previews are kept on disk (the image service lets them be cached for a year): scrolling back, or
+    /// opening the library again, doesn't download them again. The default cache is too small for a grid.
+    private static func growImageCache() {
+        let cache = URLCache.shared
+        if cache.diskCapacity < 96 << 20 || cache.memoryCapacity < 24 << 20 {
+            cache.memoryCapacity = max(cache.memoryCapacity, 24 << 20)
+            cache.diskCapacity = max(cache.diskCapacity, 96 << 20)
         }
     }
 

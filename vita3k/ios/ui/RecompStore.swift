@@ -30,20 +30,49 @@ struct RecompProject: Codable, Identifiable, Hashable {
     let data: String
     let apk: [ApkRule]?
     let steps: [String]?
+    /// zips from the same release the port also needs (its own data, never the game's), extracted into
+    /// a Vita folder ("ux0:" for the memory card's root, as the port's instructions say)
+    let extras: [Extra]?
+    /// a file (path inside the data folder) that's only there once the player's game files are
+    let check: String?
+
+    struct Extra: Codable, Hashable {
+        let asset: String
+        let to: String
+    }
+
+    /// A Vita path ("ux0:", "ux0:data/x") in Hinoki's PS Vita storage
+    static func folder(for vitaPath: String) -> URL? {
+        guard let colon = vitaPath.firstIndex(of: ":") else { return nil }
+        let device = vitaPath[..<colon]
+        let path = vitaPath[vitaPath.index(after: colon)...].trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !device.isEmpty, !device.contains("/"), !path.contains("..") else { return nil }
+        let root = URL(fileURLWithPath: VitaFirmware.root).appendingPathComponent(String(device), isDirectory: true)
+        return path.isEmpty ? root : root.appendingPathComponent(path, isDirectory: true)
+    }
 
     /// The data folder in Hinoki's PS Vita storage ("ux0:data/x" -> <Vita folder>/ux0/data/x)
     var dataFolder: URL? {
-        guard let colon = data.firstIndex(of: ":") else { return nil }
-        let device = data[..<colon]
-        let path = data[data.index(after: colon)...].trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !device.isEmpty, !path.isEmpty, !path.contains("..") else { return nil }
-        return URL(fileURLWithPath: VitaFirmware.root).appendingPathComponent(String(device)).appendingPathComponent(path)
+        guard let folder = Self.folder(for: data), folder.pathComponents.count > URL(fileURLWithPath: VitaFirmware.root).pathComponents.count + 1 else { return nil }
+        return folder
     }
 
-    /// Files are already in the data folder
+    /// The player's game files are in the data folder: the check file if the port names one (any letter
+    /// case, as PC copies vary), otherwise anything at all
     var hasData: Bool {
-        guard let folder = dataFolder, let items = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return false }
-        return items.contains { !$0.hasPrefix(".") }
+        guard let folder = dataFolder else { return false }
+        let manager = FileManager.default
+        guard let check, !check.isEmpty else {
+            guard let items = try? manager.contentsOfDirectory(atPath: folder.path) else { return false }
+            return items.contains { !$0.hasPrefix(".") }
+        }
+        var current = folder
+        for part in check.split(separator: "/") {
+            guard let items = try? manager.contentsOfDirectory(atPath: current.path),
+                  let match = items.first(where: { $0.caseInsensitiveCompare(String(part)) == .orderedSame }) else { return false }
+            current = current.appendingPathComponent(match)
+        }
+        return true
     }
 }
 
@@ -55,6 +84,8 @@ struct RecompRelease {
     let version: String
     let vpk: URL?
     let page: URL
+    /// the extras found in the release, and where each goes
+    let extras: [(url: URL, to: String)]
 }
 
 @MainActor
@@ -89,8 +120,18 @@ final class RecompStore: ObservableObject {
         }
     }
 
+    /// Releases already looked up this session (GitHub allows 60 lookups an hour without an account)
+    private static var releases: [String: (release: RecompRelease, at: Date)] = [:]
+
     /// The project's latest release, and in it the .vpk matching its pattern
     static func latestRelease(of project: RecompProject) async throws -> RecompRelease {
+        if let cached = releases[project.repo], Date().timeIntervalSince(cached.at) < 30 * 60 { return cached.release }
+        let release = try await fetchRelease(of: project)
+        releases[project.repo] = (release, Date())
+        return release
+    }
+
+    private static func fetchRelease(of project: RecompProject) async throws -> RecompRelease {
         struct Release: Decodable {
             struct Asset: Decodable {
                 let name: String
@@ -104,16 +145,58 @@ final class RecompStore: ObservableObject {
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
         let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode == 404 {
-            throw URLError(.fileDoesNotExist, userInfo: [NSLocalizedDescriptionKey: L("This project has no release yet.")])
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 404 {
+                throw URLError(.fileDoesNotExist, userInfo: [NSLocalizedDescriptionKey: L("This project has no release yet.")])
+            }
+            if http.statusCode == 403 || http.statusCode == 429 {
+                throw URLError(.resourceUnavailable, userInfo: [NSLocalizedDescriptionKey: L("GitHub is limiting lookups for now: try again in a few minutes.")])
+            }
         }
         let release = try JSONDecoder().decode(Release.self, from: data)
-        let pattern = try? NSRegularExpression(pattern: project.asset)
-        let vpk = release.assets.first { asset in
-            if let pattern { return pattern.firstMatch(in: asset.name, range: NSRange(asset.name.startIndex..., in: asset.name)) != nil }
-            return asset.name.lowercased().hasSuffix(".vpk")
+        func first(matching expression: String, fallback suffix: String) -> URL? {
+            let pattern = try? NSRegularExpression(pattern: expression)
+            return release.assets.first { asset in
+                if let pattern { return pattern.firstMatch(in: asset.name, range: NSRange(asset.name.startIndex..., in: asset.name)) != nil }
+                return asset.name.lowercased().hasSuffix(suffix)
+            }?.browser_download_url
         }
-        return RecompRelease(version: release.tag_name, vpk: vpk?.browser_download_url, page: release.html_url)
+        let extras = (project.extras ?? []).compactMap { extra in first(matching: extra.asset, fallback: ".zip").map { (url: $0, to: extra.to) } }
+        return RecompRelease(version: release.tag_name, vpk: first(matching: project.asset, fallback: ".vpk"), page: release.html_url, extras: extras)
+    }
+
+    /// Extracts one of the port's own zips into a Vita folder, merging with what's there
+    nonisolated static func installExtra(_ zip: URL, to vitaPath: String) throws {
+        guard let destination = RecompProject.folder(for: vitaPath) else { throw URLError(.badURL) }
+        let manager = FileManager.default
+        let work = manager.temporaryDirectory.appendingPathComponent("extra-" + UUID().uuidString)
+        try manager.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: work) }
+        var message: UnsafeMutablePointer<CChar>?
+        let ok = v3k_unzip(zip.path, work.path, &message)
+        let text = message.map { String(cString: $0) } ?? ""
+        if let message { v3k_free_string(message) }
+        guard ok else { throw URLError(.cannotDecodeContentData, userInfo: [NSLocalizedDescriptionKey: text.isEmpty ? L("Installation failed.") : text]) }
+        try merge(work, into: destination)
+    }
+
+    /// Copies a folder's contents into another, file by file (existing files are replaced, nothing else is removed)
+    nonisolated private static func merge(_ source: URL, into destination: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: destination, withIntermediateDirectories: true)
+        for item in try manager.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey]) {
+            let name = item.lastPathComponent
+            guard name != "__MACOSX", name != ".DS_Store" else { continue }
+            let out = destination.appendingPathComponent(name)
+            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                var isFolder: ObjCBool = false
+                if manager.fileExists(atPath: out.path, isDirectory: &isFolder), !isFolder.boolValue { try manager.removeItem(at: out) }
+                try merge(item, into: out)
+            } else {
+                try? manager.removeItem(at: out)
+                try manager.moveItem(at: item, to: out)
+            }
+        }
     }
 
     /// Copies what the project needs from the player's .apk (a zip) into its data folder
@@ -162,8 +245,18 @@ final class RecompStore: ObservableObject {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let out = destination.appendingPathComponent(url.lastPathComponent)
-            try? manager.removeItem(at: out)
-            try manager.copyItem(at: url, to: out)
+            var isFolder: ObjCBool = false
+            if manager.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue,
+               manager.fileExists(atPath: out.path) {
+                // a folder that's already there (the port's own files, or an earlier copy): merge into it
+                let staging = manager.temporaryDirectory.appendingPathComponent("add-" + UUID().uuidString)
+                try manager.copyItem(at: url, to: staging)
+                defer { try? manager.removeItem(at: staging) }
+                try merge(staging, into: out)
+            } else {
+                try? manager.removeItem(at: out)
+                try manager.copyItem(at: url, to: out)
+            }
             copied += 1
         }
         return copied
@@ -328,12 +421,24 @@ private struct RecompProjectView: View {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".vpk")
             try FileManager.default.moveItem(at: temporary, to: file)
             working = L("Installing…")
-            let text: String = await Task.detached(priority: .userInitiated) {
+            let (ok, text): (Bool, String) = await Task.detached(priority: .userInitiated) {
                 var output: UnsafeMutablePointer<CChar>?
                 let ok = v3k_install(file.path, "", nil, nil, &output)
                 try? FileManager.default.removeItem(at: file)
-                return takeString(output) ?? (ok ? L("Installed.") : L("Installation failed."))
+                return (ok, takeString(output) ?? (ok ? L("Installed.") : L("Installation failed.")))
             }.value
+            // then the port's own data from the same release
+            if ok, let extras = release?.extras, !extras.isEmpty {
+                working = L("Installing the port's data…")
+                for extra in extras {
+                    let (temporary, _) = try await URLSession.shared.download(from: extra.url)
+                    let zip = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
+                    try FileManager.default.moveItem(at: temporary, to: zip)
+                    defer { try? FileManager.default.removeItem(at: zip) }
+                    let to = extra.to
+                    try await Task.detached(priority: .userInitiated) { try RecompStore.installExtra(zip, to: to) }.value
+                }
+            }
             message = text
             model.reload()
         } catch {
