@@ -655,11 +655,11 @@ struct TouchControlsSection: View {
             } label: {
                 described("Controller touchpad", "Where a DualSense or DualShock 4 touchpad touches the Vita. Rear lets you use the front on the screen and the rear on the pad at the same time.")
             }
-            Toggle("Vita quick-state shortcuts", isOn: $quickStateShortcuts)
+            Toggle("Quick-state shortcuts", isOn: $quickStateShortcuts)
         } header: {
             Text("Controls")
         } footer: {
-            Text("Optional Vita quick-state shortcuts: hold Select + L to save or Select + R to load.")
+            Text("Quick-state shortcuts, with a controller, in PS Vita and 3DS games: hold Select + L to save the quick state or Select + R to load it. Holding Select + Start opens the menu in both.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Text("Touch control changes apply the next time a game starts. In game, HOME (bottom left, where a Vita's PS button is) opens the quick menu: pause, screenshot, rear touchpad, hide or show the controls, edit the layout (drag and pinch to move and resize buttons), performance overlay and quit. With a controller, press Home/PS or hold Select + Start.")

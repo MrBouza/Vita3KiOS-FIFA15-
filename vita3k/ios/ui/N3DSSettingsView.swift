@@ -574,6 +574,7 @@ struct N3DSGameDetailsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var confirmDelete = false
+    @State private var showingShortcutHelp = false
     @StateObject private var extras: N3DSExtrasModel
     @StateObject private var compression: GameCompressionModel
 
@@ -607,6 +608,21 @@ struct N3DSGameDetailsView: View {
                         model.launchRequested = app
                     } label: {
                         Label("Play", systemImage: "play.fill")
+                    }
+                    // A Home Screen icon or Siri shortcut that starts this game (as for PS Vita games)
+                    Button {
+                        UIPasteboard.general.string = "vita3k://launch/\(app.titleId)"
+                        showingShortcutHelp = true
+                    } label: {
+                        Label("Add to Home Screen…", systemImage: "plus.app")
+                    }
+                    .alert("Launch link copied", isPresented: $showingShortcutHelp) {
+                        Button("Open Shortcuts") {
+                            if let url = URL(string: "shortcuts://create-shortcut") { openURL(url) }
+                        }
+                        Button("Done", role: .cancel) {}
+                    } message: {
+                        Text("vita3k://launch/\(app.titleId) is on the clipboard. In Shortcuts, add the Open URLs action, paste the link, then tap Share › Add to Home Screen and pick the game's icon. Vita3K also lists your recent games when you long-press its icon.")
                     }
                 }
                 Section {

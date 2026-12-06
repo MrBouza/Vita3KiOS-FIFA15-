@@ -1167,3 +1167,7 @@
 "This game needs its zRIF license key (updates don't need one). You can also put it in a .zrif file next to the .pkg, or add its work.bin first (+ › License file)." = "このゲームには zRIF ライセンスキーが必要です（アップデートには不要）。.pkg の隣に .zrif ファイルとして置くか、先に work.bin を追加することもできます（+ › ライセンスファイル）。";
 "Where this port's game files go is on its project page." = "この移植版のゲームファイルの置き場所はプロジェクトページに書かれています。";
 "Needs the PS Vita shader compiler (libshacccg.suprx): add it in Plugins." = "PS Vita のシェーダーコンパイラ（libshacccg.suprx）が必要です。プラグインで追加してください。";
+"Quick-state shortcuts" = "クイックステートのショートカット";
+"Quick-state shortcuts, with a controller, in PS Vita and 3DS games: hold Select + L to save the quick state or Select + R to load it. Holding Select + Start opens the menu in both." = "コントローラー使用時、PS Vita と 3DS のゲームで：Select + L 長押しでクイックステートを保存、Select + R 長押しで読み込みます。Select + Start 長押しでどちらもメニューが開きます。";
+"Home Screen shortcut" = "ホーム画面のショートカット";
+"vita3k://launch/%@ is on the clipboard. In Shortcuts, add the Open URLs action, paste the link, then tap Share › Add to Home Screen and pick the game's icon. Vita3K also lists your recent games when you long-press its icon." = "vita3k://launch/%@ をクリップボードにコピーしました。ショートカットで「URLを開く」アクションを追加してリンクを貼り付け、共有 › ホーム画面に追加 をタップしてゲームのアイコンを選んでください。アプリのアイコンを長押しすると最近のゲームも表示されます。";

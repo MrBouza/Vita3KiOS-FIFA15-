@@ -439,3 +439,8 @@ void SetIOSCameraOrientation(bool landscape_left) {
 }
 
 } // namespace Camera
+
+// The phone's thermal state for the 3DS core's clock boost (0 nominal, 1 fair, 2 serious, 3 critical)
+extern "C" int hinoki_thermal_state(void) {
+    return static_cast<int>(NSProcessInfo.processInfo.thermalState);
+}

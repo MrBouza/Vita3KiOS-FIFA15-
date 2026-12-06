@@ -66,6 +66,8 @@ namespace Hinoki {
 std::chrono::steady_clock::time_point (*snap_deadline)(std::chrono::steady_clock::time_point) = nullptr;
 }
 
+extern "C" int hinoki_thermal_state(void); // camera_ios.mm
+
 namespace {
 #ifdef ENABLE_METAL
 // The native Metal renderer's speed options, as Neroli ships them (its defaults): faster shader math
@@ -923,7 +925,8 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                             boost.judge_seconds = 0;
                             boost.judge_fps = 0;
                         }
-                    } else if (fps < 57.0 && busy_ms < budget_ms * 0.70 && boost.percent < boost.ceiling) {
+                    } else if (fps < 59.0 && busy_ms < budget_ms * 0.70 && boost.percent < boost.ceiling) {
+                        // (under 59: a game that sits at 57-58 is the stutter players see; it used to be 57)
                         // under 60 FPS with time to spare: one step up after 2 such seconds
                         boost.down_seconds = 0;
                         boost.fps_sum += fps;
@@ -950,7 +953,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                         // A steady 60 with the clock raised: a lighter part of the game may not need it all.
                         // One step down after 30 such seconds keeps the phone cooler; if frames drop, the
                         // step up above puts it back.
-                        if (fps >= 59.0 && boost.percent > 100 && boost.trim_blocked == 0) {
+                        // Only on a warm phone: each try at a cooler clock that turns out too low costs a
+                        // couple of seconds under 60 (a stutter); on a cool phone the extra clock costs little
+                        if (fps >= 59.0 && boost.percent > 100 && boost.trim_blocked == 0 && hinoki_thermal_state() >= 1) {
                             if (++boost.steady_seconds >= 30) {
                                 boost.steady_seconds = 0;
                                 boost.since_trim = 0;

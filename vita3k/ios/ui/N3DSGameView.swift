@@ -868,6 +868,11 @@ final class N3DSGameViewController: UIViewController {
     /// the game speed in percent (0: as fast as possible)
     private var speedPercent: Int32 = 100
     private var rightStickClickWasDown = false
+    /// Controller shortcuts (as on PS Vita): hold Select + Start for the menu; with Settings › Controls ›
+    /// Quick-state shortcuts on, Select + L saves and Select + R loads the quick state. Which one is held, and since when
+    private var shortcutHeld: Int?
+    private var shortcutSince: CFTimeInterval = 0
+    private let quickStateShortcuts = UserDefaults.standard.bool(forKey: "v3k.quickStateShortcuts")
     /// Hinoki's landscape layout: the touch screen is the big one (the top screen goes small)
     private var bottomScreenBig = false
     /// Resolution lowered while the phone is hot (the chosen one comes back when it cools)
@@ -2012,6 +2017,7 @@ final class N3DSGameViewController: UIViewController {
         if pad.buttonHome?.isPressed == true, !menuOpen {
             DispatchQueue.main.async { [weak self] in self?.showMenu() }
         }
+        controllerShortcuts(pad)
         // clicking the right stick: fast forward on / off
         let rightClick = pad.rightThumbstickButton?.isPressed == true
         if rightClick && !rightStickClickWasDown {
@@ -2025,6 +2031,39 @@ final class N3DSGameViewController: UIViewController {
         let (rx, ry) = StickZones.apply(CGFloat(pad.rightThumbstick.xAxis.value), CGFloat(pad.rightThumbstick.yAxis.value),
                                         dead: zones.rightDead, full: zones.fullPush)
         return (mask, CGPoint(x: lx, y: ly), CGPoint(x: rx, y: ry))
+    }
+
+    /// 1: menu (Select + Start, 0.6 s), 2: quick save (Select + L, 0.4 s), 3: quick load (Select + R, 1.2 s: a
+    /// load throws away the play since the last save, so it takes a deliberate hold). Fires once per hold.
+    private func controllerShortcuts(_ pad: GCExtendedGamepad) {
+        guard running, !menuOpen, pad.buttonOptions?.isPressed == true else {
+            shortcutHeld = nil
+            return
+        }
+        var action: Int?
+        if pad.buttonMenu.isPressed {
+            action = 1
+        } else if quickStateShortcuts, pad.leftShoulder.isPressed != pad.rightShoulder.isPressed {
+            action = pad.leftShoulder.isPressed ? 2 : 3
+        }
+        let now = CACurrentMediaTime()
+        if action != shortcutHeld {
+            shortcutHeld = action
+            shortcutSince = now
+        }
+        guard let action, now - shortcutSince >= [0.6, 0.4, 1.2][action - 1] else { return }
+        shortcutSince = .infinity
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            switch action {
+            case 1:
+                self.showMenu()
+            case 2:
+                if v3k_n3ds_save_state(0) { self.showToast(L("Quick save")) } else { self.showToast(L("Save state is busy.")) }
+            default:
+                if v3k_n3ds_load_state(0) { self.showToast(L("Quick load")) } else { self.showToast(L("Save state is busy.")) }
+            }
+        }
     }
 
     private var perfTicks = 0

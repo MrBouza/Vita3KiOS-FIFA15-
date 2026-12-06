@@ -265,6 +265,20 @@
    "version": "v1.2"
   },
   {
+   "id": "nvdb-silvercrow2323-don-t-openyourvita",
+   "name": "(Don't) Open Your Eyes",
+   "game": "(Don't) Open Your Eyes",
+   "kind": "Native port",
+   "repo": "SilverCrow2323/Don-t-OpenYourVita",
+   "author": "SilverCrow",
+   "summary": "(Don't) Open Your Eyes\" is a short, horror-themed Visual Novel about a midnight encounter with a mysterious being. Through conversation, you'll learn more about them, such as their journey so far, or what they think about themselves. And every now and then, it'll make a simple request out of you: to open your eyes. It's up to you whether to open your eyes or not. It's up to you to believe if they're really there, or if that whispering voice is only a part of your imagination. Just don't keep your visitor waiting for too long.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RNPYDNOPE",
+   "icon": "recomp-icons/nvdb-1779-don-t-open-your-eyes.png"
+  },
+  {
    "id": "rinnegatamante-2ship2harkinian",
    "name": "2ship2harkinian",
    "game": "2ship2harkinian",
@@ -457,6 +471,20 @@
    "version": "v1.0"
   },
   {
+   "id": "nvdb-rocroverss-ambidextro-psvita",
+   "name": "Ambidextro Vita",
+   "game": "Ambidextro Vita",
+   "kind": "Native port",
+   "repo": "rocroverss/ambidextro-psvita",
+   "author": "Rocroverss",
+   "summary": "Ambidextro is a multiplayer game for a single player. Learn to control two characters at once, one with each hand. Develop your ambidexterity and rescue the prince and princess simultaneously! Will you get to level 100? :)",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "AMBX00001",
+   "icon": "recomp-icons/nvdb-2343-ambidextro-vita.png"
+  },
+  {
    "id": "fridinator1-hpl2-handyman",
    "name": "Amnesia: The Dark Descent",
    "game": "Amnesia: The Dark Descent",
@@ -565,6 +593,20 @@
    "icon": "recomp-icons/nvdb-1046-anomaly-we-vita.png"
   },
   {
+   "id": "nvdb-enriquesomolinos-another-world-vita",
+   "name": "Another World Vita",
+   "game": "Another World Vita",
+   "kind": "Native port",
+   "repo": "enriquesomolinos/Another-World-Vita",
+   "author": "Enrique Somolinos Perez",
+   "summary": "Another World Vita is a port of the classic game Another World for PSVita. Based on the 0.2.1. version created by Gregory Montoir. Another World, also known as Out of This World in North America and Outer World in Japan, is a 1991 cinematic platformer action-adventure game designed by Eric Chahi for Delphine Software. The game tells a story of Lester, a young scientist who, as a result of an experiment gone wrong, finds himself in a dangerous alien world where he is forced to fight for his survival.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "SOMO00002",
+   "icon": "recomp-icons/nvdb-0132-another-world-vita.png"
+  },
+  {
    "id": "memory-hunter-arcaea-vita",
    "name": "Arcaea",
    "game": "Arcaea",
@@ -668,6 +710,20 @@
    "version": "v0.2.2"
   },
   {
+   "id": "nvdb-keriew-augustus",
+   "name": "Augustus",
+   "game": "Augustus",
+   "kind": "Native port",
+   "repo": "Keriew/augustus",
+   "author": "devnoname120 & Julius Team & Keriew",
+   "summary": "Augustus is a fork of the Julius project that intends to incorporate gameplay changes. The aim of this project is to provide enhanced, customizable gameplay to Caesar 3 using project Julius UI enhancements. Augustus is able to load Caesar 3 and Julius saves, however saves made with Augustus will not work outside Augustus.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "AUGUSTUS1",
+   "icon": "recomp-icons/nvdb-0746-augustus.png"
+  },
+  {
    "id": "v-atamanenko-baba-is-you-vita",
    "name": "Baba Is You",
    "game": "Baba Is You",
@@ -735,6 +791,20 @@
    "icon": "recomp-icons/MetalSyntax_Badland-2-vita.png",
    "vpk": "https://github.com/MetalSyntax/Badland-2-vita/releases/download/v1.2.0/badland2.vpk",
    "version": "v1.2.0"
+  },
+  {
+   "id": "nvdb-daexxxx-balatro-vita",
+   "name": "Balatro Vita",
+   "game": "Balatro Vita",
+   "kind": "Native port",
+   "repo": "Daexxxx/Balatro-Vita",
+   "author": "Daexxx & jafeth & Alyen91",
+   "summary": "Port of Balatro for PSVITA. Balatro is a poker-inspired roguelike deck builder all about creating powerful synergies and winning big.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "BALA00001",
+   "icon": "recomp-icons/nvdb-1259-balatro-vita.png"
   },
   {
    "id": "nevak-bgda-vita",
@@ -877,6 +947,20 @@
    "icon": "recomp-icons/nvdb-1056-beat-hazard-2-vita.png"
   },
   {
+   "id": "nvdb-usineur-bermuda",
+   "name": "Bermuda Vita",
+   "game": "Bermuda Vita",
+   "kind": "Native port",
+   "repo": "usineur/bermuda",
+   "author": "usineur",
+   "summary": "This is a Vita port of the game Bermuda Syndrome, using the reverse engine made by Gregory Montoir. To play, you will need the files from the original game. Further instructions can be found at https://github.com/usineur/bermuda/releases/latest",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "BERM00001",
+   "icon": "recomp-icons/nvdb-1503-bermuda-vita.png"
+  },
+  {
    "id": "calligula87-bg2v",
    "name": "BG2V",
    "game": "BG2V",
@@ -928,6 +1012,20 @@
    "icon": "recomp-icons/MetalSyntax_Blades-of-Fury-vita.png",
    "vpk": "https://github.com/MetalSyntax/Blades-of-Fury-vita/releases/download/v1.1.0/bladesoffury.vpk",
    "version": "v1.1.0"
+  },
+  {
+   "id": "nvdb-gl00mm-blasphemous-psvita",
+   "name": "Blasphemous Vita",
+   "game": "Blasphemous Vita",
+   "kind": "Native port",
+   "repo": "gl00mm/Blasphemous_PSVITA",
+   "author": "gl00mm",
+   "summary": "Port of Blasphemous for PSVITA. Blasphemous is a punishing action-platformer that combines the fast-paced, skilled combat of a hack-n-slash game with a deep and evocative narrative core, delivered through exploration of a huge universe comprised of non-linear levels.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "BLPM12345",
+   "icon": "recomp-icons/nvdb-1209-blasphemous-vita.png"
   },
   {
    "id": "nvdb-reallootfury-bloons-td-5-vita",
@@ -1263,6 +1361,34 @@
    "version": "v1.3.0"
   },
   {
+   "id": "nvdb-sonicmastr-contract-demon-vita",
+   "name": "Contract Demon Vita",
+   "game": "Contract Demon Vita",
+   "kind": "Native port",
+   "repo": "SonicMastr/Contract-Demon-Vita",
+   "author": "SonicMastr",
+   "summary": "Port of Contract Demon for PSVITA/PSTV. CONTRACT DEMON is a visual novel created for NaNoRenO 2019. an angel summons a demon, and they end up... in love?! it takes 20-30 minutes to read through the story. there are no choices or alternate endings.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RNPYDEMON",
+   "icon": "recomp-icons/nvdb-0863-contract-demon-vita.png"
+  },
+  {
+   "id": "nvdb-mdashk-cook-serve-delicious-vita",
+   "name": "Cook, Serve, Delicious! Vita",
+   "game": "Cook, Serve, Delicious! Vita",
+   "kind": "Native port",
+   "repo": "MDashK/cook-serve-delicious-vita",
+   "author": "MDashK",
+   "summary": "Cook, Serve, Delicious is a hardcore restaurant sim, one of the few in its genre that gives the players total control over where they want to take their restaurant. The game centers on an old, worn down restaurant in the SherriSoda Tower, which was once the heart of the building but closed down as business (and tenants) dropped to an all time low. But with the local economy rising back up and occupancy reaching its maximum, SherriSoda Tower has decided to bring back the old Cook, Serve, Delicious restaurant, and has given you complete control to bring it back to its old five star status of wor",
+   "requires": "Your own copy of the game (PC Steam version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "CSDLICIUS",
+   "icon": "recomp-icons/nvdb-0735-cook-serve-delicious-vita.png"
+  },
+  {
    "id": "nvdb-ggdrn-costumequestvita",
    "name": "Costume Quest Vita",
    "game": "Costume Quest Vita",
@@ -1330,6 +1456,20 @@
    "icon": "recomp-icons/menaman123_TwinsanityEvolved.png",
    "vpk": "https://github.com/menaman123/TwinsanityEvolved/releases/download/v0.9.3/twinsanityevolved-v0.9.3-vita.vpk",
    "version": "v0.9.3"
+  },
+  {
+   "id": "nvdb-m1s3ry-crashlands-vita",
+   "name": "Crashlands",
+   "game": "Crashlands",
+   "kind": "Native port",
+   "repo": "m1s3ry/crashlands-vita",
+   "author": "m1s3ry",
+   "summary": "Craft, battle, and quest your way through Crashlands, a story-driven Crafting ARPG overflowing with sass! Original game by Butterscotch Shenanigans. Install instructions in Release Page (Github).",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "CRASHLAND",
+   "icon": "recomp-icons/nvdb-0671-crashlands.png"
   },
   {
    "id": "theofficialflow-crazytaxi-vita",
@@ -1473,6 +1613,20 @@
    "icon": "recomp-icons/nvdb-1425-dark-lands-vita.png"
   },
   {
+   "id": "nvdb-rodentcat-deadknight-vita-port",
+   "name": "Dead Knight",
+   "game": "Dead Knight",
+   "kind": "Native port",
+   "repo": "rodentcat/deadknight-vita-port",
+   "author": "rodentcat",
+   "summary": "Dead Knight - Pocket Edition is a downgrade version of the upcoming roguevania Dead Knight. Made for GBJam 4.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "DEADKNI01",
+   "icon": "recomp-icons/nvdb-0791-dead-knight.png"
+  },
+  {
    "id": "v-atamanenko-deadspace-vita",
    "name": "Dead Space",
    "game": "Dead Space",
@@ -1506,6 +1660,20 @@
    ],
    "titleId": "DRTCANADA",
    "icon": "recomp-icons/nvdb-0846-death-road-to-canada-lite.png"
+  },
+  {
+   "id": "nvdb-rocroverss-defender-ii-ps-vita-port",
+   "name": "Defender II Vita",
+   "game": "Defender II Vita",
+   "kind": "Android port",
+   "repo": "Rocroverss/Defender-II-PS-Vita-Port",
+   "author": "Rocroverss",
+   "summary": "Defender II is a pretty classic tower defense / castle defense game where you protect your castle from endless waves of enemies using a bow and powerful magic. You play as the last defender, shooting arrows manually while upgrading your strength, speed, and abilities. As the game goes on, enemies become stronger and more challenging, so you¢â¬â¢ll need to improve your skills and unlock new defenses like magic towers and special powers.",
+   "requires": "Your own copy of the game (Android version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "DDEF00001",
+   "icon": "recomp-icons/nvdb-1380-defender-ii-vita.png"
   },
   {
    "id": "wolffsroom-deltarunevita",
@@ -1542,6 +1710,20 @@
    ],
    "titleId": "DMFR00001",
    "icon": "recomp-icons/nvdb-2266-demon-front-vita.png"
+  },
+  {
+   "id": "nvdb-kiddrwxssj-descent-vita",
+   "name": "Descent Vita",
+   "game": "Descent Vita",
+   "kind": "Native port",
+   "repo": "kiddrwxssj/descent-vita",
+   "author": "KiddRwxSsj",
+   "summary": "Descent is a native PS Vita port of Descent (1995), Parallax Software's six-degrees-of-freedom shooter, built from the official 1.5 source release. The original software renderer is kept and still draws the game at 320x200, while the Vita GPU only scales the finished frame to the screen. The x86 assembly for fixed-point math, the 3D pipeline, texture mapping and blitting was rewritten in portable C with matching results, and game tables are loaded field by field so the DOS data files work on ARM. Sound effects run through a custom mixer and the original HMP music is played back with a SoundFon",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "DSCT00001",
+   "icon": "recomp-icons/nvdb-2283-descent-vita.png"
   },
   {
    "id": "nvdb-rinnegatamante-desertgolfing-vita",
@@ -1630,6 +1812,20 @@
    ],
    "titleId": "DGWD00001",
    "icon": "recomp-icons/nvdb-2253-digimon-world-vita.png"
+  },
+  {
+   "id": "nvdb-sonicmastr-doki-doki-literature-club-vita",
+   "name": "Doki Doki Literature Club Vita",
+   "game": "Doki Doki Literature Club Vita",
+   "kind": "Native port",
+   "repo": "SonicMastr/Doki-Doki-Literature-Club-Vita",
+   "author": "SonicMastr",
+   "summary": "Port of Doki Doki Literature Club! for PSVITA running under renpy. Doki Doki Literature Club! (DDLC) is a 2017 freeware visual novel developed by American independent game studio Team Salvato.",
+   "requires": "Your own copy of the game (PC Steam version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RNPYDDLC1",
+   "icon": "recomp-icons/nvdb-0860-doki-doki-literature-club-vita.png"
   },
   {
    "id": "nvdb-tobic-99-dolphinblue-vita",
@@ -1826,6 +2022,20 @@
    "version": "V0.1"
   },
   {
+   "id": "nvdb-northfear-dunelegacy-vita",
+   "name": "Dune Legacy",
+   "game": "Dune Legacy",
+   "kind": "Native port",
+   "repo": "Northfear/dunelegacy-vita",
+   "author": "Northfear",
+   "summary": "Dune Legacy is an effort by a handful of developers to revitalize the first-ever real-time strategy game. It tries to be as similar as possible to the original gameplay but to integrate user interface features most modern realtime-strategy games have like selecting multiple units",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "DUNE00002",
+   "icon": "recomp-icons/nvdb-0732-dune-legacy.png"
+  },
+  {
    "id": "metalsyntax-dungeon-hunter-2-vita",
    "name": "Dungeon Hunter 2",
    "game": "Dungeon Hunter 2",
@@ -1858,6 +2068,20 @@
    "icon": "recomp-icons/MetalSyntax_Dungeon-Hunter-3-Vita.png",
    "vpk": "https://github.com/MetalSyntax/Dungeon-Hunter-3-Vita/releases/download/v1.0.0/dungeonhunter3.vpk",
    "version": "v1.0.0"
+  },
+  {
+   "id": "nvdb-ecstatica-game-ecstatica",
+   "name": "Ecstatica Vita",
+   "game": "Ecstatica Vita",
+   "kind": "Native port",
+   "repo": "ecstatica-game/ecstatica",
+   "author": "xesf",
+   "summary": "Decompilation and portable C99 reimplementation of Ecstatica 1 & 2, the 1994/1997 ellipsoid-rendered adventure games by Andrew Spencer Studios.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "ECST00001",
+   "icon": "recomp-icons/nvdb-2274-ecstatica-vita.png"
   },
   {
    "id": "bosshunter-elma-vita",
@@ -1964,6 +2188,20 @@
    "icon": "recomp-icons/Northfear_fallout1-ce-vita.png",
    "vpk": "https://github.com/Northfear/fallout1-ce-vita/releases/download/v1.1.0-vita.4/fallout-ce.vpk",
    "version": "v1.1.0-vita.4"
+  },
+  {
+   "id": "nvdb-ihhub-fheroes2",
+   "name": "fheroes2",
+   "game": "fheroes2",
+   "kind": "Native port",
+   "repo": "ihhub/fheroes2",
+   "author": "Northfear & fheroes2 Team",
+   "summary": "Heroes of Might and Magic II: The Succession Wars is a turn-based strategy video game developed by Jon Van Caneghem through New World Computing and published in 1996 by the 3DO Company. The game is the second installment of the Heroes of Might and Magic series and is typically credited as the breakout game for the series. Heroes II was voted the sixth-best PC game of all time by PC Gamer in May 1997. An expansion pack, The Price of Loyalty, was released in 1997. Later, 3DO bundled Heroes II and its expansion pack in one box, released as Heroes of Might and Magic II Gold in 1998.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "FHOMM0002",
+   "icon": "recomp-icons/nvdb-0354-fheroes2.png"
   },
   {
    "id": "rinnegatamante-ffd-vita",
@@ -2104,6 +2342,34 @@
    "icon": "recomp-icons/nvdb-1303-flappy-nyan-vita.png"
   },
   {
+   "id": "nvdb-mdashk-flop-rocket-vita",
+   "name": "Flop Rocket",
+   "game": "Flop Rocket",
+   "kind": "Android port",
+   "repo": "MDashK/Flop-Rocket-Vita",
+   "author": "MDashK",
+   "summary": "It has been said that launching rockets from the depths of danger-filled caves is a terrible idea. Prove the haters wrong by blasting Space Ducks and nuking Space Worms to clear a path to Space Space. Pilot your Flop Rocket through a cave filled with stalactites, dangerous creatures, and other space-time anomalies as you try to prevent an underfunded space program from going bust. Why is your space program housed in a cave? GOOD QUESTION. Can you defy all odds and make it to space? BETTER QUESTION!",
+   "requires": "Your own copy of the game (Android version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "FLOPROCKE",
+   "icon": "recomp-icons/nvdb-0749-flop-rocket.png"
+  },
+  {
+   "id": "nvdb-hatoving-gmsvitaportinstructions",
+   "name": "Fran Bow - Chapter One",
+   "game": "Fran Bow - Chapter One",
+   "kind": "Android port",
+   "repo": "hatoving/GMSVitaPortInstructions",
+   "author": "hatoving",
+   "summary": "After witnessing the gruesome and mysterious loss of her parents, found dismembered at their home, Fran rushes into the woods, together with her only friend, Mr. Midnight, a black cat that Fran had previously received as a present from her parents. In the forest, Fran goes into shock over the loss of her parents and when she recovers, she's at Oswald Asylum, an oppressive mental institution for children, and Mr. Midnight is nowhere to be found. After having a dream about her beloved cat, Fran decides to escape from the mental institution to find him and go back home to Aunt Grace, her only liv",
+   "requires": "Your own copy of the game (Android OR PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "FBCH42117",
+   "icon": "recomp-icons/nvdb-0639-fran-bow-chapter-one.png"
+  },
+  {
    "id": "nvdb-rinnegatamante-freeways-vita",
    "name": "Freeways Vita",
    "game": "Freeways Vita",
@@ -2138,6 +2404,34 @@
    ],
    "titleId": "FNKSMGLRS",
    "icon": "recomp-icons/nvdb-1044-funky-smugglers-vita.png"
+  },
+  {
+   "id": "nvdb-staticlift-fury3",
+   "name": "Fury 3 Vita",
+   "game": "Fury 3 Vita",
+   "kind": "Native port",
+   "repo": "staticlift/fury3",
+   "author": "StaticLift",
+   "summary": "A static recompilation of Microsoft Fury3 (1995), a flight shooter, running natively on the PS Vita with no emulator. It includes all eight planets, the 24-mission campaign, GPU rendering, music, cutscenes, one save slot and a planet select on the title screen. Mods load through the game's own pod.ini file.",
+   "requires": "Your own copy of the game (PC version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "FURY00003",
+   "icon": "recomp-icons/nvdb-2254-fury-3-vita.png"
+  },
+  {
+   "id": "nvdb-mdashk-galactic-missile-defense-vita",
+   "name": "Galactic Missile Defense",
+   "game": "Galactic Missile Defense",
+   "kind": "Native port",
+   "repo": "MDashK/Galactic-Missile-Defense-Vita",
+   "author": "MDashK",
+   "summary": "Galactic Missile Defense is a shooter and tower defense game, where you must protect Earth from the invading Martians that declared war on our planet just because a space rover accidentally ruined their picnic! Instructions on how to patch and install the game provided in the Release page.",
+   "requires": "Your own copy of the game (PC Steam version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "GAMIDEF00",
+   "icon": "recomp-icons/nvdb-0743-galactic-missile-defense.png"
   },
   {
    "id": "nvdb-v-atamanenko-gof2-vita",
@@ -2210,6 +2504,20 @@
    "icon": "recomp-icons/nvdb-1435-garfield-s-wild-ride-vita.png"
   },
   {
+   "id": "nvdb-m1s3ry-gato-roboto-vita",
+   "name": "Gato Roboto",
+   "game": "Gato Roboto",
+   "kind": "Native port",
+   "repo": "m1s3ry/gato-roboto-vita",
+   "author": "m1s3ry",
+   "summary": "Patch and install instructions in Release Page (Github). Original game by DoinkSoft. Pounce inside of your cozy armored mech and set off on a dangerous trek through an alien underworld full of irritable creatures and treacherous obstacles in a valiant effort to save your stranded captain and his crashed spaceship.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "GATOROBOT",
+   "icon": "recomp-icons/nvdb-0779-gato-roboto.png"
+  },
+  {
    "id": "nvdb-northfear-gemrb-vita",
    "name": "GemRB",
    "game": "GemRB",
@@ -2278,6 +2586,20 @@
    "icon": "recomp-icons/LokiDSx_GoW-Betrayal-PSVita.png",
    "vpk": "https://github.com/LokiDSx/GoW-Betrayal-PSVita/releases/download/v1.0.0/gow_betrayal.vpk",
    "version": "v1.0.0"
+  },
+  {
+   "id": "nvdb-patnosdd-golfing-over-it-with-alva-majo-ps-vita",
+   "name": "Golfing Over It with Alva Majo",
+   "game": "Golfing Over It with Alva Majo",
+   "kind": "Native port",
+   "repo": "PatnosDD/Golfing-Over-It-with-Alva-Majo-PS-VITA",
+   "author": "PatnosD",
+   "summary": "Golfing Over It with Alva Majo is a discouraging game about climbing a surreal mountain with a golf ball, a different take on 2017's hit Getting Over It with Bennett Foddy. Experience the challenge of climbing an unyielding mountain without infuriating controls being part of that challenge.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "GOLF55533",
+   "icon": "recomp-icons/nvdb-1178-golfing-over-it-with-alva-majo.png"
   },
   {
    "id": "fauxrougee-gtalcs-psvita-port",
@@ -2383,6 +2705,20 @@
    "icon": "recomp-icons/Rocroverss_Gun-Bros-Psvita.png",
    "vpk": "https://github.com/Rocroverss/Gun-Bros-Psvita/releases/download/v1.03/Gun.Bros.v1.03.vpk",
    "version": "v1.03"
+  },
+  {
+   "id": "nvdb-m1s3ry-gungodz-vita",
+   "name": "GUN GODZ",
+   "game": "GUN GODZ",
+   "kind": "Native port",
+   "repo": "m1s3ry/gungodz-vita",
+   "author": "m1s3ry",
+   "summary": "Original game by Vlambeer. GUN GODZ is a first person shooter about gun, gangster rap and the rich culture of Venus. Players try to escape the jail of a hotel, which is the only building on Venus and is owned by a record-label owner who happens to be the God of Guns. Patch and install instructions in Release Page (Github).",
+   "requires": "Your own copy of the game (PC Steam version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "GUNGODZ00",
+   "icon": "recomp-icons/nvdb-0694-gun-godz.png"
   },
   {
    "id": "tobic-99-gunforce2-vita",
@@ -2561,6 +2897,20 @@
    "version": "v1.0.0"
   },
   {
+   "id": "nvdb-silvercrow2323-hike-back-vita",
+   "name": "HIKE BACK Vita",
+   "game": "HIKE BACK Vita",
+   "kind": "Native port",
+   "repo": "SilverCrow2323/HIKE-BACK-Vita",
+   "author": "SilverCrow",
+   "summary": "HIKEBACK is a short visual novel about trust, self-sabotage, and never-ending cycles. You play as a driver passing through a mountain road late at night, when you spot a hitchhiker flagging you down up ahead. How you proceed from there determines not only the fate of you and the wide-eyed stranger you meet, but your combined fates across multiple planes of existence. In a cycle that seems to torment you for INFINITY, how long will it take for you to finally arrive at the THRESHOLD? Will you find the better ending you seek? Or will you succumb to what fate has in store for you?",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RENPYHIKE",
+   "icon": "recomp-icons/nvdb-0809-hike-back-vita.png"
+  },
+  {
    "id": "memory-hunter-hill-climb-racing-vita",
    "name": "Hill Climb Racing",
    "game": "Hill Climb Racing",
@@ -2576,6 +2926,20 @@
    "icon": "recomp-icons/memory-hunter_hill-climb-racing-vita.png",
    "vpk": "https://github.com/memory-hunter/hill-climb-racing-vita/releases/download/beta2/hcr.vpk",
    "version": "beta2"
+  },
+  {
+   "id": "nvdb-usineur-hode",
+   "name": "hode",
+   "game": "hode",
+   "kind": "Native port",
+   "repo": "usineur/hode",
+   "author": "usineur",
+   "summary": "hode is a reimplementation of the engine used by the game Heart of Darkness developed by Amazing Studio.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "HODEVITA1",
+   "icon": "recomp-icons/nvdb-0512-hode.png"
   },
   {
    "id": "patnosdd-hollow-knight-psvita",
@@ -2648,6 +3012,20 @@
    "icon": "recomp-icons/Zeusthenen_Ignition-Vita.png",
    "vpk": "https://github.com/Zeusthenen/Ignition-Vita/releases/download/v1.1/IgnitionVita_v1.1.vpk",
    "version": "v1.1"
+  },
+  {
+   "id": "nvdb-xesf-ignition",
+   "name": "Ignition Vita",
+   "game": "Ignition Vita",
+   "kind": "Native port",
+   "repo": "xesf/ignition",
+   "author": "xesf",
+   "summary": "A reimplementation of Ignition, the 1997 top-down racing game by Unique Development Studios, published by Virgin Interactive. The game's Windows 95 executable, IGN_WIN.EXE, is reverse engineered and rewritten in portable C99. The port runs the original game data, which you supply from your own copy of the game.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "IGNT00001",
+   "icon": "recomp-icons/nvdb-2203-ignition-vita.png"
   },
   {
    "id": "metalsyntax-illusia-vita",
@@ -2737,6 +3115,20 @@
    "icon": "recomp-icons/nvdb-0819-imscared.png"
   },
   {
+   "id": "nvdb-m1s3ry-ink-vita",
+   "name": "INK",
+   "game": "INK",
+   "kind": "Native port",
+   "repo": "m1s3ry/ink-vita",
+   "author": "m1s3ry",
+   "summary": "INK is a fast-paced platformer about using colorful paint to uncover your surroundings. Defeat all enemies in the room and reach the goal! However, the terrain is invisible, so you need to discover the terrain by physically bumping into it, by performing a double jump or by, well, dying. Patch and install instructions in Release Page (Github).",
+   "requires": "Your own copy of the game (PC Steam version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "INKV00000",
+   "icon": "recomp-icons/nvdb-0674-ink.png"
+  },
+  {
    "id": "metalsyntax-inotia2-vita",
    "name": "Inotia 2: A Wanderer of Luone",
    "game": "Inotia 2: A Wanderer of Luone",
@@ -2787,6 +3179,20 @@
    ],
    "titleId": "INSNQ4R13",
    "icon": "recomp-icons/nvdb-2326-insaniquarium-vita.png"
+  },
+  {
+   "id": "nvdb-gl00mm-inscryption-psvita",
+   "name": "Inscryption Vita",
+   "game": "Inscryption Vita",
+   "kind": "Native port",
+   "repo": "gl00mm/Inscryption_PSVITA",
+   "author": "gl00mm",
+   "summary": "Inscryption is an inky black card-based odyssey that blends the deckbuilding roguelike, escape-room style puzzles, and psychological horror into a blood-laced smoothie. Darker still are the secrets inscrybed upon the cards...",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "INSC12345",
+   "icon": "recomp-icons/nvdb-1323-inscryption-vita.png"
   },
   {
    "id": "nvdb-rinnegatamante-into-the-breach-vita",
@@ -2878,6 +3284,20 @@
    "icon": "recomp-icons/nvdb-2172-jk2vita.png"
   },
   {
+   "id": "nvdb-bvschaik-julius",
+   "name": "Julius Vita",
+   "game": "Julius Vita",
+   "kind": "Native port",
+   "repo": "bvschaik/julius",
+   "author": "devnoname120 & Julius Team",
+   "summary": "Caesar III is a video game that was released on September 30, 1998, developed by Impressions Games and published by Sierra On-Line. It is the third installment of the Caesar series of games and is part of Sierra's City Building Series. Players take on the role of a Roman governor, tasked with building up a grand Roman city, in which they must ensure their citizens have their needs met, that their city is safe and profitable, while meeting various goals set for them and dealing with various disasters, angry gods and hostile enemies.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "JULIUS001",
+   "icon": "recomp-icons/nvdb-0427-julius-vita.png"
+  },
+  {
    "id": "rocroverss-jumpkinggodot",
    "name": "JumpKing",
    "game": "JumpKing",
@@ -2914,6 +3334,20 @@
    "icon": "recomp-icons/nvdb-2199-k2boy-prince-of-persia-3d.png"
   },
   {
+   "id": "nvdb-puppethuggerdx-kare-wa-kanojo-ps-vita-port",
+   "name": "Kare wa Kanojo Vita",
+   "game": "Kare wa Kanojo Vita",
+   "kind": "Native port",
+   "repo": "PuppetHuggerDX/Kare-wa-Kanojo-PS-Vita-Port",
+   "author": "PuppetHuggerDX",
+   "summary": "A port of the indie visual novel Kare wa Kanojo by Max le Fou, based on the latest public release.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RPYKWKFAN",
+   "icon": "recomp-icons/nvdb-1400-kare-wa-kanojo-vita.png"
+  },
+  {
    "id": "nvdb-rocroverss-katzenklein-redux-psvita-port",
    "name": "KatzenKlein Redux Vita",
    "game": "KatzenKlein Redux Vita",
@@ -2930,6 +3364,20 @@
    ],
    "titleId": "KKRBROCRO",
    "icon": "recomp-icons/nvdb-1308-katzenklein-redux-vita.png"
+  },
+  {
+   "id": "nvdb-patnosdd-keep-in-mind-remastered-ps-vita",
+   "name": "Keep In Mind Remastered",
+   "game": "Keep In Mind Remastered",
+   "kind": "Native port",
+   "repo": "PatnosDD/Keep-In-Mind-Remastered-PS-VITA",
+   "author": "PatnosD",
+   "summary": "Keep in Mind is a psychological indie game that follows Jonas, a man struggling with mental illness, on a journey of reflection and emotional healing. This game was created for those who struggle with mental illness or those who find themselves lost in the dark. This game is meant to be a therapeutic experience, but because of its sensitive and controversial content, some audiences may want to be wary.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "KPMN12352",
+   "icon": "recomp-icons/nvdb-1200-keep-in-mind-remastered.png"
   },
   {
    "id": "nvdb-kaaass-kero-blaster-vita",
@@ -3269,6 +3717,34 @@
    "icon": "recomp-icons/nvdb-1978-minecraft-story-mode.png"
   },
   {
+   "id": "nvdb-m1s3ry-minit-vita",
+   "name": "Minit",
+   "game": "Minit",
+   "kind": "Native port",
+   "repo": "m1s3ry/minit-vita",
+   "author": "m1s3ry",
+   "summary": "Minit is a collaboration between Kitty Calis, Jan Willem Nijman, Jukio Kallio & Dominik Johann.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "MINITVITA",
+   "icon": "recomp-icons/nvdb-0638-minit.png"
+  },
+  {
+   "id": "nvdb-m1s3ry-minit-fun-racer-vita",
+   "name": "Minit Fun Racer",
+   "game": "Minit Fun Racer",
+   "kind": "Native port",
+   "repo": "m1s3ry/minit-fun-racer-vita",
+   "author": "m1s3ry",
+   "summary": "Minit Fun Racer is a collaboration between Kitty Calis, Jan Willem Nijman, Jukio Kallio & Dominik Johann. Hop on your scooter into the twisting traffic of the bustling city and the debris covered sands of the barren desert just in time to watch the sunset. Befriend your local shopkeeper, chase coins, hit big jumps, and accomplish fun goals along each lap until youve seen it all! All of the game proceeds go to charity. Install instructions in Release Page. You need the Steam version of the game.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "MINITRACE",
+   "icon": "recomp-icons/nvdb-0654-minit-fun-racer.png"
+  },
+  {
    "id": "metalsyntax-mc2bpegasus-vita",
    "name": "Modern Combat 2: Black Pegasus",
    "game": "Modern Combat 2: Black Pegasus",
@@ -3370,6 +3846,20 @@
    "icon": "recomp-icons/hatoving_mvalley-old-vita.png",
    "vpk": "https://github.com/hatoving/mvalley-old-vita/releases/download/1.0.1/MV.vpk",
    "version": "1.0.1"
+  },
+  {
+   "id": "nvdb-hatoving-monumentvalley",
+   "name": "Monument Valley",
+   "game": "Monument Valley",
+   "kind": "Android port",
+   "repo": "hatoving/MonumentValley",
+   "author": "hatoving",
+   "summary": "Port of Monument Valley for the PS Vita. In Monument Valley you will manipulate impossible architecture and guide a silent princess through a stunningly beautiful world. Monument Valley is a surreal exploration through fantastical architecture and impossible geometry. Guide the silent princess Ida through mysterious monuments, uncovering hidden paths, unfolding optical illusions and outsmarting the enigmatic Crow People. All credit of making the game goes to ustwo games.",
+   "requires": "Your own copy of the game (PC Steam/Android version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "VLLY22132",
+   "icon": "recomp-icons/nvdb-1023-monument-valley.png"
   },
   {
    "id": "nvdb-wolffsroom-motherencore-psvita",
@@ -3527,6 +4017,20 @@
    ],
    "titleId": "NFS300001",
    "icon": "recomp-icons/nvdb-2387-need-for-speed-iii-hot-pursuit.png"
+  },
+  {
+   "id": "nvdb-malone46-nfh-ps-vita",
+   "name": "Neighbours from Hell",
+   "game": "Neighbours from Hell",
+   "kind": "Android port",
+   "repo": "malone46/NFH-PS-VITA",
+   "author": "MaloneCZSD",
+   "summary": "Port of Neighbours From Hell for PSVita based on the free 1.1.5 version of Neighbours From Hell. NOTE: All Season 1 levels are unlocked. Season 2 levels are disabled as they are missing from the game files. Social buttons have been disabled because they caused crashes.",
+   "requires": "Your own copy of the game (Android version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "HELL12345",
+   "icon": "recomp-icons/nvdb-1354-neighbours-from-hell.png"
   },
   {
    "id": "electry-nfshp-vita",
@@ -3707,6 +4211,20 @@
    "icon": "recomp-icons/nvdb-1199-not-a-hero-vita.png"
   },
   {
+   "id": "nvdb-nxengine-nxengine-evo",
+   "name": "NXENGINE-EVO",
+   "game": "NXENGINE-EVO",
+   "kind": "Native port",
+   "repo": "nxengine/nxengine-evo",
+   "author": "nxengine",
+   "summary": "NXEngine-evo, a refactored engine for Cave Story. The original game files are required and are not included.",
+   "requires": "Your own copy of the game (Cave Story version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "NXEV00001",
+   "icon": "recomp-icons/nvdb-1982-nxengine-evo.png"
+  },
+  {
    "id": "nvdb-rinnegatamante-nyan-vita",
    "name": "Nyan Cat: Lost in Space Vita",
    "game": "Nyan Cat: Lost in Space Vita",
@@ -3741,6 +4259,20 @@
    "icon": "recomp-icons/Colie286_Open1602-Vita.png",
    "vpk": "https://github.com/Colie286/Open1602-Vita/releases/download/v1.11/Open1602-1.11.vpk",
    "version": "v1.11"
+  },
+  {
+   "id": "nvdb-usineur-openjazz",
+   "name": "OpenJazz",
+   "game": "OpenJazz",
+   "kind": "Native port",
+   "repo": "usineur/openjazz",
+   "author": "usineur",
+   "summary": "OpenJazz is a free, open-source version of the classic Jazz Jackrabbit games. OpenJazz can be compiled on a wide range of operating systems, including Windows 98/Me/XP and Linux. To play, you will need the files from one of the original games.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "OPENJAZZ1",
+   "icon": "recomp-icons/nvdb-0378-openjazz.png"
   },
   {
    "id": "nvdb-chatproductions-openmohaavita",
@@ -3813,6 +4345,20 @@
    ],
    "titleId": "OPENTITUS",
    "icon": "recomp-icons/nvdb-0344-opentitus.png"
+  },
+  {
+   "id": "nvdb-northfear-openxcom-vita",
+   "name": "OpenXcom",
+   "game": "OpenXcom",
+   "kind": "Native port",
+   "repo": "Northfear/OpenXcom-vita",
+   "author": "Northfear",
+   "summary": "OpenXcom is an open-source clone of the popular \"UFO: Enemy Unknown\" (\"X-COM: UFO Defense\" in the USA release) and \"X-COM: Terror From the Deep\" videogames by Microprose, licensed under the GPL and written in C++ / SDL.",
+   "requires": "Your own copy of the game (PC version). Also needs: fd_fix.skprx OR repatch_ex.skprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "OXCE00001",
+   "icon": "recomp-icons/nvdb-0658-openxcom.png"
   },
   {
    "id": "nvdb-rinnegatamante-pang-vita",
@@ -3976,6 +4522,20 @@
    "version": "v0.0.1"
   },
   {
+   "id": "nvdb-gl00mm-pikuniku-psvita",
+   "name": "Pikuniku Vita",
+   "game": "Pikuniku Vita",
+   "kind": "Native port",
+   "repo": "gl00mm/Pikuniku_PSVITA",
+   "author": "gl00mm",
+   "summary": "Pikuniku is an absurdly wonderful puzzle-exploration game that takes place in a strange but playful world where not everything is as happy as it seems.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "PIKU12345",
+   "icon": "recomp-icons/nvdb-1278-pikuniku-vita.png"
+  },
+  {
    "id": "danroxn-plague-vita",
    "name": "Plague Inc. Vita",
    "game": "Plague Inc. Vita",
@@ -4079,6 +4639,20 @@
    "icon": "recomp-icons/astro-plane_Pinball-NS-VITA-EDITION.png",
    "vpk": "https://github.com/astro-plane/Pinball-NS-VITA-EDITION/releases/download/v1.1/PinballNS.vpk",
    "version": "v1.1"
+  },
+  {
+   "id": "nvdb-hatoving-ponyisland",
+   "name": "Pony Island",
+   "game": "Pony Island",
+   "kind": "Native port",
+   "repo": "hatoving/PonyIsland",
+   "author": "hatoving",
+   "summary": "A port of Pony Island to the PS Vita. Pony Island is a suspense puzzle game in disguise. You are in limbo, trapped in a malevolent and malfunctioning arcade machine devised by the devil himself. The devil detests having his puzzles solved and poor programming exposed; you will need to think outside the box to proceed and you will be insulted when you do. You need legally purchased files in order to play this. All the credit of making this game goes to Daniel Mullins Games.",
+   "requires": "Your own copy of the game (PC Steam version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "PONY22412",
+   "icon": "recomp-icons/nvdb-1021-pony-island.png"
   },
   {
    "id": "nvdb-rinnegatamante-poppy-kart-collection",
@@ -4255,6 +4829,20 @@
    "icon": "recomp-icons/PatnosDD_Punch-Club-Ps-Vita.png",
    "vpk": "https://github.com/PatnosDD/Punch-Club-Ps-Vita/releases/download/V1.0/PunchClub.vpk",
    "version": "V1.0"
+  },
+  {
+   "id": "nvdb-patnosdd-pureya-ps-vita",
+   "name": "Pureya Vita",
+   "game": "Pureya Vita",
+   "kind": "Native port",
+   "repo": "PatnosDD/Pureya-PS-VITA",
+   "author": "PatnosD",
+   "summary": "Pureya is a collection of arcade minigames that play with just 2 buttons. Every 10 seconds, the game will jump from one random minigame to another.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "PRYA22322",
+   "icon": "recomp-icons/nvdb-1234-pureya-vita.png"
   },
   {
    "id": "metalsyntax-raging-thunder-vita",
@@ -4699,6 +5287,20 @@
    "icon": "recomp-icons/nvdb-0804-rottexpr-vita.png"
   },
   {
+   "id": "nvdb-lumentuoma-rtdink",
+   "name": "RTDink",
+   "game": "RTDink",
+   "kind": "Android port",
+   "repo": "LumenTuoma/RTDink",
+   "author": "NabsiYa",
+   "summary": "Port of Dink Smallwood HD for PSVITA. The game centers on Dink, a pig farmer-turned-hero who embarks on various quests throughout his world. The game features isometric, Diablo-like gameplay, including weapons, items, and magic. The game has a satirical off-color slant, including everything from a fiercely abusive uncle to a town that worships ducks. Dink is never freed from the grievances of being a pig farmer, a fact he is far too often reminded of by his nemesis, Milder Flatstomp.",
+   "requires": "Your own copy of the game (Android/Windows/Mac/iOS version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "DINK54321",
+   "icon": "recomp-icons/nvdb-0742-rtdink.png"
+  },
+  {
    "id": "brendonm17-rsc-c-vita",
    "name": "RuneScape Classic",
    "game": "RuneScape Classic",
@@ -4752,6 +5354,62 @@
    "version": "v1.0.2"
   },
   {
+   "id": "nvdb-silvercrow2323-sakura-succubus-2-vita",
+   "name": "Sakura Succubus II Vita",
+   "game": "Sakura Succubus II Vita",
+   "kind": "Native port",
+   "repo": "SilverCrow2323/Sakura-Succubus-2-Vita",
+   "author": "SilverCrow",
+   "summary": "Sakura Succubus 2 is a direct sequel to Sakura Succubus. Picking up where the last story left off, Hiroki is courted by two new succubi who want to join his harem: an elegant actress and a cheerful tennis player.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RNPYSS002",
+   "icon": "recomp-icons/nvdb-0811-sakura-succubus-ii-vita.png"
+  },
+  {
+   "id": "nvdb-silvercrow2323-sakura-succubus-3-vita",
+   "name": "Sakura Succubus III Vita",
+   "game": "Sakura Succubus III Vita",
+   "kind": "Native port",
+   "repo": "SilverCrow2323/Sakura-Succubus-3-Vita",
+   "author": "SilverCrow",
+   "summary": "Ogasawara Hiroki was a normal man, until a chance meeting with Japans top idol turns his life around. He soon learns that many members of Japans elite are actually succubi and, whats more, theres something about his scent which makes them insatiably attracted to him. Hiroki amasses a harem of five beautiful and accomplished women: Ayu, the famous idol; Cosmos, the airheaded social media star; Marina, the level-headed businesswoman; Hifumi, the elegant actress; and Hazel, the chipper tennis player. Managing his full-time job as a photographer alongside an army of clingy succubi girlfriends is a",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RNPYSSIII",
+   "icon": "recomp-icons/nvdb-0812-sakura-succubus-iii-vita.png"
+  },
+  {
+   "id": "nvdb-silvercrow2323-sakura-succubus-4-vita",
+   "name": "Sakura Succubus IV Vita",
+   "game": "Sakura Succubus IV Vita",
+   "kind": "Native port",
+   "repo": "SilverCrow2323/Sakura-Succubus-4-Vita",
+   "author": "SilverCrow",
+   "summary": "Ogasawara Hiroki was once an ordinary man, but his life has now taken a distinctly unordinary turn. Quite unwittingly, he stumbled upon a well-kept secret which flipped his humdrum existence upside-down: namely, that several of Japans most famous female celebrities are succubi. These succubi fall for Hiroki in droves, and soon he obtains quite the harem. His gaggle of adoring succubi include the two-faced idol, Ikue Ayu; the ditzy social media star, Cosmos; the sadistic businesswoman, Marina; the elegant actress, Hifumi; the cheerful tennis player, Hazel; and the aloof succubus princess, Yue. ",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RNPYSS004",
+   "icon": "recomp-icons/nvdb-0813-sakura-succubus-iv-vita.png"
+  },
+  {
+   "id": "nvdb-silvercrow2323-sakura-succubus-vita",
+   "name": "Sakura Succubus Vita",
+   "game": "Sakura Succubus Vita",
+   "kind": "Native port",
+   "repo": "SilverCrow2323/Sakura-Succubus-Vita",
+   "author": "SilverCrow",
+   "summary": "Sakura Succubus is a visual novel about amassing a harem of sexy succubi. Featuring a cute idol, a domineering businesswoman, and a spacey social media star, theres no shortage of women to woo!",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RNPYSS001",
+   "icon": "recomp-icons/nvdb-0810-sakura-succubus-vita.png"
+  },
+  {
    "id": "pupuestudios-sally-face-vita",
    "name": "Sally Face",
    "game": "Sally Face",
@@ -4769,6 +5427,20 @@
    "version": "v1.1"
   },
   {
+   "id": "nvdb-edenas-sc64vita",
+   "name": "SC64VITA",
+   "game": "SC64VITA",
+   "kind": "Decompilation",
+   "repo": "edenas/sc64vita",
+   "author": "edenas",
+   "summary": "SC64VITA is an unofficial, non-commercial, game-specific modification of DaedalusX64-vitaGL designed to improve StarCraft 64 compatibility on PlayStation Vita. The application provides a dedicated standalone experience with direct game launching, a customized LiveArea interface, loading progress indication and a fixed PS Vita controller configuration. The project includes game-specific graphics rendering and emulation timing improvements, native FlashRAM Save/Load support with persistent game saves, and recovery handling for save errors. SC64VITA targets the USA revision-0 version of StarCraft",
+   "requires": "Your own copy of the game (N64 version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "SCVT00001",
+   "icon": "recomp-icons/nvdb-2230-sc64vita.png"
+  },
+  {
    "id": "jwfeniello-scribblenauts-remix-vita",
    "name": "Scribblenauts Remix",
    "game": "Scribblenauts Remix",
@@ -4784,6 +5456,20 @@
    "icon": "recomp-icons/jwfeniello_scribblenauts-remix-vita.png",
    "vpk": "https://github.com/jwfeniello/scribblenauts-remix-vita/releases/download/vpk/Scribblenauts.Remix.vpk",
    "version": "vpk"
+  },
+  {
+   "id": "nvdb-usineur-sdlpal",
+   "name": "sdlpal",
+   "game": "sdlpal",
+   "kind": "Native port",
+   "repo": "usineur/sdlpal",
+   "author": "usineur",
+   "summary": "XianJian QiXia Zhuan (also known as The Legend of Sword and Fairy and \"PAL\") is an action RPG created by Taiwan's Softstar Entertainment Inc. The game is considered by many as simply one of the best Chinese RPG ever created. Since its first release in 1995 (DOS Version), many new versions and sequels (including a prequel) were created. However, none could replace the breath-taking and tragic tale it was born from. Here, we meet our protagonist Li Xiaoyao; an aspiring martial artist and the lovely Zhao Ling'er, a charismatic Nuwa descendant.?",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "SDLPAL001",
+   "icon": "recomp-icons/nvdb-1585-sdlpal.png"
   },
   {
    "id": "fgsfdsfgs-serious-engine",
@@ -5139,6 +5825,20 @@
    "version": "1.1.0"
   },
   {
+   "id": "nvdb-xeeynamo-sonic-1-2-2013-decompilation",
+   "name": "Sonic 1",
+   "game": "Sonic 1",
+   "kind": "Android port",
+   "repo": "Xeeynamo/Sonic-1-2-2013-Decompilation",
+   "author": "Xeeynamo",
+   "summary": "A port of the first game of Sonic (Sonic The Hedgehog) based on a full decompilation of the original game.",
+   "requires": "Your own copy of the game (Android version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "RSDK00002",
+   "icon": "recomp-icons/nvdb-0607-sonic-1.png"
+  },
+  {
    "id": "nvdb-mdashk-teamforever-v4-1-3-vita",
    "name": "Sonic 1 Forever Vita",
    "game": "Sonic 1 Forever Vita",
@@ -5420,6 +6120,20 @@
    "icon": "recomp-icons/nvdb-2218-star-fox-adventures-vita.png"
   },
   {
+   "id": "nvdb-kandowontu2-starfox-enhanced",
+   "name": "Star Fox Enhanced",
+   "game": "Star Fox Enhanced",
+   "kind": "Decompilation",
+   "repo": "kandowontu2/starfox-enhanced",
+   "author": "kandowontu2",
+   "summary": "A native C++/SDL3 port of UltraStarFox, with Original Star Fox and Star Fox EX experiences, high-frame-rate presentation, widescreen support, and optional visual enhancements using Codex AI (5.6 Sol, 6 Astra, 6 Sol).",
+   "requires": "Your own copy of the game (SNES version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "SFXE00001",
+   "icon": "recomp-icons/nvdb-2246-star-fox-enhanced.png"
+  },
+  {
    "id": "hatoving-starwarfare-vita",
    "name": "Star Warfare: Alien Invasion",
    "game": "Star Warfare: Alien Invasion",
@@ -5612,6 +6326,20 @@
    "icon": "recomp-icons/robin994_strikersVita.png",
    "vpk": "https://github.com/robin994/strikersVita/releases/download/v1.5.0/strikers_vita.vpk",
    "version": "v1.5.0"
+  },
+  {
+   "id": "nvdb-regularcharacter07-supermegarunnersvita",
+   "name": "Super Mega Runners Vita",
+   "game": "Super Mega Runners Vita",
+   "kind": "Android port",
+   "repo": "RegularCharacter07/SuperMegaRunnersVita",
+   "author": "Regular Character",
+   "summary": "A port of Super Mega Runners for PS Vita. A runner game inspired by 8-bit retro games.",
+   "requires": "Your own copy of the game (Android version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "SMRV00000",
+   "icon": "recomp-icons/nvdb-1369-super-mega-runners-vita.png"
   },
   {
    "id": "nvdb-darthsully-supermetroid-slopified-vita-port",
@@ -5810,6 +6538,20 @@
    "version": "v0.2.0-alpha"
   },
   {
+   "id": "nvdb-v-atamanenko-blues-vita",
+   "name": "The Blues Brothers",
+   "game": "The Blues Brothers",
+   "kind": "Native port",
+   "repo": "v-atamanenko/blues-vita",
+   "author": "gl33ntwine",
+   "summary": "The Blues Brothers is a 1991 platformer based on the self-titled band. You control either Jake or Elwood to evade police on your way to a blues concert. Throughout the 6 fun levels the game offers, your only weapons are agility and throwable crates.",
+   "requires": "Your own copy of the game (Amiga OR DOS version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "BLUES0001",
+   "icon": "recomp-icons/nvdb-0775-the-blues-brothers.png"
+  },
+  {
    "id": "wolffsroom-goldenidol-psvita",
    "name": "The Case of The Golden Idol",
    "game": "The Case of The Golden Idol",
@@ -5842,6 +6584,20 @@
    "icon": "recomp-icons/TheOfficialFloW_conduit_vita.png",
    "vpk": "https://github.com/TheOfficialFloW/conduit_vita/releases/download/v1.0/CONDUIT.vpk",
    "version": "v1.0"
+  },
+  {
+   "id": "nvdb-rocroverss-the-dark-queen-of-mortholme-psvita",
+   "name": "The Dark Queen Of Mortholme Vita",
+   "game": "The Dark Queen Of Mortholme Vita",
+   "kind": "Native port",
+   "repo": "rocroverss/the-dark-queen-of-mortholme-psvita",
+   "author": "Rocroverss",
+   "summary": "The Dark Queen Of Mortholme is a game where you play as the Dark Queenthe most powerful being of your entire universe. Your lair is breached by an aspiring hero: a pitiful thing, easily crushed. Except they keep coming back. A 20 minute anti-game about an unconventional relationship and the capacity for change.",
+   "requires": "Your own copy of the game (PC version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "MORT00001",
+   "icon": "recomp-icons/nvdb-2330-the-dark-queen-of-mortholme-vita.png"
   },
   {
    "id": "metalsyntax-the-impossible-game-vita",
@@ -5933,6 +6689,20 @@
    "version": "v1.2.1"
   },
   {
+   "id": "nvdb-hatoving-twewy-old-vita",
+   "name": "The World Ends With You Vita",
+   "game": "The World Ends With You Vita",
+   "kind": "Android port",
+   "repo": "hatoving/twewy-old-vita",
+   "author": "hatoving",
+   "summary": "Port of the Android version of The World Ends With You for the PS Vita. The game is a Action-RPG developed by Square Enix and Jupiter, originally made for the Nintendo DS. The Android port was done by h.a.n.d. Complete the mission...or face erasure. Thatâs all Neku knows after regaining consciousness in the middle of a busy intersection without his memories. Now he and his partner must fight to survive a life-or-death game in this twisted tale with more turns than the urban labyrinth of Tokyo theyâre trapped in.",
+   "requires": "Your own copy of the game (NDS/Android version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "NEKU23850",
+   "icon": "recomp-icons/nvdb-1847-the-world-ends-with-you-vita.png"
+  },
+  {
    "id": "nvdb-xesf-the-x-files-game",
    "name": "The X-Files Vita",
    "game": "The X-Files Vita",
@@ -5949,6 +6719,20 @@
    ],
    "titleId": "XFIL00001",
    "icon": "recomp-icons/nvdb-2204-the-x-files-vita.png"
+  },
+  {
+   "id": "nvdb-thextech-thextech",
+   "name": "TheXTech",
+   "game": "TheXTech",
+   "kind": "Native port",
+   "repo": "TheXTech/TheXTech",
+   "author": "TheXTech Team",
+   "summary": "Port of an old VB6 engine, purely written in C++. It completely reproduces the old SMBX 1.3 engine (aside from it's Editor), includes many of its logical bugs (critical bugs that lead the game to crash or freeze got fixed).",
+   "requires": "Your own copy of the game (PC version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "THEXTECH0",
+   "icon": "recomp-icons/nvdb-0727-thextech.png"
   },
   {
    "id": "nvdb-rinnegatamante-thimbleweed-vita",
@@ -6002,6 +6786,20 @@
    "icon": "recomp-icons/iwannagooutside_thug-vita-port.png",
    "vpk": "https://github.com/iwannagooutside/thug-vita-port/releases/download/v1.2.0/thug_vita.vpk",
    "version": "v1.2.0"
+  },
+  {
+   "id": "nvdb-seveerj-tnt64-recomp",
+   "name": "TNT Recompiled Vita",
+   "game": "TNT Recompiled Vita",
+   "kind": "Decompilation",
+   "repo": "seveerj/tnt64-recomp",
+   "author": "SeveerJ",
+   "summary": "The New Tetris (N64, 1999) statically recompiled to native code with N64Recomp, running on N64ModernRuntime.",
+   "requires": "Your own copy of the game (N64 version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "TNTR00001",
+   "icon": "recomp-icons/nvdb-2292-tnt-recompiled-vita.png"
   },
   {
    "id": "rinnegatamante-raider-vita",
@@ -6091,6 +6889,20 @@
    ],
    "titleId": "TOPT00001",
    "icon": "recomp-icons/nvdb-2352-top-tennis-vita.png"
+  },
+  {
+   "id": "nvdb-wavy667-th06-vita",
+   "name": "Touhou 6 Vita",
+   "game": "Touhou 6 Vita",
+   "kind": "Native port",
+   "repo": "Wavy667/th06-vita",
+   "author": "Wavy667",
+   "summary": "This is a port of Touhou Koumakyou - the Embodiment of Scarlet Devil to the Playstation Vita using GensokyoClub's portable EoSD decompilation.",
+   "requires": "Your own copy of the game (PC version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "TOHO06REV",
+   "icon": "recomp-icons/nvdb-2170-touhou-6-vita.png"
   },
   {
    "id": "botarguirix-touhou123vita",
@@ -6252,6 +7064,20 @@
    "icon": "recomp-icons/nvdb-1242-unreal-vita.png"
   },
   {
+   "id": "nvdb-patnosdd-unsighted-ps-vita",
+   "name": "Unsighted Vita",
+   "game": "Unsighted Vita",
+   "kind": "Native port",
+   "repo": "PatnosDD/Unsighted-Ps-Vita",
+   "author": "PatnosD",
+   "summary": "Port of Unsighted for PSVITA. The game is a Metroidvania adventure game in which players assume the role of Alma, an automaton who has amnesia in the aftermath of a war between humans and robots.",
+   "requires": "Your own copy of the game (PC version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "UNSI22233",
+   "icon": "recomp-icons/nvdb-1262-unsighted-vita.png"
+  },
+  {
    "id": "nvdb-rocroverss-untitled50-psvita-android-port",
    "name": "UNTITLED50 Vita",
    "game": "UNTITLED50 Vita",
@@ -6395,6 +7221,20 @@
    "icon": "recomp-icons/nvdb-0172-vita-doom.png"
   },
   {
+   "id": "nvdb-drdecki-vkquake2-vita",
+   "name": "vkQuake2 Vita",
+   "game": "vkQuake2 Vita",
+   "kind": "Native port",
+   "repo": "drdecki/vkquake2-vita",
+   "author": "DrDecki",
+   "summary": "vkQuake2 is a port of Quake II for the PS Vita based on vkQuake2 by Krzysztof Kondrak. It runs the game's original Vulkan renderer and SPIR-V shaders on the Vita through VkVita, a Vulkan implementation on top of GXM. The port supports the full single player campaign, deathmatch over Wi-Fi against Vita and PC players, sound effects and the ogg soundtrack. It runs at 960x544 with 2x MSAA and reaches 60 FPS in most areas. The port was made mainly as a test case for VkVita, a vibecoded Vulkan layer, and not as a replacement for the existing Quake II port.",
+   "requires": "Your own copy of the game (PC version). Also needs: libshacccg.suprx.",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "VKQUAKE02",
+   "icon": "recomp-icons/nvdb-2224-vkquake2-vita.png"
+  },
+  {
    "id": "brendonm17-wagic-vita",
    "name": "Wagic: The Homebrew",
    "game": "Wagic: The Homebrew",
@@ -6482,6 +7322,20 @@
    "icon": "recomp-icons/LokiDSx_WorldofIllusionStarringMickeyMouseandDonaldDuck-PS-Vita.png",
    "vpk": "https://github.com/LokiDSx/WorldofIllusionStarringMickeyMouseandDonaldDuck-PS-Vita/releases/download/v1.0/WorldOfIllusion.vpk",
    "version": "v1.0"
+  },
+  {
+   "id": "nvdb-zfhuang-zato-vita",
+   "name": "ZATO Vita",
+   "game": "ZATO Vita",
+   "kind": "Native port",
+   "repo": "ZFhuang/ZATO-vita",
+   "author": "ZFhuang",
+   "summary": "Port of Z.A.T.O. // I Love the World and Everything In It for PSVita. This is a visual novel made in RenPy.",
+   "requires": "Your own copy of the game (Steam version).",
+   "asset": "(?i)\\.vpk$",
+   "data": "",
+   "titleId": "ZATO01986",
+   "icon": "recomp-icons/nvdb-1366-zato-vita.png"
   },
   {
    "id": "mrazrael1-zdoom-vita",
