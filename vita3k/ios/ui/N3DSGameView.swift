@@ -26,10 +26,16 @@ enum N3DSKey: UInt32 {
 
 /// 3DS settings with their defaults (the core's names)
 enum N3DSSettings {
+    /// The 3DS's system languages (the core's numbers), each named in its own language
+    static let systemLanguages: [(String, String)] = [
+        ("0", "日本語"), ("1", "English"), ("2", "Français"), ("3", "Deutsch"), ("4", "Italiano"), ("5", "Español"),
+        ("6", "简体中文"), ("7", "한국어"), ("8", "Nederlands"), ("9", "Português"), ("10", "Русский"), ("11", "繁體中文"),
+    ]
+
     static let defaults: [String: String] = [
         "resolution_factor": "2", "layout_option": "6", "portrait_layout_option": "0", "swap_screen": "0",
         "large_screen_proportion": "4", "async_shader_compilation": "1", "use_disk_shader_cache": "1",
-        "use_vsync": "1", "is_new_3ds": "1", "region_value": "-1", "cpu_clock_percentage": "100",
+        "use_vsync": "1", "is_new_3ds": "1", "region_value": "-1", "system_language": "-1", "cpu_clock_percentage": "100",
         "use_cpu_jit": "1", "volume": "1", "filter_mode": "1", "texture_filter": "0",
         "enable_audio_stretching": "1", "shaders_accurate_mul": "0", "custom_textures": "0",
         "async_presentation": "1", "disable_right_eye_render": "1", "match_display": "1", "use_shader_jit": "1",
@@ -75,7 +81,7 @@ enum N3DSSettings {
 
     /// Settings a game can have of its own (applied by the core at that game's boot)
     static let perGameKeys = ["graphics_api", "resolution_factor", "texture_filter", "async_shader_compilation", "shaders_accurate_mul",
-                              "custom_textures", "is_new_3ds", "region_value", "cpu_clock_percentage"]
+                              "custom_textures", "is_new_3ds", "region_value", "system_language", "cpu_clock_percentage"]
 
     static func gameValue(_ key: String, for id: String) -> String? {
         takeString(v3k_n3ds_game_setting(id, key))

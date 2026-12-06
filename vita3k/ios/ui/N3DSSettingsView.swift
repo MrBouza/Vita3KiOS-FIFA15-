@@ -269,6 +269,12 @@ struct N3DSSettingsView: View {
                     Text("Korea").tag("5")
                     Text("Taiwan").tag("6")
                 }
+                Picker(L("System language"), selection: text("system_language")) {
+                    Text(L("Automatic")).tag("-1")
+                    ForEach(N3DSSettings.systemLanguages, id: \.0) { language in
+                        Text(language.1).tag(language.0)
+                    }
+                }
                 VStack(alignment: .leading) {
                     Text("CPU clock: \(current("cpu_clock_percentage"))%")
                     Slider(value: number("cpu_clock_percentage"), in: 25...200, step: 5)
@@ -695,6 +701,8 @@ struct N3DSGameSettingsView: View {
             Row(key: "region_value", title: "Region",
                 options: [("-1", L("Automatic")), ("0", L("Japan")), ("1", L("USA")), ("2", L("Europe")), ("3", L("Australia")),
                           ("4", L("China")), ("5", L("Korea")), ("6", L("Taiwan"))]),
+            Row(key: "system_language", title: "System language",
+                options: [("-1", L("Automatic"))] + N3DSSettings.systemLanguages),
             Row(key: "cpu_clock_percentage", title: "CPU clock",
                 options: [25, 50, 75, 100, 125, 150, 200].map { (String($0), "\($0)%") }),
         ]

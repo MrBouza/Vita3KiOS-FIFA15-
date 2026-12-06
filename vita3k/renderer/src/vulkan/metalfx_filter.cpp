@@ -55,6 +55,7 @@ MetalFXScreenFilter::MetalFXScreenFilter(ScreenRenderer &screen_renderer)
 
 MetalFXScreenFilter::~MetalFXScreenFilter() {
     vk::Device device = screen.state.device;
+    metalfx::release_waits(mtl);
     tolerate_device_lost("a GPU idle wait", [&] { device.waitIdle(); });
     // the Metal queue too
     metalfx::destroy(mtl);

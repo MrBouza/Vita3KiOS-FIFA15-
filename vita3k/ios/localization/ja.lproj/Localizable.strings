@@ -1079,3 +1079,10 @@
 "Normal (100%)" = "標準（100%）";
 "Continuous" = "常時";
 "Unlimited" = "無制限";
+
+/* Performance overlay */
+"left" = "残り";
+"Fair" = "やや高温";
+"Serious" = "高温";
+"Critical" = "危険";
+"Nominal" = "通常";

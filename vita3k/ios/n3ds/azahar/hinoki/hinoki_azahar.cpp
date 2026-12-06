@@ -43,6 +43,7 @@
 #include "core/frontend/emu_window.h"
 #include "core/frontend/input.h"
 #include "core/hle/service/am/am.h"
+#include "core/hle/service/cfg/cfg.h"
 #include "core/hw/unique_data.h"
 #include "core/hle/service/fs/archive.h"
 #include "core/hle/service/service.h"
@@ -108,6 +109,9 @@ void ApplyMetalQuality() {
 #include "video_core/renderer_base.h"
 
 #include "hinoki_azahar.h"
+
+// The 3DS system language for the next game (Service::CFG::SystemLanguage, -1 for the default)
+static std::atomic<int> g_system_language{ -1 };
 
 // ---- What Hinoki lends the core (read by the patched oaknut, dynarmic setup and Vulkan loader) ----
 extern "C" {
@@ -673,6 +677,14 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     u64 program_id = 0;
     system.GetAppLoader().ReadProgramId(program_id);
     g_program_id = program_id;
+    // The 3DS system language the player chose (Settings › 3DS), before the game reads it. With the
+    // region on auto, a language the game's region doesn't have becomes that region's own, as on a 3DS.
+    if (const int language = g_system_language.load(); language >= 0 && language <= Service::CFG::LANGUAGE_TW) {
+        if (auto cfg = Service::CFG::GetModule(system)) {
+            cfg->SetSystemLanguage(static_cast<Service::CFG::SystemLanguage>(language));
+            LOG_INFO(Frontend, "3DS system language: {}", language);
+        }
+    }
     system.GPU().ApplyPerProgramSettings(program_id);
     {
         // What a mod report needs: did this game find its mod folder (load/mods/<title ID>/, updates use the game's)
@@ -1543,6 +1555,9 @@ void azh_set_setting(const char* key_c, const char* value_c) {
         v.is_new_3ds = ToBool(value);
     } else if (key == "region_value") {
         v.region_value = number;
+    } else if (key == "system_language") {
+        // -1: the 3DS's own (English unless the game's region has none); applied when a game boots
+        g_system_language = std::clamp(number, -1, 11);
     } else if (key == "frame_limit") {
         v.frame_limit = real;
     } else if (key == "compress_cia_installs") {

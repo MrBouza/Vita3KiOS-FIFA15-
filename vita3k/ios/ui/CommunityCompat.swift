@@ -214,7 +214,7 @@ final class CommunityCompat: ObservableObject {
             "v-sync": "V-Sync", "fps-hack": "60 FPS mode", "disable-surface-sync": "Surface sync off", "stretch-display": "Stretch to screen",
             "widescreen": "Widescreen", "frame-generation": "Frame generation", "resolution_factor": "Internal resolution", "texture_filter": "Texture filter",
             "async_shader_compilation": "Async shader compilation", "shaders_accurate_mul": "Accurate shader multiplication",
-            "custom_textures": "Custom textures", "is_new_3ds": "New 3DS", "region_value": "Region", "cpu_clock_percentage": "CPU clock",
+            "custom_textures": "Custom textures", "is_new_3ds": "New 3DS", "region_value": "Region", "system_language": "System language", "cpu_clock_percentage": "CPU clock",
         ]
         return L(names[key] ?? key)
     }

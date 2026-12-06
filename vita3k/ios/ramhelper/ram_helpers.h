@@ -52,6 +52,17 @@ const char *v3k_ram_helpers_reinstall_hint(void);
 // this boot (the helpers' job is done)
 uint64_t v3k_ram_helpers_back(void *host, uint64_t size, bool last);
 
+// Memory running low during a game: what the boot left in this app's own memory can go to the helpers
+// too, a chunk at a time, as long as the game hasn't used it yet.
+// The index-th part of this boot's guest ranges no helper backs (false past the last one)
+bool v3k_ram_helpers_unbacked(size_t index, void **host, uint64_t *size);
+// Gets a helper ready to lend `size` bytes, starting more (up to 4, whatever the setting) if needed. Slow:
+// call it before taking the guest allocator for v3k_ram_helpers_lend_more
+bool v3k_ram_helpers_ready_for(uint64_t size);
+// Backs [host, host + size), the start of an unbacked part, with helper memory; the range must be
+// reserved, inaccessible and unused by the guest (the caller holds the guest allocator)
+bool v3k_ram_helpers_lend_more(void *host, uint64_t size);
+
 // Starts helpers in the background so the next boot doesn't wait for them
 void v3k_ram_helpers_prepare(void);
 // After a game: ends the helpers that lent it memory (they stay alive while it runs) and prepares new ones

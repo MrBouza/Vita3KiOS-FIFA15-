@@ -129,6 +129,8 @@ dispatch_semaphore_t g_connected = nil;
 NSMutableArray *g_extensions = nil; // NSExtension, one per helper process
 std::vector<std::shared_ptr<Helper>> g_helpers;
 std::vector<Backed> g_backed;
+std::vector<Backed> g_unbacked; // the parts of this boot's guest ranges still in this app's own memory
+bool g_pressure = false; // memory ran low this game: up to 4 helpers, whatever the setting
 NSMutableArray *g_shmems = nil; // keeps the shared memory objects of this boot
 std::string g_status = "Not used yet";
 // Only a missing extension (or no NSExtension at all) stops the helpers for good. Everything else
@@ -412,6 +414,8 @@ xpc_object_t send(xpc_connection_t connection, const char *op, uint64_t size, do
 }
 
 int wanted_helpers() {
+    if (g_pressure)
+        return 4;
     NSInteger count = [NSUserDefaults.standardUserDefaults integerForKey:@"v3k.ramHelpers.count"];
     if (count <= 0)
         count = 2;
@@ -790,6 +794,8 @@ uint64_t v3k_ram_helpers_back(void *host, uint64_t size, bool last) {
         if (g_new_boot) {
             g_new_boot = false;
             g_backed.clear();
+            g_unbacked.clear();
+            g_pressure = false;
             [g_shmems removeAllObjects];
         }
     }
@@ -800,6 +806,11 @@ uint64_t v3k_ram_helpers_back(void *host, uint64_t size, bool last) {
     }
     if (start_blocked()) {
         // Failed moments ago (or can't work here): don't make this boot wait; the next one tries again
+        // (and the game may still get helpers later, if memory runs low)
+        {
+            std::lock_guard lock(g_lock);
+            g_unbacked.push_back({ reinterpret_cast<mach_vm_address_t>(host), size });
+        }
         if (last)
             g_new_boot = true;
         return 0;
@@ -819,9 +830,12 @@ uint64_t v3k_ram_helpers_back(void *host, uint64_t size, bool last) {
             break;
         offset += length;
     }
-    if (offset) {
+    {
         std::lock_guard lock(g_lock);
-        g_backed.push_back({ base, offset });
+        if (offset)
+            g_backed.push_back({ base, offset });
+        if (offset < size)
+            g_unbacked.push_back({ base + offset, size - offset });
     }
     if (offset < size)
         RAM_LOG_WARN("range {:#x}: {} of {} MiB backed by helpers, the rest stays in this app's own memory", base, offset / MiB, size / MiB);
@@ -857,6 +871,8 @@ void v3k_ram_helpers_game_ended(void) {
     {
         std::lock_guard lock(g_lock);
         g_backed.clear();
+        g_unbacked.clear();
+        g_pressure = false;
         [g_shmems removeAllObjects];
     }
     end_helpers();
@@ -883,6 +899,63 @@ void v3k_ram_helpers_prepare(void) {
             });
         }
     });
+}
+
+bool v3k_ram_helpers_unbacked(size_t index, void **host, uint64_t *size) {
+    std::lock_guard lock(g_lock);
+    if (index >= g_unbacked.size())
+        return false;
+    *host = reinterpret_cast<void *>(g_unbacked[index].base);
+    *size = g_unbacked[index].size;
+    return true;
+}
+
+bool v3k_ram_helpers_ready_for(uint64_t size) {
+    if (!v3k_ram_helpers_enabled() || g_permanent_failure || !v3k_ram_helpers_bundled())
+        return false;
+    if (!g_pressure) {
+        g_pressure = true;
+        RAM_LOG_INFO("memory is running low: up to 4 helpers may lend memory to this game");
+    }
+    return helper_with_room(size) != nullptr;
+}
+
+bool v3k_ram_helpers_lend_more(void *host, uint64_t size) {
+    const mach_vm_address_t base = reinterpret_cast<mach_vm_address_t>(host);
+    {
+        // only the start of an unbacked part, so the parts stay contiguous
+        std::lock_guard lock(g_lock);
+        const auto part = std::find_if(g_unbacked.begin(), g_unbacked.end(), [&](const Backed &b) { return b.base == base; });
+        if (part == g_unbacked.end() || size > part->size)
+            return false;
+    }
+    // (helper_with_room doesn't start a helper here: v3k_ram_helpers_ready_for did, outside the guest's lock)
+    std::shared_ptr<Helper> helper;
+    {
+        std::lock_guard lock(g_lock);
+        for (const auto &candidate : g_helpers) {
+            if (candidate->budget_known && candidate->remaining >= size) {
+                helper = candidate;
+                break;
+            }
+        }
+    }
+    if (!helper || !map_chunk(*helper, base, size))
+        return false;
+    {
+        std::lock_guard lock(g_lock);
+        const auto part = std::find_if(g_unbacked.begin(), g_unbacked.end(), [&](const Backed &b) { return b.base == base; });
+        if (part != g_unbacked.end()) {
+            part->base += size;
+            part->size -= size;
+            if (part->size == 0)
+                g_unbacked.erase(part);
+        }
+        g_backed.push_back({ base, size });
+        g_lending = true;
+    }
+    RAM_LOG_INFO("memory running low: {} more MiB of the game's memory moved to the helpers", size / MiB);
+    return true;
 }
 
 uint32_t v3k_ram_helpers_live(void) {

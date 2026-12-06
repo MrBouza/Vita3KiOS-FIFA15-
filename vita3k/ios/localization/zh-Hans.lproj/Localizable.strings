@@ -1079,3 +1079,10 @@
 "Normal (100%)" = "正常（100%）";
 "Continuous" = "持续";
 "Unlimited" = "无限制";
+
+/* Performance overlay */
+"left" = "剩余";
+"Fair" = "偏热";
+"Serious" = "过热";
+"Critical" = "严重过热";
+"Nominal" = "正常";

@@ -1068,3 +1068,10 @@
 "Normal (100%)" = "Normale (100 %)";
 "Continuous" = "Continue";
 "Unlimited" = "Illimitée";
+
+/* Performance overlay */
+"left" = "libres";
+"Fair" = "Tiède";
+"Serious" = "Chaud";
+"Critical" = "Critique";
+"Nominal" = "Normal";

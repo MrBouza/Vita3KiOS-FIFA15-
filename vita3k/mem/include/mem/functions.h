@@ -55,6 +55,10 @@ bool prereserve_guest_memory();
 // RAM, CDRAM and uncached ranges; `last` marks the final range of a boot.
 using GuestBackingProvider = uint64_t (*)(void *host, uint64_t size, bool last);
 void set_guest_backing_provider(GuestBackingProvider provider);
+// Runs `fn(host, size)` with the guest allocator held, if no page of [address, address + size) is allocated
+// (iOS RAM helpers lending more memory under pressure: nothing of the game's can be in the way). Returns
+// what fn returned, false when the range is in use.
+bool with_unallocated_range(MemState &state, Address address, uint64_t size, const std::function<bool(uint8_t *, uint64_t)> &fn);
 bool init(MemState &state, const bool use_page_table);
 void deinit_mem(MemState &state);
 Address alloc(MemState &state, uint32_t size, const char *name, Address start_addr = user_main_memory_start);

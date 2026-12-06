@@ -7,3 +7,13 @@
 "Normal (100%)" = "Normal (100%)";
 "Continuous" = "Continuous";
 "Unlimited" = "Unlimited";
+
+/* 3DS system language */
+"System language" = "System language";
+
+/* Performance overlay */
+"left" = "left";
+"Fair" = "Fair";
+"Serious" = "Serious";
+"Critical" = "Critical";
+"Nominal" = "Normal";

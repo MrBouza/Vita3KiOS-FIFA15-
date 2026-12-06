@@ -38,6 +38,10 @@ bool available();
 Context *create(VkDevice device, PFN_vkGetDeviceProcAddr get_proc, VkSemaphore timeline, const char **error);
 // Waits for the Metal queue, then frees everything
 void destroy(Context *context);
+// Ends every wait on the shared timeline, on either side, before teardown: a wait for a value the
+// other side will never signal (a frame dropped when the game stopped) otherwise held the GPU until
+// Metal gave up, 10 seconds into Quit
+void release_waits(Context *context);
 
 // The Metal textures behind these images (made exportable as Metal textures)
 bool set_output(Context *context, VkImage image);

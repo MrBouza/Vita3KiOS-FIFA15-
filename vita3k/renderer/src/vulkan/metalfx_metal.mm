@@ -121,6 +121,13 @@ Context *create(VkDevice device, PFN_vkGetDeviceProcAddr get_proc, VkSemaphore t
     return context;
 }
 
+void release_waits(Context *context) {
+    if (!context || !context->event)
+        return;
+    const uint64_t now = context->event.signaledValue;
+    context->event.signaledValue = now + (uint64_t(1) << 32);
+}
+
 void destroy(Context *context) {
     if (!context)
         return;

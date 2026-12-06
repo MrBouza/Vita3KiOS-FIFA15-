@@ -233,6 +233,17 @@ bool is_valid_addr(const MemState &state, Address addr) {
     return addr && state.allocator.free_slot_count(page_num, page_num + 1) == 0;
 }
 
+bool with_unallocated_range(MemState &state, Address address, uint64_t size, const std::function<bool(uint8_t *, uint64_t)> &fn) {
+    if (!state.memory || size == 0 || uint64_t(address) + size > TOTAL_MEM_SIZE)
+        return false;
+    const std::lock_guard<std::mutex> lock(state.generation_mutex);
+    const uint32_t first = address / STANDARD_PAGE_SIZE;
+    const uint32_t last = static_cast<uint32_t>((uint64_t(address) + size) / STANDARD_PAGE_SIZE);
+    if (state.allocator.free_slot_count(first, last) != static_cast<int>(last - first))
+        return false;
+    return fn(state.memory.get() + address, size);
+}
+
 bool is_valid_addr_range(const MemState &state, Address start, Address end) {
     const uint32_t start_page = start / STANDARD_PAGE_SIZE;
     const uint32_t end_page = (end + STANDARD_PAGE_SIZE - 1) / STANDARD_PAGE_SIZE;

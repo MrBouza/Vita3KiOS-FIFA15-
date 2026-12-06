@@ -54,9 +54,11 @@ private struct PerfSample: Decodable {
     var shadersCompiled: Int = 0
 }
 
-/// A small transparent panel above the game. It never takes touches.
+/// A small glass pill above the game: the frame rate first, the rest smaller and dimmer under it, an
+/// icon for each value instead of a label, colour only when something needs a look. It never takes touches.
 final class PerformanceHUDView: UIView {
     private let label = UILabel()
+    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private var timer: Timer?
     private var helperUse: UInt64 = 0
     private var helperUseCheckedAt = Date.distantPast
@@ -70,21 +72,28 @@ final class PerformanceHUDView: UIView {
     let benchmark = GameSceneBenchmark()
     private var recordAfter = 0.0
     let corner = HUDSettings.position
+    private let fontSize: CGFloat = [9.5, 11, 13.5][min(max(HUDSettings.size, 0), 2)]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        backgroundColor = UIColor.black.withAlphaComponent(HUDSettings.backgroundOpacity)
-        layer.cornerRadius = 8
+        backgroundColor = .clear
+        glass.isUserInteractionEnabled = false
+        glass.clipsToBounds = true
+        glass.layer.cornerCurve = .continuous
+        // the opacity setting now sets how much glass shows (0.35, the default, is a light frost)
+        glass.alpha = CGFloat(min(max(HUDSettings.backgroundOpacity * 1.6 + 0.25, 0.2), 1))
+        glass.layer.borderWidth = 0.5
+        glass.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+        addSubview(glass)
         label.numberOfLines = 0
-        let size: CGFloat = [10, 12, 15][min(max(HUDSettings.size, 0), 2)]
-        label.font = .monospacedDigitSystemFont(ofSize: size, weight: .semibold)
         label.textColor = .white
         label.layer.shadowColor = UIColor.black.cgColor
-        label.layer.shadowOpacity = 0.8
-        label.layer.shadowRadius = 1.5
+        label.layer.shadowOpacity = 0.55
+        label.layer.shadowRadius = 1
         label.layer.shadowOffset = .zero
         addSubview(label)
+        alpha = 0.92
         isHidden = true
     }
 
@@ -108,13 +117,31 @@ final class PerformanceHUDView: UIView {
     deinit { timer?.invalidate() }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize {
-        let text = label.sizeThatFits(CGSize(width: 320, height: 400))
-        return CGSize(width: text.width + 14, height: text.height + 10)
+        let text = label.sizeThatFits(CGSize(width: 420, height: 400))
+        return CGSize(width: ceil(text.width) + 20, height: ceil(text.height) + 9)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = bounds.insetBy(dx: 7, dy: 5)
+        glass.frame = bounds
+        // a capsule for one line, a rounded card for two
+        glass.layer.cornerRadius = min(bounds.height / 2, 12)
+        label.frame = bounds.insetBy(dx: 10, dy: 4.5)
+    }
+
+    /// A value with its icon, e.g. a gauge and "30"
+    private func segment(_ symbol: String, _ value: String, color: UIColor = .white, size: CGFloat, weight: UIFont.Weight) -> NSAttributedString {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+        let out = NSMutableAttributedString()
+        if let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.82, weight: .semibold))?
+            .withTintColor(color.withAlphaComponent(0.8), renderingMode: .alwaysOriginal) {
+            let attachment = NSTextAttachment(image: image)
+            attachment.bounds = CGRect(x: 0, y: (font.capHeight - image.size.height) / 2, width: image.size.width, height: image.size.height)
+            out.append(NSAttributedString(attachment: attachment))
+            out.append(NSAttributedString(string: " ", attributes: [.font: font]))
+        }
+        out.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
+        return out
     }
 
     func hitchReport(title: String, id: String, close: @escaping () -> Void) -> UIViewController {
@@ -147,32 +174,38 @@ final class PerformanceHUDView: UIView {
             recordAfter = now + 0.9
         }
         guard active else { return }
-        let text = NSMutableAttributedString()
-        func line(_ string: String, color: UIColor = .white) {
-            if text.length > 0 { text.append(NSAttributedString(string: "\n")) }
-            text.append(NSAttributedString(string: string, attributes: [.foregroundColor: color]))
-        }
+        let big = fontSize * 1.18
+        let small = fontSize
+        let dim = UIColor.white.withAlphaComponent(0.72)
+        var primary: [NSAttributedString] = []
+        var secondary: [NSAttributedString] = []
         if HUDSettings.isOn("fps") {
             let color: UIColor = sample.fps >= 28 ? .white : sample.fps >= 20 ? .systemYellow : .systemOrange
-            line("\(sample.fps) game FPS", color: color)
-            if outputFPS > 0 || v3k_frame_generation_enabled() {
-                line("\(outputFPS) presented · \(generatedFPS) generated", color: .systemTeal)
+            primary.append(segment("gauge.with.dots.needle.67percent", "\(sample.fps) FPS", color: color, size: big, weight: .bold))
+            if generatedFPS > 0 || (v3k_frame_generation_enabled() && outputFPS > 0) {
+                // what reaches the screen with frame generation (the in-between frames in it)
+                primary.append(segment("sparkles", "\(outputFPS) (+\(generatedFPS))", color: UIColor.systemTeal, size: small, weight: .semibold))
             }
         }
-        if HUDSettings.isOn("frametime"), outputFPS > 0 {
-            line(String(format: "%.1f ms peak · %llu uneven", peak, irregular), color: irregular == 0 ? .white : .systemYellow)
+        if HUDSettings.isOn("frametime") {
+            primary.append(segment("timer", "\(sample.frameMs) ms", color: dim, size: small, weight: .medium))
+            if outputFPS > 0, irregular > 0 || peak > 50 {
+                primary.append(segment("waveform.path", String(format: "%.0f ms · %llu", peak, irregular), color: .systemYellow, size: small, weight: .medium))
+            }
         }
-        if HUDSettings.isOn("frametime") { line("\(sample.frameMs) ms / frame") }
-        if HUDSettings.isOn("minmax") { line("\(sample.minFps) / \(sample.avgFps) / \(sample.maxFps)") }
+        if HUDSettings.isOn("minmax") {
+            secondary.append(segment("chart.bar.fill", "\(sample.minFps)/\(sample.avgFps)/\(sample.maxFps)", color: dim, size: small, weight: .medium))
+        }
         if HUDSettings.isOn("cpu") {
             let cores = Double(max(ProcessInfo.processInfo.activeProcessorCount, 1))
-            line("CPU \(Int((sample.cpu / cores).rounded()))%")
+            secondary.append(segment("cpu", "\(Int((sample.cpu / cores).rounded()))%", color: dim, size: small, weight: .medium))
         }
         if HUDSettings.isOn("memory") {
             let used = ByteCountFormatter.string(fromByteCount: Int64(sample.memoryUsed), countStyle: .memory)
             let free = ByteCountFormatter.string(fromByteCount: Int64(sample.memoryAvailable), countStyle: .memory)
-            line("RAM \(used) · \(free) left", color: sample.memoryAvailable < 600_000_000 ? .systemOrange : .white)
-            // RAM helpers: how much of the game's memory they carry right now (Settings › Memory)
+            let low = sample.memoryAvailable < 600_000_000
+            secondary.append(segment("memorychip", low ? "\(used) · \(free) " + L("left") : used, color: low ? .systemOrange : dim, size: small, weight: .medium))
+            // RAM helpers: what they carry of the game's memory right now (Settings › Memory)
             if v3k_ram_helpers_enabled() {
                 let lent = v3k_ram_helpers_backed()
                 if lent > 0 {
@@ -181,22 +214,22 @@ final class PerformanceHUDView: UIView {
                         helperUse = v3k_ram_helpers_in_use()
                         helperUseCheckedAt = Date()
                     }
-                    let lentText = ByteCountFormatter.string(fromByteCount: Int64(lent), countStyle: .memory)
                     let usedText = ByteCountFormatter.string(fromByteCount: Int64(helperUse), countStyle: .memory)
                     let alive = v3k_ram_helpers_live()
-                    line("Helpers \(alive) · \(lentText) lent · \(usedText) in use", color: alive > 0 ? .systemGreen : .systemYellow)
+                    secondary.append(segment("arrow.left.arrow.right", "\(alive)× \(usedText)", color: alive > 0 ? dim : .systemYellow, size: small, weight: .medium))
                 } else {
-                    line("Helpers: not lending (see Settings › Memory)", color: .systemOrange)
+                    secondary.append(segment("arrow.left.arrow.right", L("Off"), color: .systemOrange, size: small, weight: .medium))
                 }
             }
         }
         if HUDSettings.isOn("thermal") {
+            // only when it matters: a normal phone says nothing
             switch ProcessInfo.processInfo.thermalState {
-            case .nominal: line("Thermal: Normal")
-            case .fair: line("Thermal: Fair", color: .systemYellow)
-            case .serious: line("Thermal: Serious", color: .systemOrange)
-            case .critical: line("Thermal: Critical", color: .systemRed)
-            @unknown default: line("Thermal: ?")
+            case .nominal: break
+            case .fair: secondary.append(segment("thermometer.medium", L("Fair"), color: .systemYellow, size: small, weight: .medium))
+            case .serious: secondary.append(segment("thermometer.high", L("Serious"), color: .systemOrange, size: small, weight: .semibold))
+            case .critical: secondary.append(segment("thermometer.sun.fill", L("Critical"), color: .systemRed, size: small, weight: .bold))
+            @unknown default: break
             }
         }
         if HUDSettings.isOn("battery") {
@@ -211,17 +244,33 @@ final class PerformanceHUDView: UIView {
                 if let start = batteryStart, now - start.time > 180, start.level - level > 0.005 {
                     let perHour = Double(start.level - level) / ((now - start.time) / 3600)
                     let left = Double(level) / perHour
-                    drain = " · −\(Int((perHour * 100).rounded()))%/h · \(Int(left))h\(String(format: "%02d", Int(left * 60) % 60))"
+                    drain = " · \(Int(left))h\(String(format: "%02d", Int(left * 60) % 60))"
                 }
-                line("Battery \(Int(level * 100))%\(charging ? " ⚡︎" : "")\(drain)", color: drain.isEmpty || level > 0.2 ? .white : .systemOrange)
+                let symbol = charging ? "battery.100percent.bolt" : level > 0.5 ? "battery.75percent" : level > 0.2 ? "battery.25percent" : "battery.0percent"
+                secondary.append(segment(symbol, "\(Int(level * 100))%\(drain)", color: drain.isEmpty || level > 0.2 ? dim : .systemOrange, size: small, weight: .medium))
             }
         }
         if HUDSettings.isOn("resolution") {
-            line("\(sample.width)×\(sample.height) (\(sample.resolutionScale.formatted())×)")
+            secondary.append(segment("viewfinder", "\(sample.width)×\(sample.height)", color: dim, size: small, weight: .medium))
         }
         if HUDSettings.isOn("shaders") && sample.shadersCompiled > 0 {
-            line("\(sample.shadersCompiled) new shaders", color: .systemYellow)
+            secondary.append(segment("hammer.fill", "\(sample.shadersCompiled)", color: .systemYellow, size: small, weight: .medium))
         }
+
+        let text = NSMutableAttributedString()
+        func join(_ parts: [NSAttributedString], size: CGFloat) {
+            for (index, part) in parts.enumerated() {
+                if index > 0 { text.append(NSAttributedString(string: "   ", attributes: [.font: UIFont.systemFont(ofSize: size)])) }
+                text.append(part)
+            }
+        }
+        join(primary, size: big)
+        if !primary.isEmpty && !secondary.isEmpty { text.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 3)])) }
+        join(secondary, size: small)
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 1
+        style.alignment = corner % 2 == 1 ? .right : .left
+        text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
 
         label.attributedText = text
         let wasHidden = isHidden

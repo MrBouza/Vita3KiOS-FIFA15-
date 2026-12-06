@@ -310,6 +310,7 @@ int main(int argc, char *argv[]) {
             };
             auto last_time_credit = last_progress;
             auto last_headroom_check = last_progress - 2s;
+            auto last_lend = last_progress - 5s;
             const uint64_t frames_at_start = last_frames;
             while (!session_over.load()) {
                 std::this_thread::sleep_for(500ms);
@@ -322,6 +323,25 @@ int main(int argc, char *argv[]) {
                         gpu_memory::low_headroom().store(true, std::memory_order_relaxed);
                     else if (low && memory_left > 768ull * 1024 * 1024)
                         gpu_memory::low_headroom().store(false, std::memory_order_relaxed);
+                    // Getting close to the limit iOS closes the app at: guest memory the boot left in this
+                    // app's own memory (no helper had room then) goes to the helpers now, 64 MiB at a time,
+                    // where the game hasn't used it yet, so what it allocates next isn't counted against us
+                    if (memory_left < 640ull * 1024 * 1024 && now - last_lend >= 5s) {
+                        last_lend = now;
+                        void *host = nullptr;
+                        uint64_t size = 0;
+                        for (size_t part = 0; v3k_ram_helpers_unbacked(part, &host, &size); part++) {
+                            const uint64_t chunk = std::min<uint64_t>(size, 64ull * 1024 * 1024);
+                            const auto offset = static_cast<uint8_t *>(host) - emuenv->mem.memory.get();
+                            if (offset <= 0 || uint64_t(offset) + chunk > (uint64_t(1) << 32))
+                                continue;
+                            if (!v3k_ram_helpers_ready_for(chunk))
+                                break;
+                            if (with_unallocated_range(emuenv->mem, static_cast<Address>(offset), chunk,
+                                    [](uint8_t *range, uint64_t length) { return v3k_ram_helpers_lend_more(range, length); }))
+                                break;
+                        }
+                    }
                 }
                 // Play time is saved every 30 seconds, not only when the game is quit: a game closed from
                 // the app switcher (or ended by iOS) kept none of the time played. Paused or off screen
