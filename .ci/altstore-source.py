@@ -81,7 +81,7 @@ entry = {
     "localizedDescription": notes or f"Hinoki {version}",
     "downloadURL": download_url,
     "size": os.path.getsize(ipa_path),
-    "minOSVersion": "16.0",
+    "minOSVersion": "15.0",
 }
 versions = [v for v in app.get("versions", []) if v.get("version") != version]
 app["versions"] = [entry] + versions
