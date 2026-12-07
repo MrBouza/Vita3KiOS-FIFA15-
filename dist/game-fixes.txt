@@ -87,3 +87,11 @@ PCSH10041 fast-cpu=off | Exact floating point: for the broken colours and models
 PCSE00233 memory-mapping=off | GPU memory mapping off: for the black screen at launch
 PCSB00294 memory-mapping=off | GPU memory mapping off: for the black screen at launch
 PCSG00157 memory-mapping=off | GPU memory mapping off: for the black screen at launch
+
+# Rayman Legends (US, EU, JP, Asia): in levels the scene is washed out and sprites are missing with High accuracy
+# off (title screen fine). High accuracy turns off the texture viewport shortcut (UbiArt draws layers into
+# surfaces it samples again) and draws screen-reading blends exactly. Vita3K/compatibility#1270
+PCSE00277 high-accuracy=on | High accuracy: fixes the washed-out levels and missing sprites (screen-reading blends and layers drawn into textures)
+PCSB00360 high-accuracy=on | High accuracy: fixes the washed-out levels and missing sprites (screen-reading blends and layers drawn into textures)
+PCSG00363 high-accuracy=on | High accuracy: fixes the washed-out levels and missing sprites (screen-reading blends and layers drawn into textures)
+PCSH00118 high-accuracy=on | High accuracy: fixes the washed-out levels and missing sprites (screen-reading blends and layers drawn into textures)
