@@ -2033,7 +2033,7 @@ final class N3DSGameViewController: UIViewController {
         return (mask, CGPoint(x: lx, y: ly), CGPoint(x: rx, y: ry))
     }
 
-    /// 1: menu (Select + Start, 0.6 s), 2: quick save (Select + L, 0.4 s), 3: quick load (Select + R, 1.2 s: a
+    /// 1: menu (Select + Start, 1.2 s as on PS Vita), 2: quick save (Select + L, 0.4 s), 3: quick load (Select + R, 1.2 s: a
     /// load throws away the play since the last save, so it takes a deliberate hold). Fires once per hold.
     private func controllerShortcuts(_ pad: GCExtendedGamepad) {
         guard running, !menuOpen, pad.buttonOptions?.isPressed == true else {
@@ -2051,7 +2051,7 @@ final class N3DSGameViewController: UIViewController {
             shortcutHeld = action
             shortcutSince = now
         }
-        guard let action, now - shortcutSince >= [0.6, 0.4, 1.2][action - 1] else { return }
+        guard let action, now - shortcutSince >= [1.2, 0.4, 1.2][action - 1] else { return }
         shortcutSince = .infinity
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -2059,7 +2059,7 @@ final class N3DSGameViewController: UIViewController {
             case 1:
                 self.showMenu()
             case 2:
-                if v3k_n3ds_save_state(0) { self.showToast(L("Quick save")) } else { self.showToast(L("Save state is busy.")) }
+                if v3k_n3ds_save_state(0) { self.showToast(L("Quick save complete")) } else { self.showToast(L("Save state is busy.")) }
             default:
                 if v3k_n3ds_load_state(0) { self.showToast(L("Quick load")) } else { self.showToast(L("Save state is busy.")) }
             }

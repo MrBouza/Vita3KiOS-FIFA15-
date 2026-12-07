@@ -593,7 +593,7 @@ struct GameSettingsView: View {
     private var contentSection: some View {
         Section {
             LabeledRow("Update", value: content.update.isEmpty ? "None" : "v\(content.update) · \(size(content.updateBytes))")
-            LabeledRow("DLC", value: content.dlc == 0 ? "None" : "\(content.dlc) · \(size(content.dlcBytes))")
+            LabeledRow("DLC", value: content.dlc == 0 ? L("None") : "\(content.dlc) · \(size(content.dlcBytes))")
             if let progress = model.installProgress {
                 // The library shows its own progress, but it is under this sheet
                 VStack(alignment: .leading, spacing: 4) {

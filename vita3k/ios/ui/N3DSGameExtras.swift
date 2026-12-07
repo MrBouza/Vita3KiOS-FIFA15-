@@ -326,7 +326,7 @@ struct N3DSGameExtrasSections: View {
 
         Section {
             LabeledRow("Update", value: extras.extras.update ? "Installed · \(bytesText(extras.extras.updateBytes))" : "None")
-            LabeledRow("DLC", value: extras.extras.dlc ? "Installed · \(bytesText(extras.extras.dlcBytes))" : "None")
+            LabeledRow("DLC", value: extras.extras.dlc ? L("Installed") + " · " + bytesText(extras.extras.dlcBytes) : L("None"))
             Button {
                 extras.pick(.update)
             } label: {

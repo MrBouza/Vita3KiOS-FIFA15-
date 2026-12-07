@@ -735,6 +735,11 @@ void Stop();
 void Flush();
 """)
 BC = "src/common/logging/backend.cpp"
+# HINOKI: the 3DS log stops at 32 MiB (Azahar's own limit is 100 MiB): on a phone the log is for
+# reports, and a flood that size only fills the storage
+edit(BC, """        const auto write_limit = 100_MiB;
+""", """        const auto write_limit = 32_MiB; // HINOKI
+""")
 edit(BC, """    static void Stop() {
         instance->StopBackendThread();
     }

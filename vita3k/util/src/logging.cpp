@@ -26,6 +26,8 @@
 #endif
 
 #include <spdlog/async.h>
+#include <spdlog/details/file_helper.h>
+#include <spdlog/sinks/base_sink.h>
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/dup_filter_sink.h>
 #include <spdlog/sinks/msvc_sink.h>
@@ -80,6 +82,77 @@ static void terminate_handler() {
         s_previous_terminate();
     std::abort();
 }
+
+// The log file, with a ceiling: a game or a bug that logs in a loop once grew a player's log to 7 GB.
+// - At most LOG_LINES_PER_SECOND lines a second (beyond that a flood, not information): the rest is
+//   counted and one line says how many were left out
+// - At LOG_FILE_LIMIT the file stops growing: one line says so, and from then on only critical lines
+//   (crashes) are written, into a small reserve so the lines that explain a crash still get in
+// Identical lines in a row were already folded by the duplicate filter in front of it.
+static constexpr size_t LOG_FILE_LIMIT = 64ull * 1024 * 1024;
+static constexpr size_t LOG_CRITICAL_RESERVE = 1ull * 1024 * 1024;
+static constexpr unsigned LOG_LINES_PER_SECOND = 2000;
+
+template <typename Mutex>
+class capped_file_sink final : public spdlog::sinks::base_sink<Mutex> {
+public:
+    explicit capped_file_sink(const spdlog::filename_t &path) {
+        file.open(path, true);
+    }
+
+protected:
+    void sink_it_(const spdlog::details::log_msg &msg) override {
+        const bool critical = msg.level >= spdlog::level::critical;
+        if (full && (!critical || written >= LOG_FILE_LIMIT + LOG_CRITICAL_RESERVE))
+            return;
+        // lines per second, critical ones always pass
+        const auto second = std::chrono::duration_cast<std::chrono::seconds>(msg.time.time_since_epoch()).count();
+        if (second != current_second) {
+            if (dropped > 0)
+                write_note(fmt::format("[log] {} lines left out in one second (a flood of messages)\n", dropped));
+            current_second = second;
+            lines_this_second = 0;
+            dropped = 0;
+        }
+        if (!critical && ++lines_this_second > LOG_LINES_PER_SECOND) {
+            dropped++;
+            return;
+        }
+        spdlog::memory_buf_t formatted;
+        spdlog::sinks::base_sink<Mutex>::formatter_->format(msg, formatted);
+        if (!full && written + formatted.size() > LOG_FILE_LIMIT) {
+            full = true;
+            write_note(fmt::format("[log] the log reached its limit of {} MiB: from here on only crash lines are written\n", LOG_FILE_LIMIT >> 20));
+            if (!critical)
+                return;
+        }
+        file.write(formatted);
+        written += formatted.size();
+    }
+
+    void flush_() override {
+        if (dropped > 0) { // say so now: the app may be closed before the next second's first line
+            write_note(fmt::format("[log] {} lines left out in one second (a flood of messages)\n", dropped));
+            dropped = 0;
+        }
+        file.flush();
+    }
+
+private:
+    void write_note(const std::string &text) {
+        spdlog::memory_buf_t note;
+        note.append(text.data(), text.data() + text.size());
+        file.write(note);
+        written += note.size();
+    }
+
+    spdlog::details::file_helper file;
+    size_t written = 0;
+    bool full = false;
+    long long current_second = -1;
+    unsigned lines_this_second = 0;
+    unsigned dropped = 0;
+};
 
 template <typename Mutex>
 class callback_sink final : public spdlog::sinks::base_sink<Mutex> {
@@ -164,7 +237,7 @@ void set_level(spdlog::level::level_enum log_level) {
 
 ExitCode add_sink(const fs::path &log_path) {
     try {
-        sinks.push_back(std::make_shared<spdlog::sinks::basic_file_sink_mt>(log_path.native(), true));
+        sinks.push_back(std::make_shared<capped_file_sink<std::mutex>>(log_path.native()));
     } catch (const spdlog::spdlog_ex &ex) {
         std::cerr << "File log initialization failed: " << ex.what() << std::endl;
         return InitConfigFailed;

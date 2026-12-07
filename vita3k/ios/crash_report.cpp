@@ -169,6 +169,14 @@ void init(const std::string &folder) {
     // Keep the last session's log (the one that crashed, if any) before vita3k.log is overwritten
     if (fs::exists(log, ec))
         fs::rename(log, dir / "vita3k-previous.log", ec);
+    // Logs from versions without a size limit could be gigabytes: keep their first 64 MiB (how the
+    // session started, and the first of whatever then repeated)
+    for (const char *name : { "vita3k-previous.log", "vita3k.log" }) {
+        const fs::path path = dir / name;
+        const auto size = fs::file_size(path, ec);
+        if (!ec && size > 64ull * 1024 * 1024)
+            fs::resize_file(path, 64ull * 1024 * 1024, ec);
+    }
 
     // Kept for Settings › Report a problem, until the next crash replaces it
     if (!text.empty())

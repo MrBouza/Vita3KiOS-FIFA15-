@@ -2569,7 +2569,7 @@ struct VitaPanel: View {
     @AppStorage("v3k.vitaHome.theme") private var themeId = VitaTheme.defaultId
     @AppStorage("v3k.vitaMusic") private var vitaMusic = false
     @AppStorage("v3k.musicEnabled") private var musicEnabled = true
-    @AppStorage("v3k.vitaHome") private var vitaHome = true
+    @AppStorage("v3k.vitaHome") private var vitaHome = false
 
     var body: some View {
         ZStack(alignment: .top) {

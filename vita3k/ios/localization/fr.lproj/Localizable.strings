@@ -1160,3 +1160,5 @@
 "Quick-state shortcuts, with a controller, in PS Vita and 3DS games: hold Select + L to save the quick state or Select + R to load it. Holding Select + Start opens the menu in both." = "Raccourcis d’état rapide avec une manette, dans les jeux PS Vita et 3DS : maintenez Select + L pour sauvegarder l’état rapide ou Select + R pour le charger. Maintenir Select + Start ouvre le menu dans les deux.";
 "Home Screen shortcut" = "Raccourci sur l’écran d’accueil";
 "vita3k://launch/%@ is on the clipboard. In Shortcuts, add the Open URLs action, paste the link, then tap Share › Add to Home Screen and pick the game's icon. Vita3K also lists your recent games when you long-press its icon." = "vita3k://launch/%@ est dans le presse-papiers. Dans Raccourcis, ajoutez l’action Ouvrir des URL, collez le lien, puis touchez Partager › Sur l’écran d’accueil et choisissez l’icône du jeu. Un appui long sur l’icône de l’app affiche aussi vos jeux récents.";
+"Share" = "Partager";
+"Share current 3DS layout" = "Partager la disposition 3DS actuelle";
