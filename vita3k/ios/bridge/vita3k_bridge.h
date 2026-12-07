@@ -250,6 +250,8 @@ bool v3k_set_game_setting(const char *title_id, const char *key, const char *val
 // Whether the game runs with GPU memory mapping (its own setting, else the global one)
 bool v3k_game_uses_async_shaders(const char *title_id);
 bool v3k_game_uses_memory_mapping(const char *title_id);
+// High accuracy (shader interlock where the GPU has it) for this game, after its fixes and settings
+bool v3k_game_uses_high_accuracy(const char *title_id);
 // A message for the library about how the last game session ended (NULL if none; free the string)
 char *v3k_take_session_message(void);
 void v3k_set_session_message(const char *message);

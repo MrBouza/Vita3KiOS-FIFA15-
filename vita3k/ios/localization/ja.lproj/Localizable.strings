@@ -928,7 +928,6 @@
 /* JIT doctor, Instant replay */
 "Device" = "デバイス";
 "JIT" = "JIT";
-"Running inside LiveContainer: enable JIT from LiveContainer or StikDebug." = "LiveContainer 内で実行中：LiveContainer か StikDebug から JIT を有効にしてください。";
 "Debugger" = "デバッガー";
 "Attached: Hinoki is setting up JIT" = "接続済み：Hinoki が JIT を準備中";
 "Not attached" = "未接続";
@@ -1246,3 +1245,4 @@
 "The game was busy (reading or saving). Try again in a moment." = "ゲームが処理中でした（読み込みまたはセーブ）。少ししてからもう一度お試しください。";
 "That save state is empty or damaged." = "そのステートセーブは空か壊れています。";
 "That save state was made by a different version of the 3DS core and can't be loaded." = "そのステートセーブは別のバージョンの3DSコアで作られたため、ロードできません。";
+"Running inside LiveContainer: enable JIT from LiveContainer or StikDebug. For StikDebug, turn on Use LiveContainer's Bundle ID in LiveContainer's settings." = "LiveContainer内で実行中：LiveContainerかStikDebugからJITを有効にしてください。StikDebugの場合は、LiveContainerの設定で「Use LiveContainer's Bundle ID」をオンにしてください。";

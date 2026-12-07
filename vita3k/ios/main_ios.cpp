@@ -79,6 +79,8 @@
 namespace {
 std::atomic<app::AppSessionController *> g_session{ nullptr };
 std::atomic<bool> g_user_paused{ false };
+// The watchdog saw no frame for 25 seconds in this session (a frozen game)
+std::atomic<bool> g_session_froze{ false };
 } // namespace
 
 extern "C" void v3k_set_game_paused(int reason, bool paused) {
@@ -414,6 +416,7 @@ int main(int argc, char *argv[]) {
                         }
                     }
                     LOG_ERROR("Watchdog: no new frame for 25 seconds. Guest threads:{}", text);
+                    g_session_froze = true;
                     if (v3k_game_seems_stuck)
                         v3k_game_seems_stuck();
                 }
@@ -627,6 +630,8 @@ int main(int argc, char *argv[]) {
         };
         // The GPU failing over and over (MoltenVK device lost) ends the game instead of freezing it
         renderer::vulkan::device_lost_count() = 0;
+        renderer::vulkan::pipeline_build_failures() = 0;
+        g_session_froze = false;
         renderer::vulkan::on_persistent_device_lost() = +[] { v3k_pad_request_exit(); };
         thermal::keep_cool() = ios::keep_cool_enabled();
         ios::refresh_stick_zones();
@@ -651,6 +656,7 @@ int main(int argc, char *argv[]) {
             setenv("V3K_PRECISE_SHADER_MATH", "1", 1);
         const bool mapping_was_on = v3k_game_uses_memory_mapping(title_id.c_str());
         const bool async_was_on = v3k_game_uses_async_shaders(title_id.c_str());
+        const bool accuracy_was_on = v3k_game_uses_high_accuracy(title_id.c_str());
         LOG_INFO("{}", ios::game_audio_started());
         const std::string restore_state = ios::take_pending_restore();
         if (!restore_state.empty())
@@ -668,6 +674,7 @@ int main(int argc, char *argv[]) {
         g_user_paused = false;
         renderer::vulkan::on_persistent_device_lost() = nullptr;
         const uint32_t gpu_errors = renderer::vulkan::device_lost_count();
+        const uint32_t pipeline_failures = renderer::vulkan::pipeline_build_failures();
         ios::set_vita_high_refresh(false);
         ios::crash::session_ended();
         v3k_pad_clear_quit_request();
@@ -680,7 +687,21 @@ int main(int argc, char *argv[]) {
 #endif
         if (!session_controller.last_restore_error.empty())
             v3k_set_session_message(("The save state couldn't be loaded: " + session_controller.last_restore_error).c_str());
-        if (gpu_errors >= renderer::vulkan::PERSISTENT_DEVICE_LOST_ERRORS) {
+        // High accuracy (shader interlock) made Metal's shader compiler crash on some of a game's shaders
+        // (their draws were skipped), then the GPU failed or the game froze: The Amazing Spider-Man on an
+        // A13, two sessions alike. Without interlock those shaders are plain ones. Turned off for this
+        // game only, and said so; the player can turn it back on in Game settings
+        const bool gpu_gave_up = gpu_errors >= renderer::vulkan::PERSISTENT_DEVICE_LOST_ERRORS || g_session_froze.load();
+        const bool interlock_suspect = accuracy_was_on && pipeline_failures > 0 && gpu_gave_up
+            && v3k_game_fix_flag(title_id.c_str(), "high-accuracy") != 1;
+        if (interlock_suspect && v3k_set_game_setting(title_id.c_str(), "high-accuracy", "false")) {
+            LOG_INFO("Turned off High accuracy for {}: {} pipelines failed to build with shader interlock, then the GPU {}", title_id,
+                pipeline_failures, g_session_froze.load() ? "stopped drawing" : "failed");
+            v3k_set_session_message(fmt::format("The GPU {} while {} was running. Some of its effects broke the GPU's shader compiler with "
+                                                "High accuracy on, so High accuracy is now off for this game (Game settings). Start it again to try.",
+                g_session_froze.load() ? "stopped drawing" : "stopped responding", title_id)
+                                        .c_str());
+        } else if (gpu_errors >= renderer::vulkan::PERSISTENT_DEVICE_LOST_ERRORS) {
             // GPU memory mapping lets shaders read game memory directly, which is the usual way a
             // Vita game can fault the GPU: turn it off for this game and say so
             std::string message = fmt::format("The GPU stopped responding while {} was running, so the game was closed.", title_id);
@@ -693,6 +714,10 @@ int main(int argc, char *argv[]) {
                 && v3k_set_game_setting(title_id.c_str(), "memory-mapping", "false")) {
                 LOG_INFO("Turned off GPU memory mapping for {} after repeated GPU errors", title_id);
                 message += " GPU memory mapping is now off for this game (Game settings), which usually avoids this. Start it again to try.";
+            } else if (accuracy_was_on && v3k_game_fix_flag(title_id.c_str(), "high-accuracy") != 1
+                && v3k_set_game_setting(title_id.c_str(), "high-accuracy", "false")) {
+                LOG_INFO("Turned off High accuracy for {} after repeated GPU errors", title_id);
+                message += " High accuracy is now off for this game (Game settings), which is lighter on the GPU. Start it again to try.";
             } else {
                 message += " Try a lower resolution, or send the log from Settings › About.";
             }

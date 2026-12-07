@@ -45,6 +45,15 @@ inline std::atomic<void (*)()> &on_persistent_device_lost() {
 }
 constexpr uint32_t PERSISTENT_DEVICE_LOST_ERRORS = 20;
 
+// Pipelines the GPU driver failed to build in the current game session (Apple: Metal's shader compiler
+// service crashed on them, "XPC_ERROR_CONNECTION_INTERRUPTED"). With shader interlock (High accuracy)
+// that came before the GPU failing in The Amazing Spider-Man on an A13; the iOS app turns High accuracy
+// off for a game where both happen
+inline std::atomic<uint32_t> &pipeline_build_failures() {
+    static std::atomic<uint32_t> count{ 0 };
+    return count;
+}
+
 inline uint32_t count_device_lost(const char *where) {
     // Off screen, iOS refuses GPU work and MoltenVK calls that a lost device: the GPU did not fail,
     // so it must not end the game or change its settings

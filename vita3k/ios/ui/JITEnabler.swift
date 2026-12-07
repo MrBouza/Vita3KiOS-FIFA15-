@@ -32,19 +32,25 @@ enum JITProvider: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The URL scheme the app answers to (listed in LSApplicationQueriesSchemes)
-    private var scheme: String {
+    /// The URL schemes the app answers to (listed in LSApplicationQueriesSchemes). StikDebug's is
+    /// stikdebug:// (StikJIT's integration guide); older StikDebug versions only answer stikjit://
+    private var schemes: [String] {
         switch self {
-        case .stikDebug: "stikjit"
-        case .stosDebug: "stosdebug"
-        case .trollStore: "apple-magnifier"
+        case .stikDebug: ["stikdebug", "stikjit"]
+        case .stosDebug: ["stosdebug"]
+        case .trollStore: ["apple-magnifier"]
         }
     }
 
-    var isInstalled: Bool {
-        guard let url = URL(string: scheme + "://") else { return false }
-        return UIApplication.shared.canOpenURL(url)
+    /// The first scheme of the app that iOS can open, nil when none (iOS can also hide an installed app)
+    var installedScheme: String? {
+        schemes.first { scheme in
+            guard let url = URL(string: scheme + "://") else { return false }
+            return UIApplication.shared.canOpenURL(url)
+        }
     }
+
+    var isInstalled: Bool { installedScheme != nil }
 
     /// The JIT apps found on this device; StikDebug always (iOS can hide other apps' schemes). Before
     /// iOS 17.4 StikDebug can't enable JIT: only the apps actually found (TrollStore's "Open with JIT")
@@ -68,12 +74,20 @@ enum JITEnabler {
         var link: String
         switch provider {
         case .stikDebug:
-            link = "stikjit://enable-jit"
-            link += inLiveContainer ? "?pid=\(pid)" : "?bundle-id=\(bundleId)"
-            // iOS 26 on a chip without TXM needs the script passed in; with TXM StikDebug uses its own
-            if #available(iOS 26.0, *), !DeviceTXM.present {
-                let data = Data(jitScript.utf8).base64EncodedString().addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-                link += "&script-name=Vita3K&script-data=\(data)"
+            // As StikJIT's integration guide asks: always the bundle ID (to come back to Hinoki) and the
+            // process ID (to attach to this very process). Where TXM is present, the script that answers
+            // Hinoki's breakpoints: StikDebug's own universal.js (Hinoki speaks its protocol). On iOS 26
+            // without TXM, Hinoki's own script, which keeps the debugger until Hinoki's memory is ready
+            // (StikDebug would otherwise attach and detach at once). Before iOS 26 the attach alone does it
+            let scheme = provider.installedScheme ?? "stikdebug"
+            link = "\(scheme)://enable-jit?bundle-id=\(bundleId)&pid=\(pid)"
+            if #available(iOS 26.0, *) {
+                if DeviceTXM.present {
+                    link += "&script-name=universal.js"
+                } else {
+                    let data = Data(jitScript.utf8).base64EncodedString().addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+                    link += "&script-name=Vita3K&script-data=\(data)"
+                }
             }
         case .stosDebug:
             link = "stosdebug://enableJIT?bundleId=\(bundleId)&appName=Vita3K&pid=\(pid)"
@@ -88,7 +102,7 @@ enum JITEnabler {
                 .trimmingCharacters(in: CharacterSet(charactersIn: "="))
             if let lc = URL(string: "livecontainer://open-web-page?url=\(wrapped)") { url = lc }
         }
-        v3k_log_ui("JIT: asking \(provider.rawValue) to enable JIT\(inLiveContainer ? " (via LiveContainer)" : "")")
+        v3k_log_ui("JIT: asking \(provider.rawValue) to enable JIT\(inLiveContainer ? " (via LiveContainer)" : ""), TXM \(DeviceTXM.present ? "present" : "not present")")
         UIApplication.shared.open(url) { opened in
             if !opened {
                 v3k_log_ui("JIT: \(provider.rawValue) could not be opened")
@@ -216,6 +230,11 @@ enum JITEnabler {
 enum DeviceTXM {
     static let present: Bool = {
         if ProcessInfo.processInfo.isiOSAppOnMac { return false }
+        // What StikJIT reads (and StikDebug follows): the device tree's memory map lists a TXM region
+        // on devices that have it. The chip and iOS version are only a guess for when it can't be read
+        if let listed = memoryMapListsTXM {
+            return listed
+        }
         let chip = chipGeneration
         if #available(iOS 27.0, *) {
             guard let chip else { return true }
@@ -227,6 +246,29 @@ enum DeviceTXM {
         }
         return classic
     }()
+
+    /// Whether IODeviceTree:/chosen/memory-map has a "TXM" entry, nil when it can't be read. IOKit is
+    /// looked up at run time (it isn't linked into the app)
+    private static var memoryMapListsTXM: Bool? {
+        typealias FromPath = @convention(c) (mach_port_t, UnsafePointer<CChar>) -> UInt32
+        typealias CopyProperty = @convention(c) (UInt32, CFString, CFAllocator?, UInt32) -> Unmanaged<CFTypeRef>?
+        typealias Release = @convention(c) (UInt32) -> Int32
+        guard let iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY) else { return nil }
+        defer { dlclose(iokit) }
+        guard let fromPathSymbol = dlsym(iokit, "IORegistryEntryFromPath"),
+              let copySymbol = dlsym(iokit, "IORegistryEntryCreateCFProperty"),
+              let releaseSymbol = dlsym(iokit, "IOObjectRelease") else { return nil }
+        let fromPath = unsafeBitCast(fromPathSymbol, to: FromPath.self)
+        let copyProperty = unsafeBitCast(copySymbol, to: CopyProperty.self)
+        let release = unsafeBitCast(releaseSymbol, to: Release.self)
+        // kIOMainPortDefault is MACH_PORT_NULL
+        let entry = fromPath(0, "IODeviceTree:/chosen/memory-map")
+        guard entry != 0 else { return nil }
+        defer { _ = release(entry) }
+        guard let keys = copyProperty(entry, "IORegistryEntryPropertyKeys" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? [String] else { return nil }
+        return keys.contains("TXM")
+    }
 
     /// "A" or "M" and the chip number, from the GPU's name ("Apple A17 Pro GPU")
     private static var chipGeneration: (series: String, number: Int)? {

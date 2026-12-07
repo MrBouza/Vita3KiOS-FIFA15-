@@ -1618,6 +1618,14 @@ bool v3k_game_uses_async_shaders(const char *title_id) {
     return effective_config(*emuenv, app->path).async_pipeline_compilation;
 }
 
+bool v3k_game_uses_high_accuracy(const char *title_id) {
+    auto *emuenv = ios::get_emuenv();
+    const auto app = app_for(title_id);
+    if (!emuenv || !app)
+        return false;
+    return effective_config(*emuenv, app->path).high_accuracy;
+}
+
 bool v3k_game_uses_memory_mapping(const char *title_id) {
     auto *emuenv = ios::get_emuenv();
     const auto app = app_for(title_id);

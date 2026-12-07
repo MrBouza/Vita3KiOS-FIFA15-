@@ -74,7 +74,7 @@ final class JITDoctorModel: ObservableObject {
         list.append(Check(id: "jit", title: L("JIT"), detail: enabled ? L("On") : (status.isEmpty ? L("Off") : status), state: enabled ? .pass : .fail))
 
         if JITEnabler.inLiveContainer {
-            list.append(Check(id: "lc", title: "LiveContainer", detail: L("Running inside LiveContainer: enable JIT from LiveContainer or StikDebug."), state: .info))
+            list.append(Check(id: "lc", title: "LiveContainer", detail: L("Running inside LiveContainer: enable JIT from LiveContainer or StikDebug. For StikDebug, turn on Use LiveContainer's Bundle ID in LiveContainer's settings."), state: .info))
         }
 
         let attached = v3k_jit_can_request()

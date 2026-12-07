@@ -928,7 +928,6 @@
 /* JIT doctor, Instant replay */
 "Device" = "设备";
 "JIT" = "JIT";
-"Running inside LiveContainer: enable JIT from LiveContainer or StikDebug." = "正在 LiveContainer 中运行：请在 LiveContainer 或 StikDebug 中启用 JIT。";
 "Debugger" = "调试器";
 "Attached: Hinoki is setting up JIT" = "已连接：Hinoki 正在设置 JIT";
 "Not attached" = "未连接";
@@ -1246,3 +1245,4 @@
 "The game was busy (reading or saving). Try again in a moment." = "游戏正忙（读取或存档中）。请稍后再试。";
 "That save state is empty or damaged." = "该即时存档为空或已损坏。";
 "That save state was made by a different version of the 3DS core and can't be loaded." = "该即时存档由其他版本的 3DS 核心创建，无法读取。";
+"Running inside LiveContainer: enable JIT from LiveContainer or StikDebug. For StikDebug, turn on Use LiveContainer's Bundle ID in LiveContainer's settings." = "正在 LiveContainer 中运行：请通过 LiveContainer 或 StikDebug 启用 JIT。使用 StikDebug 时，请在 LiveContainer 的设置中打开“Use LiveContainer's Bundle ID”。";

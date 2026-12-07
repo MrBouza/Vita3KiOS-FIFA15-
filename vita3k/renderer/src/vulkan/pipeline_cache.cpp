@@ -1559,6 +1559,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         }
         return result.value;
     } catch (const vk::SystemError &e) {
+        pipeline_build_failures()++;
         LOG_ERROR("The GPU driver could not build a pipeline, its draws are skipped: {} (vertex shader {}, fragment shader {})", e.what(),
             hex_string(vertex_program_gxm.renderer_data->hash), hex_string(fragment_program_gxm.renderer_data->hash));
         return failed_pipeline();
