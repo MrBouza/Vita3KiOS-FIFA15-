@@ -101,7 +101,7 @@ enum ScreenTranslator {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
-            request.automaticallyDetectsLanguage = true
+            if #available(iOS 16.0, *) { request.automaticallyDetectsLanguage = true }
             // Games are mostly Japanese, Chinese, Korean and European languages
             let wanted = ["ja-JP", "zh-Hans", "zh-Hant", "ko-KR", "en-US", "fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR"]
             if let supported = try? request.supportedRecognitionLanguages() {
