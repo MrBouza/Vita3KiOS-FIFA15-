@@ -585,7 +585,12 @@ int interface_rotation() {
     }
     if (!scene)
         return -1;
-    switch (scene.effectiveGeometry.interfaceOrientation) {
+    UIInterfaceOrientation orientation;
+    if (@available(iOS 16.0, *))
+        orientation = scene.effectiveGeometry.interfaceOrientation;
+    else
+        orientation = scene.interfaceOrientation; // iOS 15
+    switch (orientation) {
     case UIInterfaceOrientationPortrait:
         return 0;
     case UIInterfaceOrientationLandscapeRight: // phone turned anticlockwise: its top is on the left
