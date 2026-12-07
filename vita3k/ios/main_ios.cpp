@@ -695,12 +695,13 @@ int main(int argc, char *argv[]) {
         const bool interlock_suspect = accuracy_was_on && pipeline_failures > 0 && gpu_gave_up
             && v3k_game_fix_flag(title_id.c_str(), "high-accuracy") != 1;
         if (interlock_suspect && v3k_set_game_setting(title_id.c_str(), "high-accuracy", "false")) {
-            LOG_INFO("Turned off High accuracy for {}: {} pipelines failed to build with shader interlock, then the GPU {}", title_id,
-                pipeline_failures, g_session_froze.load() ? "stopped drawing" : "failed");
-            v3k_set_session_message(fmt::format("The GPU {} while {} was running. Some of its effects broke the GPU's shader compiler with "
-                                                "High accuracy on, so High accuracy is now off for this game (Game settings). Start it again to try.",
-                g_session_froze.load() ? "stopped drawing" : "stopped responding", title_id)
-                                        .c_str());
+            const char *what = g_session_froze.load() ? "stopped drawing" : "stopped responding";
+            LOG_INFO("Turned off High accuracy for {}: {} pipelines failed to build with shader interlock, then the GPU {}", title_id, pipeline_failures, what);
+            std::string message = "The GPU ";
+            message += what;
+            message += " while " + title_id + " was running. Some of its effects broke the GPU's shader compiler with High";
+            message += " accuracy on, so High accuracy is now off for this game (Game settings). Start it again to try.";
+            v3k_set_session_message(message.c_str());
         } else if (gpu_errors >= renderer::vulkan::PERSISTENT_DEVICE_LOST_ERRORS) {
             // GPU memory mapping lets shaders read game memory directly, which is the usual way a
             // Vita game can fault the GPU: turn it off for this game and say so
