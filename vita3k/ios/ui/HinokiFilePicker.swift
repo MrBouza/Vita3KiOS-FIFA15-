@@ -83,9 +83,10 @@ struct HinokiFilePicker: View {
                     }
                     .disabled(selection.isEmpty)
                 }
-                if takesFolders && directory.standardizedFileURL != Self.root.standardizedFileURL {
-                    // "the folder I'm in is the mod": the load folder, a title ID folder, a romfs' parent...
-                    ToolbarItem(placement: .bottomBar) {
+                // "the folder I'm in is the mod": the load folder, a title ID folder, a romfs' parent...
+                // (the condition inside the item: a toolbar can't hold an if before iOS 16)
+                ToolbarItem(placement: .bottomBar) {
+                    if takesFolders && directory.standardizedFileURL != Self.root.standardizedFileURL {
                         Button {
                             finish([directory])
                         } label: {
