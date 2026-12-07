@@ -20,6 +20,8 @@ final class DualSenseExtras {
     enum System { case vita, n3ds }
 
     private var system: System?
+    /// Whether a controller was changed (only then is anything put back)
+    private var applied = false
     private var observer: NSObjectProtocol?
 
     /// A game started: the DualSense (if any, or one connected later) gets the system's look and feel
@@ -47,6 +49,8 @@ final class DualSenseExtras {
     }
 
     private func reset() {
+        guard applied else { return }
+        applied = false
         for controller in GCController.controllers() {
             guard let pad = controller.physicalInputProfile as? GCDualSenseGamepad else { continue }
             pad.leftTrigger.setModeOff()
@@ -64,6 +68,7 @@ final class DualSenseExtras {
             case .n3ds: controller.light?.color = GCColor(red: 0.9, green: 0.05, blue: 0.1)
             }
             // a light, short resistance where the press registers: a click, not a long pull
+            applied = true
             pad.leftTrigger.setModeFeedbackWithStartPosition(0.15, resistiveStrength: 0.35)
             pad.rightTrigger.setModeFeedbackWithStartPosition(0.15, resistiveStrength: 0.35)
         }

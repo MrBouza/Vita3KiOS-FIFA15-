@@ -46,7 +46,11 @@ enum CloudSettings {
 
     private static var observers: [NSObjectProtocol] = []
 
-    private static var inGame: Bool { VitaSession.titleId != nil || N3DSSettings.currentGame != nil }
+    /// A 3DS game is up, or a PS Vita game (the library's window is hidden while one runs;
+    /// VitaSession keeps the last game's ID after it ends, so it can't tell)
+    private static var inGame: Bool {
+        N3DSSettings.currentGame != nil || LibraryHost.window?.isHidden == true
+    }
 
     /// Once, when the library first loads: syncs now, when Hinoki comes back to the front, and when it
     /// goes to the background (so the other device finds this one's latest)

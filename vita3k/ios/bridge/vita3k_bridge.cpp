@@ -1618,6 +1618,16 @@ bool v3k_game_uses_async_shaders(const char *title_id) {
     return effective_config(*emuenv, app->path).async_pipeline_compilation;
 }
 
+bool v3k_set_game_setting_over_fix(const char *title_id, const char *key, const char *value) {
+    auto *emuenv = ios::get_emuenv();
+    const auto app = title_id ? app_for(title_id) : std::nullopt;
+    if (!emuenv || !app)
+        return false;
+    if (!config::has_custom_config(emuenv->config_path, app->path))
+        v3k_apply_game_fix(title_id); // (nothing when the game has no fix line)
+    return v3k_set_game_setting(title_id, key, value);
+}
+
 bool v3k_game_uses_high_accuracy(const char *title_id) {
     auto *emuenv = ios::get_emuenv();
     const auto app = app_for(title_id);

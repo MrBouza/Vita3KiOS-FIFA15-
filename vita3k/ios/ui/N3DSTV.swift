@@ -65,7 +65,7 @@ final class N3DSTV {
     func stop() {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers = []
-        if active { leave() }
+        if active { leave(notify: false) } // (the game is closing: nothing to tell)
     }
 
     private func update() {
@@ -81,7 +81,7 @@ final class N3DSTV {
     }
 
     private func enter(_ scene: UIWindowScene) {
-        if active { leave() }
+        if active { leave(notify: false) }
         let screen = scene.screen
         // The stream to the TV is encoded at the display's mode: a mode no larger than 1080p keeps the
         // encode (and the delay) small, as for PS Vita
@@ -124,7 +124,7 @@ final class N3DSTV {
         v3k_log_ui("TV (3DS): the top screen on a \(Int(size.width))x\(Int(size.height)) display, the bottom one on the phone")
     }
 
-    private func leave() {
+    private func leave(notify: Bool = true) {
         v3k_n3ds_set_tv(nil, 0, 0, 0)
         // The core lets go of the layer at its next frame: keep it alive a moment longer
         let oldWindow = window
@@ -139,6 +139,6 @@ final class N3DSTV {
             // the TV (if still there, and not taken again meanwhile) shows its still picture again
             if self?.active != true && !TVMode.active { v3k_tv_placeholder(true) }
         }
-        changed(false)
+        if notify { changed(false) }
     }
 }

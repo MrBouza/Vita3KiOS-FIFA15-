@@ -31,8 +31,11 @@
 
 namespace {
 
-std::mutex g_net_mutex; // init, host, join, leave and the event list
+// init, host, join and leave. Held while Azahar's network thread is joined (Leave), so the callbacks
+// that thread runs must never take it: they use g_event_mutex only
+std::mutex g_net_mutex;
 bool g_net_ready = false;
+std::mutex g_event_mutex; // g_events, g_next_event, g_last_error
 
 // What happened in the room, for the app to show: joins, leaves, chat, errors. Numbered so the app
 // shows each one once.
@@ -46,10 +49,20 @@ unsigned g_next_event = 1;
 std::string g_last_error;
 
 void add_event(std::string kind, std::string text) {
-    std::scoped_lock lock{g_net_mutex};
+    std::scoped_lock lock{g_event_mutex};
     g_events.push_back({g_next_event++, std::move(kind), std::move(text)});
     while (g_events.size() > 40)
         g_events.pop_front();
+}
+
+void clear_error() {
+    std::scoped_lock lock{g_event_mutex};
+    g_last_error.clear();
+}
+
+std::string last_error() {
+    std::scoped_lock lock{g_event_mutex};
+    return g_last_error;
 }
 
 const char* error_key(Network::RoomMember::Error error) {
@@ -119,7 +132,7 @@ bool init_locked() {
         member->BindOnError([](const Network::RoomMember::Error& error) {
             const char* key = error_key(error);
             {
-                std::scoped_lock lock{g_net_mutex};
+                std::scoped_lock lock{g_event_mutex};
                 g_last_error = key;
             }
             LOG_WARNING(Network, "Online play: {}", key);
@@ -225,7 +238,7 @@ char* azh_net_host(const char* nickname, int port, const char* password, const c
     if (name.size() > 20)
         name.resize(20);
     const u16 room_port = static_cast<u16>(std::clamp(port, 1024, 65535));
-    g_last_error.clear();
+    clear_error();
     if (!room->Create(name, "", "", room_port, password ? password : "",
                       static_cast<u32>(std::clamp(max_players, 2, 16)), nick, game_name ? game_name : "", game_id,
                       std::make_unique<Network::VerifyUser::NullBackend>(), {})) {
@@ -236,13 +249,14 @@ char* azh_net_host(const char* nickname, int port, const char* password, const c
     // the room's own thread needs a moment before it answers
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     const std::string id = console_id_hash();
-    lock.unlock(); // the callbacks take the lock while we wait
+    lock.unlock(); // (other calls can go on while we wait)
     member->Join(nick, id, "127.0.0.1", room_port, 0, Network::NoPreferredMac, password ? password : "");
     if (wait_joined(*member, 20))
         return nullptr;
     lock.lock();
     room->Destroy();
-    return copy(g_last_error.empty() ? "create_failed" : g_last_error);
+    const std::string error = last_error();
+    return copy(error.empty() ? "create_failed" : error);
 }
 
 char* azh_net_join(const char* nickname, const char* address, int port, const char* password) {
@@ -256,7 +270,7 @@ char* azh_net_join(const char* nickname, const char* address, int port, const ch
         return copy("already_in_room");
     if (!address || !*address)
         return copy("could_not_connect");
-    g_last_error.clear();
+    clear_error();
     const std::string id = console_id_hash();
     lock.unlock();
     LOG_INFO(Network, "Online play: joining {}:{}", address, port);
@@ -268,7 +282,8 @@ char* azh_net_join(const char* nickname, const char* address, int port, const ch
     lock.lock();
     if (member->GetState() == Network::RoomMember::State::Joining)
         member->Leave();
-    return copy(g_last_error.empty() ? "could_not_connect" : g_last_error);
+    const std::string error = last_error();
+    return copy(error.empty() ? "could_not_connect" : error);
 }
 
 void azh_net_leave(void) {
@@ -283,7 +298,10 @@ void azh_net_leave(void) {
         if (room->GetState() == Network::Room::State::Open)
             room->Destroy();
     }
-    g_events.clear();
+    {
+        std::scoped_lock events_lock{g_event_mutex};
+        g_events.clear();
+    }
     LOG_INFO(Network, "Online play: left the room");
 }
 
@@ -348,6 +366,8 @@ char* azh_net_status_json(unsigned after_event) {
             hosting = room->GetState() == Network::Room::State::Open;
     }
     std::string events;
+    std::scoped_lock events_lock{g_event_mutex};
+    const std::string error = g_last_error;
     for (const auto& e : g_events) {
         if (e.id <= after_event)
             continue;
@@ -358,7 +378,7 @@ char* azh_net_status_json(unsigned after_event) {
     return copy(fmt::format("{{\"state\":\"{}\",\"hosting\":{},\"room\":\"{}\",\"slots\":{},\"members\":[{}],"
                             "\"error\":\"{}\",\"events\":[{}]}}",
                             state, hosting ? "true" : "false", json_escape(room_name), slots, members,
-                            json_escape(g_last_error), events));
+                            json_escape(error), events));
 }
 
 } // extern "C"

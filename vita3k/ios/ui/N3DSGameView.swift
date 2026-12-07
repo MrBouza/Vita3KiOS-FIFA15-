@@ -961,11 +961,17 @@ final class N3DSGameViewController: UIViewController {
             scene.compatRequestOrientations(.allButUpsideDown)
         }
         boot()
+        // Once per game: this runs again whenever a sheet over the game closes, and starting TV mode
+        // again would take the TV's picture down and up each time
+        guard booted, !sessionHooksStarted else { return }
+        sessionHooksStarted = true
         tv.start()
         InstantReplay.shared.gameStarted()
         DualSenseExtras.shared.gameStarted(.n3ds)
         HinokiHandoff.playing(titleId: app.titleId, title: app.title)
     }
+
+    private var sessionHooksStarted = false
 
     private var isPortrait: Bool { view.bounds.height > view.bounds.width }
     /// One of Hinoki's own landscape layouts (screens placed around the controls)

@@ -252,6 +252,9 @@ bool v3k_game_uses_async_shaders(const char *title_id);
 bool v3k_game_uses_memory_mapping(const char *title_id);
 // High accuracy (shader interlock where the GPU has it) for this game, after its fixes and settings
 bool v3k_game_uses_high_accuracy(const char *title_id);
+// Like v3k_set_game_setting, for a change Hinoki makes by itself: a game that has no settings of its
+// own runs with its fix line, so that line is saved first (only this one setting differs from it)
+bool v3k_set_game_setting_over_fix(const char *title_id, const char *key, const char *value);
 // A message for the library about how the last game session ended (NULL if none; free the string)
 char *v3k_take_session_message(void);
 void v3k_set_session_message(const char *message);

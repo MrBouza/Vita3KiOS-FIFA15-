@@ -81,6 +81,11 @@ std::atomic<app::AppSessionController *> g_session{ nullptr };
 std::atomic<bool> g_user_paused{ false };
 // The watchdog saw no frame for 25 seconds in this session (a frozen game)
 std::atomic<bool> g_session_froze{ false };
+// High accuracy as the running game has it (from its first frame on)
+std::atomic<bool> g_session_high_accuracy{ false };
+std::atomic<bool> g_session_async_shaders{ false };
+std::atomic<bool> g_session_memory_mapping{ false };
+std::atomic<bool> g_session_config_seen{ false };
 } // namespace
 
 extern "C" void v3k_set_game_paused(int reason, bool paused) {
@@ -620,6 +625,13 @@ int main(int argc, char *argv[]) {
                         LOG_INFO("Portrait mode available");
                     }
                 }
+                // What the game really runs with (its fixes included, which the saved config doesn't show)
+                if (!g_session_config_seen.exchange(true)) {
+                    const auto &running = emuenv->cfg.current_config;
+                    g_session_high_accuracy = running.high_accuracy;
+                    g_session_async_shaders = running.async_pipeline_compilation;
+                    g_session_memory_mapping = running.memory_mapping != "disabled";
+                }
                 // Settings › Controls › Sticks, changeable from the in-game menu: read again twice a second
                 if (++stick_zone_frames >= 30) {
                     stick_zone_frames = 0;
@@ -632,6 +644,8 @@ int main(int argc, char *argv[]) {
         renderer::vulkan::device_lost_count() = 0;
         renderer::vulkan::pipeline_build_failures() = 0;
         g_session_froze = false;
+        g_session_high_accuracy = false;
+        g_session_config_seen = false;
         renderer::vulkan::on_persistent_device_lost() = +[] { v3k_pad_request_exit(); };
         thermal::keep_cool() = ios::keep_cool_enabled();
         ios::refresh_stick_zones();
@@ -654,9 +668,8 @@ int main(int argc, char *argv[]) {
         setenv("V3K_VERTEX_REALIGN", realign_off ? "0" : "1", 1);
         if (v3k_game_fix_flag(title_id.c_str(), "precise-math") == 1)
             setenv("V3K_PRECISE_SHADER_MATH", "1", 1);
-        const bool mapping_was_on = v3k_game_uses_memory_mapping(title_id.c_str());
-        const bool async_was_on = v3k_game_uses_async_shaders(title_id.c_str());
-        const bool accuracy_was_on = v3k_game_uses_high_accuracy(title_id.c_str());
+        const bool saved_mapping_on = v3k_game_uses_memory_mapping(title_id.c_str());
+        const bool saved_async_on = v3k_game_uses_async_shaders(title_id.c_str());
         LOG_INFO("{}", ios::game_audio_started());
         const std::string restore_state = ios::take_pending_restore();
         if (!restore_state.empty())
@@ -675,6 +688,11 @@ int main(int argc, char *argv[]) {
         renderer::vulkan::on_persistent_device_lost() = nullptr;
         const uint32_t gpu_errors = renderer::vulkan::device_lost_count();
         const uint32_t pipeline_failures = renderer::vulkan::pipeline_build_failures();
+        // What the game ran with (its fixes included), or its saved settings if it never drew a frame
+        const bool seen = g_session_config_seen.load();
+        const bool accuracy_was_on = seen ? g_session_high_accuracy.load() : v3k_game_uses_high_accuracy(title_id.c_str());
+        const bool async_was_on = seen ? g_session_async_shaders.load() : saved_async_on;
+        const bool mapping_was_on = seen ? g_session_memory_mapping.load() : saved_mapping_on;
         ios::set_vita_high_refresh(false);
         ios::crash::session_ended();
         v3k_pad_clear_quit_request();
@@ -692,9 +710,10 @@ int main(int argc, char *argv[]) {
         // A13, two sessions alike. Without interlock those shaders are plain ones. Turned off for this
         // game only, and said so; the player can turn it back on in Game settings
         const bool gpu_gave_up = gpu_errors >= renderer::vulkan::PERSISTENT_DEVICE_LOST_ERRORS || g_session_froze.load();
-        const bool interlock_suspect = accuracy_was_on && pipeline_failures > 0 && gpu_gave_up
-            && v3k_game_fix_flag(title_id.c_str(), "high-accuracy") != 1;
-        if (interlock_suspect && v3k_set_game_setting(title_id.c_str(), "high-accuracy", "false")) {
+        // (also for a game whose fix asks for High accuracy: on this GPU it broke the game, and the
+        // fix doesn't come back over the setting written here)
+        const bool interlock_suspect = accuracy_was_on && pipeline_failures > 0 && gpu_gave_up;
+        if (interlock_suspect && v3k_set_game_setting_over_fix(title_id.c_str(), "high-accuracy", "false")) {
             const char *what = g_session_froze.load() ? "stopped drawing" : "stopped responding";
             LOG_INFO("Turned off High accuracy for {}: {} pipelines failed to build with shader interlock, then the GPU {}", title_id, pipeline_failures, what);
             std::string message = "The GPU ";
@@ -708,15 +727,15 @@ int main(int argc, char *argv[]) {
             std::string message = fmt::format("The GPU stopped responding while {} was running, so the game was closed.", title_id);
             // Compiling shaders before drawing is the other usual cause (it hung Madden NFL 13), and the
             // cheaper one to give up; memory mapping stays on for games whose fix needs it
-            if (!async_was_on && v3k_set_game_setting(title_id.c_str(), "async-shaders", "true")) {
+            if (!async_was_on && v3k_set_game_setting_over_fix(title_id.c_str(), "async-shaders", "true")) {
                 LOG_INFO("Turned on background shader compilation for {} after repeated GPU errors", title_id);
                 message += " Shaders now compile in the background for this game (Game settings), which usually avoids this. Start it again to try.";
             } else if (mapping_was_on && v3k_game_fix_flag(title_id.c_str(), "memory-mapping") != 1
-                && v3k_set_game_setting(title_id.c_str(), "memory-mapping", "false")) {
+                && v3k_set_game_setting_over_fix(title_id.c_str(), "memory-mapping", "false")) {
                 LOG_INFO("Turned off GPU memory mapping for {} after repeated GPU errors", title_id);
                 message += " GPU memory mapping is now off for this game (Game settings), which usually avoids this. Start it again to try.";
             } else if (accuracy_was_on && v3k_game_fix_flag(title_id.c_str(), "high-accuracy") != 1
-                && v3k_set_game_setting(title_id.c_str(), "high-accuracy", "false")) {
+                && v3k_set_game_setting_over_fix(title_id.c_str(), "high-accuracy", "false")) {
                 LOG_INFO("Turned off High accuracy for {} after repeated GPU errors", title_id);
                 message += " High accuracy is now off for this game (Game settings), which is lighter on the GPU. Start it again to try.";
             } else {
