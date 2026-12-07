@@ -39,14 +39,14 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if onDone == nil {
-                    ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .confirmationAction) {
+                    if onDone == nil {
                         Button("Done") { dismiss() }
                     }
                 }
             }
             // Inside the PS Vita home screen the panel has its own title and close button
-            .toolbar(onDone == nil ? .automatic : .hidden, for: .navigationBar)
+            .compatNavigationBarHidden(onDone != nil)
         }
         .tint(AppTheme(rawValue: themeName)?.accent ?? Theme.accent)
     }

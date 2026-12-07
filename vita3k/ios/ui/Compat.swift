@@ -304,3 +304,15 @@ extension View {
         }
     }
 }
+
+extension View {
+    /// The navigation bar hidden or not (toolbar(_:for:) on iOS 16 and later)
+    @ViewBuilder
+    func compatNavigationBarHidden(_ hidden: Bool) -> some View {
+        if #available(iOS 16.0, *) {
+            toolbar(hidden ? .hidden : .automatic, for: .navigationBar)
+        } else {
+            navigationBarHidden(hidden)
+        }
+    }
+}

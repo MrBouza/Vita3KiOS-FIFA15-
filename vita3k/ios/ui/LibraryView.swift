@@ -218,7 +218,7 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("Hinoki")
-            .toolbar(vitaHome ? .hidden : .automatic, for: .navigationBar)
+            .compatNavigationBarHidden(vitaHome)
             // The Vita home screen has its own Search bubble: the library's search bar would cover it
             .modifier(LibrarySearch(enabled: !vitaHome, text: $search))
             .toolbar {

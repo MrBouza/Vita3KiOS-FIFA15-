@@ -1050,8 +1050,8 @@ struct StickDeadZoneView: View {
         }
         .navigationTitle("Stick dead zones")
         .toolbar {
-            if let done {
-                ToolbarItem(placement: .confirmationAction) {
+            ToolbarItem(placement: .confirmationAction) {
+                if let done {
                     Button("Done", action: done)
                 }
             }
