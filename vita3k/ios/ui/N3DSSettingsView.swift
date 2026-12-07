@@ -226,10 +226,19 @@ struct N3DSSettingsView: View {
                     Text("300%").tag("300")
                     Text("As fast as possible").tag("0")
                 }
+                Picker("Rewind", selection: text("rewind_interval")) {
+                    Text("Off").tag("0")
+                    Text("Every 10 seconds").tag("10")
+                    Text("Every 20 seconds").tag("20")
+                    Text("Every 30 seconds").tag("30")
+                }
             } header: {
                 Text("Performance and battery")
             } footer: {
-                Text("Battery: 1×, the coolest and longest-lasting. Balanced: 2×. Quality: 3× on newer phones. The phone has no 3D screen, so drawing one eye only is free speed. Match the screen's refresh: the 3DS draws 59.83 frames a second, the screen shows 60; running 0.3 percent faster gives every refresh a new frame instead of a small hitch every few seconds. Shader JIT: effects the GPU can't draw by itself are computed several times faster (applies at the next game start). Cool down when hot drops to 1× while iOS reports the phone as hot, then goes back. Fast forward: the » button in game, or click the right stick on a controller.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Battery: 1×, the coolest and longest-lasting. Balanced: 2×. Quality: 3× on newer phones. The phone has no 3D screen, so drawing one eye only is free speed. Match the screen's refresh: the 3DS draws 59.83 frames a second, the screen shows 60; running 0.3 percent faster gives every refresh a new frame instead of a small hitch every few seconds. Shader JIT: effects the GPU can't draw by itself are computed several times faster (applies at the next game start). Cool down when hot drops to 1× while iOS reports the phone as hot, then goes back. Fast forward: the » button in game, or click the right stick on a controller.")
+                    Text("Rewind keeps the last six moments in memory (a minute or more back) and Rewind… in the game menu goes back to one. Each moment costs a few milliseconds and some memory; Hinoki skips one when memory is short. Off during online play.")
+                }
             }
 
             Section {

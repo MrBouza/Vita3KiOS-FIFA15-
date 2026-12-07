@@ -5,6 +5,7 @@ add_library(azahar_hinoki SHARED
     hinoki_azahar.cpp
     hinoki_azahar.h
     hinoki_sink.cpp
+    hinoki_net.cpp
     # From Neroli (GPLv3+): the iPhone's cameras and microphone, and the Metal renderer's frame generator
     camera_ios.h
     camera_ios.mm

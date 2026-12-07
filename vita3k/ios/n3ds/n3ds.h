@@ -86,6 +86,13 @@ void v3k_n3ds_set_buttons(uint32_t mask);
 void v3k_n3ds_set_stick(int stick, float x, float y);
 void v3k_n3ds_touch(int phase, float x, float y);
 void v3k_n3ds_set_motion(float gx, float gy, float gz, float ax, float ay, float az);
+// Rewind (setting rewind_interval): the moments kept, newest first, [{"seconds":n}] (how long ago);
+// free with v3k_free_string. rewind goes back to one (0 the newest): event 5 follows with a = 2
+char *v3k_n3ds_rewind_points_json(void);
+bool v3k_n3ds_rewind(int index);
+// TV mode: the top screen on a TV's CAMetalLayer (keep it alive a moment after the next call), the
+// bottom screen on the phone; NULL brings both back to the phone
+void v3k_n3ds_set_tv(void *layer, int width, int height, float scale);
 // Fast forward at percent of full speed (0 = as fast as the phone can); off: normal speed
 void v3k_n3ds_set_fast_forward(bool on, int percent);
 // Save states of the running game, slots 0...10 (the result arrives as event 5: a = 0 saved / 1
@@ -94,6 +101,16 @@ bool v3k_n3ds_save_state(int slot);
 bool v3k_n3ds_load_state(int slot);
 // [{"slot":n,"time":unix seconds,"ok":bool}]. Free with v3k_free_string
 char *v3k_n3ds_save_states_json(void);
+// Online play (Azahar's multiplayer rooms). Host and join block up to a few seconds: call them off the
+// main thread. They return NULL when in the room, otherwise a reason key (see hinoki_azahar.h). The
+// game shown next to this player is the one running (or game_id, when given, before one starts).
+// Free the results with v3k_free_string.
+char *v3k_n3ds_net_host(const char *nickname, int port, const char *password, const char *room_name, int max_players);
+char *v3k_n3ds_net_join(const char *nickname, const char *address, int port, const char *password);
+void v3k_n3ds_net_leave(void);
+void v3k_n3ds_net_chat(const char *message);
+// The room's state as JSON, events numbered above after_event (see hinoki_azahar.h)
+char *v3k_n3ds_net_status_json(unsigned after_event);
 // Where a game keeps its save (it may not exist yet), NULL for homebrew. Free with v3k_free_string
 char *v3k_n3ds_save_folder(const char *id);
 // A game's installed update and DLC: {"update":bool,"dlc":bool,"updateBytes":n,"dlcBytes":n}. Free with

@@ -89,6 +89,15 @@ struct Core {
     AZH_FN(azh_convert_rom);
     AZH_FN(azh_convert_installed);
     AZH_FN(azh_installed_state);
+    AZH_FN(azh_set_tv);
+    AZH_FN(azh_rewind);
+    AZH_FN(azh_rewind_points_json);
+    AZH_FN(azh_net_host);
+    AZH_FN(azh_net_join);
+    AZH_FN(azh_net_leave);
+    AZH_FN(azh_net_chat);
+    AZH_FN(azh_net_game);
+    AZH_FN(azh_net_status_json);
 #undef AZH_FN
 };
 
@@ -267,6 +276,15 @@ bool load_core() {
         AZH_BIND(azh_convert_rom);
         AZH_BIND(azh_convert_installed);
         AZH_BIND(azh_installed_state);
+        AZH_BIND(azh_set_tv);
+        AZH_BIND(azh_rewind);
+        AZH_BIND(azh_rewind_points_json);
+        AZH_BIND(azh_net_host);
+        AZH_BIND(azh_net_join);
+        AZH_BIND(azh_net_leave);
+        AZH_BIND(azh_net_chat);
+        AZH_BIND(azh_net_game);
+        AZH_BIND(azh_net_status_json);
 #undef AZH_BIND
         if (!complete || g_core.azh_api_version() != AZH_API_VERSION) {
             g_core.error = "The 3DS core in this build doesn't match the app.";
@@ -1270,6 +1288,10 @@ void end_session_watch() {
 
 } // namespace
 
+namespace {
+void net_set_game(const std::string &name, uint64_t id);
+} // namespace
+
 bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, float scale, bool portrait, v3k_n3ds_event_fn events, void *context) {
     if (!load_core())
         return false;
@@ -1321,6 +1343,8 @@ bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, flo
     const bool booted = g_core.azh_boot(file.c_str(), metal_layer, width, height, scale, portrait, events, context);
     if (!booted)
         end_session_watch();
+    else // the room (if any) shows this game next to the player
+        net_set_game(title.empty() ? std::string(id) : title, std::strlen(id) == 16 && std::all_of(id, id + 16, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }) ? std::strtoull(id, nullptr, 16) : 0);
     return booted;
 }
 
@@ -1479,6 +1503,22 @@ char *v3k_n3ds_save_folder(const char *id) {
     return dup_string(folder.string());
 }
 
+bool v3k_n3ds_rewind(int index) {
+    return g_core.handle && g_core.azh_rewind(index);
+}
+
+char *v3k_n3ds_rewind_points_json(void) {
+    if (!g_core.handle)
+        return dup_string("[]");
+    const std::string json = take(g_core.azh_rewind_points_json());
+    return dup_string(json.empty() ? "[]" : json);
+}
+
+void v3k_n3ds_set_tv(void *layer, int width, int height, float scale) {
+    if (g_core.handle)
+        g_core.azh_set_tv(layer, width, height, scale);
+}
+
 void v3k_n3ds_set_fast_forward(bool on, int percent) {
     if (g_core.handle)
         g_core.azh_set_fast_forward(on, percent);
@@ -1502,7 +1542,78 @@ char *v3k_n3ds_save_states_json(void) {
     return dup_string(out);
 }
 
+namespace {
+// The game this player runs, for the room's member list
+std::mutex g_net_game_mutex;
+std::string g_net_game_name;
+uint64_t g_net_game_id = 0;
+
+void net_set_game(const std::string &name, uint64_t id) {
+    {
+        std::lock_guard lock(g_net_game_mutex);
+        g_net_game_name = name;
+        g_net_game_id = id;
+    }
+    if (g_core.handle)
+        g_core.azh_net_game(name.c_str(), id);
+}
+} // namespace
+
+char *v3k_n3ds_net_host(const char *nickname, int port, const char *password, const char *room_name, int max_players) {
+    if (!load_core())
+        return dup_string("network");
+    std::string game;
+    uint64_t id = 0;
+    {
+        std::lock_guard lock(g_net_game_mutex);
+        game = g_net_game_name;
+        id = g_net_game_id;
+    }
+    std::string result = take(g_core.azh_net_host(nickname, port, password, room_name, max_players, game.c_str(), id));
+    if (result.empty()) {
+        net_set_game(game, id);
+        return nullptr;
+    }
+    return dup_string(result);
+}
+
+char *v3k_n3ds_net_join(const char *nickname, const char *address, int port, const char *password) {
+    if (!load_core())
+        return dup_string("network");
+    std::string result = take(g_core.azh_net_join(nickname, address, port, password));
+    if (result.empty()) {
+        std::string game;
+        uint64_t id = 0;
+        {
+            std::lock_guard lock(g_net_game_mutex);
+            game = g_net_game_name;
+            id = g_net_game_id;
+        }
+        net_set_game(game, id);
+        return nullptr;
+    }
+    return dup_string(result);
+}
+
+void v3k_n3ds_net_leave(void) {
+    if (g_core.handle)
+        g_core.azh_net_leave();
+}
+
+void v3k_n3ds_net_chat(const char *message) {
+    if (g_core.handle)
+        g_core.azh_net_chat(message);
+}
+
+char *v3k_n3ds_net_status_json(unsigned after_event) {
+    if (!g_core.handle)
+        return dup_string(R"({"state":"idle","hosting":false,"room":"","slots":0,"members":[],"error":"","events":[]})");
+    std::string json = take(g_core.azh_net_status_json(after_event));
+    return dup_string(json);
+}
+
 void v3k_n3ds_session_ended(const char *id, double seconds) {
+    net_set_game("", 0);
     end_session_watch();
     ios::game_audio_ended();
     v3k_n3ds_add_play_time(id, seconds);

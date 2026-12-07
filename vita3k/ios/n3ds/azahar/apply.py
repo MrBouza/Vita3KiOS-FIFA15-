@@ -734,6 +734,126 @@ void Stop();
 /// HINOKI: writes what the backends hold to disk now (the app may be killed without Stop)
 void Flush();
 """)
+# HINOKI rewind: a save state in two halves, so the emulation thread only pays for copying the state
+# out between two frames, and the compression runs on another thread
+edit("src/core/core.h", """    bool LoadStateBuffer(std::vector<u8> buffer);
+""", """    bool LoadStateBuffer(std::vector<u8> buffer);
+
+    /// HINOKI: the state, not compressed (between two frames, like SaveState). size_hint: about how big
+    /// the last one was, to grow the buffer once
+    std::vector<u8> SaveStateRaw(std::size_t size_hint = 0) const;
+
+    /// HINOKI: a state from SaveStateRaw made into what LoadStateBuffer takes. Any thread.
+    std::vector<u8> PackStateBuffer(const std::vector<u8>& raw, int compression_level) const;
+""")
+edit("src/core/savestate.cpp", """bool System::LoadStateBuffer(std::vector<u8> buffer) {
+""", """namespace {
+// HINOKI: an output stream straight into a vector (an ostringstream keeps a second copy of the state)
+class VectorStreamBuf final : public std::streambuf {
+public:
+    explicit VectorStreamBuf(std::vector<u8>& out_) : out{out_} {}
+
+protected:
+    int_type overflow(int_type c) override {
+        if (c != traits_type::eof())
+            out.push_back(static_cast<u8>(c));
+        return c;
+    }
+    std::streamsize xsputn(const char* s, std::streamsize n) override {
+        out.insert(out.end(), reinterpret_cast<const u8*>(s), reinterpret_cast<const u8*>(s) + n);
+        return n;
+    }
+
+private:
+    std::vector<u8>& out;
+};
+} // namespace
+
+std::vector<u8> System::SaveStateRaw(std::size_t size_hint) const { // HINOKI
+    if (app_loader && !app_loader->SupportsSaveStates()) {
+        throw std::runtime_error("Savestates are not supported by the current application loader.");
+    }
+    std::vector<u8> raw;
+    raw.reserve(size_hint + size_hint / 8);
+    {
+        VectorStreamBuf buffer{raw};
+        std::ostream stream{&buffer};
+        oarchive oa{stream};
+        oa&* this;
+    }
+    return raw;
+}
+
+std::vector<u8> System::PackStateBuffer(const std::vector<u8>& raw, int compression_level) const { // HINOKI
+    const auto data = std::span<const u8>{raw.data(), raw.size()};
+    auto buffer = Common::Compression::CompressDataZSTD(data, compression_level);
+
+    CSTHeader header{};
+    header.filetype = header_magic_bytes;
+    header.program_id = title_id;
+    std::string rev_bytes;
+    CryptoPP::StringSource ss(Common::g_scm_rev, true,
+                              new CryptoPP::HexDecoder(new CryptoPP::StringSink(rev_bytes)));
+    std::memcpy(header.revision.data(), rev_bytes.data(), sizeof(header.revision));
+    header.time = std::chrono::duration_cast<std::chrono::seconds>(
+                      std::chrono::system_clock::now().time_since_epoch())
+                      .count();
+    const std::string build_fullname = Common::g_build_fullname;
+    std::memset(header.build_name.data(), 0, sizeof(header.build_name));
+    std::memcpy(header.build_name.data(), build_fullname.c_str(),
+                std::min(build_fullname.length(), sizeof(header.build_name) - 1));
+    const std::string build_version = Common::g_build_version;
+    std::memset(header.build_version.data(), 0, sizeof(header.build_version));
+    std::memcpy(header.build_version.data(), build_version.c_str(),
+                std::min(build_version.length(), sizeof(header.build_version) - 1));
+
+    std::vector<u8> result(sizeof(header) + buffer.size());
+    std::memcpy(result.data(), &header, sizeof(header));
+    std::memcpy(result.data() + sizeof(header), buffer.data(), buffer.size());
+    return result;
+}
+
+bool System::LoadStateBuffer(std::vector<u8> buffer) {
+""")
+
+# HINOKI TV mode: the second window (a TV) exists from the start but has no layer until a TV connects,
+# so it is made at the first frame that needs it, and made anew when its layer changes
+RV = "src/video_core/renderer_vulkan/renderer_vulkan.cpp"
+edit(RV, """    if (secondary_window) {
+        secondary_present_window_ptr = std::make_unique<PresentWindow>(
+            *secondary_window, instance, scheduler, IsLowRefreshRate());
+    }
+}
+""", """    if (secondary_window && secondary_window->GetWindowInfo().render_surface) { // HINOKI
+        secondary_present_window_ptr = std::make_unique<PresentWindow>(
+            *secondary_window, instance, scheduler, IsLowRefreshRate());
+    }
+}
+""")
+edit(RV, """    if (is_second_window) {
+        if (secondary_present_window_ptr) {
+            secondary_present_window_ptr->NotifySurfaceChanged();
+        }
+    } else {""", """    if (is_second_window) {
+        if (secondary_present_window_ptr) {
+#ifdef ANDROID
+            secondary_present_window_ptr->NotifySurfaceChanged();
+#else
+            // HINOKI: a TV connected again (or went away): its window is made anew at the next frame
+            // that shows it, once the last frame given to the old one has been presented
+            secondary_present_window_ptr->WaitPresent();
+            secondary_present_window_ptr.reset();
+#endif
+        }
+    } else {""")
+edit(RV, """    if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
+        ASSERT(secondary_window);
+        const auto& secondary_layout = secondary_window->GetFramebufferLayout();
+        if (!secondary_present_window_ptr) {""", """    if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows &&
+        secondary_window->GetWindowInfo().render_surface) { // HINOKI: no TV layer, nothing to show it on
+        ASSERT(secondary_window);
+        const auto& secondary_layout = secondary_window->GetFramebufferLayout();
+        if (!secondary_present_window_ptr) {""")
 BC = "src/common/logging/backend.cpp"
 # HINOKI: the 3DS log stops at 32 MiB (Azahar's own limit is 100 MiB): on a phone the log is for
 # reports, and a flood that size only fills the storage

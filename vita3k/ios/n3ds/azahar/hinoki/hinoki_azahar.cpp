@@ -6,6 +6,11 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
+
+#ifdef __APPLE__
+#include <os/proc.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -51,6 +56,8 @@
 #include "core/loader/smdh.h"
 #include "core/savestate.h"
 #include "core/hle/kernel/kernel.h"
+#include "network/network.h"
+#include "network/room_member.h"
 #include "input_common/main.h"
 #include "video_core/gpu.h"
 #include "video_core/rasterizer_interface.h"
@@ -443,15 +450,30 @@ void ReleaseKeyboard() {
     g_keyboard.reset();
 }
 
-// ---- The window: a CAMetalLayer the Vulkan renderer presents to ----
+// TV mode: the top screen on a TV, the bottom (touch) screen on the phone. While it is on, the layout
+// is Azahar's separate windows (whatever the player picked comes back after) and nothing is upright.
+std::atomic<bool> g_tv_active{false};
+
+// ---- The window: a CAMetalLayer the renderer presents to ----
+// The game's own window is the phone's; a second one (secondary) is made with it for a TV and has no
+// layer until one connects (azh_set_tv).
 class EmuWindow_Hinoki final : public Frontend::EmuWindow {
 public:
-    EmuWindow_Hinoki(void* layer, int width_, int height_, float scale, bool portrait_)
-        : width(width_), height(height_), portrait(portrait_) {
+    EmuWindow_Hinoki(void* layer, int width_, int height_, float scale, bool portrait_, bool secondary = false)
+        : Frontend::EmuWindow(secondary), width(width_), height(height_), portrait(portrait_) {
         window_info.type = Frontend::WindowSystemType::MacOS;
         window_info.render_surface = layer;
         window_info.render_surface_scale = scale;
-        UpdateCurrentFramebufferLayout(width, height, portrait);
+        UpdateCurrentFramebufferLayout(width, height, Portrait());
+    }
+
+    void SetSurface(void* layer) {
+        window_info.render_surface = layer;
+    }
+
+    /// The layout again, for the current settings
+    void Refresh() {
+        UpdateCurrentFramebufferLayout(width, height, Portrait());
     }
 
     void PollEvents() override {}
@@ -465,11 +487,12 @@ public:
         height = height_;
         portrait = portrait_;
         window_info.render_surface_scale = scale;
-        UpdateCurrentFramebufferLayout(width, height, portrait);
+        UpdateCurrentFramebufferLayout(width, height, Portrait());
     }
 
+    /// Upright layouts don't apply while the screens are split between the phone and a TV
     bool Portrait() const {
-        return portrait;
+        return portrait && !g_tv_active.load(std::memory_order_relaxed);
     }
 
 private:
@@ -482,7 +505,18 @@ private:
 std::mutex g_session_mutex; // boot and stop
 std::thread g_emu_thread;
 std::unique_ptr<EmuWindow_Hinoki> g_window;
-std::mutex g_window_mutex; // the window between the UI thread and the emulation thread
+std::unique_ptr<EmuWindow_Hinoki> g_tv_window; // the second window (a TV), made with g_window
+std::mutex g_window_mutex; // the windows between the UI thread and the emulation thread
+struct TVChange {
+    void* layer; // nullptr: the TV went away
+    int width;
+    int height;
+    float scale;
+};
+std::optional<TVChange> g_tv_change;
+// The player's layout while TV mode replaces it (written under g_window_mutex)
+Settings::LayoutOption g_tv_saved_layout = Settings::LayoutOption::LargeScreen;
+bool g_tv_saved_swap = false;
 struct SurfaceChange {
     int width;
     int height;
@@ -548,6 +582,149 @@ const char* StatusText(Core::System::ResultStatus status, const std::string& det
     return text.c_str();
 }
 
+// ---- Rewind: the game kept a few seconds apart in memory, to go back to one of them ----
+// The emulation thread only copies the state out between two frames (a few milliseconds); another
+// thread compresses it. Kept in memory, at most kRewindPoints of them and kRewindBytes together, so
+// a minute or two back. Off unless the player turns it on (rewind_interval, seconds).
+constexpr std::size_t kRewindPoints = 6;
+constexpr std::size_t kRewindBytes = 192ull * 1024 * 1024;
+struct RewindPoint {
+    std::chrono::steady_clock::time_point taken;
+    std::vector<u8> state; // as LoadStateBuffer takes it
+};
+std::mutex g_rewind_mutex;
+std::deque<RewindPoint> g_rewind; // oldest first
+std::atomic<int> g_rewind_interval{0};
+std::atomic<int> g_rewind_request{-1}; // which point to go back to (0 the newest), -1 none
+std::atomic<bool> g_rewind_packing{false};
+std::atomic<unsigned> g_rewind_generation{0}; // a new session: packs still running are for the old one
+std::chrono::steady_clock::time_point g_rewind_last{}; // emulation thread
+std::size_t g_rewind_raw_size = 0;                      // emulation thread
+unsigned g_rewind_logged = 0;                           // emulation thread
+
+bool InRoom() {
+    auto member = Network::GetRoomMember().lock();
+    return member && member->IsConnected();
+}
+
+// Any thread: forgets the moments kept (and those still being compressed)
+void ClearRewindPoints() {
+    ++g_rewind_generation;
+    std::scoped_lock lock{g_rewind_mutex};
+    g_rewind.clear();
+    g_rewind_request = -1;
+}
+
+// A session starts or ends (the emulation thread, or before it runs)
+void ClearRewind() {
+    ClearRewindPoints();
+    g_rewind_last = {};
+}
+
+void MaybeTakeRewindPoint(Core::System& system) {
+    const int interval = g_rewind_interval.load(std::memory_order_relaxed);
+    if (interval <= 0)
+        return;
+    const auto now = std::chrono::steady_clock::now();
+    if (g_rewind_last == std::chrono::steady_clock::time_point{}) {
+        g_rewind_last = now; // the first one an interval after the game starts
+        return;
+    }
+    if (now - g_rewind_last < std::chrono::seconds(interval) || g_rewind_packing.load())
+        return;
+    // a game reading or writing its files can't be saved this frame; an online room can't load one
+    if (system.Kernel().AreAsyncOperationsPending() || InRoom())
+        return;
+    // Not when memory is short: the raw state (128 or 256 MB) is held until it is compressed
+    const std::size_t needed = std::max<std::size_t>(g_rewind_raw_size, 160ull * 1024 * 1024) * 2 + 512ull * 1024 * 1024;
+    if (os_proc_available_memory() < needed) {
+        g_rewind_last = now;
+        return;
+    }
+    g_rewind_last = now;
+    const auto start = std::chrono::steady_clock::now();
+    std::vector<u8> raw;
+    try {
+        raw = system.SaveStateRaw(g_rewind_raw_size);
+    } catch (const std::exception& e) {
+        LOG_WARNING(Frontend, "Rewind: the state could not be taken ({}), rewind is off for this game", e.what());
+        g_rewind_interval = 0;
+        return;
+    }
+    g_rewind_raw_size = raw.size();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    if (g_rewind_logged < 3 || ms > 50.0) {
+        g_rewind_logged++;
+        LOG_INFO(Frontend, "Rewind: state copied in {:.1f} ms ({} MiB)", ms, raw.size() >> 20);
+    }
+    g_rewind_packing = true;
+    const unsigned generation = g_rewind_generation.load();
+    std::thread([&system, raw = std::move(raw), generation, now]() mutable {
+        Common::SetCurrentThreadName("HinokiRewind");
+        std::vector<u8> packed;
+        try {
+            packed = system.PackStateBuffer(raw, 1);
+        } catch (const std::exception& e) {
+            LOG_WARNING(Frontend, "Rewind: the state could not be compressed ({})", e.what());
+        }
+        raw = {}; // let go of the big one before keeping the small one
+        if (!packed.empty() && generation == g_rewind_generation.load()) {
+            std::scoped_lock lock{g_rewind_mutex};
+            g_rewind.push_back({now, std::move(packed)});
+            std::size_t total = 0;
+            for (const auto& point : g_rewind)
+                total += point.state.size();
+            while (!g_rewind.empty() && (g_rewind.size() > kRewindPoints || total > kRewindBytes)) {
+                total -= g_rewind.front().state.size();
+                g_rewind.pop_front();
+            }
+        }
+        g_rewind_packing = false;
+    }).detach();
+}
+
+void HandleRewind(Core::System& system, azh_event_fn events, void* context) {
+    const int index = g_rewind_request.exchange(-1);
+    if (index < 0)
+        return;
+    const auto send = [&](const char* text) {
+        if (events)
+            events(context, AZH_EVENT_STATE, 2, index, text);
+    };
+    if (InRoom()) {
+        send("Rewind is off while you are in an online room.");
+        return;
+    }
+    if (system.Kernel().AreAsyncOperationsPending()) {
+        send("The game was busy (reading or saving). Try again in a moment.");
+        return;
+    }
+    std::vector<u8> state;
+    {
+        std::scoped_lock lock{g_rewind_mutex};
+        if (index >= static_cast<int>(g_rewind.size())) {
+            send("That moment is no longer kept.");
+            return;
+        }
+        // newest first for the player; what came after the chosen moment goes (it didn't happen now)
+        const std::size_t at = g_rewind.size() - 1 - static_cast<std::size_t>(index);
+        state = g_rewind[at].state;
+        g_rewind.erase(g_rewind.begin() + static_cast<std::ptrdiff_t>(at) + 1, g_rewind.end());
+    }
+    try {
+        LOG_INFO(Frontend, "Rewind: back {} step(s)", index + 1);
+        if (!system.LoadStateBuffer(std::move(state))) {
+            send("That moment could not be loaded.");
+            return;
+        }
+        g_rewind_last = std::chrono::steady_clock::now();
+        send(nullptr);
+    } catch (const std::exception& e) {
+        LOG_ERROR(Frontend, "Rewind: {}", e.what());
+        send("That moment could not be loaded.");
+    }
+}
+
 // A save state between two frames: what RunLoop does with Signal::Save/Load, done here so it also
 // works while the game is paused and Hinoki hears how it went
 void HandleStateRequest(Core::System& system, azh_event_fn events, void* context,
@@ -610,6 +787,36 @@ void UpdateGameWindow(Core::System& system) {
     if (!g_window_update_pending.exchange(false))
         return;
     std::scoped_lock lock{g_window_mutex};
+    if (g_tv_change && g_tv_window) {
+        const auto change = *g_tv_change;
+        g_tv_change.reset();
+        auto& v = Settings::values;
+        const bool on = change.layer != nullptr;
+        if (on && !g_tv_active) {
+            g_tv_saved_layout = v.layout_option.GetValue();
+            g_tv_saved_swap = v.swap_screen.GetValue();
+        }
+        if (on) {
+            // separate windows: the phone's window gets the bottom screen, the TV's the top one (the
+            // player's swapped screens put the bottom one on the TV)
+            v.layout_option = Settings::LayoutOption::SeparateWindows;
+            v.swap_screen = !g_tv_saved_swap;
+        } else if (g_tv_active) {
+            v.layout_option = g_tv_saved_layout;
+            v.swap_screen = g_tv_saved_swap;
+        }
+        g_tv_active = on;
+        g_tv_window->SetSurface(change.layer);
+        if (on)
+            g_tv_window->Resize(change.width, change.height, change.scale, false);
+        if (system.IsPoweredOn())
+            system.GPU().Renderer().NotifySurfaceChanged(true); // the TV's layer is taken up (or let go)
+        g_window->Refresh(); // upright or not changed with it
+        g_layout_update = true;
+        LOG_INFO(Frontend, "TV: {}", on ? fmt::format("the top screen on a {}x{} display, the bottom screen on the phone",
+                                                      change.width, change.height)
+                                        : std::string("the TV went away, both screens on the phone"));
+    }
     if (g_surface_change) {
         const auto change = *g_surface_change;
         g_window->Resize(change.width, change.height, change.scale, change.portrait);
@@ -625,6 +832,12 @@ void UpdateGameWindow(Core::System& system) {
 void EndGameWindow() {
     std::scoped_lock lock{g_window_mutex};
     g_window.reset();
+    g_tv_window.reset();
+    g_tv_change.reset();
+    if (g_tv_active.exchange(false)) {
+        Settings::values.layout_option = g_tv_saved_layout;
+        Settings::values.swap_screen = g_tv_saved_swap;
+    }
     g_surface_change.reset();
     g_layout_update = false;
     g_window_update_pending = false;
@@ -655,14 +868,14 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
 
     // (the window lives until this thread has ended: no lock, so the UI thread never waits on a boot)
     UpdateGameWindow(system);
-    Core::System::ResultStatus result = system.Load(*g_window, path);
+    Core::System::ResultStatus result = system.Load(*g_window, path, g_tv_window.get());
     // A New 3DS-only game started in Old 3DS mode: start it again as a New 3DS (for this session; the
     // setting the player chose stays as it is for their other games)
     if (result == Core::System::ResultStatus::ErrorN3DSApplication && !Settings::values.is_new_3ds.GetValue()) {
         LOG_INFO(Frontend, "New 3DS-only game in Old 3DS mode: starting it as a New 3DS");
         // (Load stops before setting anything up for this error: nothing to shut down first)
         Settings::values.is_new_3ds = true;
-        result = system.Load(*g_window, path);
+        result = system.Load(*g_window, path, g_tv_window.get());
     }
     if (result != Core::System::ResultStatus::Success) {
         LOG_CRITICAL(Frontend, "Load failed: {}", static_cast<int>(result));
@@ -769,6 +982,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     while (!g_stop) {
         UpdateGameWindow(system);
         HandleStateRequest(system, events, context, state_waiting_since);
+        HandleRewind(system, events, context);
         if (g_paused) {
             const float volume = Settings::values.volume.GetValue();
             Settings::values.volume = 0.f;
@@ -790,7 +1004,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                 const bool request_waiting = state_waiting_since != std::chrono::steady_clock::time_point{};
                 const auto ready = [request_waiting] {
                     return !g_paused || g_stop || (!request_waiting && g_state_request != 0)
-                        || g_window_update_pending;
+                        || g_window_update_pending || g_rewind_request.load() >= 0;
                 };
                 if (request_waiting)
                     g_pause_cv.wait_for(lock, std::chrono::milliseconds(16), ready);
@@ -805,6 +1019,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         }
         saved_on_pause = false;
         paused_since = {};
+        MaybeTakeRewindPoint(system);
         if (was_paused) {
             // The seconds spent paused are not slow frames: without this the first Perf line after
             // every pause showed 1-3 FPS "lows" and a speed under 100%
@@ -996,6 +1211,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     }
 
     g_state_request = 0;
+    ClearRewind();
     Settings::ResetTemporaryFrameLimit();
     // A log that ends without this line ended with the app (a crash, or iOS closing it)
     LOG_INFO(Frontend, "Game stopped ({})", exit_status == Core::System::ResultStatus::ShutdownRequested
@@ -1499,13 +1715,23 @@ void azh_set_setting(const char* key_c, const char* value_c) {
     bool layout_changed = false;
 
     if (key == "layout_option") {
-        v.layout_option = static_cast<Settings::LayoutOption>(number);
+        std::scoped_lock lock{g_window_mutex};
+        if (g_tv_active) // (TV mode's layout stays; the player's comes back after)
+            g_tv_saved_layout = static_cast<Settings::LayoutOption>(number);
+        else
+            v.layout_option = static_cast<Settings::LayoutOption>(number);
         layout_changed = true;
     } else if (key == "portrait_layout_option") {
         v.portrait_layout_option = static_cast<Settings::PortraitLayoutOption>(number);
         layout_changed = true;
     } else if (key == "swap_screen") {
-        v.swap_screen = ToBool(value);
+        std::scoped_lock lock{g_window_mutex};
+        if (g_tv_active) { // swapped: the bottom screen goes on the TV
+            g_tv_saved_swap = ToBool(value);
+            v.swap_screen = !g_tv_saved_swap;
+        } else {
+            v.swap_screen = ToBool(value);
+        }
         layout_changed = true;
     } else if (key == "large_screen_proportion") {
         v.large_screen_proportion = static_cast<float>(real);
@@ -1563,6 +1789,10 @@ void azh_set_setting(const char* key_c, const char* value_c) {
     } else if (key == "system_language") {
         // -1: the 3DS's own (English unless the game's region has none); applied when a game boots
         g_system_language = std::clamp(number, -1, 11);
+    } else if (key == "rewind_interval") {
+        g_rewind_interval = std::clamp(number, 0, 300);
+        if (number <= 0)
+            ClearRewindPoints();
     } else if (key == "frame_limit") {
         v.frame_limit = real;
     } else if (key == "compress_cia_installs") {
@@ -1739,12 +1969,17 @@ bool azh_boot(const char* path, void* layer, int width, int height, float scale,
     g_running = true;
     g_program_id = 0;
     g_state_request = 0;
+    ClearRewind();
+    g_rewind_logged = 0;
     g_buttons = 0;
     for (auto& value : g_sticks)
         value = 0.f;
     {
         std::scoped_lock window_lock{g_window_mutex};
         g_window = std::make_unique<EmuWindow_Hinoki>(layer, width, height, scale, portrait);
+        // TV mode's window: no layer until a TV connects (the renderers skip it until then)
+        g_tv_window = std::make_unique<EmuWindow_Hinoki>(nullptr, 1920, 1080, 1.0f, false, true);
+        g_tv_change.reset();
     }
     g_emu_thread = std::thread(EmulationThread, std::string(path), events, context);
     return true;
@@ -1762,6 +1997,50 @@ void azh_surface_changed(int width, int height, float scale, bool portrait) {
         g_window_update_pending = true;
     }
     // Wake the emulation thread even if the game is paused. Only that thread touches the renderer.
+    std::scoped_lock pause_lock{g_pause_mutex};
+    g_pause_cv.notify_all();
+}
+
+bool azh_rewind(int index) {
+    if (!g_running || index < 0)
+        return false;
+    int none = -1;
+    if (!g_rewind_request.compare_exchange_strong(none, index))
+        return false;
+    std::scoped_lock pause_lock{g_pause_mutex};
+    g_pause_cv.notify_all();
+    return true;
+}
+
+char* azh_rewind_points_json(void) {
+    std::string json = "[";
+    {
+        std::scoped_lock lock{g_rewind_mutex};
+        const auto now = std::chrono::steady_clock::now();
+        for (auto it = g_rewind.rbegin(); it != g_rewind.rend(); ++it) {
+            if (json.size() > 1)
+                json += ',';
+            json += fmt::format("{{\"seconds\":{}}}",
+                                std::chrono::duration_cast<std::chrono::seconds>(now - it->taken).count());
+        }
+    }
+    json += ']';
+    char* out = static_cast<char*>(std::malloc(json.size() + 1));
+    if (out)
+        std::memcpy(out, json.c_str(), json.size() + 1);
+    return out;
+}
+
+void azh_set_tv(void* layer, int width, int height, float scale) {
+    if (layer && (width <= 0 || height <= 0 || scale <= 0))
+        return;
+    {
+        std::scoped_lock lock{g_window_mutex};
+        if (!g_tv_window)
+            return;
+        g_tv_change = TVChange{layer, width, height, scale};
+        g_window_update_pending = true;
+    }
     std::scoped_lock pause_lock{g_pause_mutex};
     g_pause_cv.notify_all();
 }

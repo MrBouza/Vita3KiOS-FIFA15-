@@ -35,6 +35,7 @@ enum LibraryHost {
         // back from a game: its save goes up to the cloud folder (if set up)
         CloudSaves.shared.gameEnded()
         InstantReplay.shared.gameEnded()
+        DualSenseExtras.shared.gameEnded()
         HinokiHandoff.stopped()
         LiveTranslator.shared.stop()
         if window == nil {

@@ -12,7 +12,15 @@ _azh_installed_title_path
 _azh_installed_titles
 _azh_keyboard_result
 _azh_load_state
+_azh_net_chat
+_azh_net_game
+_azh_net_host
+_azh_net_join
+_azh_net_leave
+_azh_net_status_json
 _azh_perf
+_azh_rewind
+_azh_rewind_points_json
 _azh_running
 _azh_save_state
 _azh_save_states_json
@@ -22,6 +30,7 @@ _azh_set_motion
 _azh_set_paused
 _azh_set_setting
 _azh_set_stick
+_azh_set_tv
 _azh_stop
 _azh_surface_changed
 _azh_touch

@@ -262,6 +262,7 @@ final class LibraryModel: ObservableObject {
             Self.cloudSyncedAtStart = true
             CloudSaves.shared.syncAll(apps)
         }
+        CloudSettings.start()
         if let json = takeString(v3k_storage_info_json()), let data = json.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(StorageInfo.self, from: data) {
             storage = decoded
@@ -390,6 +391,7 @@ final class LibraryModel: ObservableObject {
         VitaButtonMapView.applyGameBinds(app.titleId)
         v3k_request_launch(app.titleId)
         InstantReplay.shared.gameStarted()
+        DualSenseExtras.shared.gameStarted(.vita)
         HinokiHandoff.playing(titleId: app.titleId, title: app.title)
     }
 

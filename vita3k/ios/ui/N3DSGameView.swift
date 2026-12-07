@@ -54,6 +54,8 @@ enum N3DSSettings {
         // Metal renderer: Neroli's faster shader math (off for a game that draws wrong) and display
         // sync (frames made in step with the screen, a steady 30 for 30 FPS games)
         "metal_fast": "1", "display_sync": "1",
+        // Rewind: a moment kept in memory every this many seconds (0 off; a few ms each, and memory)
+        "rewind_interval": "0",
     ]
 
     static func value(_ key: String) -> String {
@@ -247,6 +249,7 @@ enum N3DSLauncher {
         let controller = N3DSGameViewController(app: app, jit: model.jitEnabled) {
             CloudSaves.shared.gameEnded()
             InstantReplay.shared.gameEnded()
+            DualSenseExtras.shared.gameEnded()
             HinokiHandoff.stopped()
             LiveTranslator.shared.stop()
             MenuMusic.shared.libraryShown()
@@ -958,7 +961,9 @@ final class N3DSGameViewController: UIViewController {
             scene.compatRequestOrientations(.allButUpsideDown)
         }
         boot()
+        tv.start()
         InstantReplay.shared.gameStarted()
+        DualSenseExtras.shared.gameStarted(.n3ds)
         HinokiHandoff.playing(titleId: app.titleId, title: app.title)
     }
 
@@ -2386,11 +2391,16 @@ final class N3DSGameViewController: UIViewController {
         case 4:
             finish(message: a == 0 ? nil : lastError)
         case 5:
-            let slot = b == 0 ? "the quick slot" : "slot \(b)"
             if let text {
-                showToast(text)
+                showToast(L(text))
             } else {
-                showToast(a == 0 ? "Saved to \(slot)" : "Loaded \(slot)")
+                switch (a, b) {
+                case (2, _): showToast(L("Rewound"))
+                case (0, 0): showToast(L("Saved to the quick slot"))
+                case (0, _): showToast(String(format: L("Saved to slot %d"), b))
+                case (_, 0): showToast(L("Loaded the quick slot"))
+                default: showToast(String(format: L("Loaded slot %d"), b))
+                }
                 if N3DSSettings.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             }
         case 6:
@@ -2509,9 +2519,15 @@ final class N3DSGameViewController: UIViewController {
 
     private var finished = false
 
+    /// The top screen on a TV, the bottom one here (N3DSTV.swift)
+    private lazy var tv = N3DSTV { [weak self] onTV in
+        self?.showToast(onTV ? L("Top screen on the TV, touch screen on the phone") : L("Both screens back on the phone"))
+    }
+
     private func finish(message: String?) {
         guard !finished else { return }
         finished = true
+        tv.stop()
         keyboardAlert?.dismiss(animated: false)
         keyboardAlert = nil
         keyboardRequest = nil
@@ -2578,6 +2594,8 @@ final class N3DSGameViewController: UIViewController {
     /// The quick menu's items, as things are now (the menu asks again after a toggle or a choice)
     private func quickMenuItems() -> [GameQuickMenuView.Item] {
         let quick = saveStates().first { $0.slot == 0 }
+        let online = N3DSOnline.shared
+        online.refresh()
         var items: [GameQuickMenuView.Item] = []
         if running {
             items += [
@@ -2594,6 +2612,10 @@ final class N3DSGameViewController: UIViewController {
                 .init(symbol: "tray.and.arrow.up.fill", title: L("Load state…"), section: .game) { [weak self] in
                     self?.pauseForSheet()
                     self?.showStates(saving: false)
+                },
+                .init(symbol: "gobackward", title: L("Rewind…"), section: .game) { [weak self] in
+                    self?.pauseForSheet()
+                    self?.showRewind()
                 },
                 .init(symbol: "gamecontroller", title: L("Input overlay"), active: inputHUD.active, section: .tools, value: inputHUD.active ? L("On") : L("Off")) { [weak self] in
                     guard let self else { return }
@@ -2632,6 +2654,12 @@ final class N3DSGameViewController: UIViewController {
             .init(symbol: "film.stack", title: L("Save clip"), section: .tools) { [weak self] in
                 self?.closeMenu()
                 InstantReplay.shared.saveClip { self?.showToast($0) }
+            },
+            .init(symbol: "globe", title: L("Online play"), active: online.inRoom, section: .tools,
+                  value: online.inRoom ? String(format: L("%d in the room"), online.members.count) : nil) { [weak self] in
+                guard let self else { return }
+                pauseForSheet()
+                present(N3DSOnline.controller { [weak self] in self?.closeMenu() }, animated: true)
             },
             .init(symbol: "captions.bubble.fill", title: L("Live translation"), active: LiveTranslator.shared.running, section: .tools) { [weak self] in
                 guard let self else { return }
@@ -2694,6 +2722,38 @@ final class N3DSGameViewController: UIViewController {
     }
 
     /// A tile that opens a list (save states, screen layouts): the game stays paused under it
+    private struct RewindPoint: Decodable {
+        let seconds: Int
+    }
+
+    /// Rewind: the moments kept, newest first; picking one goes back to it
+    private func showRewind() {
+        guard N3DSSettings.value("rewind_interval") != "0" else {
+            showToast(L("Turn on Rewind in Settings › Nintendo 3DS"))
+            closeMenu()
+            return
+        }
+        let points = (takeString(v3k_n3ds_rewind_points_json())?.data(using: .utf8))
+            .flatMap { try? JSONDecoder().decode([RewindPoint].self, from: $0) } ?? []
+        guard !points.isEmpty else {
+            showToast(L("Nothing to rewind to yet: Hinoki keeps a moment every few seconds while you play"))
+            closeMenu()
+            return
+        }
+        let sheet = UIAlertController(title: L("Rewind"), message: L("Go back to a moment a little earlier. What happened after it is lost."), preferredStyle: .actionSheet)
+        for (index, point) in points.enumerated() {
+            let title = point.seconds < 60
+                ? String(format: L("%d seconds ago"), max(point.seconds, 1))
+                : String(format: L("%d min %d s ago"), point.seconds / 60, point.seconds % 60)
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                if !v3k_n3ds_rewind(Int32(index)) { self?.showToast(L("Save state is busy.")) }
+                self?.closeMenu()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Cancel"), style: .cancel) { [weak self] _ in self?.closeMenu() })
+        present(sheet: sheet)
+    }
+
     private func pauseForSheet() {
         menuOpen = true
         if running { v3k_n3ds_set_paused(true) }

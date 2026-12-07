@@ -172,6 +172,10 @@ struct SettingsPage: Identifiable {
                  "3ds nintendo azahar keys aes seeddb encrypted cia screens layout swap controls circle pad resolution texture filter async presentation battery quality fast forward save states new 3ds region cpu clock jit volume stretching") {
                 AnyView(N3DSSettingsView())
             },
+            page("3ds-online", "Online play", "3DS local wireless over the internet", "globe", .green,
+                 "3ds online play multiplayer room host join internet local wireless download play trade friends") {
+                SettingsForm("Online play") { N3DSOnlineSections() }
+            },
         ]),
         Group(title: "Performance", pages: [
             page("memory", "Memory & RAM helpers", "More memory for heavy games, RAM checker", "memorychip.fill", .teal,
@@ -605,10 +609,20 @@ struct TouchControlsSection: View {
             }
             Toggle("Hide when a controller is connected", isOn: $hideWithController)
             Toggle("Vibrate on press", isOn: $touchHaptics)
+            Toggle(isOn: Binding(get: { DualSenseExtras.enabled }, set: {
+                UserDefaults.standard.set($0, forKey: DualSenseExtras.key)
+                DualSenseExtras.shared.settingChanged()
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("DualSense light and triggers")
+                    Text("In a game, a DualSense's light bar takes the system's colour (blue for PS Vita, red for 3DS) and its triggers give a light click where the press registers.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Toggle(isOn: $tvMode) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("TV mode")
-                    Text("With a TV connected (Screen Mirroring / AirPlay or a cable), a game you start plays on the TV only and the phone becomes the controller. Off: the TV mirrors the phone. Takes effect when a game starts; after turning it on, reconnect the TV if it is already mirroring.")
+                    Text("With a TV connected (Screen Mirroring / AirPlay or a cable), a PS Vita game plays on the TV only and the phone becomes the controller. A 3DS game puts its top screen on the TV and keeps the bottom (touch) screen on the phone. Off: the TV mirrors the phone. Takes effect when a game starts; after turning it on, reconnect the TV if it is already mirroring.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

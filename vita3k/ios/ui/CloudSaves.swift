@@ -492,6 +492,17 @@ struct CloudSavesView: View {
                     }
                     Toggle("Cloud saves", isOn: $enabled)
                     Toggle("Sync when a game starts and ends", isOn: $atLaunch)
+                    Toggle(isOn: Binding(get: { CloudSettings.enabled }, set: {
+                        UserDefaults.standard.set($0, forKey: CloudSettings.key)
+                        if $0 { CloudSettings.sync(inGame: false) }
+                    })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sync settings too")
+                            Text("Your Settings choices (themes, controls, HUD, music, 3DS options) follow you to your other devices that use this folder. Screen layouts, the 3DS resolution and JIT stay per device.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(!enabled)
                     Button {
                         cloud.syncAll(model.apps)
                     } label: {

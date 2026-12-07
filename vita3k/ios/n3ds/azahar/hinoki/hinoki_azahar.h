@@ -14,7 +14,7 @@
 extern "C" {
 #endif
 
-#define AZH_API_VERSION 5
+#define AZH_API_VERSION 6
 
 // What Hinoki lends the core
 typedef struct azh_host {
@@ -103,6 +103,10 @@ typedef void (*azh_event_fn)(void *context, int kind, int a, int b, const char *
 bool azh_boot(const char *path, void *layer, int width, int height, float scale, bool portrait,
               azh_event_fn events, void *context);
 void azh_surface_changed(int width, int height, float scale, bool portrait);
+// TV mode: the top screen on a TV's layer (a CAMetalLayer, kept alive by the caller until the next call
+// plus a frame), the bottom screen in the game's own layer on the phone. NULL: the TV went away, both
+// screens back on the phone. Taken up at the next frame (also while paused).
+void azh_set_tv(void *layer, int width, int height, float scale);
 void azh_set_paused(bool paused);
 // Asks the game to end; AZH_EVENT_STOPPED follows
 void azh_stop(void);
@@ -119,11 +123,33 @@ bool azh_load_state(int slot);
 // The running game's save states: [{"slot":n,"time":unix seconds,"ok":bool}] (ok false: made by a
 // different build, may not load). Free with azh_free
 char *azh_save_states_json(void);
+// Rewind (setting rewind_interval, seconds; 0 off): the moments kept, newest first:
+// [{"seconds":n}] (how long ago). Free with azh_free
+char *azh_rewind_points_json(void);
+// Goes back to one of them (0 the newest), between two frames (also while paused); what came after it
+// is dropped. AZH_EVENT_STATE follows with a = 2, b = index. false when no game runs or one is pending.
+bool azh_rewind(int index);
 
 // The answer to AZH_EVENT_KEYBOARD: the text and which button was pressed (0 left, 1 middle, 2 right
 // for three buttons; 0 Cancel, 1 Ok for two; 0 for one). Any thread; the emulation thread hands it to
 // the game between two frames.
 void azh_keyboard_result(const char *text, int button);
+
+// Online play (hinoki_net.cpp): Azahar's multiplayer rooms, for the games' local wireless. Host and join
+// block up to a few seconds (call them off the main thread) and return NULL when in the room, otherwise
+// a reason key: network, already_in_room, create_failed, could_not_connect, wrong_password, name_taken,
+// console_taken, wrong_version, room_full, banned, unknown. Free with azh_free.
+char *azh_net_host(const char *nickname, int port, const char *password, const char *room_name, int max_players,
+                   const char *game_name, unsigned long long game_id);
+char *azh_net_join(const char *nickname, const char *address, int port, const char *password);
+void azh_net_leave(void);
+void azh_net_chat(const char *message);
+// Tells the room which game this player runs (shown next to their name)
+void azh_net_game(const char *game_name, unsigned long long game_id);
+// {"state":"idle|joining|joined|moderator","hosting":bool,"room":"","slots":n,
+//  "members":[{"name":"","game":""}],"error":"key","events":[{"id":n,"kind":"","text":""}]}
+// events: only those numbered above after_event. Free with azh_free.
+char *azh_net_status_json(unsigned after_event);
 
 // Input. Buttons as a bit mask:
 enum azh_button {
