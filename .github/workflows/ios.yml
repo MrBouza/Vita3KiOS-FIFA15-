@@ -76,6 +76,14 @@ jobs:
         with:
           submodules: recursive
 
+      # The Intel image defaults to an older Xcode whose libc++ can't build for iOS 15: use the newest one
+      - name: Select the newest Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app
+          newest=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$newest/Contents/Developer"
+          xcodebuild -version
+
       # Caches must live at paths without "..": actions/cache rejects relative segments
       - name: Set up paths
         id: paths
