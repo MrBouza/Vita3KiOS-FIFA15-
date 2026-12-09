@@ -59,6 +59,10 @@ enum LibraryHost {
         }
         let firstShow = !hasShown
         hasShown = true
+        // The last game didn't come back here (a crash, or iOS closed the app): offer its newest checkpoint
+        if let offer = ResumeAfterInterruption.libraryShown(firstShow: firstShow, apps: model.apps) {
+            model.interruptedResume = offer
+        }
         if firstShow && !UserDefaults.standard.bool(forKey: "v3k.surfaceSyncOffByDefault") {
             // Surface sync went back to off by default (on for everything, it crashed Madden NFL 13
             // at boot): undo the build that switched it on. Per game it can still be turned on.

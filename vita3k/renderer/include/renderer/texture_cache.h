@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include <gxm/types.h>
 #include <util/containers.h>
 #include <util/fs.h>
@@ -201,6 +203,9 @@ public:
     uint32_t textures_held = 0;
     uint32_t seen_pressure = 0;
     void keep_within_budget(const TextureCacheInfo *keep);
+    // Drops every cached texture that none of the last few frames used, handing each one to release
+    // (instead of release_texture) so the backend decides when its memory goes. Returns the bytes dropped.
+    uint64_t drop_unused_textures(const std::function<void(size_t index)> &release);
 
     void upload_texture(const SceGxmTexture &gxm_texture, MemState &mem);
     void cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemState &mem);

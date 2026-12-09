@@ -75,7 +75,7 @@ enum SaveStates {
         switch index {
         case 0: return L("Undo load")
         case quickSlot: return L("Quick save")
-        case 8, 9: return L("Save & Quit checkpoint")
+        case 8, 9: return L("Checkpoint")
         default: return String(format: L("Slot %lld"), index)
         }
     }

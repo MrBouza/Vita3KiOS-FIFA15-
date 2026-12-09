@@ -164,6 +164,10 @@ struct State {
     std::chrono::steady_clock::time_point m_shaders_compiled_time{};
 
     std::atomic<bool> paused{ false };
+    // Set when the app goes to the background: the render thread, idle by then, gives back the memory
+    // of the textures no recent frame used (they are uploaded again when the game uses them), so iOS is
+    // less likely to close the app while it's away. Cleared again when the app comes back.
+    std::atomic<bool> background_trim_requested{ false };
     std::optional<std::reference_wrapper<app::AppSessionController>> app_session_controller;
 
     // Non-owning pointer to dialog state for native common dialog overlays.
@@ -242,6 +246,8 @@ struct State {
     virtual void preclose_action() = 0;
     // Writes the shader and pipeline caches to disk now (iOS may kill a backgrounded app at any time)
     virtual void save_caches() {}
+    // Render thread only, while the game is paused: frees what can be rebuilt. Returns the bytes freed.
+    virtual uint64_t trim_for_background() { return 0; }
 
     virtual ~State() = default;
 

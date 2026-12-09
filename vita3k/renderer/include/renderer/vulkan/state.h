@@ -188,6 +188,7 @@ struct VKState : public renderer::State {
     void start_pipeline_warmup() override;
     void preclose_action() override;
     void save_caches() override;
+    uint64_t trim_for_background() override;
 
     inline FrameObject &frame() {
         return frames[current_frame_idx];

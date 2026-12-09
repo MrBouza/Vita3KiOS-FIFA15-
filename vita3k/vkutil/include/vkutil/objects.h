@@ -220,6 +220,9 @@ public:
     void add_cmd_buffer(vk::CommandBuffer cmd_buffer, vk::CommandPool cmd_pool);
 
     void destroy_objects();
+    // Moves everything waiting in other into this queue (other ends up empty)
+    void append(DestroyQueue &other);
+    bool empty() const { return destroy_list.empty(); }
 };
 
 } // namespace vkutil

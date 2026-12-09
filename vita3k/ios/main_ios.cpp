@@ -43,6 +43,7 @@
 #include <kernel/state.h>
 #include <kernel/thread/thread_state.h>
 #include <mem/functions.h>
+#include <renderer/state.h>
 #include <renderer/vulkan/device_lost.h>
 #include <sdl-frontend/session.h>
 #include <util/address_space.h>
@@ -142,6 +143,16 @@ static void on_app_activity(bool active) {
         dispatch_async_f(audio_output_queue(), nullptr, apply_audio_output);
 }
 
+// The app really left (not just Control Center or a banner): the render thread, idle by then, frees
+// the textures no recent frame used and returns free heap to the system, so iOS is less likely to close
+// the app while it's away. Coming back cancels a trim that hasn't run yet.
+static void on_app_background(bool background) {
+    EmuEnvState *emuenv = ios::get_emuenv();
+    if (!emuenv || !emuenv->renderer || !g_session.load())
+        return;
+    emuenv->renderer->background_trim_requested = background && ios::trim_in_background_enabled();
+}
+
 // Paused for any reason (pause button, game menu, off screen)
 static bool session_paused() {
     const app::AppSessionController *session = g_session.load();
@@ -213,6 +224,7 @@ int main(int argc, char *argv[]) {
     ios::crash::install_terminate_handler();
     ios::observe_app_state();
     ios::set_activity_callback(on_app_activity);
+    ios::set_background_callback(on_app_background);
 
     // The audio session is activated when a game starts (before SDL opens its audio device, so the
     // audio unit actually runs; from Tsubomi), not at launch: the library only takes it for its music.

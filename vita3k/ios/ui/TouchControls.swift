@@ -559,6 +559,8 @@ final class ControlsOverlayView: UIView {
     private var stateShortcut: Int?
     private var stateShortcutStarted = 0.0
     private var stateActionRunning = false
+    // The player tapped resume while an automatic checkpoint was being written: resume once it's done
+    private var resumeAfterCheckpoint = false
     private weak var menuAlert: UIAlertController?
     private weak var quickMenu: GameQuickMenuView?
     // Settings › Performance overlay (or the game menu, mid-game); stays visible when the controls are hidden
@@ -648,6 +650,7 @@ final class ControlsOverlayView: UIView {
             self?.checkStateShortcut()
             self?.checkPSTVMode()
             self?.checkFrameGenerationHint()
+            self?.checkAutoCheckpoint()
         }
     }
 
@@ -834,6 +837,11 @@ final class ControlsOverlayView: UIView {
 
     /// The pause button: the game stops (CPU, GPU and sound) until resumed; Quit works while paused
     func setUserPaused(_ paused: Bool) {
+        // A checkpoint is being written (about a second): resuming now would be undone when it ends
+        if !paused && AutoCheckpoint.shared.saving {
+            resumeAfterCheckpoint = true
+            return
+        }
         if paused { hud.benchmark.cancel() }
         releaseAll()
         v3k_set_game_paused(1, paused)
@@ -842,6 +850,32 @@ final class ControlsOverlayView: UIView {
         if isPaused {
             pausedBanner.frame = bounds
             insertSubview(pausedBanner, belowSubview: home)
+            // Paused phones get put down, locked and left: a good moment for a checkpoint
+            if AutoCheckpoint.shared.dueOnPause { runAutoCheckpoint() }
+        }
+    }
+
+    /// Ten times a second: counts play time, and writes a checkpoint when one is due
+    private func checkAutoCheckpoint() {
+        let playing = !stateActionRunning && editor == nil && quickMenu == nil && menuAlert == nil
+            && window?.rootViewController?.presentedViewController == nil
+            && !v3k_game_paused_by_user()
+            && UIApplication.shared.applicationState == .active
+        if AutoCheckpoint.shared.tick(playing: playing) { runAutoCheckpoint() }
+    }
+
+    /// The game menu, the pause button and the state shortcuts wait while it saves (about a second)
+    private func runAutoCheckpoint() {
+        guard !stateActionRunning, VitaSession.titleId != nil else { return }
+        stateActionRunning = true
+        AutoCheckpoint.shared.save { [weak self] saved, toast in
+            guard let self else { return }
+            self.stateActionRunning = false
+            if saved && toast { self.showToast(L("Checkpoint saved"), duration: 1.5) }
+            if self.resumeAfterCheckpoint {
+                self.resumeAfterCheckpoint = false
+                self.setUserPaused(false)
+            }
         }
     }
 

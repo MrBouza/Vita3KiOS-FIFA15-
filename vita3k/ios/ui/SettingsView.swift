@@ -730,6 +730,8 @@ struct EmulationSections: View {
     @EnvironmentObject var model: LibraryModel
     @AppStorage("v3k.keepCool") private var keepCool = true
     @AppStorage("v3k.nativeTextures") private var nativeTextures = true
+    @AppStorage(AutoCheckpoint.enabledKey) private var autoCheckpoint = true
+    @AppStorage(AutoCheckpoint.minutesKey) private var autoCheckpointMinutes = 5
     @State private var confirmClearShaders = false
 
     private let resolutions: [Double] = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4]
@@ -860,6 +862,23 @@ struct EmulationSections: View {
                 for app in model.apps { _ = v3k_delete_shader_cache(app.titleId) }
             }
             Button("Cancel", role: .cancel) {}
+        }
+
+        Section {
+            Toggle(isOn: $autoCheckpoint) {
+                described("Automatic checkpoints", "Like the PS Vita's sleep: if iOS closes Hinoki while it's in the background, or it crashes, you can resume from where you were.")
+            }
+            if autoCheckpoint {
+                Picker("Every", selection: $autoCheckpointMinutes) {
+                    ForEach(AutoCheckpoint.intervalChoices, id: \.self) { minutes in
+                        Text(String(format: L("%lld minutes of play"), minutes)).tag(minutes)
+                    }
+                }
+            }
+        } header: {
+            Text("Save states (PS Vita)")
+        } footer: {
+            Text("A checkpoint is also written when you pause after a minute or more of play. Saving holds the game for about a second. Checkpoints use the two Save & Quit slots, so the newest two are kept. Like every save state, a checkpoint can stop working after an update, so keep saving in the game too.")
         }
 
         Section("System") {
@@ -1084,8 +1103,14 @@ struct ContainerHelperSetupNote: View {
 struct MemorySection: View {
     @AppStorage("v3k.ramHelpers") private var ramHelpers = false
     @AppStorage("v3k.ramHelpers.count") private var helperCount = 2
+    @AppStorage("v3k.trimInBackground") private var trimInBackground = true
 
     var body: some View {
+        Section {
+            Toggle(isOn: $trimInBackground) {
+                described("Free memory in the background", "When you leave a PS Vita game, Hinoki gives back the memory of textures the game isn't showing and of its own unused heap, so iOS is less likely to close it while you're away. Returning can briefly hitch while textures load again.")
+            }
+        }
         Section {
             Toggle(isOn: $ramHelpers) {
                 Label("RAM helpers (beta)", systemImage: "memorychip")

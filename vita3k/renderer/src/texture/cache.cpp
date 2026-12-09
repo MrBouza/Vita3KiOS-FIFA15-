@@ -945,6 +945,38 @@ void TextureCache::keep_within_budget(const TextureCacheInfo *keep) {
     gpu_memory::texture_budget().store(effective_budget, std::memory_order_relaxed);
 }
 
+uint64_t TextureCache::drop_unused_textures(const std::function<void(size_t index)> &release) {
+    // Same rule as keep_within_budget: what the last few frames used is needed as soon as the game runs
+    // again (and may still be in a command buffer being recorded), so it stays
+    constexpr uint64_t RECENT_FRAMES = 4;
+    const uint64_t before = memory_used;
+    uint32_t dropped = 0;
+    texture_queue.for_each_from_lru([&](TextureCacheInfo *candidate) {
+        if (current_frame - candidate->last_use_frame < RECENT_FRAMES)
+            return false; // from here on, everything is more recent
+        if (candidate->texture_size == 0)
+            return true;
+        const uint64_t held = texture_memory(candidate->index);
+        if (held == 0)
+            return true;
+        texture_lookup.erase(std::bit_cast<TextureGxmDataRepr>(candidate->texture));
+        release(candidate->index);
+        candidate->texture_size = 0;
+        candidate->is_imported = false;
+        candidate->dirty = false;
+        memory_used -= std::min(memory_used, held);
+        if (textures_held)
+            textures_held--;
+        dropped++;
+        return true;
+    });
+    gpu_memory::texture_bytes().store(memory_used, std::memory_order_relaxed);
+    gpu_memory::texture_count().store(textures_held, std::memory_order_relaxed);
+    if (dropped)
+        LOG_INFO("Texture cache: dropped {} textures no recent frame used ({} -> {} MiB)", dropped, before >> 20, memory_used >> 20);
+    return before - memory_used;
+}
+
 int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool is_depth, bool has_mipmaps) {
     uint32_t compact_repr = 0;
     if (gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR_STRIDED) {

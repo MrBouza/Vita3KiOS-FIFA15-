@@ -46,6 +46,7 @@
 #endif
 
 #if defined(VITA3K_PLATFORM_IOS)
+#include <malloc/malloc.h>
 #include <pthread.h>
 #include <sys/qos.h>
 #endif
@@ -341,6 +342,17 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState 
         // (iOS refuses GPU work from the background). The screen keeps the last frame.
         if (state.paused.load(std::memory_order_relaxed) || !app_activity::gpu_allowed().load(std::memory_order_relaxed)) {
             state.async_flip_requested.store(false, std::memory_order_relaxed);
+            // Gone to the background: hand back what can be rebuilt, once, so iOS is less likely to
+            // close the app while it's away (the game is paused, this thread is the only one drawing)
+            if (state.background_trim_requested.exchange(false, std::memory_order_relaxed)
+                && !app_activity::gpu_allowed().load(std::memory_order_relaxed)) {
+                const auto started = std::chrono::steady_clock::now();
+                const uint64_t textures = state.trim_for_background();
+                // Freed host memory (shader compiles, decoded textures, ...) goes back to the system
+                const size_t heap = malloc_zone_pressure_relief(nullptr, 0);
+                LOG_INFO("Background trim: {} MiB of textures and {} MiB of heap given back in {} ms", textures >> 20, heap >> 20,
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count());
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             continue;
         }

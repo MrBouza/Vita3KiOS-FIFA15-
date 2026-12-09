@@ -269,6 +269,19 @@ struct LibraryView: View {
             .sheet(item: $model.crashReport) { report in
                 CrashReportView(report: report)
             }
+            // After the crash report (if any) is closed, and not over the setup guide or What's new
+            .alert("Resume where you left off?",
+                   isPresented: Binding(get: { model.interruptedResume != nil && model.crashReport == nil && !showingSetupGuide && !showingWhatsNew },
+                                        set: { if !$0 { model.interruptedResume = nil } }),
+                   presenting: model.interruptedResume) { offer in
+                Button("Resume") {
+                    model.interruptedResume = nil
+                    requestLaunch(offer.app, stateSlot: offer.checkpoint.index)
+                }
+                Button("Not now", role: .cancel) { model.interruptedResume = nil }
+            } message: { offer in
+                Text(ResumeAfterInterruption.message(offer))
+            }
             .sheet(item: $updater.available) { release in
                 UpdateSheet(release: release)
             }
