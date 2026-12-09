@@ -208,6 +208,8 @@ final class LibraryModel: ObservableObject {
     @Published var launchRequested: GameApp?
     /// How the previous session ended, if it crashed (shown once)
     @Published var crashReport: CrashReport?
+    /// The last PS Vita session didn't end normally and left a checkpoint: offer to resume from it (once)
+    @Published var interruptedResume: ResumeAfterInterruption.Offer?
 
     private var queue: [PendingImport] = []
     private var installing = false
@@ -388,7 +390,9 @@ final class LibraryModel: ObservableObject {
         VitaSession.title = app.title
         VitaSession.titleId = app.titleId
         VitaSession.iconPath = app.iconPath
-        VitaSession.startedAt = Date()
+        let startedAt = Date()
+        VitaSession.startedAt = startedAt
+        ResumeAfterInterruption.gameStarted(titleId: app.titleId, at: startedAt)
         SessionRecap.shared.start(titleId: app.titleId, title: app.title, is3DS: false)
         v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? -1))
         v3k_set_turbo_buttons(UInt32(TurboButtonsView.mask))

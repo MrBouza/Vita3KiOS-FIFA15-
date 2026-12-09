@@ -6,6 +6,7 @@ enable_language(Swift)
 set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/Compat.swift
 	ios/ui/SaveStates.swift
+	ios/ui/AutoCheckpoint.swift
 	ios/ui/LibraryHost.swift
 	ios/ui/JITEnabler.swift
 	ios/ui/JITDoctor.swift

@@ -288,6 +288,23 @@ void set_activity_callback(void (*callback)(bool active)) {
     activity_callback = callback;
 }
 
+static std::atomic<void (*)(bool)> background_callback{ nullptr };
+
+void set_background_callback(void (*callback)(bool background)) {
+    background_callback = callback;
+}
+
+static void set_in_background(bool background) {
+    in_background = background;
+    if (auto callback = background_callback.load())
+        callback(background);
+}
+
+bool trim_in_background_enabled() {
+    NSNumber *value = [NSUserDefaults.standardUserDefaults objectForKey:@"v3k.trimInBackground"];
+    return value ? value.boolValue : true;
+}
+
 // Straight from UIKit rather than through SDL's events, which reach the game loop a frame later at
 // best: the GPU is blocked before iOS starts refusing GPU work
 // Vita3K's audio session (Playback, 48 kHz, short buffers) stayed active from launch until the app
@@ -388,9 +405,9 @@ void observe_app_state() {
     [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil
                     usingBlock:^(NSNotification *) { set_app_active(true); }];
     [center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil
-                    usingBlock:^(NSNotification *) { in_background = true; }];
+                    usingBlock:^(NSNotification *) { set_in_background(true); }];
     [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil
-                    usingBlock:^(NSNotification *) { in_background = false; }];
+                    usingBlock:^(NSNotification *) { set_in_background(false); }];
     // Second try at handing back the audio session, once everything that plays has stopped
     [center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil
                     usingBlock:^(NSNotification *) { release_audio_session(); }];
