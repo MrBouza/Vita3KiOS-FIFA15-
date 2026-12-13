@@ -382,11 +382,7 @@ static void sync_texture_impl(MetalContext &context, MemState &mem, std::size_t 
     const bool is_cube = texture.texture_type() == SCE_GXM_TEXTURE_CUBE || texture.texture_type() == SCE_GXM_TEXTURE_CUBE_ARBITRARY;
     SceGxmColorBaseFormat color_format;
     if (!is_cube && renderer::texture::convert_base_texture_format_to_base_color_format(base_format, color_format)) {
-        if (!ctx.copy_buffer) {
-            ctx.copy_buffer = [impl.queue commandBuffer];
-            ctx.copy_buffer.label = @"Render targets sampled";
-        }
-        view = impl.surfaces.retrieve_color_as_texture(texture, color_format, ctx.copy_buffer, impl.scene, ctx.color_texture);
+        view = impl.surfaces.retrieve_color_as_texture(texture, color_format, ctx, impl.scene, ctx.color_texture);
     }
 
     if (view) {

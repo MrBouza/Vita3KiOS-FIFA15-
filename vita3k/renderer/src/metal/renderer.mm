@@ -220,6 +220,8 @@ void MetalState::late_init(const Config &cfg, const std::string_view game_id, Me
     features.enable_memory_mapping = false;
     if (cfg.current_config.memory_mapping != "disabled")
         LOG_INFO("Metal renderer: GPU memory mapping is not supported yet, the game's data is copied for each draw");
+    // Preserve packed field surfaces on Apple GPUs.
+    impl->native_rgba4 = game_id == "PCSE00084" && [impl->device supportsFamily:MTLGPUFamilyApple1];
     texture_cache.init(true, texture_folder(), game_id);
     impl->pipelines.disk_cache_enabled = cfg.current_config.shader_cache;
     LOG_INFO("Using the Metal renderer (experimental)");
@@ -261,8 +263,9 @@ std::vector<uint32_t> MetalState::dump_frame(DisplayState &display, uint32_t &wi
 }
 
 uint32_t MetalState::get_features_mask() {
-    // what changes the shaders: the clip planes (the rest is fixed for this renderer)
-    return features.support_gxm_clip_planes ? 1u : 0u;
+    // Fragment register offsets and invariant positions change generated MSL.
+    const char *offset = std::getenv("V3K_FRAG_OUTPUT_OFFSET");
+    return (features.support_gxm_clip_planes ? 1u : 0u) | (offset && offset[0] == '1' ? 2u : 0u);
 }
 
 int MetalState::get_supported_filters() {

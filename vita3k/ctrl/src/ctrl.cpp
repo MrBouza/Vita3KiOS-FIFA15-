@@ -22,7 +22,9 @@
 #include <config/state.h>
 #include <display/functions.h>
 #include <display/state.h>
+#include <io/state.h>
 #include <kernel/state.h>
+#include <util/most_wanted.h>
 #include <touch/functions.h>
 #include <util/log.h>
 #include <util/stick_zones.h>
@@ -359,6 +361,15 @@ static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[
         }
     }
 
+#if defined(VITA3K_PLATFORM_IOS)
+    // Standard Vita reads only see shoulders. Also accept physical triggers.
+    if (!ext && most_wanted::matches(emuenv.io.title_id)) {
+        if (SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[4])) > 0x3FFF)
+            *buttons |= SCE_CTRL_L;
+        if (SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[5])) > 0x3FFF)
+            *buttons |= SCE_CTRL_R;
+    }
+#endif
     auto &analog_multiplier = emuenv.cfg.controller_analog_multiplier;
 #if defined(VITA3K_PLATFORM_IOS)
     // Settings › Controls › Sticks: dead zones for real controllers (the touch controls, also a gamepad

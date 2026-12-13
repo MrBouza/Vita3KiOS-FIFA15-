@@ -18,7 +18,9 @@
 #include <module/module.h>
 
 #include <audio/state.h>
+#include <io/state.h>
 #include <kernel/state.h>
+#include <util/most_wanted.h>
 #include <kernel/thread/thread_state.h>
 #include <util/lock_and_find.h>
 #include <util/tracy.h>
@@ -205,6 +207,13 @@ EXPORT(int, sceAudioOutOutput, int port, const void *buf) {
     if (!thread)
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
     const ThreadState::HostWait waiting(*thread);
+#if defined(VITA3K_PLATFORM_IOS)
+    if (most_wanted::matches(emuenv.io.title_id) && prt->len_bytes > 0 && prt->len_bytes % 2 == 0) {
+        thread_local std::vector<int16_t> pcm;
+        most_wanted::protect_pcm(buf, prt->len_bytes, pcm);
+        buf = pcm.data();
+    }
+#endif
     emuenv.audio.audio_output(*prt, buf);
     return prt->len;
 }

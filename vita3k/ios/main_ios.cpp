@@ -42,6 +42,7 @@
 #include <display/state.h>
 #include <emuenv/app_launch_request.h>
 #include <emuenv/state.h>
+#include <util/most_wanted.h>
 #include <kernel/state.h>
 #include <kernel/thread/thread_state.h>
 #include <mem/functions.h>
@@ -703,6 +704,8 @@ int main(int argc, char *argv[]) {
         setenv("V3K_NATIVE_PVRTC", (pvrtc_fix == -1 ? ios::native_textures_enabled() : pvrtc_fix == 1) ? "1" : "0", 1);
         // Vertex programs' own clip planes (v1.6.0) can be dropped for one game: clip-planes=off
         setenv("V3K_CLIP_PLANES", v3k_game_fix_flag(title_id.c_str(), "clip-planes") == 0 ? "0" : "1", 1);
+        const bool racing = most_wanted::matches(title_id);
+        set_ios_limit_jit_growth(title_id == "PCSE00608");
         // Accurate CPU, for games whose fix asks for it (game fixes list: accurate-cpu=on)
         set_ios_accurate_cpu(v3k_game_fix_flag(title_id.c_str(), "accurate-cpu") == 1);
         // Return stack buffer, unless the game's fix turns it off (return-stack=off)
@@ -715,10 +718,10 @@ int main(int argc, char *argv[]) {
             || (user_realign_off && user_realign_off[0] == '1');
         setenv("V3K_VERTEX_REALIGN", realign_off ? "0" : "1", 1);
         // (the library sets it from the game's own setting before every launch; the fix only adds to it)
-        if (v3k_game_fix_flag(title_id.c_str(), "precise-math") == 1)
+        if (racing || v3k_game_fix_flag(title_id.c_str(), "precise-math") == 1)
             setenv("V3K_PRECISE_SHADER_MATH", "1", 1);
         // Fragment output start for every output type, and an invariant position (frag-output-offset=on)
-        setenv("V3K_FRAG_OUTPUT_OFFSET", v3k_game_fix_flag(title_id.c_str(), "frag-output-offset") == 1 ? "1" : "0", 1);
+        setenv("V3K_FRAG_OUTPUT_OFFSET", racing || v3k_game_fix_flag(title_id.c_str(), "frag-output-offset") == 1 ? "1" : "0", 1);
         const bool saved_mapping_on = v3k_game_uses_memory_mapping(title_id.c_str());
         const bool saved_async_on = v3k_game_uses_async_shaders(title_id.c_str());
         LOG_INFO("{}", ios::game_audio_started());

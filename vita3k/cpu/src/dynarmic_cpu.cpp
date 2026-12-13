@@ -898,6 +898,10 @@ static Dynarmic::ExclusiveMonitor shared_monitor(MAX_CORE_COUNT);
 
 #if defined(VITA3K_PLATFORM_IOS)
 static std::atomic_bool ios_fast_cpu{ false };
+static std::atomic_bool ios_limit_jit_growth{ false };
+void set_ios_limit_jit_growth(bool enabled) {
+    ios_limit_jit_growth = enabled;
+}
 
 uint64_t spin_hint_count() {
     return spin_hints.load(std::memory_order_relaxed);
@@ -1070,6 +1074,13 @@ void DynarmicCPU::promote_code_cache() {
     std::size_t next_size = IOS_BIG_CODE_CACHE_SIZE;
     if (code_cache_size < IOS_SMALL_CODE_CACHE_SIZE && ios_code_cache_available(IOS_SMALL_CODE_CACHE_SIZE))
         next_size = IOS_SMALL_CODE_CACHE_SIZE;
+    // Limit emitted-block table growth in Revelations 2. Keep the normal
+    // between-run invalidation and do not change pool allocation.
+    if (ios_limit_jit_growth && next_size == IOS_BIG_CODE_CACHE_SIZE) {
+        promotion_logged = true;
+        LOG_INFO("Keeping {} MiB JIT cache to limit block table growth", code_cache_size / (1024 * 1024));
+        return;
+    }
     if (!ios_code_cache_available(next_size)) {
         if (!promotion_logged)
             LOG_WARN("A thread keeps filling its {} MiB JIT cache, and no bigger cache is left: it recompiles when it fills",

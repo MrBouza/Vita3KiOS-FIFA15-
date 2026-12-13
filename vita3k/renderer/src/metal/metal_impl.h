@@ -134,6 +134,8 @@ enum class SurfaceTiling {
     Tiled
 };
 
+struct MetalContextImpl;
+
 struct ColorSurface {
     Address address = 0;
     uint32_t total_bytes = 0;
@@ -162,6 +164,8 @@ struct ColorSurface {
         uint64_t key;
         id<MTLTexture> texture;
         uint64_t copied_scene = 0;
+        uint64_t view_key = 0;
+        id<MTLTexture> view = nil;
     };
     std::vector<Copy> copies;
 };
@@ -192,7 +196,7 @@ public:
     DepthSurface *retrieve_depth_for_framebuffer(Address address, uint32_t width, uint32_t height);
     // a texture the game samples that sits on a color surface; nil if it isn't one
     id<MTLTexture> retrieve_color_as_texture(const SceGxmTexture &texture, SceGxmColorBaseFormat base_format,
-        id<MTLCommandBuffer> copy_commands, uint64_t scene, id<MTLTexture> current_target);
+        MetalContextImpl &ctx, uint64_t scene, id<MTLTexture> current_target);
     // the frame to show: the surface holding it and the part of it to show
     id<MTLTexture> retrieve_for_presentation(Address address, uint32_t pitch, uint32_t &width, uint32_t &height, uint32_t &offset_y);
     void new_frame(uint64_t frame);
@@ -446,6 +450,7 @@ std::vector<uint32_t> dump_picture(MetalState &state, DisplayState &display, uin
 // ---------------------------------------------------------------- state
 
 struct MetalStateImpl {
+    bool native_rgba4 = false;
     MetalState &state;
     id<MTLDevice> device = nil;
     id<MTLCommandQueue> queue = nil;

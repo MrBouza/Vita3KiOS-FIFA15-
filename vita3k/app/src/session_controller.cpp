@@ -31,6 +31,7 @@
 #include <overlay/display_manager.h>
 #include <renderer/functions.h>
 #include <util/log.h>
+#include <util/most_wanted.h>
 
 namespace app {
 
@@ -128,6 +129,11 @@ bool AppSessionController::load_and_run() {
         return false;
 
     emuenv.renderer->set_app(emuenv.io.title_id.c_str(), emuenv.self_name.c_str());
+#if defined(VITA3K_PLATFORM_IOS)
+    // Isolate both intermediate SPIR-V and final pipelines for rollback.
+    if (most_wanted::matches(emuenv.io.title_id))
+        emuenv.renderer->shaders_path /= "fragment-offset-v1";
+#endif
     prepare_game_launch_overlay(emuenv);
 
     if (!active_launch_request.restore_state_path.empty()) {

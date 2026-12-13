@@ -33,9 +33,8 @@ static constexpr size_t MAX_DEPTH_SURFACES = 48;
 
 static uint64_t frame_now = 0;
 
-static MTLPixelFormat surface_pixel_format(SceGxmColorBaseFormat base_format, bool gamma) {
-    // RGBA4444 is drawn as RGBA8, as the Vulkan renderer does on Apple without surface sync
-    const vk::Format vk_format = vulkan::color::translate_surface_format(base_format, false, false);
+static MTLPixelFormat surface_pixel_format(SceGxmColorBaseFormat base_format, bool gamma, bool native_rgba4) {
+    const vk::Format vk_format = vulkan::color::translate_surface_format(base_format, native_rgba4, false);
     MTLPixelFormat format = to_pixel_format(vk_format);
     if (format == MTLPixelFormatInvalid) {
         LOG_ERROR_ONCE("Metal: no render target format for color format {}", log_hex(static_cast<uint32_t>(base_format)));
@@ -105,7 +104,7 @@ ColorSurface *SurfaceCache::retrieve_color_for_framebuffer(const SceGxmColorSurf
     const uint32_t height = std::max(1u, static_cast<uint32_t>(original_height * res));
 
     const SceGxmColorBaseFormat base_format = gxm::get_base_format(color.colorFormat);
-    const MTLPixelFormat pixel_format = surface_pixel_format(base_format, color.gamma != 0);
+    const MTLPixelFormat pixel_format = surface_pixel_format(base_format, color.gamma != 0, impl->native_rgba4);
     const SurfaceTiling tiling = tiling_of(color.surfaceType);
     const uint32_t stride_bytes = color.strideInPixels * gxm::bits_per_pixel(base_format) / 8;
     const uint32_t total_bytes = stride_bytes * original_height;
@@ -123,6 +122,8 @@ ColorSurface *SurfaceCache::retrieve_color_for_framebuffer(const SceGxmColorSurf
         } else {
             surface.last_used_frame = frame_now;
             surface.written_scene = scene;
+            // A reused address can have a new channel ordering.
+            surface.swizzle = vulkan::color::translate_swizzle(color.colorFormat);
             return &surface;
         }
     }
@@ -202,7 +203,7 @@ DepthSurface *SurfaceCache::retrieve_depth_for_framebuffer(Address address, uint
 }
 
 id<MTLTexture> SurfaceCache::retrieve_color_as_texture(const SceGxmTexture &texture, SceGxmColorBaseFormat base_format,
-    id<MTLCommandBuffer> copy_commands, uint64_t scene, id<MTLTexture> current_target) {
+    MetalContextImpl &ctx, uint64_t scene, id<MTLTexture> current_target) {
     const std::lock_guard lock(color_mutex);
     const Address address = texture.data_addr << 2;
     ColorSurface *found = find_containing(colors, address);
@@ -295,7 +296,7 @@ id<MTLTexture> SurfaceCache::retrieve_color_as_texture(const SceGxmTexture &text
 
     surface.last_used_frame = frame_now;
 
-    const MTLPixelFormat requested = surface_pixel_format(base_format, texture.gamma_mode != 0);
+    const MTLPixelFormat requested = surface_pixel_format(base_format, texture.gamma_mode != 0, impl->native_rgba4);
     const vk::ComponentMapping swizzle = color_to_texture_swizzle(surface.swizzle, vulkan::texture::translate_swizzle(gxm::get_format(texture)));
 
     const bool whole = start_x == 0 && start_y == 0 && surface.width == width && surface.height == height;
@@ -331,7 +332,14 @@ id<MTLTexture> SurfaceCache::retrieve_color_as_texture(const SceGxmTexture &text
     if (copy->copied_scene != scene) {
         const uint32_t copy_w = std::min<uint32_t>(width, surface.width - start_x);
         const uint32_t copy_h = std::min<uint32_t>(height, surface.height - start_y);
-        id<MTLBlitCommandEncoder> blit = [copy_commands blitCommandEncoder];
+        // Whole surfaces and ordinary guest textures need no GPU copy.
+        if (!ctx.copy_buffer) {
+            ctx.copy_buffer = [impl->queue commandBuffer];
+            ctx.copy_buffer.label = @"Render targets sampled";
+        }
+        id<MTLBlitCommandEncoder> blit = [ctx.copy_buffer blitCommandEncoder];
+        if (!blit)
+            return nil;
         [blit copyFromTexture:surface.texture
                   sourceSlice:0
                   sourceLevel:0
@@ -349,11 +357,17 @@ id<MTLTexture> SurfaceCache::retrieve_color_as_texture(const SceGxmTexture &text
         return copy->texture;
     if (bytes_per_texel(requested) != bytes_per_texel(copy->format))
         return nil;
-    return [copy->texture newTextureViewWithPixelFormat:requested
+    // Keep the last view per subregion. Blits update its underlying texture.
+    const uint64_t view_key = (static_cast<uint64_t>(requested) << 32) | swizzle_key(swizzle);
+    if (copy->view && copy->view_key == view_key)
+        return copy->view;
+    copy->view_key = view_key;
+    copy->view = [copy->texture newTextureViewWithPixelFormat:requested
                                             textureType:MTLTextureType2D
                                                  levels:NSMakeRange(0, 1)
                                                  slices:NSMakeRange(0, 1)
                                                 swizzle:to_swizzle(swizzle)];
+    return copy->view;
 }
 
 id<MTLTexture> SurfaceCache::retrieve_for_presentation(Address address, uint32_t pitch, uint32_t &width, uint32_t &height, uint32_t &offset_y) {
