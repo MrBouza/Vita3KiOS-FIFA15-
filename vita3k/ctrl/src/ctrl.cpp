@@ -24,9 +24,9 @@
 #include <display/state.h>
 #include <io/state.h>
 #include <kernel/state.h>
-#include <util/most_wanted.h>
 #include <touch/functions.h>
 #include <util/log.h>
+#include <util/most_wanted.h>
 #include <util/stick_zones.h>
 
 #include <string_view>

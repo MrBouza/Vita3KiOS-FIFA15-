@@ -20,9 +20,9 @@
 #include <audio/state.h>
 #include <io/state.h>
 #include <kernel/state.h>
-#include <util/most_wanted.h>
 #include <kernel/thread/thread_state.h>
 #include <util/lock_and_find.h>
+#include <util/most_wanted.h>
 #include <util/tracy.h>
 
 TRACY_MODULE_NAME(SceAudio);

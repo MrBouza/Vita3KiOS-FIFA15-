@@ -19,12 +19,13 @@
 
 #include <io/device.h>
 #include <io/state.h>
-#include <algorithm>
-#include <cctype>
 #include <kernel/state.h>
 #include <packages/sfo.h>
 #include <renderer/state.h>
 #include <util/tracy.h>
+
+#include <algorithm>
+#include <cctype>
 
 TRACY_MODULE_NAME(SceAppMgr);
 
@@ -447,9 +448,10 @@ EXPORT(SceInt32, _sceAppMgrLoadExec, const char *appPath, Ptr<char> const argv[]
         std::error_code ec;
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             const auto name = it->path().filename().string();
-            if (!std::ranges::equal(name, exec_path, [](unsigned char a, unsigned char b) {
-                    return std::tolower(a) == std::tolower(b);
-                }) || !it->is_regular_file(ec))
+            const bool matches = std::ranges::equal(name, exec_path, [](unsigned char a, unsigned char b) {
+                return std::tolower(a) == std::tolower(b);
+            });
+            if (!matches || !it->is_regular_file(ec))
                 continue;
             exec_path = name;
             found = readable();

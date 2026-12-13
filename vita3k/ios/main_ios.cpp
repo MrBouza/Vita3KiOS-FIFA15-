@@ -42,7 +42,6 @@
 #include <display/state.h>
 #include <emuenv/app_launch_request.h>
 #include <emuenv/state.h>
-#include <util/most_wanted.h>
 #include <kernel/state.h>
 #include <kernel/thread/thread_state.h>
 #include <mem/functions.h>
@@ -52,6 +51,7 @@
 #include <util/address_space.h>
 #include <util/gpu_memory.h>
 #include <util/log.h>
+#include <util/most_wanted.h>
 #include <util/presentation.h>
 #include <util/recent_imports.h>
 #include <util/thermal.h>
