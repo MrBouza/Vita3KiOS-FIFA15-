@@ -56,6 +56,7 @@
 
 #include <util/fs.h>
 #include <util/log.h>
+#include <util/most_wanted.h>
 #include <util/string_utils.h>
 
 #if USE_DISCORD
@@ -460,6 +461,30 @@ void set_current_config(EmuEnvState &emuenv, const std::string &app_path) {
     }
 #endif
     set_backend_renderer(emuenv, emuenv.cfg.current_config.backend_renderer);
+#if defined(VITA3K_PLATFORM_IOS)
+    auto &current = emuenv.cfg.current_config;
+    const bool racing = most_wanted::matches(app_path);
+    const bool sackboy = app_path == "PCSA00017" || app_path == "PCSF00024" || app_path == "PCSA00490";
+    const bool all_stars = app_path == "PCSA00069";
+    // The collection of mapped render targets needs native guest readback.
+    // Metal currently has no mapping. All-Stars separately hits an abort
+    // inside Apple's pipeline compiler before it can return an NSError.
+    if (sackboy || racing || all_stars) {
+        if (emuenv.backend_renderer == renderer::Backend::Metal) {
+            LOG_WARN("{}: using Vulkan for this launch ({})", app_path, all_stars ? "Metal pipeline abort" : "surface readback");
+            emuenv.backend_renderer = renderer::Backend::Vulkan;
+        }
+        current.fps_hack = false;
+        current.async_pipeline_compilation = true;
+        if (!all_stars) {
+            current.memory_mapping = "page-table";
+            current.disable_surface_sync = false;
+            current.high_accuracy = false;
+        }
+    }
+    if (app_path == "PCSE00023")
+        current.anisotropic_filtering = std::max(4, current.anisotropic_filtering);
+#endif
     emuenv.audio.set_global_volume(emuenv.cfg.current_config.audio_volume / 100.f);
     lang::set_locale(emuenv.cfg.current_config.sys_lang);
 }

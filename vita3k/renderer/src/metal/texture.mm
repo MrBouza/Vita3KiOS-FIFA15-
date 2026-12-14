@@ -300,14 +300,16 @@ void MetalTextureCache::configure_sampler(size_t index, const SceGxmTexture &tex
     MTLSamplerDescriptor *descriptor = [MTLSamplerDescriptor new];
     descriptor.magFilter = filter(mag_filter);
     descriptor.minFilter = filter(min_filter);
-    descriptor.mipFilter = texture.mip_filter ? MTLSamplerMipFilterLinear : MTLSamplerMipFilterNearest;
+    // Strided textures use the mip and LOD bits to encode their row pitch.
+    const bool mipmapped = has_mipmaps && !is_linear_strided;
+    descriptor.mipFilter = !mipmapped ? MTLSamplerMipFilterNotMipmapped : texture.mip_filter ? MTLSamplerMipFilterLinear : MTLSamplerMipFilterNearest;
     descriptor.sAddressMode = to_address_mode(vulkan::texture::translate_address_mode(static_cast<SceGxmTextureAddrMode>(texture.uaddr_mode)));
     descriptor.tAddressMode = to_address_mode(vulkan::texture::translate_address_mode(static_cast<SceGxmTextureAddrMode>(texture.vaddr_mode)));
     descriptor.rAddressMode = MTLSamplerAddressModeRepeat;
-    descriptor.lodMinClamp = static_cast<float>(texture.true_lod_min());
-    descriptor.lodMaxClamp = FLT_MAX;
+    descriptor.lodMinClamp = mipmapped ? static_cast<float>(texture.true_lod_min()) : 0.f;
+    descriptor.lodMaxClamp = mipmapped ? FLT_MAX : 0.f;
     const bool both_nearest = descriptor.magFilter == MTLSamplerMinMagFilterNearest && descriptor.minFilter == MTLSamplerMinMagFilterNearest;
-    descriptor.maxAnisotropy = (has_mipmaps && anisotropic_filtering > 1 && !both_nearest) ? anisotropic_filtering : 1;
+    descriptor.maxAnisotropy = mipmapped && !both_nearest ? std::clamp<int>(anisotropic_filtering, 1, 16) : 1;
     descriptor.normalizedCoordinates = YES;
 
     impl->samplers[index] = [state.impl->device newSamplerStateWithDescriptor:descriptor];

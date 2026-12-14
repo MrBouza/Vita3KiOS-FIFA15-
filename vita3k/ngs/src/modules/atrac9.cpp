@@ -127,6 +127,8 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
     uint8_t *input = bufparam.buffer.cast<uint8_t>().get(mem) + state->current_byte_position_in_buffer;
 
     const uint32_t superframe_size = runtime->decoder->get(DecoderQuery::AT9_SUPERFRAME_SIZE);
+    if (!superframe_size || logical->superframe_staging.size() > superframe_size)
+        return false;
     uint32_t frame_bytes_gotten = bufparam.bytes_count - state->current_byte_position_in_buffer;
     if (frame_bytes_gotten < superframe_size || !logical->superframe_staging.empty()) {
         // the superframe overlaps two buffers...
@@ -194,8 +196,17 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
     bool got_decode_error = false;
     // A decoder flush must resume at a superframe boundary, including after errors.
     const int32_t pos_after_this_superframe = state->current_byte_position_in_buffer + static_cast<int32_t>(superframe_size);
-    // decode a whole superframe at a time
-    for (uint32_t frame = 0; frame < runtime->decoder->get(DecoderQuery::AT9_FRAMES_IN_SUPERFRAME); frame++) {
+    const bool packet_mode = runtime->decoder->packet_mode;
+    if (packet_mode) {
+        if (state->current_byte_position_in_buffer == 0 && !state->bytes_consumed_since_key_on)
+            runtime->decoder->flush();
+        got_decode_error = !runtime->decoder->decode_packet(input, superframe_size, runtime->decoded_superframe_samples);
+        state->current_byte_position_in_buffer = pos_after_this_superframe;
+        if (got_decode_error)
+            LOG_WARN_ONCE("NGS: discarded an invalid ATRAC9 packet, preserving its duration");
+    }
+    const uint32_t frames = packet_mode ? 0 : runtime->decoder->get(DecoderQuery::AT9_FRAMES_IN_SUPERFRAME);
+    for (uint32_t frame = 0; frame < frames; frame++) {
         if (!runtime->decoder->send(input, 0)) {
             got_decode_error = true;
             break;

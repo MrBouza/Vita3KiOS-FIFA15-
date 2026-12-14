@@ -262,13 +262,19 @@ const VertexLayout &PipelineCache::vertex_layout(const SceGxmVertexProgram &vert
                 if (slot == layout.translated.size()) {
                     if (slot >= MAX_TRANSLATED_BINDINGS) {
                         LOG_WARN_ONCE("Metal: too many vertex attributes past their stride");
-                        continue;
+                        return layout;
                     }
                     layout.translated.push_back({ attribute.streamIndex, delta });
                 }
                 buffer_index = FIRST_TRANSLATED_BINDING + static_cast<uint32_t>(slot);
                 offset = moved;
                 LOG_INFO_ONCE("Metal: a vertex attribute lies past its stride, read through another binding");
+            }
+            // Invalid descriptors can abort inside Metal instead of returning
+            // an NSError. Do not submit an unrepresentable input layout.
+            if (location >= 31 || buffer_index >= 31 || offset >= 2048 || stride > 2048 || (stride && size > stride)) {
+                LOG_WARN_ONCE("Metal: rejected vertex input at location {}, offset {}, stride {}, size {}", location, offset, stride, size);
+                return layout;
             }
             MTLVertexAttributeDescriptor *attr = descriptor.attributes[location];
             attr.format = mtl_format;
@@ -517,6 +523,10 @@ id<MTLRenderPipelineState> PipelineCache::retrieve(MetalContext &context, SceGxm
 
     // the vertex input first, in case symbols are stripped (as the Vulkan renderer does)
     const VertexLayout &input = vertex_layout(vertex_program_gxm);
+    if (!input.descriptor) {
+        failed_pipelines[key] = true;
+        return nil;
+    }
 
     const bool maskupdate = fragment_program_gxm.is_maskupdate;
     const bool fragment_disabled = !maskupdate && (record.front_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED || fragment_gxp->has_no_effect());

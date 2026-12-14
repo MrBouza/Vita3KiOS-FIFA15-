@@ -185,6 +185,8 @@ struct Atrac9DecoderState : public DecoderState {
     std::vector<uint8_t> result;
     int superframe_frame_idx;
     int superframe_data_left;
+    bool packet_mode = false;
+    bool decode_packet(const uint8_t *data, uint32_t bytes, std::vector<uint8_t> &stereo);
 
     uint32_t get(DecoderQuery query) override;
     uint32_t get_es_size() override;
