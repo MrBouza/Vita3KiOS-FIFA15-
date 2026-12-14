@@ -63,6 +63,8 @@ struct VoiceScheduler {
     std::recursive_mutex mutex;
     std::condition_variable_any condvar;
     bool is_updating = false;
+    // the guest thread running update(): its voice callbacks run on it, with the scheduler unlocked
+    SceUID updating_thread = 0;
 
 protected:
     void deque_insert(const MemState &mem, Voice *voice);
