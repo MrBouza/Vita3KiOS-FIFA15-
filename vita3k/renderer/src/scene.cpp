@@ -153,8 +153,12 @@ COMMAND(handle_sync_surface_data) {
             context->stop_recording(vertex_notification, fragment_notification);
     }
 #if defined(VITA3K_HAS_METAL)
-    if (renderer.current_backend == Backend::Metal)
-        metal::end_scene(*static_cast<metal::MetalContext *>(render_context));
+    if (renderer.current_backend == Backend::Metal) {
+        // the notifications wait for the GPU when the scene's surface is written back to memory
+        if (metal::end_scene(*static_cast<metal::MetalContext *>(render_context), were_notifications_signaled ? nullptr : &vertex_notification,
+                were_notifications_signaled ? nullptr : &fragment_notification))
+            were_notifications_signaled = true;
+    }
 #endif
 
     SceGxmColorSurface *surface = &render_context->record.color_surface;

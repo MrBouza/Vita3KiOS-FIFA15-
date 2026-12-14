@@ -59,7 +59,7 @@ MetalContext::MetalContext(MetalState &state, MemState &mem)
 
 MetalContext::~MetalContext() {
     if (impl && impl->command_buffer)
-        end_scene(*this);
+        end_scene(*this, nullptr, nullptr);
     delete impl;
 }
 
@@ -224,6 +224,15 @@ void MetalState::late_init(const Config &cfg, const std::string_view game_id, Me
     impl->native_rgba4 = game_id == "PCSE00084" && [impl->device supportsFamily:MTLGPUFamilyApple1];
     texture_cache.init(true, texture_folder(), game_id);
     impl->pipelines.disk_cache_enabled = cfg.current_config.shader_cache;
+    // surface sync: the small passes by default (what games read back), all of them with 0
+    if (const char *pixels = std::getenv("V3K_METAL_SURFACE_SYNC_PIXELS"))
+        impl->surface_sync_max_pixels = static_cast<uint32_t>(std::strtoul(pixels, nullptr, 10));
+    if (!disable_surface_sync) {
+        if (impl->surface_sync_max_pixels)
+            LOG_INFO("Metal renderer: surface sync writes scenes of up to {} pixels back to game memory", impl->surface_sync_max_pixels);
+        else
+            LOG_INFO("Metal renderer: surface sync writes every scene back to game memory");
+    }
     LOG_INFO("Using the Metal renderer (experimental)");
 }
 

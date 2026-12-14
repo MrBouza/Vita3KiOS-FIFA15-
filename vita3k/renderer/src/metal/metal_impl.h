@@ -469,6 +469,14 @@ struct MetalStateImpl {
     bool supports_bc = false;
     bool support_family_apple7 = false;
 
+    // Surface sync: scenes up to this many pixels (as the game sees them) are written back to game
+    // memory when the GPU is done with them; 0 for every scene. Games read small passes back (auto
+    // exposure: Need for Speed Most Wanted, Gravity Rush, Killzone), big ones cost a copy per frame.
+    uint32_t surface_sync_max_pixels = 16384;
+    // Scenes whose notifications wait for the GPU (their surface goes to game memory first). Later
+    // scenes then wait as well, so the game sees its notifications in the order it asked for them.
+    std::shared_ptr<std::atomic<uint32_t>> deferred_notifications = std::make_shared<std::atomic<uint32_t>>(0);
+
     explicit MetalStateImpl(MetalState &state)
         : state(state) {}
 };
