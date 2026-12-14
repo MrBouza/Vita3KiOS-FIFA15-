@@ -185,6 +185,10 @@ public:
 
     void post_app_launch_request(AppLaunchRequest request) {
         std::scoped_lock lock(_launch_request_mutex);
+        // ExitProcess can follow LoadExec before the frontend polls.
+        if (_pending_launch_request && _pending_launch_request->reason == AppLaunchReason::LoadExec
+            && request.reason == AppLaunchReason::ProcessExit)
+            return;
         _pending_launch_request = std::move(request);
     }
 

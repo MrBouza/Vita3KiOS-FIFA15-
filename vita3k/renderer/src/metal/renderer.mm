@@ -59,7 +59,7 @@ MetalContext::MetalContext(MetalState &state, MemState &mem)
 
 MetalContext::~MetalContext() {
     if (impl && impl->command_buffer)
-        end_scene(*this);
+        end_scene(*this, nullptr, nullptr);
     delete impl;
 }
 
@@ -220,8 +220,19 @@ void MetalState::late_init(const Config &cfg, const std::string_view game_id, Me
     features.enable_memory_mapping = false;
     if (cfg.current_config.memory_mapping != "disabled")
         LOG_INFO("Metal renderer: GPU memory mapping is not supported yet, the game's data is copied for each draw");
+    // Preserve packed field surfaces on Apple GPUs.
+    impl->native_rgba4 = game_id == "PCSE00084" && [impl->device supportsFamily:MTLGPUFamilyApple1];
     texture_cache.init(true, texture_folder(), game_id);
     impl->pipelines.disk_cache_enabled = cfg.current_config.shader_cache;
+    // surface sync: the small passes by default (what games read back), all of them with 0
+    if (const char *pixels = std::getenv("V3K_METAL_SURFACE_SYNC_PIXELS"))
+        impl->surface_sync_max_pixels = static_cast<uint32_t>(std::strtoul(pixels, nullptr, 10));
+    if (!disable_surface_sync) {
+        if (impl->surface_sync_max_pixels)
+            LOG_INFO("Metal renderer: surface sync writes scenes of up to {} pixels back to game memory", impl->surface_sync_max_pixels);
+        else
+            LOG_INFO("Metal renderer: surface sync writes every scene back to game memory");
+    }
     LOG_INFO("Using the Metal renderer (experimental)");
 }
 
@@ -261,8 +272,9 @@ std::vector<uint32_t> MetalState::dump_frame(DisplayState &display, uint32_t &wi
 }
 
 uint32_t MetalState::get_features_mask() {
-    // what changes the shaders: the clip planes (the rest is fixed for this renderer)
-    return features.support_gxm_clip_planes ? 1u : 0u;
+    // Fragment register offsets and invariant positions change generated MSL.
+    const char *offset = std::getenv("V3K_FRAG_OUTPUT_OFFSET");
+    return (features.support_gxm_clip_planes ? 1u : 0u) | (offset && offset[0] == '1' ? 2u : 0u);
 }
 
 int MetalState::get_supported_filters() {

@@ -24,6 +24,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -36,10 +37,14 @@
 #include <sstream>
 #include <typeinfo>
 
+#include <atomic>
+#include <thread>
+
 #include <cxxabi.h>
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 
 namespace fs = std::filesystem;
@@ -127,10 +132,92 @@ void terminate_handler() {
     std::abort();
 }
 
+// What the system writes to stderr: Metal's failed assertions (the reason it aborts the app), Apple
+// frameworks' warnings. Without this, a crash inside Metal left only its backtrace. The last bytes are
+// kept for the crash report, each line also goes to the log.
+constexpr size_t STDERR_TAIL = 4096;
+std::array<char, STDERR_TAIL> g_stderr_tail{};
+std::atomic<size_t> g_stderr_written{ 0 };
+int g_stderr_read = -1;
+
+void keep_stderr(const char *data, size_t size) {
+    size_t at = g_stderr_written.load(std::memory_order_relaxed);
+    for (size_t i = 0; i < size; i++, at++)
+        g_stderr_tail[at % STDERR_TAIL] = data[i];
+    g_stderr_written.store(at, std::memory_order_release);
+}
+
+void read_stderr() {
+    std::string line;
+    char buffer[1024];
+    while (true) {
+        pollfd fd{ g_stderr_read, POLLIN, 0 };
+        if (poll(&fd, 1, -1) <= 0)
+            continue;
+        const ssize_t count = read(g_stderr_read, buffer, sizeof(buffer));
+        if (count <= 0)
+            continue;
+        keep_stderr(buffer, static_cast<size_t>(count));
+        for (ssize_t i = 0; i < count; i++) {
+            if (buffer[i] == '\n') {
+                if (!line.empty())
+                    LOG_WARN("[system] {}", line);
+                line.clear();
+            } else if (line.size() < 2048) {
+                line += buffer[i];
+            }
+        }
+    }
+}
+
+void capture_stderr() {
+    int fds[2];
+    if (pipe(fds) != 0)
+        return;
+    // Neither end blocks: a full pipe drops writes instead of stopping the thread that writes, and the
+    // crash handler can take what is left without waiting
+    fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK);
+    fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL) | O_NONBLOCK);
+    fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+    if (dup2(fds[1], STDERR_FILENO) < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return;
+    }
+    close(fds[1]);
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    g_stderr_read = fds[0];
+    std::thread(read_stderr).detach();
+}
+
+// Async-signal-safe: what stderr got last, the bytes still in the pipe included
+void write_stderr_tail(int fd) {
+    if (g_stderr_read >= 0) {
+        char buffer[1024];
+        ssize_t count;
+        while ((count = read(g_stderr_read, buffer, sizeof(buffer))) > 0)
+            keep_stderr(buffer, static_cast<size_t>(count));
+    }
+    const size_t written = g_stderr_written.load(std::memory_order_acquire);
+    if (!written)
+        return;
+    safe_write(fd, "\nLast system messages:\n");
+    const size_t count = written < STDERR_TAIL ? written : STDERR_TAIL;
+    const size_t start = written - count;
+    for (size_t i = 0; i < count;) {
+        const size_t at = (start + i) % STDERR_TAIL;
+        const size_t run = std::min(count - i, STDERR_TAIL - at);
+        (void)!write(fd, g_stderr_tail.data() + at, run);
+        i += run;
+    }
+    safe_write(fd, "\n");
+}
+
 } // namespace
 
 void init(const std::string &folder) {
     g_folder = folder;
+    capture_stderr();
     const fs::path dir(folder);
     const fs::path report = dir / "crash-report.txt";
     const fs::path marker = dir / ".game-session";
@@ -287,6 +374,7 @@ void write_signal(int sig, uintptr_t pc, const char *image, uintptr_t offset, ui
         safe_write(fd, "\nsi_code: ");
         safe_write_hex(fd, static_cast<uintptr_t>(static_cast<unsigned>(si_code)));
     }
+    write_stderr_tail(fd);
     safe_write(fd, "\n\nBacktrace:\n");
     void *frames[64];
     const int count = backtrace(frames, 64);

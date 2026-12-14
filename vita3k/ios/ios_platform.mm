@@ -329,8 +329,8 @@ static void release_audio_session(unsigned attempt = 0) {
 }
 
 static void reclaim_audio_session() {
-    if (!audio_session_released.exchange(false))
-        return;
+    // An interruption can deactivate playback even when our release failed.
+    audio_session_released = false;
     // Only when something needs it: a game running (its audio comes back with it). The library's
     // music takes the session itself when it plays.
     if (session_wanted.load())

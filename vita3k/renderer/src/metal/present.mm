@@ -411,6 +411,8 @@ static void present_frame_impl(MetalState &state, DisplayState &display, MemStat
             presenter.last_source_time = source_time;
             slots = presenter.frame_gen->new_frame(source_time, refresh_hz, target_hz);
             between = presenter.frame_gen->record(command_buffer, source, offset_y, width, height, slots, interpolated);
+            if (slots && !between[0])
+                slots = 0;
         }
     } else if (presenter.frame_gen && (!generation_on || allowed)) {
         presenter.frame_gen->reset();
@@ -429,7 +431,8 @@ static void present_frame_impl(MetalState &state, DisplayState &display, MemStat
         bool generated;
         bool synthetic;
     };
-    std::vector<PendingPresent> pending;
+    // Each successful show is submitted before the next picture.
+    PendingPresent pending{};
     const auto show = [&](id<MTLTexture> texture, uint32_t part_y, uint32_t part_w, uint32_t part_h, bool generated) {
         const auto start = std::chrono::steady_clock::now();
         // more than screen_count pictures waiting for the screen: the game is ahead of it. An
@@ -500,7 +503,7 @@ static void present_frame_impl(MetalState &state, DisplayState &display, MemStat
             draw_overlays(impl, encoder, *state.overlay_manager, display);
         [encoder endEncoding];
 
-        pending.push_back({ screen, generated, generated && interpolated });
+        pending = { screen, generated, generated && interpolated };
         return true;
     };
 
@@ -508,9 +511,9 @@ static void present_frame_impl(MetalState &state, DisplayState &display, MemStat
     // order: the queue's copy runs after the picture on the GPU)
     const auto submit = [&](id<MTLCommandBuffer> buffer) {
         [buffer commit];
-        for (const PendingPresent &entry : pending)
-            presenter.present_async(impl, entry.screen, entry.generated, entry.synthetic, minimum_duration);
-        pending.clear();
+        if (pending.screen)
+            presenter.present_async(impl, pending.screen, pending.generated, pending.synthetic, minimum_duration);
+        pending = {};
     };
 
     for (unsigned i = 0; i < slots; ++i) {

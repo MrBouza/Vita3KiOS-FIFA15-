@@ -115,6 +115,8 @@ MetalFrameGenerator::MetalFrameGenerator(MetalStateImpl &impl)
     descriptor.sAddressMode = MTLSamplerAddressModeClampToEdge;
     descriptor.tAddressMode = MTLSamplerAddressModeClampToEdge;
     sampler = [impl.device newSamplerStateWithDescriptor:descriptor];
+    if (!sampler)
+        return;
     ok = true;
     LOG_INFO("Frame generation ready (Metal){}", diff ? "" : " (without still-picture detection)");
 }
@@ -164,12 +166,16 @@ void MetalFrameGenerator::reset() {
 unsigned MetalFrameGenerator::new_frame(std::chrono::steady_clock::time_point now, unsigned refresh_hz, unsigned target_hz) {
     // the Vulkan renderer's FrameGenerator::new_frame
     const bool continuous = vulkan::continuous_frame_generation_enabled();
+    refresh_hz = std::max(1u, refresh_hz);
     const bool first = last_frame == std::chrono::steady_clock::time_point{};
     const double dt = first ? 0.0 : std::chrono::duration<double, std::milli>(now - last_frame).count();
     last_frame = now;
     const bool discontinuity = first || dt <= 0.0 || dt > 250.0;
     repeat_current = false;
     if (discontinuity) {
+        static_pairs = 0;
+        diff_pending = false;
+        slot_credit = 0.0;
         history_valid = false;
         in_range_run = 0;
         out_of_range_run = 0;
@@ -248,13 +254,20 @@ void MetalFrameGenerator::dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLC
 std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> MetalFrameGenerator::record(id<MTLCommandBuffer> command_buffer, id<MTLTexture> source,
     uint32_t offset_y, uint32_t width, uint32_t height, unsigned generated_count, bool &interpolated) {
     std::array<id<MTLTexture>, max_generated> result{};
-    if (!ok || !source || width == 0 || height == 0)
+    interpolated = false;
+    if (!ok || !command_buffer || !source || !width || !height || width > source.width
+        || offset_y >= source.height || height > source.height - offset_y) {
+        reset();
         return result;
+    }
 
     const bool continuous = vulkan::continuous_frame_generation_enabled();
     if (!generated_count && continuous) {
-        if (++frames_without_slots >= 2)
+        if (++frames_without_slots >= 2) {
             history_valid = false;
+            static_pairs = 0;
+            diff_pending = false;
+        }
         return result;
     }
     frames_without_slots = 0;
@@ -269,11 +282,15 @@ std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> MetalFrameGenerat
     }
 
     if (width != hist_w || height != hist_h) {
+        diff_pending = false;
         create_images(width, height);
         history_valid = false;
         static_pairs = 0;
     }
     if (!hist[0] || !hist[1] || !luma0[0] || !luma0[1] || !luma1[0] || !luma1[1] || !field0 || !field1 || !field2) {
+        // Try again after a transient allocation failure at the same resolution.
+        hist_w = hist_h = 0;
+        reset();
         LOG_WARN_ONCE("Frame generation (Metal): texture allocation failed, presenting the game frame");
         return result;
     }
@@ -282,6 +299,11 @@ std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> MetalFrameGenerat
     const int32_t w = static_cast<int32_t>(hist_w), h = static_cast<int32_t>(hist_h);
 
     id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+
+    if (!encoder) {
+        reset();
+        return result;
+    }
 
     // keep the frame
     Params params{};
@@ -310,7 +332,9 @@ std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> MetalFrameGenerat
     const int older = newest;
     const bool still = diff && static_pairs >= 2;
     const bool make = generated_count != 0 && had_history && !still;
-    if (diff && had_history && !diff_pending) {
+    // A reset discards a pending result, but the GPU may still own
+    // its shared buffer until the old completion handler runs.
+    if (diff && had_history && !diff_pending && !diff_running->load(std::memory_order_acquire)) {
         *static_cast<volatile uint32_t *>(diff_buffer.contents) = 0;
         params = Params{};
         params.dst_size[0] = static_cast<int32_t>(l0_w);

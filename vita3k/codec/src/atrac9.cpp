@@ -30,6 +30,9 @@ extern "C" {
 #include <util/log.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
 
 struct FFMPEGAtrac9Info {
     uint32_t version;
@@ -43,7 +46,10 @@ uint32_t Atrac9DecoderState::get(DecoderQuery query) {
     switch (query) {
     case DecoderQuery::CHANNELS: return info->channels;
     // The bit rate is the size of a superframe times the number of superframes per second (times 8)
-    case DecoderQuery::BIT_RATE: return static_cast<uint32_t>((info->superframeSize * 8ULL * info->samplingRate) / (info->frameSamples * info->framesInSuperframe));
+    case DecoderQuery::BIT_RATE:
+        if (!info->frameSamples || !info->framesInSuperframe)
+            return 0;
+        return static_cast<uint32_t>((info->superframeSize * 8ULL * info->samplingRate) / (info->frameSamples * info->framesInSuperframe));
     case DecoderQuery::SAMPLE_RATE: return info->samplingRate;
     case DecoderQuery::AT9_SAMPLE_PER_FRAME: return info->frameSamples;
     case DecoderQuery::AT9_SAMPLE_PER_SUPERFRAME: return info->frameSamples * info->framesInSuperframe;
@@ -61,6 +67,11 @@ void Atrac9DecoderState::flush() {
     Atrac9CodecInfo *info = static_cast<Atrac9CodecInfo *>(atrac9_info);
     superframe_frame_idx = 0;
     superframe_data_left = info->superframeSize;
+    if (!initialized)
+        return;
+
+    if (context)
+        avcodec_flush_buffers(context);
 
     Frame &frame = static_cast<Atrac9Handle *>(decoder_handle)->Frame;
     frame.IndexInSuperframe = 0;
@@ -88,6 +99,8 @@ void Atrac9DecoderState::load_state(const Atrac9DecoderSavedState *src) {
 
 bool Atrac9DecoderState::send(const uint8_t *data, uint32_t size) {
     Atrac9CodecInfo *info = static_cast<Atrac9CodecInfo *>(atrac9_info);
+    if (!initialized || !data || !info->superframeSize || !info->framesInSuperframe)
+        return false;
 
     int decode_used = 0;
 
@@ -133,18 +146,80 @@ bool Atrac9DecoderState::receive(uint8_t *data, DecoderSize *size) {
     return true;
 }
 
+// Decode one bounded, padded packet per NGS superframe. Never retry damaged
+// packets through LibAtrac9: its band extension reader can fault before
+// returning an error. Each voice owns its own FFmpeg decoder.
+bool Atrac9DecoderState::decode_packet(const uint8_t *data, uint32_t bytes, std::vector<uint8_t> &stereo) {
+    const auto *info = static_cast<const Atrac9CodecInfo *>(atrac9_info);
+    const int samples = info->frameSamples * info->framesInSuperframe;
+    if (!data || !bytes || bytes != static_cast<uint32_t>(info->superframeSize)
+        || samples <= 0 || stereo.size() != static_cast<size_t>(samples) * 2 * sizeof(float))
+        return false;
+
+    if (!context) {
+        const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_ATRAC9);
+        if (!codec || !(context = avcodec_alloc_context3(codec)))
+            return false;
+        context->block_align = info->superframeSize;
+        context->extradata_size = sizeof(FFMPEGAtrac9Info);
+        context->extradata = static_cast<uint8_t *>(av_mallocz(context->extradata_size + AV_INPUT_BUFFER_PADDING_SIZE));
+        if (!context->extradata) {
+            avcodec_free_context(&context);
+            return false;
+        }
+        const FFMPEGAtrac9Info header{ 1, config_data, 0 };
+        std::memcpy(context->extradata, &header, sizeof(header));
+        if (avcodec_open2(context, codec, nullptr) < 0) {
+            avcodec_free_context(&context);
+            return false;
+        }
+    }
+
+    AVPacket *packet = av_packet_alloc();
+    AVFrame *frame = av_frame_alloc();
+    bool ok = false;
+    if (packet && frame && av_new_packet(packet, bytes) == 0) {
+        std::memcpy(packet->data, data, bytes);
+        if (avcodec_send_packet(context, packet) == 0 && avcodec_receive_frame(context, frame) == 0
+            && frame->format == AV_SAMPLE_FMT_FLTP && frame->nb_samples == samples
+            && (frame->ch_layout.nb_channels == 1 || frame->ch_layout.nb_channels == 2)) {
+            const auto *left = reinterpret_cast<const float *>(frame->data[0]);
+            const auto *right = reinterpret_cast<const float *>(frame->data[frame->ch_layout.nb_channels - 1]);
+            const auto clean = [](float sample) {
+                return std::isfinite(sample) ? std::clamp(sample, -1.0f, 1.0f) : 0.0f;
+            };
+            if (left && right) {
+                for (int i = 0; i < samples; ++i) {
+                    const float pair[] = { clean(left[i]), clean(right[i]) };
+                    std::memcpy(stereo.data() + i * sizeof(pair), pair, sizeof(pair));
+                }
+                ok = true;
+            }
+        }
+    }
+    av_frame_free(&frame);
+    av_packet_free(&packet);
+    return ok;
+}
+
 Atrac9DecoderState::Atrac9DecoderState(uint32_t config_data)
     : config_data(config_data) {
+    const char *mode = std::getenv("V3K_NGS_AT9_PACKETS");
+    packet_mode = mode && mode[0] == '1';
     decoder_handle = Atrac9GetHandle();
     const int err = Atrac9InitDecoder(decoder_handle, reinterpret_cast<uint8_t *>(&config_data));
 
-    if (err != At9Status::ERR_SUCCESS) {
-        LOG_ERROR("Error initializing decoder. Error code: {}", log_hex(err));
-    }
-
-    Atrac9CodecInfo *info = new Atrac9CodecInfo;
+    Atrac9CodecInfo *info = new Atrac9CodecInfo{};
     atrac9_info = info;
-    Atrac9GetCodecInfo(decoder_handle, info);
+    if (err != At9Status::ERR_SUCCESS) {
+        // Nothing of the decoder is set up: decoding with it read through a null configuration (the
+        // crash in UnpackFrame). It decodes nothing and reports no superframe size, so NGS ends the voice.
+        LOG_ERROR("Error initializing decoder (config 0x{:08X}). Error code: {}", config_data, log_hex(err));
+        initialized = false;
+    } else {
+        initialized = true;
+        Atrac9GetCodecInfo(decoder_handle, info);
+    }
 
     result.resize(info->frameSamples * info->channels * sizeof(uint16_t));
 
@@ -155,5 +230,5 @@ Atrac9DecoderState::Atrac9DecoderState(uint32_t config_data)
 Atrac9DecoderState::~Atrac9DecoderState() {
     Atrac9ReleaseHandle(decoder_handle);
     delete static_cast<Atrac9CodecInfo *>(atrac9_info);
-    context = nullptr;
+    // DecoderState releases the optional FFmpeg context.
 }

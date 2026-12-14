@@ -42,8 +42,11 @@
 #include <util/string_utils.h>
 #include <util/thermal.h>
 
+#include <algorithm>
 #include <cstring>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -73,6 +76,86 @@ static bool patch_bytes(uint8_t *code, const uint8_t *expected, const uint8_t *r
 // so the next one comes first and a call into a few instructions placed past the end of the code
 // (offset 0x3E48, still inside the module's last page) stores max(interval, 300 ms) instead.
 // Re-sending less often changes nothing on the same Wi-Fi, where the first send is answered.
+// Fixes for bugs in games' own libraries that real hardware's timing hides, applied to a module's code
+// as it loads (from Vista, aks796 and NaGaa95, after Vita3K-Plus by nckstwrt). Each names its module and
+// the exact bytes it replaces (?? matches any byte, and keeps it in a replacement), and is applied
+// only where its code is found exactly once, so another build of the library is left alone.
+struct GuestCodeFix {
+    const char *module; // what SceKernelModuleInfo::module_name starts with
+    const char *description;
+    const char *pattern;
+    const char *replacement;
+};
+
+// clang-format off
+static constexpr GuestCodeFix guest_code_fixes[] = {
+    // libfios2 as shipped with Resistance: Burning Skies, Sonic & All-Stars Racing Transformed, Madden
+    // NFL 13 and Need for Speed Most Wanted. "ExecuteChunk" drops the scheduler lock while it dispatches
+    // a chunk; on "would block" it puts the chunk back and advances the scan cursor with cursor + 1. A
+    // kick in between (a zlib job finishing sets the cursor to 0) becomes 1, so the entry at position 0
+    // is never looked at again: a finished decompression job stays queued holding the archive buffers and
+    // every later read waits behind it. The cursor now only advances while it is still non-zero.
+    {
+        "SceLibFios2",
+        "the scheduler no longer loses a kick while re-queueing a blocked chunk",
+        "41 F2 7C 00 58 F8 00 20 40 46 39 1C ?? ?? ?? ?? "
+        "58 F8 04 00 01 30 48 F8 04 00 02 E0 28 1C ?? ?? ?? ?? "
+        "1E 20 C8 F2 82 00",
+        "08 EB 04 06 B2 68 40 46 39 1C 00 BF ?? ?? ?? ?? "
+        "30 68 10 B1 01 30 30 60 00 BF",
+    },
+    // Need for Speed Most Wanted: the colour of a picture of its menus goes through VZIP with the same
+    // register twice, which ARM leaves undefined (the Vita keeps the upper half). Written with defined
+    // instructions that give the Vita's result.
+    {
+        "Hawaii_VITA",
+        "the pictures of the menus and the videos keep their colour",
+        "01 BA 41 EC 11 1B B2 FF 81 11 B6 FF C0 01 A0 FF 50 0E 70 47",
+        "01 BA A0 EE 10 1B B2 FF 81 01 B6 FF 81 01 A0 FF 50 0E 70 47",
+    },
+};
+// clang-format on
+
+// -1 stands for ??
+static std::vector<int> parse_code_bytes(std::string_view text) {
+    std::vector<int> bytes;
+    for (size_t pos = 0; pos + 1 < text.size(); pos += 3)
+        bytes.push_back(text[pos] == '?' ? -1 : std::stoi(std::string(text.substr(pos, 2)), nullptr, 16));
+    return bytes;
+}
+
+static void apply_guest_code_fixes(MemState &mem, const SceKernelModuleInfo &info) {
+    for (const GuestCodeFix &fix : guest_code_fixes) {
+        if (!std::string_view(info.module_name).starts_with(fix.module))
+            continue;
+        const std::vector<int> pattern = parse_code_bytes(fix.pattern);
+        const std::vector<int> replacement = parse_code_bytes(fix.replacement);
+        const auto matches = [](uint8_t byte, int expected) { return expected < 0 || byte == expected; };
+        std::vector<uint8_t *> sites;
+        for (const SceKernelSegmentInfo &segment : info.segments) {
+            // executable segments only (perms holds the ELF flags; 1 = X)
+            if ((segment.perms & 1) == 0 || !segment.vaddr || segment.memsz < pattern.size())
+                continue;
+            uint8_t *const code = segment.vaddr.cast<uint8_t>().get(mem);
+            if (!code)
+                continue;
+            uint8_t *const end = code + segment.memsz;
+            for (uint8_t *it = code; (it = std::search(it, end, pattern.begin(), pattern.end(), matches)) != end; ++it)
+                sites.push_back(it);
+        }
+        if (sites.size() != 1) {
+            if (sites.size() > 1)
+                LOG_WARN("{}: {}: code found {} times, not applied", info.module_name, fix.description, sites.size());
+            continue;
+        }
+        for (size_t i = 0; i < replacement.size(); i++) {
+            if (replacement[i] >= 0)
+                sites.front()[i] = static_cast<uint8_t>(replacement[i]);
+        }
+        LOG_INFO("{}: {} (guest code fix)", info.module_name, fix.description);
+    }
+}
+
 static void patch_adhoc_matching_rexmt(MemState &mem, const SceKernelModuleInfo &info) {
     constexpr uint32_t SITE = 0x326;
     constexpr uint32_t CAVE = 0x3E48;
@@ -386,6 +469,7 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
             const auto module = lock_and_find(module_id, emuenv.kernel.loaded_modules, emuenv.kernel.mutex);
             LOG_INFO("Module {} (at \"{}\") loaded", module->info.module_name, module_path);
             patch_adhoc_matching(emuenv.mem, module->info, emuenv.cfg.adhoc_relay);
+            apply_guest_code_fixes(emuenv.mem, module->info);
         } else {
             LOG_ERROR("Failed to load module {}", module_path);
         }

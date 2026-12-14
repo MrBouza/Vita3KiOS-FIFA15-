@@ -17,11 +17,15 @@
 
 #include "SceAppMgr.h"
 
+#include <io/device.h>
 #include <io/state.h>
 #include <kernel/state.h>
 #include <packages/sfo.h>
 #include <renderer/state.h>
 #include <util/tracy.h>
+
+#include <algorithm>
+#include <cctype>
 
 TRACY_MODULE_NAME(SceAppMgr);
 
@@ -433,7 +437,30 @@ EXPORT(SceInt32, _sceAppMgrLoadExec, const char *appPath, Ptr<char> const argv[]
 
     // Load exec executable
     vfs::FileBuffer exec_buffer;
-    if (vfs::read_app_file(exec_buffer, emuenv.vita_fs_path, emuenv.io.app_path, exec_path)) {
+    const auto readable = [&] {
+        return vfs::read_app_file(exec_buffer, emuenv.vita_fs_path, emuenv.io.app_path, exec_path);
+    };
+    bool found = readable();
+    // The VFS probe bypasses case correction. Carry the exact basename
+    // into the second open by load_module on case-sensitive volumes.
+    if (!found && (exec_path == "GOW1.self" || exec_path == "GOW2.self")) {
+        const auto dir = device::construct_emulated_path(VitaIoDevice::ux0, "app/" + emuenv.io.app_path, emuenv.vita_fs_path);
+        std::error_code ec;
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            const auto name = it->path().filename().string();
+            const bool matches = std::ranges::equal(name, exec_path, [](unsigned char a, unsigned char b) {
+                return std::tolower(a) == std::tolower(b);
+            });
+            if (!matches || !it->is_regular_file(ec))
+                continue;
+            exec_path = name;
+            found = readable();
+            break;
+        }
+        if (!found)
+            LOG_WARN("Collection executable missing or unreadable: {}", appPath);
+    }
+    if (found) {
         std::vector<std::string> exec_argv;
         if (argv && argv->get(emuenv.mem)) {
             size_t args = 0;

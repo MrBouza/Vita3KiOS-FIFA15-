@@ -211,6 +211,26 @@ fi
 (cd "$staging" && zip -qry "$ipa_name" Payload)
 mv "$staging/$ipa_name" "$output_dir/"
 rm -rf "$staging"
+# Verify the packaged app, including the embedded helper, before artifact upload.
+python3 - "$output_dir/$ipa_name" <<'PY'
+import plistlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as ipa:
+    roots = [n for n in ipa.namelist() if n.startswith("Payload/") and n.endswith(".app/Info.plist") and n.count("/") == 2]
+    if len(roots) != 1:
+        sys.exit("Expected exactly one app in Payload")
+    root = roots[0].rsplit("/", 1)[0]
+    app = plistlib.loads(ipa.read(roots[0]))
+    expected = dict(CFBundleIdentifier="org.vita3k.ios", CFBundleDisplayName="Hinoki",
+                    CFBundleName="Hinoki", CFBundleExecutable="Vita3K")
+    for key, value in expected.items():
+        if app.get(key) != value:
+            sys.exit(f"Unexpected {key}: {app.get(key)}")
+    ipa.getinfo(root + "/Vita3K")
+    helper = plistlib.loads(ipa.read(root + "/PlugIns/V3KRamHelper.appex/Info.plist"))
+    if helper.get("CFBundleIdentifier") != "org.vita3k.ios.RamHelper":
+        sys.exit("Unexpected RAM helper identity")
+    print("Verified Hinoki IPA identity and RAM helper")
+PY
 
 echo "IPA: $output_dir/$ipa_name"
 if [[ -n "${GITHUB_ENV:-}" ]]; then

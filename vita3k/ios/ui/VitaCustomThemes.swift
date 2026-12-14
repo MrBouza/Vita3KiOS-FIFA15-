@@ -118,6 +118,12 @@ struct VitaCustomThemeButtons: View {
         } label: {
             Label(L("Get themes"), systemImage: "paintpalette")
         }
+        .sheet(isPresented: $browsing) {
+            VitaThemeLibraryView { id in
+                selection = id
+                MenuMusic.shared.settingsChanged()
+            }
+        }
         Button {
             importing = true
         } label: {
@@ -137,12 +143,6 @@ struct VitaCustomThemeButtons: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .folder]) { result in
                 guard case let .success(url) = result else { return }
                 install(url)
-            }
-            .sheet(isPresented: $browsing) {
-                VitaThemeLibraryView { id in
-                    selection = id
-                    MenuMusic.shared.settingsChanged()
-                }
             }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button(L("OK"), role: .cancel) {}
@@ -171,7 +171,7 @@ struct PSVTTheme: Identifiable, Hashable {
     let downloads: Int?
 
     var preview: URL? { URL(string: "https://wsrv.nl/?url=psvt.ovh/themes/\(hash).png&w=320&output=jpg&q=82&maxage=1y") }
-    var download: URL? { URL(string: "http://psvt.ovh/download.php?id=\(hash)") }
+    var download: URL? { URL(string: "https://psvt.ovh/download.php?id=\(hash)") }
 }
 
 /// The site's list pages, read the way Imago reads them (index.php?m=list&p=<page>&o=<sort>&s=<search>)
@@ -189,7 +189,7 @@ enum PSVTClient {
         }
     }
 
-    static let host = "http://psvt.ovh"
+    static let host = "https://psvt.ovh"
 
     static func listURL(page: Int, sort: Sort, search: String) -> URL? {
         var components = URLComponents(string: host + "/index.php")
@@ -204,9 +204,15 @@ enum PSVTClient {
         guard let url = listURL(page: page, sort: sort, search: search) else { return ([], 0) }
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let html = String(decoding: data, as: UTF8.self)
-        return parse(html)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        let result = parse(String(decoding: data, as: UTF8.self))
+        if result.themes.isEmpty && page == 1 && search.isEmpty {
+            throw URLError(.cannotParseResponse)
+        }
+        return result
     }
 
     static func parse(_ html: String) -> (themes: [PSVTTheme], pages: Int) {
@@ -215,22 +221,24 @@ enum PSVTClient {
             pages = Int(html[range.upperBound...].prefix { $0.isNumber }) ?? 1
         }
         var themes: [PSVTTheme] = []
-        let marker = "<a href=\"theme.php?id="
+        var seen = Set<UInt32>()
+        let marker = "theme.php?id="
         var cursor = html.startIndex
         while let start = html.range(of: marker, range: cursor..<html.endIndex) {
             guard let end = html.range(of: "</a>", range: start.upperBound..<html.endIndex) else { break }
             cursor = end.upperBound
             let item = html[start.upperBound..<end.lowerBound]
-            guard let tagEnd = item.firstIndex(of: ">"), item[..<tagEnd].contains("list-group-item-action") else { continue }
             guard let id = UInt32(item.prefix { $0.isNumber }) else { continue }
             var hash = ""
-            if let image = item.range(of: "/themes/") {
+            if let image = item.range(of: "themes/") {
                 hash = String(item[image.upperBound...].prefix { $0.isHexDigit }.prefix(40)).lowercased()
             }
-            let title = text(between: "<h5", and: "</h5>", in: item, stripOpeningTag: true)
+            var title = text(between: "<h5", and: "</h5>", in: item, stripOpeningTag: true)
+            if title.isEmpty { title = text(between: "<h6", and: "</h6>", in: item, stripOpeningTag: true) }
+            if title.isEmpty { title = text(between: "alt=\"", and: "\"", in: item) }
             let subtitle = text(between: "<p class=\"mb-1 text-muted small\">", and: "</p>", in: item)
             let count = text(between: "<span class=\"badge bg-secondary rounded-pill fs-6\">", and: "<", in: item)
-            guard hash.count == 40, !title.isEmpty else { continue }
+            guard hash.count == 40, !title.isEmpty, seen.insert(id).inserted else { continue }
             themes.append(PSVTTheme(id: id, hash: hash, title: title, subtitle: subtitle, downloads: parseCount(count)))
         }
         return (themes, pages)
@@ -267,11 +275,17 @@ enum PSVTClient {
         guard let url = theme.download else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.timeoutInterval = 60
+        request.setValue(PSVTClient.host + "/theme.php?id=\(theme.id)", forHTTPHeaderField: "Referer")
         let (temporary, response) = try await URLSession.shared.download(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             try? FileManager.default.removeItem(at: temporary)
             throw URLError(.badServerResponse)
         }
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let header = try FileHandle(forReadingFrom: temporary)
+        let signature = try header.read(upToCount: 4)
+        try header.close()
+        guard signature == Data([0x50, 0x4b, 0x03, 0x04]) else { throw URLError(.badServerResponse) }
         let name = theme.title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("theme-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -434,6 +448,7 @@ struct VitaThemeLibraryView: View {
 
     private func reload() async {
         generation += 1
+        loading = false
         themes = []
         page = 0
         pages = 1
@@ -445,7 +460,7 @@ struct VitaThemeLibraryView: View {
         guard !loading, page < pages else { return }
         let ticket = generation
         loading = true
-        defer { loading = false }
+        defer { if ticket == generation { loading = false } }
         do {
             let result = try await PSVTClient.page(page + 1, sort: sort, search: search)
             guard ticket == generation else { return }

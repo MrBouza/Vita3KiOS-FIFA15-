@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <renderer/gxm_types.h>
 #include <renderer/metal/state.h>
 
 struct Config;
@@ -36,7 +37,9 @@ bool create(std::unique_ptr<FragmentProgram> &fp, MetalState &state, const SceGx
 
 void set_context(MetalContext &context, MemState &mem, MetalRenderTarget *rt, const FeatureState &features);
 // The scene ends: everything recorded for it goes to the GPU
-void end_scene(MetalContext &context);
+// Closes the scene. With surface sync, its surface goes to game memory when the GPU is done with it,
+// and the notifications are signaled after that (true: they were taken, the caller doesn't signal them)
+bool end_scene(MetalContext &context, const SceGxmNotification *vertex_notification, const SceGxmNotification *fragment_notification);
 void mid_scene_flush(MetalContext &context);
 void new_frame(MetalContext &context);
 

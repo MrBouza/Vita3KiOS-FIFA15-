@@ -361,15 +361,15 @@ EXPORT(SceInt32, sceNgsRackRelease, ngs::Rack *rack, Ptr<void> callback) {
     std::unique_lock<std::recursive_mutex> lock(rack->system->voice_scheduler.mutex);
     if (!rack->system->voice_scheduler.is_updating) {
         ngs::release_rack(emuenv.ngs, emuenv.mem, rack->system, rack);
-    } else if (!callback) {
-        // wait for the update to finish
-        // if this is called in an interrupt handler it will softlock ngs
-        // but I don't think this is allowed (and if it is I don't know how to prevent this)
-        LOG_WARN_ONCE("sceNgsRackRelease called in a synchronous way during a ngs update, contact devs if your game softlocks now.");
-
-        rack->system->voice_scheduler.condvar.wait(lock);
+    } else if (!callback && rack->system->voice_scheduler.updating_thread != thread_id) {
+        // another thread is updating: wait for the update to finish
+        LOG_WARN_ONCE("sceNgsRackRelease called in a synchronous way during a ngs update, waiting for the update");
+        rack->system->voice_scheduler.condvar.wait(lock, [&] { return !rack->system->voice_scheduler.is_updating; });
         ngs::release_rack(emuenv.ngs, emuenv.mem, rack->system, rack);
     } else {
+        // From a callback of the update (Fruit Ninja releases a rack from a voice callback): waiting
+        // would block the thread that has to finish the update. The rack goes once the update is done
+        // (as Vista does), with the callback if one was given.
         // destroy rack asynchronously
         ngs::OperationPending op;
         op.type = ngs::PendingType::ReleaseRack;
@@ -431,9 +431,12 @@ EXPORT(SceInt32, sceNgsSystemRelease, ngs::System *system) {
     {
         std::unique_lock<std::recursive_mutex> lock(system->voice_scheduler.mutex);
         if (system->voice_scheduler.is_updating) {
-            LOG_WARN_ONCE("sceNgsSystemRelease called during a ngs update, contact devs if your game softlocks now.");
-
-            system->voice_scheduler.condvar.wait(lock);
+            // From a callback of the update, the callback returns into the scheduler this would
+            // destroy, and waiting would never end (as Vista does: an error for that thread)
+            if (system->voice_scheduler.updating_thread == thread_id)
+                return RET_ERROR(SCE_NGS_ERROR_INVALID_STATE);
+            LOG_WARN_ONCE("sceNgsSystemRelease called during a ngs update, waiting for the update");
+            system->voice_scheduler.condvar.wait(lock, [&] { return !system->voice_scheduler.is_updating; });
         }
     }
 

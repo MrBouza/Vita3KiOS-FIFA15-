@@ -127,6 +127,7 @@ std::size_t ios_jit_lend_size();
 // FPCR). Faster, and almost always invisible. Applies to threads created afterwards.
 void set_ios_fast_cpu(bool enabled);
 void set_ios_accurate_cpu(bool enabled);
+void set_ios_limit_jit_growth(bool enabled);
 void set_ios_return_stack(bool enabled);
 // YIELD and WFE hints run so far (guest threads waiting in spin loops)
 uint64_t spin_hint_count();

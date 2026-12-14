@@ -51,6 +51,7 @@
 #include <util/address_space.h>
 #include <util/gpu_memory.h>
 #include <util/log.h>
+#include <util/most_wanted.h>
 #include <util/presentation.h>
 #include <util/recent_imports.h>
 #include <util/thermal.h>
@@ -118,6 +119,7 @@ extern "C" void v3k_set_game_paused(int reason, bool paused) {
 // queue, and each run applies the latest wanted state, so quick back-and-forth settles on the last one.
 static std::atomic<bool> g_audio_output_wanted{ true };
 static std::atomic<bool> g_audio_output_allowed{ false }; // a game's audio exists (between launch and stop)
+static std::atomic<bool> g_audio_restart_pending{ false };
 static std::mutex g_audio_output_mutex;
 
 static dispatch_queue_t audio_output_queue() {
@@ -130,10 +132,12 @@ static void apply_audio_output(void *) {
     EmuEnvState *emuenv = ios::get_emuenv();
     if (!g_audio_output_allowed.load() || !emuenv)
         return;
+    // Control Center can interrupt the device even if both transitions
+    // arrive before this queue runs. Preserve the need to close it once.
+    if (g_audio_restart_pending.exchange(false) || !g_audio_output_wanted.load())
+        emuenv->audio.suspend_output();
     if (g_audio_output_wanted.load())
         emuenv->audio.resume_output();
-    else
-        emuenv->audio.suspend_output();
 }
 
 static void on_app_activity(bool active) {
@@ -142,8 +146,16 @@ static void on_app_activity(bool active) {
     if (session)
         session->set_pause_reason(app::AppSessionPauseReason::Background, !active);
     g_audio_output_wanted = active;
-    if (session)
-        dispatch_async_f(audio_output_queue(), nullptr, apply_audio_output);
+    if (!session)
+        return;
+    if (!active)
+        g_audio_restart_pending = true;
+    dispatch_async_f(audio_output_queue(), nullptr, apply_audio_output);
+    if (active) {
+        // iOS can keep the route unavailable briefly after activation.
+        for (int delay : { 350, 1500 })
+            dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_MSEC), audio_output_queue(), nullptr, apply_audio_output);
+    }
 }
 
 // Paused for any reason (pause button, game menu, off screen)
@@ -305,6 +317,7 @@ int main(int argc, char *argv[]) {
         g_session = &session_controller;
         savestate::set_pause_query([&session_controller] { return session_controller.is_paused(); });
         g_audio_output_wanted = true;
+        g_audio_restart_pending = false;
         g_audio_output_allowed = true;
 
         // Watchdog: logs memory headroom and stalls, and makes sure Quit always gets you out even if the
@@ -700,9 +713,14 @@ int main(int argc, char *argv[]) {
         // read by the renderer when the game starts (PVRTC sampled by the GPU, or decompressed)
         // A game's fix line can turn it off for that game (native-pvrtc=off) or on (native-pvrtc=on)
         const int pvrtc_fix = v3k_game_fix_flag(title_id.c_str(), "native-pvrtc");
-        setenv("V3K_NATIVE_PVRTC", (pvrtc_fix == -1 ? ios::native_textures_enabled() : pvrtc_fix == 1) ? "1" : "0", 1);
+        const bool software_pvrtc = title_id == "PCSA00490" || title_id == "PCSE00023";
+        const bool native_pvrtc = pvrtc_fix == -1 ? ios::native_textures_enabled() : pvrtc_fix == 1;
+        setenv("V3K_NATIVE_PVRTC", native_pvrtc && !software_pvrtc ? "1" : "0", 1);
         // Vertex programs' own clip planes (v1.6.0) can be dropped for one game: clip-planes=off
         setenv("V3K_CLIP_PLANES", v3k_game_fix_flag(title_id.c_str(), "clip-planes") == 0 ? "0" : "1", 1);
+        const bool racing = most_wanted::matches(title_id);
+        setenv("V3K_NGS_AT9_PACKETS", racing ? "1" : "0", 1);
+        set_ios_limit_jit_growth(title_id == "PCSE00608");
         // Accurate CPU, for games whose fix asks for it (game fixes list: accurate-cpu=on)
         set_ios_accurate_cpu(v3k_game_fix_flag(title_id.c_str(), "accurate-cpu") == 1);
         // Return stack buffer, unless the game's fix turns it off (return-stack=off)
@@ -715,10 +733,10 @@ int main(int argc, char *argv[]) {
             || (user_realign_off && user_realign_off[0] == '1');
         setenv("V3K_VERTEX_REALIGN", realign_off ? "0" : "1", 1);
         // (the library sets it from the game's own setting before every launch; the fix only adds to it)
-        if (v3k_game_fix_flag(title_id.c_str(), "precise-math") == 1)
+        if (racing || v3k_game_fix_flag(title_id.c_str(), "precise-math") == 1)
             setenv("V3K_PRECISE_SHADER_MATH", "1", 1);
         // Fragment output start for every output type, and an invariant position (frag-output-offset=on)
-        setenv("V3K_FRAG_OUTPUT_OFFSET", v3k_game_fix_flag(title_id.c_str(), "frag-output-offset") == 1 ? "1" : "0", 1);
+        setenv("V3K_FRAG_OUTPUT_OFFSET", racing || v3k_game_fix_flag(title_id.c_str(), "frag-output-offset") == 1 ? "1" : "0", 1);
         const bool saved_mapping_on = v3k_game_uses_memory_mapping(title_id.c_str());
         const bool saved_async_on = v3k_game_uses_async_shaders(title_id.c_str());
         LOG_INFO("{}", ios::game_audio_started());

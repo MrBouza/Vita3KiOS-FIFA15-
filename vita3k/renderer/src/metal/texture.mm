@@ -300,14 +300,16 @@ void MetalTextureCache::configure_sampler(size_t index, const SceGxmTexture &tex
     MTLSamplerDescriptor *descriptor = [MTLSamplerDescriptor new];
     descriptor.magFilter = filter(mag_filter);
     descriptor.minFilter = filter(min_filter);
-    descriptor.mipFilter = texture.mip_filter ? MTLSamplerMipFilterLinear : MTLSamplerMipFilterNearest;
+    // Strided textures use the mip and LOD bits to encode their row pitch.
+    const bool mipmapped = has_mipmaps && !is_linear_strided;
+    descriptor.mipFilter = !mipmapped ? MTLSamplerMipFilterNotMipmapped : texture.mip_filter ? MTLSamplerMipFilterLinear : MTLSamplerMipFilterNearest;
     descriptor.sAddressMode = to_address_mode(vulkan::texture::translate_address_mode(static_cast<SceGxmTextureAddrMode>(texture.uaddr_mode)));
     descriptor.tAddressMode = to_address_mode(vulkan::texture::translate_address_mode(static_cast<SceGxmTextureAddrMode>(texture.vaddr_mode)));
     descriptor.rAddressMode = MTLSamplerAddressModeRepeat;
-    descriptor.lodMinClamp = static_cast<float>(texture.true_lod_min());
-    descriptor.lodMaxClamp = FLT_MAX;
+    descriptor.lodMinClamp = mipmapped ? static_cast<float>(texture.true_lod_min()) : 0.f;
+    descriptor.lodMaxClamp = mipmapped ? FLT_MAX : 0.f;
     const bool both_nearest = descriptor.magFilter == MTLSamplerMinMagFilterNearest && descriptor.minFilter == MTLSamplerMinMagFilterNearest;
-    descriptor.maxAnisotropy = (has_mipmaps && anisotropic_filtering > 1 && !both_nearest) ? anisotropic_filtering : 1;
+    descriptor.maxAnisotropy = mipmapped && !both_nearest ? std::clamp<int>(anisotropic_filtering, 1, 16) : 1;
     descriptor.normalizedCoordinates = YES;
 
     impl->samplers[index] = [state.impl->device newSamplerStateWithDescriptor:descriptor];
@@ -382,11 +384,7 @@ static void sync_texture_impl(MetalContext &context, MemState &mem, std::size_t 
     const bool is_cube = texture.texture_type() == SCE_GXM_TEXTURE_CUBE || texture.texture_type() == SCE_GXM_TEXTURE_CUBE_ARBITRARY;
     SceGxmColorBaseFormat color_format;
     if (!is_cube && renderer::texture::convert_base_texture_format_to_base_color_format(base_format, color_format)) {
-        if (!ctx.copy_buffer) {
-            ctx.copy_buffer = [impl.queue commandBuffer];
-            ctx.copy_buffer.label = @"Render targets sampled";
-        }
-        view = impl.surfaces.retrieve_color_as_texture(texture, color_format, ctx.copy_buffer, impl.scene, ctx.color_texture);
+        view = impl.surfaces.retrieve_color_as_texture(texture, color_format, ctx, impl.scene, ctx.color_texture);
     }
 
     if (view) {

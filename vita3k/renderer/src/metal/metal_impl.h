@@ -134,6 +134,8 @@ enum class SurfaceTiling {
     Tiled
 };
 
+struct MetalContextImpl;
+
 struct ColorSurface {
     Address address = 0;
     uint32_t total_bytes = 0;
@@ -162,6 +164,8 @@ struct ColorSurface {
         uint64_t key;
         id<MTLTexture> texture;
         uint64_t copied_scene = 0;
+        uint64_t view_key = 0;
+        id<MTLTexture> view = nil;
     };
     std::vector<Copy> copies;
 };
@@ -192,7 +196,7 @@ public:
     DepthSurface *retrieve_depth_for_framebuffer(Address address, uint32_t width, uint32_t height);
     // a texture the game samples that sits on a color surface; nil if it isn't one
     id<MTLTexture> retrieve_color_as_texture(const SceGxmTexture &texture, SceGxmColorBaseFormat base_format,
-        id<MTLCommandBuffer> copy_commands, uint64_t scene, id<MTLTexture> current_target);
+        MetalContextImpl &ctx, uint64_t scene, id<MTLTexture> current_target);
     // the frame to show: the surface holding it and the part of it to show
     id<MTLTexture> retrieve_for_presentation(Address address, uint32_t pitch, uint32_t &width, uint32_t &height, uint32_t &offset_y);
     void new_frame(uint64_t frame);
@@ -446,6 +450,7 @@ std::vector<uint32_t> dump_picture(MetalState &state, DisplayState &display, uin
 // ---------------------------------------------------------------- state
 
 struct MetalStateImpl {
+    bool native_rgba4 = false;
     MetalState &state;
     id<MTLDevice> device = nil;
     id<MTLCommandQueue> queue = nil;
@@ -463,6 +468,14 @@ struct MetalStateImpl {
     uint64_t scene = 1;
     bool supports_bc = false;
     bool support_family_apple7 = false;
+
+    // Surface sync: scenes up to this many pixels (as the game sees them) are written back to game
+    // memory when the GPU is done with them; 0 for every scene. Games read small passes back (auto
+    // exposure: Need for Speed Most Wanted, Gravity Rush, Killzone), big ones cost a copy per frame.
+    uint32_t surface_sync_max_pixels = 16384;
+    // Scenes whose notifications wait for the GPU (their surface goes to game memory first). Later
+    // scenes then wait as well, so the game sees its notifications in the order it asked for them.
+    std::shared_ptr<std::atomic<uint32_t>> deferred_notifications = std::make_shared<std::atomic<uint32_t>>(0);
 
     explicit MetalStateImpl(MetalState &state)
         : state(state) {}
@@ -509,6 +522,12 @@ struct EncoderBindings {
     const void *mask = nullptr;
     std::array<const void *, 32> vertex_buffers{};
     std::array<NSUInteger, 32> vertex_offsets{};
+    // the renderer's own uniform blocks as last given (size 0: not given yet)
+    static constexpr size_t INFO_BLOCK_SIZE = 512;
+    std::array<uint8_t, INFO_BLOCK_SIZE> vertex_info{};
+    std::array<uint8_t, INFO_BLOCK_SIZE> fragment_info{};
+    uint32_t vertex_info_size = 0;
+    uint32_t fragment_info_size = 0;
 };
 
 struct MetalContextImpl {

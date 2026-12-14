@@ -133,23 +133,30 @@ void SDLAudioAdapter::resume_output() {
     std::lock_guard<std::mutex> lock(device_mutex);
     if (!suspended)
         return;
-    suspended = false;
     device_id = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
     if (device_id == 0) {
         LOG_ERROR("Audio output could not be reopened: {}", SDL_GetError());
         return;
     }
     audio_device_opened();
-    SDL_GetAudioDeviceFormat(device_id, &dst_spec, &device_buffer_samples);
+    bool ready = SDL_GetAudioDeviceFormat(device_id, &dst_spec, &device_buffer_samples);
     for (auto &[_, port_ptr] : state.out_ports) {
+        if (!ready)
+            break;
         auto &port = static_cast<SDLAudioOutPort &>(*port_ptr);
-        // Drop what queued up off screen, so the sound does not lag behind the game from now on
         SDL_ClearAudioStream(port.stream.get());
-        if (!SDL_BindAudioStream(device_id, port.stream.get()))
-            LOG_ERROR("Audio stream could not be bound again: {}", SDL_GetError());
+        ready = SDL_BindAudioStream(device_id, port.stream.get());
     }
-    if (paused.load())
-        SDL_PauseAudioDevice(device_id);
+    if (ready)
+        ready = paused.load() ? SDL_PauseAudioDevice(device_id) : SDL_ResumeAudioDevice(device_id);
+    if (!ready) {
+        LOG_ERROR("Audio output could not restore playback: {}", SDL_GetError());
+        SDL_CloseAudioDevice(device_id);
+        device_id = 0;
+        audio_device_closed();
+        return;
+    }
+    suspended = false;
     LOG_INFO("Audio output reopened ({} streams)", state.out_ports.size());
 }
 

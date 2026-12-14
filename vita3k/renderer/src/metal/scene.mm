@@ -47,7 +47,7 @@ static void set_context_impl(MetalContext &context, MemState &mem, MetalRenderTa
 
     // a scene that was never closed (should not happen): close it first
     if (ctx.command_buffer)
-        end_scene(context);
+        end_scene(context, nullptr, nullptr);
 
     impl.scene++;
     // a new scene: textures are checked for changes again (see TextureCacheInfo::hashed_epoch)
@@ -260,10 +260,217 @@ void MetalContextImpl::end_pass() {
     encoder = nil;
 }
 
-static void end_scene_impl(MetalContext &context) {
+// ---------------------------------------------------------------- surface sync
+
+// Bytes per pixel and components of a color surface's texture; 0 bytes: not written back
+static void surface_texel(MTLPixelFormat format, uint32_t &bytes, uint32_t &components) {
+    components = 0;
+    switch (format) {
+    case MTLPixelFormatRGBA8Unorm:
+    case MTLPixelFormatRGBA8Unorm_sRGB:
+    case MTLPixelFormatRGBA8Snorm:
+        bytes = 4;
+        components = 4;
+        return;
+    case MTLPixelFormatRGBA16Float:
+    case MTLPixelFormatRGBA16Unorm:
+    case MTLPixelFormatRGBA16Snorm:
+        bytes = 8;
+        components = 4;
+        return;
+    case MTLPixelFormatRG8Unorm:
+    case MTLPixelFormatRG8Unorm_sRGB:
+    case MTLPixelFormatRG8Snorm:
+        bytes = 2;
+        components = 2;
+        return;
+    case MTLPixelFormatRG16Float:
+    case MTLPixelFormatRG16Unorm:
+    case MTLPixelFormatRG16Snorm:
+        bytes = 4;
+        components = 2;
+        return;
+    case MTLPixelFormatRG32Float:
+        bytes = 8;
+        components = 2;
+        return;
+    case MTLPixelFormatR8Unorm:
+    case MTLPixelFormatR8Unorm_sRGB:
+    case MTLPixelFormatR8Snorm:
+        bytes = 1;
+        components = 1;
+        return;
+    case MTLPixelFormatR16Float:
+    case MTLPixelFormatR16Unorm:
+    case MTLPixelFormatR16Snorm:
+        bytes = 2;
+        components = 1;
+        return;
+    case MTLPixelFormatR32Float:
+        bytes = 4;
+        components = 1;
+        return;
+    // packed formats: written back only with the identity swizzle
+    case MTLPixelFormatB5G6R5Unorm:
+    case MTLPixelFormatABGR4Unorm:
+    case MTLPixelFormatA1BGR5Unorm:
+    case MTLPixelFormatBGR5A1Unorm:
+        bytes = 2;
+        return;
+    case MTLPixelFormatRGB10A2Unorm:
+    case MTLPixelFormatBGR10A2Unorm:
+    case MTLPixelFormatRG11B10Float:
+    case MTLPixelFormatRGB9E5Float:
+        bytes = 4;
+        return;
+    default:
+        bytes = 0;
+        return;
+    }
+}
+
+// Puts one texel in the game's channel order (the inverse of the surface's swizzle, as the Vulkan
+// renderer's surface sync does)
+template <typename T>
+static void reorder_texel(T *texel, uint32_t components, vk::ComponentSwizzle red) {
+    if (components == 2) {
+        std::swap(texel[0], texel[1]);
+        return;
+    }
+    switch (red) {
+    case vk::ComponentSwizzle::eB: // BGRA
+        std::swap(texel[0], texel[2]);
+        break;
+    case vk::ComponentSwizzle::eA: // ABGR
+        std::swap(texel[0], texel[3]);
+        std::swap(texel[1], texel[2]);
+        break;
+    case vk::ComponentSwizzle::eG: { // ARGB
+        const T copy[4] = { texel[0], texel[1], texel[2], texel[3] };
+        texel[0] = copy[3];
+        texel[1] = copy[0];
+        texel[2] = copy[1];
+        texel[3] = copy[2];
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+struct SurfaceReadback {
+    Address address = 0;
+    uint32_t stride_bytes = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t texel_bytes = 0;
+    uint32_t components = 0;
+    bool reorder = false;
+    vk::ComponentSwizzle red = vk::ComponentSwizzle::eR;
+    // the copy: rows of the texture (at the resolution multiplier)
+    uint32_t source_width = 0;
+    uint32_t source_height = 0;
+    uint32_t source_row_bytes = 0;
+};
+
+// Encodes the copy of the scene's color surface to a buffer the CPU reads; false when the scene
+// isn't written back (too big, a layout or format it can't be)
+static bool encode_surface_readback(MetalContextImpl &ctx, MetalStateImpl &impl, SurfaceReadback &readback, Allocation &staging) {
+    if (impl.state.disable_surface_sync || !ctx.color_surface || !ctx.color_surface->texture)
+        return false;
+    // MSAA drawn at twice the size without a downscale: not the game's layout
+    if (ctx.render_target && ctx.render_target->multisample_mode)
+        return false;
+    const ColorSurface &surface = *ctx.color_surface;
+    if (surface.tiling != SurfaceTiling::Linear || !surface.address || !surface.original_width || !surface.original_height)
+        return false;
+    const uint32_t pixels = static_cast<uint32_t>(surface.original_width) * surface.original_height;
+    if (impl.surface_sync_max_pixels && pixels > impl.surface_sync_max_pixels)
+        return false;
+
+    uint32_t texel_bytes = 0, components = 0;
+    surface_texel(surface.pixel_format, texel_bytes, components);
+    // the texture must hold the game's bytes as they are (a surface kept in a wider format isn't)
+    if (!texel_bytes || texel_bytes * 8 != gxm::bits_per_pixel(surface.format)) {
+        LOG_INFO_ONCE("Metal: surface sync skips {} surfaces kept as {}", static_cast<int>(surface.format), static_cast<int>(surface.pixel_format));
+        return false;
+    }
+    const bool identity = surface.swizzle.r == vk::ComponentSwizzle::eR || surface.swizzle.r == vk::ComponentSwizzle::eIdentity;
+    if (!identity && components != 2 && components != 4) {
+        LOG_INFO_ONCE("Metal: surface sync skips a packed surface with its channels reordered");
+        return false;
+    }
+    if (surface.stride_bytes < surface.original_width * texel_bytes)
+        return false;
+
+    readback.address = surface.address;
+    readback.stride_bytes = surface.stride_bytes;
+    readback.width = surface.original_width;
+    readback.height = surface.original_height;
+    readback.texel_bytes = texel_bytes;
+    readback.components = components;
+    readback.reorder = !identity;
+    readback.red = surface.swizzle.r;
+    readback.source_width = std::min<uint32_t>(static_cast<uint32_t>(surface.texture.width),
+        std::max(1u, static_cast<uint32_t>(std::lround(surface.original_width * impl.state.res_multiplier))));
+    readback.source_height = std::min<uint32_t>(static_cast<uint32_t>(surface.texture.height),
+        std::max(1u, static_cast<uint32_t>(std::lround(surface.original_height * impl.state.res_multiplier))));
+    readback.source_row_bytes = align(readback.source_width * texel_bytes, 16u);
+
+    staging = impl.transient.allocate(readback.source_row_bytes * readback.source_height, 16);
+    if (!staging.buffer)
+        return false;
+
+    id<MTLBlitCommandEncoder> blit = [ctx.command_buffer blitCommandEncoder];
+    [blit copyFromTexture:surface.texture
+                     sourceSlice:0
+                     sourceLevel:0
+                    sourceOrigin:MTLOriginMake(0, 0, 0)
+                      sourceSize:MTLSizeMake(readback.source_width, readback.source_height, 1)
+                        toBuffer:staging.buffer
+               destinationOffset:staging.offset
+          destinationBytesPerRow:readback.source_row_bytes
+        destinationBytesPerImage:readback.source_row_bytes * readback.source_height];
+    [blit endEncoding];
+    return true;
+}
+
+// On Metal's completion thread: the copy, at the game's size and channel order, into game memory
+static void write_surface_back(const SurfaceReadback &readback, const uint8_t *source, MemState &mem) {
+    uint8_t *const target = Ptr<uint8_t>(readback.address).get(mem);
+    if (!target || !source)
+        return;
+    const bool scaled = readback.source_width != readback.width || readback.source_height != readback.height;
+    for (uint32_t y = 0; y < readback.height; y++) {
+        const uint32_t sy = scaled ? std::min(readback.source_height - 1, y * readback.source_height / readback.height) : y;
+        const uint8_t *row = source + static_cast<size_t>(sy) * readback.source_row_bytes;
+        uint8_t *out = target + static_cast<size_t>(y) * readback.stride_bytes;
+        if (!scaled && !readback.reorder) {
+            std::memcpy(out, row, static_cast<size_t>(readback.width) * readback.texel_bytes);
+            continue;
+        }
+        for (uint32_t x = 0; x < readback.width; x++) {
+            const uint32_t sx = scaled ? std::min(readback.source_width - 1, x * readback.source_width / readback.width) : x;
+            uint8_t texel[16];
+            std::memcpy(texel, row + static_cast<size_t>(sx) * readback.texel_bytes, readback.texel_bytes);
+            if (readback.reorder) {
+                const uint32_t channel_bytes = readback.texel_bytes / readback.components;
+                if (channel_bytes == 1)
+                    reorder_texel(texel, readback.components, readback.red);
+                else if (channel_bytes == 2)
+                    reorder_texel(reinterpret_cast<uint16_t *>(texel), readback.components, readback.red);
+                else if (channel_bytes == 4)
+                    reorder_texel(reinterpret_cast<uint32_t *>(texel), readback.components, readback.red);
+            }
+            std::memcpy(out + static_cast<size_t>(x) * readback.texel_bytes, texel, readback.texel_bytes);
+        }
+    }
+}
+
+static bool end_scene_impl(MetalContext &context, const SceGxmNotification *vertex_notification, const SceGxmNotification *fragment_notification) {
     MetalContextImpl &ctx = *context.impl;
     if (!ctx.command_buffer)
-        return;
+        return false;
     MetalStateImpl &impl = ctx.impl();
 
     // A scene without draws still clears what it should (a new surface, a depth buffer the next
@@ -277,7 +484,6 @@ static void end_scene_impl(MetalContext &context) {
         [ctx.copy_buffer commit];
         ctx.copy_buffer = nil;
     }
-    impl.transient.attach(ctx.command_buffer);
     if (!ctx.visibility_slots.empty()) {
         // The counts reach the game once the GPU is done with the scene, as the Vulkan renderer's
         // reduction does (increment: the samples add up; set: 1 once any is visible). Waiting for the
@@ -308,6 +514,42 @@ static void end_scene_impl(MetalContext &context) {
             pool->give_back(results);
         }];
     }
+    // Surface sync: the scene's surface to game memory, then the game's notifications (it waits for
+    // them before it reads the surface). Once one scene's notifications wait for the GPU, the next
+    // ones do too, until the GPU has caught up: the game sees them in order.
+    SurfaceReadback readback;
+    Allocation staging;
+    const bool sync_surface = encode_surface_readback(ctx, impl, readback, staging);
+    const bool has_notifications = (vertex_notification && vertex_notification->address) || (fragment_notification && fragment_notification->address);
+    const auto deferred = impl.deferred_notifications;
+    const bool defer = has_notifications && (sync_surface || deferred->load(std::memory_order_acquire) > 0);
+    if (sync_surface || defer) {
+        id<MTLBuffer> staging_buffer = sync_surface ? staging.buffer : nil;
+        const uint32_t staging_offset = staging.offset;
+        const SceGxmNotification vertex = defer && vertex_notification ? *vertex_notification : SceGxmNotification{};
+        const SceGxmNotification fragment = defer && fragment_notification ? *fragment_notification : SceGxmNotification{};
+        MemState *mem = &context.mem;
+        State *state = &impl.state;
+        if (defer)
+            deferred->fetch_add(1, std::memory_order_acq_rel);
+        [ctx.command_buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
+            if (sync_surface && done.status == MTLCommandBufferStatusCompleted)
+                write_surface_back(readback, static_cast<const uint8_t *>(staging_buffer.contents) + staging_offset, *mem);
+            if (defer) {
+                {
+                    const std::lock_guard lock(state->notification_mutex);
+                    if (vertex.address)
+                        *vertex.address.get(*mem) = vertex.value;
+                    if (fragment.address)
+                        *fragment.address.get(*mem) = fragment.value;
+                }
+                deferred->fetch_sub(1, std::memory_order_acq_rel);
+                state->notification_ready.notify_all();
+            }
+        }];
+    }
+    // the transient memory of the copy goes with this command buffer
+    impl.transient.attach(ctx.command_buffer);
     [ctx.command_buffer commit];
     ctx.command_buffer = nil;
 
@@ -319,6 +561,7 @@ static void end_scene_impl(MetalContext &context) {
     }
     if (ctx.color_surface)
         ctx.color_surface->written_scene = impl.scene;
+    return defer;
 }
 
 void mid_scene_flush(MetalContext &context) {
@@ -650,13 +893,23 @@ static void draw_impl(MetalContext &context, SceGxmPrimitiveType type, SceGxmInd
         else if (!has_msaa && has_downscale)
             frag.res_multiplier /= 2;
 
-        uint8_t block[std::max(shader::RenderVertUniformBlockExtended::get_max_size(), shader::RenderFragUniformBlockExtended::get_max_size())];
+        // given to the encoder only when they changed since its last draw (most draws of a pass share them)
+        uint8_t block[EncoderBindings::INFO_BLOCK_SIZE];
+        static_assert(EncoderBindings::INFO_BLOCK_SIZE >= std::max(shader::RenderVertUniformBlockExtended::get_max_size(), shader::RenderFragUniformBlockExtended::get_max_size()));
         const uint32_t vert_size = ctx.vert_ublock.get_size();
         ctx.vert_ublock.copy_to(block);
-        [encoder setVertexBytes:block length:vert_size atIndex:VERTEX_INFO_BUFFER];
+        if (bound.vertex_info_size != vert_size || std::memcmp(bound.vertex_info.data(), block, vert_size) != 0) {
+            [encoder setVertexBytes:block length:vert_size atIndex:VERTEX_INFO_BUFFER];
+            std::memcpy(bound.vertex_info.data(), block, vert_size);
+            bound.vertex_info_size = vert_size;
+        }
         const uint32_t frag_size = ctx.frag_ublock.get_size();
         ctx.frag_ublock.copy_to(block);
-        [encoder setFragmentBytes:block length:frag_size atIndex:FRAGMENT_INFO_BUFFER];
+        if (bound.fragment_info_size != frag_size || std::memcmp(bound.fragment_info.data(), block, frag_size) != 0) {
+            [encoder setFragmentBytes:block length:frag_size atIndex:FRAGMENT_INFO_BUFFER];
+            std::memcpy(bound.fragment_info.data(), block, frag_size);
+            bound.fragment_info_size = frag_size;
+        }
     }
 
     // the game's uniform buffers
@@ -783,9 +1036,27 @@ static void draw_impl(MetalContext &context, SceGxmPrimitiveType type, SceGxmInd
         const vulkan::MetalStreamLayout &stream_layout = layout.streams[i];
         Allocation allocation;
         if (stream_layout.repack) {
-            const std::vector<uint8_t> repacked = vulkan::metal_repack_stream(stream_layout, stream, stream_size);
-            allocation = impl.transient.upload(repacked.data(), static_cast<uint32_t>(repacked.size()));
-            stream_size = static_cast<uint32_t>(repacked.size());
+            // each attribute to its slot, straight into the draw's memory (vulkan::metal_repack_stream
+            // without its vector per draw)
+            const uint32_t src_stride = stream_layout.src_stride;
+            const uint32_t vertices = src_stride == 0 ? 1 : (stream_size + src_stride - 1) / src_stride;
+            const uint32_t out_stride = stream_layout.stride != 0 ? stream_layout.stride
+                : (stream_layout.slots.empty() ? 4 : stream_layout.slots.back().dst_offset + align(stream_layout.slots.back().size, 4u));
+            allocation = impl.transient.allocate(vertices * out_stride);
+            if (allocation.data) {
+                std::memset(allocation.data, 0, static_cast<size_t>(vertices) * out_stride);
+                for (uint32_t v = 0; v < vertices; v++) {
+                    const uint64_t base = static_cast<uint64_t>(v) * src_stride;
+                    uint8_t *out = allocation.data + static_cast<size_t>(v) * out_stride;
+                    for (const vulkan::MetalVertexSlot &slot : stream_layout.slots) {
+                        const uint64_t from = base + slot.src_offset;
+                        if (from >= stream_size)
+                            continue;
+                        std::memcpy(out + slot.dst_offset, stream + from, static_cast<size_t>(std::min<uint64_t>(slot.size, stream_size - from)));
+                    }
+                }
+            }
+            stream_size = vertices * out_stride;
         } else if (stream_layout.src_stride % 4 != 0 && stream_layout.src_stride != 0) {
             // odd stride: each vertex goes to a stride rounded up to 4
             const uint32_t src_stride = stream_layout.src_stride;
@@ -868,10 +1139,10 @@ void set_context(MetalContext &context, MemState &mem, MetalRenderTarget *rt, co
     }
 }
 
-void end_scene(MetalContext &context) {
+bool end_scene(MetalContext &context, const SceGxmNotification *vertex_notification, const SceGxmNotification *fragment_notification) {
     // the render thread has no autorelease pool of its own: one per call, or Metal's objects pile up
     @autoreleasepool {
-        end_scene_impl(context);
+        return end_scene_impl(context, vertex_notification, fragment_notification);
     }
 }
 
