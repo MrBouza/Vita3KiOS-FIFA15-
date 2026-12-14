@@ -522,6 +522,12 @@ struct EncoderBindings {
     const void *mask = nullptr;
     std::array<const void *, 32> vertex_buffers{};
     std::array<NSUInteger, 32> vertex_offsets{};
+    // the renderer's own uniform blocks as last given (size 0: not given yet)
+    static constexpr size_t INFO_BLOCK_SIZE = 512;
+    std::array<uint8_t, INFO_BLOCK_SIZE> vertex_info{};
+    std::array<uint8_t, INFO_BLOCK_SIZE> fragment_info{};
+    uint32_t vertex_info_size = 0;
+    uint32_t fragment_info_size = 0;
 };
 
 struct MetalContextImpl {

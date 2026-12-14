@@ -893,13 +893,23 @@ static void draw_impl(MetalContext &context, SceGxmPrimitiveType type, SceGxmInd
         else if (!has_msaa && has_downscale)
             frag.res_multiplier /= 2;
 
-        uint8_t block[std::max(shader::RenderVertUniformBlockExtended::get_max_size(), shader::RenderFragUniformBlockExtended::get_max_size())];
+        // given to the encoder only when they changed since its last draw (most draws of a pass share them)
+        uint8_t block[EncoderBindings::INFO_BLOCK_SIZE];
+        static_assert(EncoderBindings::INFO_BLOCK_SIZE >= std::max(shader::RenderVertUniformBlockExtended::get_max_size(), shader::RenderFragUniformBlockExtended::get_max_size()));
         const uint32_t vert_size = ctx.vert_ublock.get_size();
         ctx.vert_ublock.copy_to(block);
-        [encoder setVertexBytes:block length:vert_size atIndex:VERTEX_INFO_BUFFER];
+        if (bound.vertex_info_size != vert_size || std::memcmp(bound.vertex_info.data(), block, vert_size) != 0) {
+            [encoder setVertexBytes:block length:vert_size atIndex:VERTEX_INFO_BUFFER];
+            std::memcpy(bound.vertex_info.data(), block, vert_size);
+            bound.vertex_info_size = vert_size;
+        }
         const uint32_t frag_size = ctx.frag_ublock.get_size();
         ctx.frag_ublock.copy_to(block);
-        [encoder setFragmentBytes:block length:frag_size atIndex:FRAGMENT_INFO_BUFFER];
+        if (bound.fragment_info_size != frag_size || std::memcmp(bound.fragment_info.data(), block, frag_size) != 0) {
+            [encoder setFragmentBytes:block length:frag_size atIndex:FRAGMENT_INFO_BUFFER];
+            std::memcpy(bound.fragment_info.data(), block, frag_size);
+            bound.fragment_info_size = frag_size;
+        }
     }
 
     // the game's uniform buffers
