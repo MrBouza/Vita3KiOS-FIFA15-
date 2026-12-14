@@ -466,14 +466,9 @@ void set_current_config(EmuEnvState &emuenv, const std::string &app_path) {
     const bool racing = most_wanted::matches(app_path);
     const bool sackboy = app_path == "PCSA00017" || app_path == "PCSF00024" || app_path == "PCSA00490";
     const bool all_stars = app_path == "PCSA00069";
-    // The collection of mapped render targets needs native guest readback.
-    // Metal currently has no mapping. All-Stars separately hits an abort
-    // inside Apple's pipeline compiler before it can return an NSError.
+    // Apply compatibility settings without overriding the user's renderer.
     if (sackboy || racing || all_stars) {
-        if (emuenv.backend_renderer == renderer::Backend::Metal) {
-            LOG_WARN("{}: using Vulkan for this launch ({})", app_path, all_stars ? "Metal pipeline abort" : "surface readback");
-            emuenv.backend_renderer = renderer::Backend::Vulkan;
-        }
+        LOG_INFO("{}: applying game fixes with {}", app_path, emuenv.backend_renderer == renderer::Backend::Metal ? "Metal" : "Vulkan");
         current.fps_hack = false;
         current.async_pipeline_compilation = true;
         if (!all_stars) {
