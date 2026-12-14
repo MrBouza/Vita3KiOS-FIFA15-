@@ -134,6 +134,8 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
         // the superframe overlaps two buffers...
         uint32_t bytes_transferred = std::min<uint32_t>(frame_bytes_gotten, superframe_size - static_cast<uint32_t>(logical->superframe_staging.size()));
         uint32_t old_size = static_cast<uint32_t>(logical->superframe_staging.size());
+        // the decoder reads a few bytes past a damaged frame: keep them inside the allocation
+        logical->superframe_staging.reserve(superframe_size + 256);
         logical->superframe_staging.resize(old_size + bytes_transferred);
         std::memcpy(logical->superframe_staging.data() + old_size, input, bytes_transferred);
 

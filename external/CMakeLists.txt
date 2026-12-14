@@ -601,6 +601,10 @@ file(GLOB LIBATRAC9_SOURCES
 	LibAtrac9/C/src/*.c
 	LibAtrac9/C/src/*.h
 )
+# Hinoki: the band parameters and band extension are checked against damaged data (it corrupted the
+# heap: Need for Speed Most Wanted). The two files in libatrac9-hinoki replace the submodule's.
+list(FILTER LIBATRAC9_SOURCES EXCLUDE REGEX "LibAtrac9/C/src/(unpack|band_extension)\\.c$")
+list(APPEND LIBATRAC9_SOURCES libatrac9-hinoki/unpack.c libatrac9-hinoki/band_extension.c)
 add_library(libatrac9 STATIC ${LIBATRAC9_SOURCES})
 
 target_include_directories(libatrac9 PUBLIC LibAtrac9/C/src)

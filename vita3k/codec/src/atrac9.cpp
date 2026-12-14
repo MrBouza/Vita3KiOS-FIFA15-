@@ -46,7 +46,10 @@ uint32_t Atrac9DecoderState::get(DecoderQuery query) {
     switch (query) {
     case DecoderQuery::CHANNELS: return info->channels;
     // The bit rate is the size of a superframe times the number of superframes per second (times 8)
-    case DecoderQuery::BIT_RATE: return static_cast<uint32_t>((info->superframeSize * 8ULL * info->samplingRate) / (info->frameSamples * info->framesInSuperframe));
+    case DecoderQuery::BIT_RATE:
+        if (!info->frameSamples || !info->framesInSuperframe)
+            return 0;
+        return static_cast<uint32_t>((info->superframeSize * 8ULL * info->samplingRate) / (info->frameSamples * info->framesInSuperframe));
     case DecoderQuery::SAMPLE_RATE: return info->samplingRate;
     case DecoderQuery::AT9_SAMPLE_PER_FRAME: return info->frameSamples;
     case DecoderQuery::AT9_SAMPLE_PER_SUPERFRAME: return info->frameSamples * info->framesInSuperframe;
@@ -64,6 +67,8 @@ void Atrac9DecoderState::flush() {
     Atrac9CodecInfo *info = static_cast<Atrac9CodecInfo *>(atrac9_info);
     superframe_frame_idx = 0;
     superframe_data_left = info->superframeSize;
+    if (!initialized)
+        return;
 
     if (context)
         avcodec_flush_buffers(context);
@@ -94,6 +99,8 @@ void Atrac9DecoderState::load_state(const Atrac9DecoderSavedState *src) {
 
 bool Atrac9DecoderState::send(const uint8_t *data, uint32_t size) {
     Atrac9CodecInfo *info = static_cast<Atrac9CodecInfo *>(atrac9_info);
+    if (!initialized || !data || !info->superframeSize || !info->framesInSuperframe)
+        return false;
 
     int decode_used = 0;
 
@@ -202,13 +209,17 @@ Atrac9DecoderState::Atrac9DecoderState(uint32_t config_data)
     decoder_handle = Atrac9GetHandle();
     const int err = Atrac9InitDecoder(decoder_handle, reinterpret_cast<uint8_t *>(&config_data));
 
-    if (err != At9Status::ERR_SUCCESS) {
-        LOG_ERROR("Error initializing decoder. Error code: {}", log_hex(err));
-    }
-
-    Atrac9CodecInfo *info = new Atrac9CodecInfo;
+    Atrac9CodecInfo *info = new Atrac9CodecInfo{};
     atrac9_info = info;
-    Atrac9GetCodecInfo(decoder_handle, info);
+    if (err != At9Status::ERR_SUCCESS) {
+        // Nothing of the decoder is set up: decoding with it read through a null configuration (the
+        // crash in UnpackFrame). It decodes nothing and reports no superframe size, so NGS ends the voice.
+        LOG_ERROR("Error initializing decoder (config 0x{:08X}). Error code: {}", config_data, log_hex(err));
+        initialized = false;
+    } else {
+        initialized = true;
+        Atrac9GetCodecInfo(decoder_handle, info);
+    }
 
     result.resize(info->frameSamples * info->channels * sizeof(uint16_t));
 
