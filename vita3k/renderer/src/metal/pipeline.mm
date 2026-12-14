@@ -175,28 +175,24 @@ const VertexLayout &PipelineCache::vertex_layout(const SceGxmVertexProgram &vert
     MTLVertexDescriptor *descriptor = [MTLVertexDescriptor vertexDescriptor];
     const VertexProgram *program_data = vertex_program.renderer_data.get();
 
-    std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> have_layout{};
-    const auto stream_layout = [&](uint32_t stream) -> const vulkan::MetalStreamLayout & {
-        if (!have_layout[stream]) {
-            layout.streams[stream] = vulkan::metal_stream_layout(vertex_program, stream);
-            have_layout[stream] = true;
-        }
-        return layout.streams[stream];
+    // What each attribute reads: its Metal format, size and locations (the Vulkan renderer's formats)
+    struct Input {
+        uint32_t attribute_index;
+        uint32_t stream;
+        uint32_t location;
+        MTLVertexFormat format;
+        uint32_t size; // bytes of one element
+        uint32_t array_size;
+        uint32_t array_element_size;
+        uint32_t read; // bytes the whole attribute reads
     };
-
-    // highest offset + size each stream's attributes read (for zero strides)
-    std::array<uint32_t, SCE_GXM_MAX_VERTEX_STREAMS> stream_extent{};
-
+    std::vector<Input> inputs;
     for (uint32_t attribute_index = 0; attribute_index < vertex_program.attributes.size(); attribute_index++) {
         const SceGxmVertexAttribute &attribute = vertex_program.attributes[attribute_index];
         if (!program_data->attribute_infos.contains(attribute.regIndex))
             continue;
         if (attribute.streamIndex >= SCE_GXM_MAX_VERTEX_STREAMS)
             continue;
-
-        layout.used_streams |= 1u << attribute.streamIndex;
-        const vulkan::MetalStreamLayout &stream = stream_layout(attribute.streamIndex);
-        const uint32_t attribute_offset = vulkan::metal_attribute_offset(stream, attribute_index, attribute.offset);
 
         SceGxmAttributeFormat attribute_format = static_cast<SceGxmAttributeFormat>(attribute.format);
         shader::usse::AttributeInformation info = program_data->attribute_infos.at(attribute.regIndex);
@@ -243,45 +239,74 @@ const VertexLayout &PipelineCache::vertex_layout(const SceGxmVertexProgram &vert
             continue;
         }
         const uint32_t size = vertex_format_size(mtl_format);
+        inputs.push_back({ attribute_index, attribute.streamIndex, info.location, mtl_format, size, array_size, array_element_size,
+            (array_size - 1) * array_element_size + size });
+        layout.used_streams |= 1u << attribute.streamIndex;
+    }
 
-        for (uint32_t i = 0; i < array_size; i++) {
-            const uint32_t location = info.location + i;
-            uint32_t offset = attribute_offset + i * array_element_size;
-            uint32_t buffer_index = attribute.streamIndex;
-            const uint32_t stride = stream.stride;
-            if (stride != 0 && offset + size > stride) {
-                // Metal reads an attribute only inside its vertex: read this one through another binding
-                // of the same stream, which starts further on
-                const uint32_t moved = offset + size > stride && offset % stride + size <= stride ? offset % stride : 0;
-                const uint32_t delta = offset - moved;
-                size_t slot = 0;
-                for (; slot < layout.translated.size(); slot++) {
-                    if (layout.translated[slot].stream == attribute.streamIndex && layout.translated[slot].delta == delta)
-                        break;
-                }
-                if (slot == layout.translated.size()) {
-                    if (slot >= MAX_TRANSLATED_BINDINGS) {
-                        LOG_WARN_ONCE("Metal: too many vertex attributes past their stride");
-                        return layout;
-                    }
-                    layout.translated.push_back({ attribute.streamIndex, delta });
-                }
-                buffer_index = FIRST_TRANSLATED_BINDING + static_cast<uint32_t>(slot);
-                offset = moved;
-                LOG_INFO_ONCE("Metal: a vertex attribute lies past its stride, read through another binding");
+    // How each stream is bound. Metal reads an attribute only inside its vertex (offset + size <=
+    // stride), with strides and offsets up to 2048 bytes: anything else aborts the app inside Apple's
+    // pipeline compiler (PlayStation All-Stars Battle Royale, right after its first attribute past its
+    // stride). Such streams are copied with each attribute in a slot of its own, as the shared layout
+    // does for unaligned attributes; reading through extra bindings at an offset is no longer done.
+    constexpr uint32_t METAL_MAX_VERTEX_STRIDE = 2048;
+    for (uint32_t stream = 0; stream < SCE_GXM_MAX_VERTEX_STREAMS; stream++) {
+        if (!(layout.used_streams & (1u << stream)))
+            continue;
+        vulkan::MetalStreamLayout stream_layout = vulkan::metal_stream_layout(vertex_program, stream);
+        bool fits = stream_layout.stride <= METAL_MAX_VERTEX_STRIDE;
+        for (const Input &input : inputs) {
+            if (input.stream != stream)
+                continue;
+            const uint32_t offset = vulkan::metal_attribute_offset(stream_layout, input.attribute_index, vertex_program.attributes[input.attribute_index].offset);
+            if (offset + input.read > METAL_MAX_VERTEX_STRIDE || (stream_layout.stride != 0 && offset + input.read > stream_layout.stride))
+                fits = false;
+        }
+        if (!fits) {
+            vulkan::MetalStreamLayout own;
+            own.repack = true;
+            own.src_stride = vertex_program.streams[stream].stride;
+            uint32_t cursor = 0;
+            for (const Input &input : inputs) {
+                if (input.stream != stream)
+                    continue;
+                own.slots.push_back({ input.attribute_index, vertex_program.attributes[input.attribute_index].offset, input.read, cursor });
+                cursor += align(input.read, 4u);
             }
-            // Invalid descriptors can abort inside Metal instead of returning
-            // an NSError. Do not submit an unrepresentable input layout.
-            if (location >= 31 || buffer_index >= 31 || offset >= 2048 || stride > 2048 || (stride && size > stride)) {
-                LOG_WARN_ONCE("Metal: rejected vertex input at location {}, offset {}, stride {}, size {}", location, offset, stride, size);
+            own.stride = own.src_stride == 0 ? 0 : std::max(cursor, 4u);
+            if (cursor > METAL_MAX_VERTEX_STRIDE) {
+                LOG_WARN_ONCE("Metal: a vertex of {} bytes is more than Metal reads, its draws are skipped", cursor);
+                layout.descriptor = nil;
+                return layout;
+            }
+            LOG_INFO_ONCE("Metal: vertices past Metal's limits (stride {}) are repacked", own.src_stride);
+            stream_layout = std::move(own);
+        }
+        layout.streams[stream] = std::move(stream_layout);
+    }
+
+    // highest offset + size each stream's attributes read (for zero strides)
+    std::array<uint32_t, SCE_GXM_MAX_VERTEX_STREAMS> stream_extent{};
+
+    for (const Input &input : inputs) {
+        const vulkan::MetalStreamLayout &stream = layout.streams[input.stream];
+        const uint32_t attribute_offset = vulkan::metal_attribute_offset(stream, input.attribute_index, vertex_program.attributes[input.attribute_index].offset);
+        for (uint32_t i = 0; i < input.array_size; i++) {
+            const uint32_t location = input.location + i;
+            const uint32_t offset = attribute_offset + i * input.array_element_size;
+            const uint32_t buffer_index = input.stream;
+            const uint32_t stride = stream.stride;
+            // Invalid descriptors abort inside Metal instead of returning an NSError
+            if (location >= 31 || offset + input.size > METAL_MAX_VERTEX_STRIDE || stride > METAL_MAX_VERTEX_STRIDE || (stride && offset + input.size > stride)) {
+                LOG_WARN_ONCE("Metal: rejected vertex input at location {}, offset {}, stride {}, size {}", location, offset, stride, input.size);
+                layout.descriptor = nil;
                 return layout;
             }
             MTLVertexAttributeDescriptor *attr = descriptor.attributes[location];
-            attr.format = mtl_format;
+            attr.format = input.format;
             attr.offset = offset;
             attr.bufferIndex = buffer_index;
-            if (buffer_index == attribute.streamIndex)
-                stream_extent[attribute.streamIndex] = std::max(stream_extent[attribute.streamIndex], offset + size);
+            stream_extent[input.stream] = std::max(stream_extent[input.stream], offset + input.size);
         }
     }
 
@@ -306,8 +331,6 @@ const VertexLayout &PipelineCache::vertex_layout(const SceGxmVertexProgram &vert
         if (layout.used_streams & (1u << stream_index))
             describe_buffer(stream_index, stream_index);
     }
-    for (size_t i = 0; i < layout.translated.size(); i++)
-        describe_buffer(FIRST_TRANSLATED_BINDING + static_cast<uint32_t>(i), layout.translated[i].stream);
 
     layout.descriptor = descriptor;
     return layout;

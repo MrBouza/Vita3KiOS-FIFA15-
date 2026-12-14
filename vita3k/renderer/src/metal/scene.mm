@@ -1026,9 +1026,27 @@ static void draw_impl(MetalContext &context, SceGxmPrimitiveType type, SceGxmInd
         const vulkan::MetalStreamLayout &stream_layout = layout.streams[i];
         Allocation allocation;
         if (stream_layout.repack) {
-            const std::vector<uint8_t> repacked = vulkan::metal_repack_stream(stream_layout, stream, stream_size);
-            allocation = impl.transient.upload(repacked.data(), static_cast<uint32_t>(repacked.size()));
-            stream_size = static_cast<uint32_t>(repacked.size());
+            // each attribute to its slot, straight into the draw's memory (vulkan::metal_repack_stream
+            // without its vector per draw)
+            const uint32_t src_stride = stream_layout.src_stride;
+            const uint32_t vertices = src_stride == 0 ? 1 : (stream_size + src_stride - 1) / src_stride;
+            const uint32_t out_stride = stream_layout.stride != 0 ? stream_layout.stride
+                : (stream_layout.slots.empty() ? 4 : stream_layout.slots.back().dst_offset + align(stream_layout.slots.back().size, 4u));
+            allocation = impl.transient.allocate(vertices * out_stride);
+            if (allocation.data) {
+                std::memset(allocation.data, 0, static_cast<size_t>(vertices) * out_stride);
+                for (uint32_t v = 0; v < vertices; v++) {
+                    const uint64_t base = static_cast<uint64_t>(v) * src_stride;
+                    uint8_t *out = allocation.data + static_cast<size_t>(v) * out_stride;
+                    for (const vulkan::MetalVertexSlot &slot : stream_layout.slots) {
+                        const uint64_t from = base + slot.src_offset;
+                        if (from >= stream_size)
+                            continue;
+                        std::memcpy(out + slot.dst_offset, stream + from, static_cast<size_t>(std::min<uint64_t>(slot.size, stream_size - from)));
+                    }
+                }
+            }
+            stream_size = vertices * out_stride;
         } else if (stream_layout.src_stride % 4 != 0 && stream_layout.src_stride != 0) {
             // odd stride: each vertex goes to a stride rounded up to 4
             const uint32_t src_stride = stream_layout.src_stride;
