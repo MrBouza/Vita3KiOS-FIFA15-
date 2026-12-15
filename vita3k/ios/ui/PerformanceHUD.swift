@@ -23,7 +23,7 @@ enum HUDSettings {
         Item(key: "memory", title: "Memory", detail: "Used, and left before iOS would close the app; with RAM helpers on, what they lend", defaultOn: true),
         Item(key: "thermal", title: "Thermal state", detail: "As reported by iOS: Normal, Fair, Serious, Critical", defaultOn: true),
         Item(key: "battery", title: "Battery", detail: "Level and charging", defaultOn: true),
-        Item(key: "resolution", title: "Resolution", detail: "Internal rendering resolution", defaultOn: false),
+        Item(key: "resolution", title: "Resolution", detail: "What the game is drawn at, and the size it reaches the screen at", defaultOn: false),
         Item(key: "shaders", title: "New shaders", detail: "Shaders compiled recently (stutter source)", defaultOn: false),
     ]
 
@@ -49,8 +49,14 @@ private struct PerfSample: Decodable {
     var memoryUsed: UInt64 = 0
     var memoryAvailable: UInt64 = 0
     var resolutionScale: Double = 1
+    // the game's frame, what the renderer draws (that frame at the scale), and what reaches the screen
+    var gameWidth: Int = 960
+    var gameHeight: Int = 544
     var width: Int = 960
     var height: Int = 544
+    var screenWidth: Int = 0
+    var screenHeight: Int = 0
+    var filter: String = ""
     var shadersCompiled: Int = 0
 }
 
@@ -267,7 +273,19 @@ final class PerformanceHUDView: UIView {
             }
         }
         if HUDSettings.isOn("resolution") {
-            secondary.append(segment("viewfinder", "\(sample.width)×\(sample.height)", color: dim, size: small, weight: .medium))
+            // drawn at, the scale over the game's own frame when it isn't 1×, and the screen size it
+            // is scaled to with the filter that does it (e.g. "1440×816 1.5× → 2556×1179 MetalFX")
+            var text = "\(sample.width)×\(sample.height)"
+            if abs(sample.resolutionScale - 1) > 0.01 {
+                text += " " + (sample.resolutionScale.rounded() == sample.resolutionScale
+                    ? "\(Int(sample.resolutionScale))×" : String(format: "%.2g×", sample.resolutionScale))
+            }
+            if sample.screenWidth > 0, sample.screenHeight > 0,
+               sample.screenWidth != sample.width || sample.screenHeight != sample.height {
+                text += " → \(sample.screenWidth)×\(sample.screenHeight)"
+                if !sample.filter.isEmpty { text += " \(sample.filter)" }
+            }
+            secondary.append(segment("viewfinder", text, color: dim, size: small, weight: .medium))
         }
         if HUDSettings.isOn("shaders") && sample.shadersCompiled > 0 {
             secondary.append(segment("hammer.fill", "\(sample.shadersCompiled)", color: .systemYellow, size: small, weight: .medium))
