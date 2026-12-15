@@ -106,7 +106,18 @@ void TransientBuffers::attach(id<MTLCommandBuffer> command_buffer) {
     // the chunk belongs to this command buffer now
     chunk = nil;
     chunk_used = 0;
-    [command_buffer addCompletedHandler:^(id<MTLCommandBuffer>) {
+    [command_buffer addCompletedHandler:^(id<MTLCommandBuffer> done_buffer) {
+        if (done_buffer.status == MTLCommandBufferStatusError) {
+            // A scene the GPU gave up on (a timeout, a page fault, the app sent to the background
+            // mid-frame): its picture is lost, nothing else is. Logged, the first few times.
+            static std::atomic<uint32_t> errors{ 0 };
+            const uint32_t count = ++errors;
+            if (count <= 5 || count % 100 == 0) {
+                NSError *error = done_buffer.error;
+                LOG_WARN("Metal: the GPU could not finish a scene ({} so far): {} (code {})", count,
+                    error ? error.localizedDescription.UTF8String : "no reason given", error ? static_cast<long>(error.code) : 0);
+            }
+        }
         uint64_t previous = finished->load(std::memory_order_relaxed);
         while (previous < position && !finished->compare_exchange_weak(previous, position, std::memory_order_release))
             ;

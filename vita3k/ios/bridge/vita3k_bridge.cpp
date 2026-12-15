@@ -68,6 +68,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -2632,12 +2633,29 @@ char *v3k_perf_json(void) {
     const auto stats = ios::process_stats();
     const auto &cc = emuenv->cfg.current_config;
     const uint32_t compiled = emuenv->renderer ? emuenv->renderer->shaders_count_compiled : 0;
+    // The resolution as it is: the size of the frame the game shows (not every game draws 960x544:
+    // many draw 720x408 or 640x368), at the scale the renderer really uses (a game's settings or Keep
+    // cool can differ from Settings), and the size it reaches on the screen
+    int game_w = 0, game_h = 0;
+    {
+        const std::lock_guard lock(emuenv->display.display_info_mutex);
+        game_w = emuenv->display.next_rendered_frame.image_size.x;
+        game_h = emuenv->display.next_rendered_frame.image_size.y;
+    }
+    if (game_w <= 0 || game_h <= 0) {
+        game_w = 960;
+        game_h = 544;
+    }
+    const float scale = emuenv->renderer && emuenv->renderer->res_multiplier > 0 ? emuenv->renderer->res_multiplier : cc.resolution_multiplier;
+    const int screen_w = static_cast<int>(std::lround(emuenv->display.viewport_w));
+    const int screen_h = static_cast<int>(std::lround(emuenv->display.viewport_h));
     return dup_string(fmt::format(
         R"({{"fps":{},"avgFps":{},"minFps":{},"maxFps":{},"frameMs":{},"cpu":{:.0f},"memoryUsed":{},"memoryAvailable":{},)"
-        R"("resolutionScale":{},"width":{},"height":{},"shadersCompiled":{}}})",
+        R"("resolutionScale":{},"gameWidth":{},"gameHeight":{},"width":{},"height":{},"screenWidth":{},"screenHeight":{},"filter":{},"shadersCompiled":{}}})",
         emuenv->fps, emuenv->avg_fps, emuenv->min_fps, emuenv->max_fps, emuenv->ms_per_frame, stats.cpu_percent,
-        stats.memory_used, stats.memory_available, cc.resolution_multiplier,
-        static_cast<int>(960 * cc.resolution_multiplier), static_cast<int>(544 * cc.resolution_multiplier), compiled));
+        stats.memory_used, stats.memory_available, scale, game_w, game_h,
+        static_cast<int>(std::lround(game_w * scale)), static_cast<int>(std::lround(game_h * scale)),
+        std::max(screen_w, 0), std::max(screen_h, 0), json_quote(cc.screen_filter), compiled));
 }
 
 char *v3k_pkg_info_json(const char *path) {

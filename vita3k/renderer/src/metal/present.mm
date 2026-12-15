@@ -123,6 +123,34 @@ static void draw_picture(id<MTLRenderCommandEncoder> encoder, id<MTLRenderPipeli
     [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
 }
 
+// The gaps between the times pictures really reached the screen, for the overlay and the watchdog
+// (the uneven count and the longest gap, measured as the Vulkan renderer does, from the display's own
+// presentation times rather than when they were queued)
+static void note_shown(CFTimeInterval presented) {
+    static std::mutex mutex;
+    static CFTimeInterval last = 0;
+    static double average_us = 0;
+    const std::lock_guard lock(mutex);
+    if (last > 0 && presented > last) {
+        const double gap = (presented - last) * 1e6;
+        auto &stats = presentation::counters();
+        // long gaps are pauses and app switches: a new baseline after them
+        if (gap >= 1000 && gap < 250'000) {
+            if (average_us > 0 && gap > std::max(1.5 * average_us, average_us + 5000))
+                stats.uneven.fetch_add(1, std::memory_order_relaxed);
+            if (gap < 2 * average_us || average_us == 0)
+                average_us = average_us > 0 ? average_us * 0.85 + gap * 0.15 : gap;
+            const uint64_t gap_us = static_cast<uint64_t>(gap);
+            uint64_t peak = stats.longest_gap_us.load(std::memory_order_relaxed);
+            while (gap_us > peak && !stats.longest_gap_us.compare_exchange_weak(peak, gap_us, std::memory_order_relaxed)) {
+            }
+        } else if (gap >= 250'000) {
+            average_us = 0;
+        }
+    }
+    last = presented;
+}
+
 // Shows a finished screen image from the presentation queue: waits there for a drawable, draws the
 // image into it and presents it. A plain member function on purpose: the block below must only see
 // its own copies (a block made inside a [&] lambda took the lambda's references to the render
@@ -161,6 +189,7 @@ void Presenter::present_async(MetalStateImpl &impl, id<MTLTexture> screen, bool 
             [drawable addPresentedHandler:^(id<MTLDrawable> shown) {
                 if (shown.presentedTime <= 0)
                     return;
+                note_shown(shown.presentedTime);
                 presentation::counters().shown.fetch_add(1, std::memory_order_relaxed);
                 if (synthetic)
                     vulkan::frame_generation_count().fetch_add(1, std::memory_order_relaxed);

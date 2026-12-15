@@ -146,6 +146,8 @@ public:
     uint32_t max_fps = 0;
     float fps_values[20] = {};
     uint32_t current_fps_offset = 0;
+    // seconds of fps_values filled so far (min, average and max only look at those)
+    uint32_t fps_samples = 0;
     uint32_t ms_per_frame = 0;
     renderer::Backend backend_renderer{};
     RendererPtr renderer{};

@@ -57,6 +57,7 @@ void reset_perf_metrics(EmuEnvState &emuenv) {
     emuenv.max_fps = 0;
     std::fill_n(emuenv.fps_values, perf_frames_size, 0.0f);
     emuenv.current_fps_offset = 0;
+    emuenv.fps_samples = 0;
     emuenv.ms_per_frame = 0;
 
     if (!emuenv.renderer)
@@ -289,8 +290,20 @@ void prepare_game_launch_overlay(EmuEnvState &emuenv) {
 bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) {
     sync_perf_overlay_config(emuenv);
 
-    if (emuenv.frame_count == 0)
+    if (emuenv.frame_count == 0) {
+        // No frame for over a second (a loading hitch, a stall): the overlay says 0 instead of the
+        // last second it measured. Kept out of the history, so a pause doesn't drag the minimum down.
+        if (metrics.tracking_started && emuenv.fps != 0
+            && std::chrono::steady_clock::now() - metrics.last_fps_time > std::chrono::milliseconds(1500)) {
+            emuenv.fps = 0;
+            emuenv.ms_per_frame = 0;
+            if (emuenv.renderer) {
+                emuenv.renderer->perf_overlay.fps = 0;
+                emuenv.renderer->perf_overlay.ms_per_frame = 0;
+            }
+        }
         return false;
+    }
 
     if (!metrics.tracking_started) {
         metrics.tracking_started = true;
@@ -319,12 +332,17 @@ bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) 
     emuenv.fps_values[emuenv.current_fps_offset] = static_cast<float>(emuenv.fps);
     emuenv.current_fps_offset = (emuenv.current_fps_offset + 1) % perf_frames_size;
 
+    // over the seconds measured so far (the history starts as zeros: averaged in, they showed half
+    // the frame rate and a minimum of 0 for the first 20 seconds)
+    emuenv.fps_samples = std::min<uint32_t>(emuenv.fps_samples + 1, perf_frames_size);
+    const float *const history_begin = std::begin(emuenv.fps_values);
+    const float *const history_end = history_begin + emuenv.fps_samples;
     float avg_fps = 0.0f;
-    for (uint32_t i = 0; i < perf_frames_size; i++)
-        avg_fps += emuenv.fps_values[i];
-    emuenv.avg_fps = static_cast<uint32_t>(avg_fps) / perf_frames_size;
-    emuenv.min_fps = static_cast<uint32_t>(*std::min_element(std::begin(emuenv.fps_values), std::end(emuenv.fps_values)));
-    emuenv.max_fps = static_cast<uint32_t>(*std::max_element(std::begin(emuenv.fps_values), std::end(emuenv.fps_values)));
+    for (const float *value = history_begin; value != history_end; ++value)
+        avg_fps += *value;
+    emuenv.avg_fps = static_cast<uint32_t>(avg_fps / emuenv.fps_samples + 0.5f);
+    emuenv.min_fps = static_cast<uint32_t>(*std::min_element(history_begin, history_end));
+    emuenv.max_fps = static_cast<uint32_t>(*std::max_element(history_begin, history_end));
 
     if (!emuenv.renderer)
         return true;

@@ -225,7 +225,22 @@ struct LibraryView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .zIndex(3)
                 }
+
+                if let recap = model.recap, !showJITReady {
+                    SessionRecapCard(recap: recap) {
+                        withAnimation(.easeIn(duration: 0.25)) { model.recap = nil }
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(3)
+                    .task(id: recap.ended) {
+                        try? await Task.sleep(nanoseconds: 7_000_000_000)
+                        if model.recap == recap {
+                            withAnimation(.easeIn(duration: 0.35)) { model.recap = nil }
+                        }
+                    }
+                }
             }
+            .animation(.spring(response: 0.45, dampingFraction: 0.85), value: model.recap)
             .onValueChange(of: model.jitEnabled) { was, now in
                 guard now, !was else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()

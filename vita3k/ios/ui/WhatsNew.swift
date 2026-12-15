@@ -19,6 +19,8 @@ enum WhatsNew {
     /// Which highlights this build shows: its major.minor (2.0.1 shows 2.0's). A test build (version
     /// 1.0.0) shows the newest ones
     static var currentKey: String {
+        // a patch release with highlights of its own (2.0.2, Hinoki Enhanced) shows those
+        if highlights[version] != nil { return version }
         let key = version.split(separator: ".").prefix(2).joined(separator: ".")
         if highlights[key] != nil || Updater.isReleaseBuild { return key }
         return highlights.keys.max { Updater.compareVersions($0, $1) < 0 } ?? key
@@ -29,6 +31,18 @@ enum WhatsNew {
     }
 
     static let highlights: [String: [Item]] = [
+        "2.0.2": [
+            Item(symbol: "flag.checkered", title: "Session Recap",
+                 detail: "Come back from a game to a card that says how it went: time played, frame rate, hitches, battery used and how warm your phone got. Each game keeps its last one."),
+            Item(symbol: "cpu.fill", title: "A steadier Metal renderer",
+                 detail: "Fewer crashes, games that read their own lighting back now see it (no more blinding white), and scenes that run out of memory are skipped instead of closing the app."),
+            Item(symbol: "gauge.with.dots.needle.67percent", title: "An honest performance overlay",
+                 detail: "The resolution a game is really drawn at and the size it reaches your screen, frame rates that start right, and frame pacing on Metal too."),
+            Item(symbol: "speaker.wave.2.fill", title: "Sturdier sound",
+                 detail: "Damaged game audio no longer crashes, and games that stop sounds from inside their own audio no longer freeze."),
+            Item(symbol: "bolt.horizontal.fill", title: "Smoother loading",
+                 detail: "A fix in a library several games ship with keeps loading from stalling behind a finished job."),
+        ],
         "2.0": [
             Item(symbol: "square.and.arrow.down.on.square.fill", title: "Save states",
                  detail: "Experimental: save a PS Vita game at any moment and come back to it later, with six slots per game and an undo for the last load. Open the game menu and choose Save state."),
