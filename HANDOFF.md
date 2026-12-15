@@ -356,6 +356,26 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   (`sessionHooksStarted`), never in the layout preview.
 - 2.0.1 released 7 Dec with the owner's OK (dispatch from `2f4ddd0c7`; workflow commit `10614a994`).
 
+### 2.13 Native Metal renderer, crash fixes and 2.0.2 "Hinoki Enhanced" prep (10-15 Dec)
+
+- **Metal renderer for Vita** (`vita3k/renderer/src/metal/`, chosen per game or in Settings; MoltenVK untouched):
+  presentation runs on its own queue (screens -> drawables), visibility counts are read back on GPU completion,
+  vertex streams Metal can't read (attribute past its stride, stride/offset > 2048) are **repacked** per draw
+  instead of extra bindings (All-Stars aborted in Apple's pipeline compiler), small-pass **surface sync** with
+  the game's notifications signaled after the write-back (`V3K_METAL_SURFACE_SYNC_PIXELS`, default 16384;
+  only when the game's surface sync is on), scenes whose targets fail to allocate are skipped.
+- **Diagnostics:** stderr goes to the log as `[system]` lines and its last 4 KiB into crash reports (Metal's
+  assertion text); host faults name the library, symbol and thread (`mem.cpp`).
+- **ATRAC9:** LibAtrac9's `unpack.c`/`band_extension.c` are replaced from `external/libatrac9-hinoki/` (band
+  extension only with 13-20 quantization units, as FFmpeg); a decoder whose init failed decodes nothing.
+- **NGS:** rack/system release from a voice callback no longer deadlocks (from Vista).
+- **Guest code fixes** at module load (`module_parent.cpp`, pattern-matched, applied once): libfios2 scheduler
+  kick, Most Wanted VZIP (from Vista).
+- **Overlay:** real drawn/screen resolution, FPS history without the zero padding, 0 FPS on a stall, Metal present
+  gaps. **Session Recap** (`SessionRecap.swift`): card after a 2+ minute session, last one in the game's details.
+- What's New has a `2.0.2` list (`currentKey` prefers an exact version). **2.0.2 is not released**: wait for the
+  owner's OK.
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go
