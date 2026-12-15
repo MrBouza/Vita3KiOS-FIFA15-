@@ -913,6 +913,8 @@
 "Frame generation: continuous" = "Generazione fotogrammi: continua";
 "Frame generation off" = "Generazione fotogrammi disattivata";
 "Continuous frame generation" = "Generazione fotogrammi continua";
+"120 Hz output" = "Uscita a 120 Hz";
+"Lets frame generation show a 60 FPS game at 120. Needs frame generation on and Low Power Mode off. More heat and battery use." = "Permette alla generazione fotogrammi di mostrare a 120 un gioco a 60 FPS. Richiede la generazione fotogrammi attiva e il risparmio energetico disattivato. Più calore e consumo di batteria.";
 "Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer." = "Crea un fotogramma tra ogni due disegnati dal gioco, sempre: non aspetta 30 FPS stabili e non si ferma quando il telefono si scalda. La più fluida, ma il telefono può scaldarsi di più.";
 "Renderer" = "Renderer";
 "Metal (experimental)" = "Metal (sperimentale)";

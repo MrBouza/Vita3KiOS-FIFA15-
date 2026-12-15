@@ -55,8 +55,24 @@ enum FrameGeneration {
         if VitaSession.titleId == titleId { v3k_set_frame_generation_continuous(on) }
     }
 
-    /// Applies the game's two settings (at launch)
+    /// 120 Hz output: a 120 Hz screen runs at 120 Hz for this game, so a 60 FPS game has room for
+    /// in-between frames. Off on iPhone until it's turned on (heat); iPads always did this.
+    static func highRefreshKey(_ titleId: String) -> String { "v3k.frameGen120.\(titleId)" }
+
+    static func isHighRefresh(for titleId: String) -> Bool {
+        UserDefaults.standard.object(forKey: highRefreshKey(titleId)) as? Bool
+            ?? (UIDevice.current.userInterfaceIdiom == .pad)
+    }
+
+    static func setHighRefresh(_ on: Bool, for titleId: String) {
+        guard !titleId.isEmpty else { return }
+        UserDefaults.standard.set(on, forKey: highRefreshKey(titleId))
+        if VitaSession.titleId == titleId { v3k_set_frame_generation_high_refresh(on) }
+    }
+
+    /// Applies the game's settings (at launch)
     static func apply(for titleId: String) {
+        v3k_set_frame_generation_high_refresh(isHighRefresh(for: titleId))
         v3k_set_frame_generation_continuous(isContinuous(for: titleId))
         v3k_set_frame_generation(isOn(for: titleId))
     }
@@ -194,6 +210,7 @@ struct GameSettingsView: View {
     @State private var preciseMath = false
     @State private var frameGeneration = false
     @State private var frameGenerationContinuous = false
+    @State private var frameGenerationHighRefresh = false
     @State private var vertexRealignOff = false
     @State private var pstvChoice = 0
     @State private var gameFix: GameFixInfo?
@@ -491,15 +508,30 @@ struct GameSettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            if frameGeneration {
-                Toggle(isOn: Binding(get: { frameGenerationContinuous }, set: { on in
-                    frameGenerationContinuous = on
-                    FrameGeneration.setContinuous(on, for: app.titleId)
-                })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Continuous frame generation")
-                        Text("Keeps interpolating through uneven pacing and heat whenever the display has room. Uses more power.")
-                            .font(.caption).foregroundStyle(.secondary)
+            Group {
+                if frameGeneration {
+                    Toggle(isOn: Binding(get: { frameGenerationContinuous }, set: { on in
+                        frameGenerationContinuous = on
+                        FrameGeneration.setContinuous(on, for: app.titleId)
+                    })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Continuous frame generation")
+                            Text("Keeps interpolating through uneven pacing and heat whenever the display has room. Uses more power.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                // (shown with frame generation off too: the Smooth profile turns it on by itself)
+                if UIScreen.main.maximumFramesPerSecond >= 100 {
+                    Toggle(isOn: Binding(get: { frameGenerationHighRefresh }, set: { on in
+                        frameGenerationHighRefresh = on
+                        FrameGeneration.setHighRefresh(on, for: app.titleId)
+                    })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("120 Hz output")
+                            Text("Lets frame generation show a 60 FPS game at 120. Needs frame generation on and Low Power Mode off. More heat and battery use.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -843,6 +875,7 @@ struct GameSettingsView: View {
         preciseMath = UserDefaults.standard.bool(forKey: "v3k.preciseMath.\(app.titleId)")
         frameGeneration = FrameGeneration.isOn(for: app.titleId)
         frameGenerationContinuous = FrameGeneration.isContinuous(for: app.titleId)
+        frameGenerationHighRefresh = FrameGeneration.isHighRefresh(for: app.titleId)
         vertexRealignOff = UserDefaults.standard.bool(forKey: "v3k.vertexRealignOff.\(app.titleId)")
         pstvChoice = UserDefaults.standard.integer(forKey: "v3k.pstv.\(app.titleId)")
         if let json = takeString(v3k_game_settings_json(app.titleId)), let data = json.data(using: .utf8),
