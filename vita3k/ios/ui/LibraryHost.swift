@@ -53,6 +53,10 @@ enum LibraryHost {
         }
         model.reload()
         updateQuickActions()
+        // Session recap: how the game that just ended went
+        if let recap = SessionRecap.shared.finish(), SessionRecap.enabled {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.recap = recap }
+        }
         // How the last game ended, when there is something to say (e.g. the GPU kept failing)
         if let message = takeString(v3k_take_session_message()) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { model.lastMessage = message }

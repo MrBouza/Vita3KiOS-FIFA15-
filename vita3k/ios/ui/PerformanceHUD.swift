@@ -183,6 +183,7 @@ final class PerformanceHUDView: UIView {
         generatedCount = count
         unevenCount = uneven
         generatedAt = now
+        SessionRecap.shared.sample(fps: Double(sample.fps), outputFPS: Double(outputFPS), peakGapMs: peak)
 
         if sample.fps > 0 && now >= recordAfter {
             history.add(json)

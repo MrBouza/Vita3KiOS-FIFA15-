@@ -265,6 +265,9 @@ enum N3DSLauncher {
             BackgroundMotion.shared.setActive(true)
             model.reload()
             LibraryHost.updateOrientation()
+            if let recap = SessionRecap.shared.finish(), SessionRecap.enabled {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.recap = recap }
+            }
         }
         MenuMusic.shared.libraryHidden()
         BackgroundMotion.shared.setActive(false)
@@ -2156,6 +2159,7 @@ final class N3DSGameViewController: UIViewController {
                 let frame = fps > 0 ? 1000 / fps : 0
                 let memory = takeString(v3k_perf_device_json()) ?? "{}"
                 hitchHistory.add(String(format: "%.1f FPS · %.1f ms average · %.0f%% speed · %@", fps, frame, speed, memory))
+                SessionRecap.shared.sample(fps: fps, outputFPS: 0, peakGapMs: 0)
                 if benchmark.isRunning, let data = memory.data(using: .utf8),
                    let stats = try? JSONDecoder().decode([String: UInt64].self, from: data) {
                     benchmark.sample(fps: fps, gap: 0, memory: stats["memoryUsed"] ?? 0)
@@ -2343,6 +2347,7 @@ final class N3DSGameViewController: UIViewController {
         guard !booted, !Self.layoutPreview else { return }
         booted = true
         startedAt = Date()
+        SessionRecap.shared.start(titleId: app.titleId, title: app.title, is3DS: true)
         N3DSSettings.currentGame = app.titleId
         N3DSSettings.sendAll()
         // no JIT: the interpreter (slow, but it runs)

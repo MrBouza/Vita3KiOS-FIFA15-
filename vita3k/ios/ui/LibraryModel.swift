@@ -201,6 +201,8 @@ final class LibraryModel: ObservableObject {
 
     @Published var installProgress: InstallProgress?
     @Published var lastMessage: String?
+    /// how the session that just ended went (the card at the top of the library)
+    @Published var recap: SessionRecap.Recap?
     @Published var packageNeedingLicense: PendingImport?
     /// Set to ask the library to launch a game (from the game settings sheet)
     @Published var launchRequested: GameApp?
@@ -387,6 +389,7 @@ final class LibraryModel: ObservableObject {
         VitaSession.titleId = app.titleId
         VitaSession.iconPath = app.iconPath
         VitaSession.startedAt = Date()
+        SessionRecap.shared.start(titleId: app.titleId, title: app.title, is3DS: false)
         v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? -1))
         v3k_set_turbo_buttons(UInt32(TurboButtonsView.mask))
         v3k_set_sticky_buttons(UInt32(TurboButtonsView.stickyMask))

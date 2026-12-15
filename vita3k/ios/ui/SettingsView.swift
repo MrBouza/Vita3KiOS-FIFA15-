@@ -1418,6 +1418,7 @@ struct PerformanceOverlaySettings: View {
     @AppStorage("v3k.hud.position") private var position = 0
     @AppStorage("v3k.hud.size") private var size = 1
     @AppStorage("v3k.hud.opacity") private var opacity = 0.35
+    @AppStorage("hinoki.sessionRecap") private var sessionRecap = true
     @State private var refresh = false
 
     var body: some View {
@@ -1426,6 +1427,11 @@ struct PerformanceOverlaySettings: View {
                 Toggle("Show performance overlay", isOn: $enabled)
             } footer: {
                 Text("A small see-through panel over the game. It applies the next time a game starts.")
+            }
+            Section {
+                Toggle("Session recap", isOn: $sessionRecap)
+            } footer: {
+                Text("After you play for a couple of minutes, a card in the library says how it went: time played, frame rate, hitches, battery used and how warm the phone got. A game's details keep its last one.")
             }
             if enabled {
                 Section("Show") {

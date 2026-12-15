@@ -371,6 +371,16 @@ struct GameSettingsView: View {
                     Text(app.title).font(.headline)
                     Text("\(app.titleId) · v\(app.version)").font(.caption).foregroundStyle(.secondary)
                     Text(app.playTimeText).font(.caption).foregroundStyle(.secondary)
+                    if let recap = SessionRecap.last(for: app.titleId) {
+                        Label {
+                            Text(L("Last session: ") + recap.summary)
+                        } icon: {
+                            Image(systemName: "flag.checkered")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             if let compatibility = app.compatibility {
