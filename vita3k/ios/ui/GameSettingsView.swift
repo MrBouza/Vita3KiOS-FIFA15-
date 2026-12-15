@@ -59,7 +59,7 @@ enum FrameGeneration {
     /// in-between frames. Off on iPhone until it's turned on (heat); iPads always did this.
     static func highRefreshKey(_ titleId: String) -> String { "v3k.frameGen120.\(titleId)" }
 
-    static func isHighRefresh(for titleId: String) -> Bool {
+    @MainActor static func isHighRefresh(for titleId: String) -> Bool {
         UserDefaults.standard.object(forKey: highRefreshKey(titleId)) as? Bool
             ?? (UIDevice.current.userInterfaceIdiom == .pad)
     }
@@ -71,7 +71,7 @@ enum FrameGeneration {
     }
 
     /// Applies the game's settings (at launch)
-    static func apply(for titleId: String) {
+    @MainActor static func apply(for titleId: String) {
         v3k_set_frame_generation_high_refresh(isHighRefresh(for: titleId))
         v3k_set_frame_generation_continuous(isContinuous(for: titleId))
         v3k_set_frame_generation(isOn(for: titleId))
