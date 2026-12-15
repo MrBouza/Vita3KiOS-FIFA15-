@@ -126,6 +126,9 @@ static void set_context_impl(MetalContext &context, MemState &mem, MetalRenderTa
 
     ctx.target_width = std::min<uint32_t>(rt->width, static_cast<uint32_t>(std::min(ctx.color_texture.width, ctx.depth_texture.width)));
     ctx.target_height = std::min<uint32_t>(rt->height, static_cast<uint32_t>(std::min(ctx.color_texture.height, ctx.depth_texture.height)));
+    ctx.scene_unusable = !ctx.color_texture || !ctx.depth_texture || !ctx.target_width || !ctx.target_height;
+    if (ctx.scene_unusable)
+        LOG_WARN_ONCE("Metal: a scene's targets could not be made ({}x{}), its draws are skipped", rt->width, rt->height);
 
     ctx.command_buffer = [impl.queue commandBuffer];
     ctx.command_buffer.label = @"Scene";
@@ -133,11 +136,15 @@ static void set_context_impl(MetalContext &context, MemState &mem, MetalRenderTa
     ctx.in_mask_pass = false;
 
     // the GXM mask starts the scene at the value of the depth/stencil surface (as on Vulkan)
-    if (context.state.features.use_mask_bit) {
+    if (context.state.features.use_mask_bit && !ctx.scene_unusable) {
         MetalRenderTargetImpl &rt_impl = *rt->impl;
         if (!rt_impl.mask || rt_impl.mask.width < rt->width || rt_impl.mask.height < rt->height)
             rt_impl.mask = make_target_texture(impl.device, MTLPixelFormatRGBA8Unorm, rt->width, rt->height, "GXM mask");
         ctx.mask_texture = rt_impl.mask;
+    } else {
+        ctx.mask_texture = nil;
+    }
+    if (ctx.mask_texture) {
         const double initial = record.depth_stencil_surface.mask ? 1.0 : 0.0;
         MTLRenderPassDescriptor *clear = [MTLRenderPassDescriptor renderPassDescriptor];
         clear.colorAttachments[0].texture = ctx.mask_texture;
@@ -145,8 +152,6 @@ static void set_context_impl(MetalContext &context, MemState &mem, MetalRenderTa
         clear.colorAttachments[0].clearColor = MTLClearColorMake(initial, initial, initial, initial);
         clear.colorAttachments[0].storeAction = MTLStoreActionStore;
         [[ctx.command_buffer renderCommandEncoderWithDescriptor:clear] endEncoding];
-    } else {
-        ctx.mask_texture = nil;
     }
     ctx.refresh_pipeline = true;
     ctx.current_pipeline = nil;
@@ -475,7 +480,7 @@ static bool end_scene_impl(MetalContext &context, const SceGxmNotification *vert
 
     // A scene without draws still clears what it should (a new surface, a depth buffer the next
     // scene loads): an empty pass does it
-    if (!ctx.passes_started)
+    if (!ctx.passes_started && !ctx.scene_unusable)
         ctx.begin_pass();
     ctx.end_pass();
 
@@ -729,7 +734,7 @@ static void draw_impl(MetalContext &context, SceGxmPrimitiveType type, SceGxmInd
     MetalStateImpl &impl = ctx.impl();
     GxmRecordState &record = context.record;
 
-    if (!record.vertex_program || !record.fragment_program || !ctx.render_target || !ctx.command_buffer) {
+    if (!record.vertex_program || !record.fragment_program || !ctx.render_target || !ctx.command_buffer || ctx.scene_unusable) {
         clear_streams(record);
         return;
     }

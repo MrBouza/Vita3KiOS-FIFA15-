@@ -558,6 +558,9 @@ struct MetalContextImpl {
     bool depth_load = false;
     bool depth_store = true;
     bool passes_started = false;
+    // the scene's targets couldn't be made (out of memory): its draws are skipped instead of reaching
+    // Metal with a missing attachment (which aborts the app)
+    bool scene_unusable = false;
 
     MTLViewport viewport{ 0, 0, 960, 544, 0, 1 };
     MTLScissorRect scissor{ 0, 0, 960, 544 };
