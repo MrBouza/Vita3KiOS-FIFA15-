@@ -132,8 +132,21 @@ jobs:
 
       - name: Set up ccache
         id: ccache
+        # ccache's own prebuilt universal binary: Homebrew has no bottles for the Intel runner and
+        # was building ccache's whole dependency tree (Python, z3, ...) from source, over an hour.
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
         run: |
-          brew install ccache
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+          echo "$CCACHE_SHA256  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin/ccache" "$RUNNER_TEMP/bin/"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          ccache --version | head -1
           ccache --set-config=max_size=3G
           ccache --set-config=compiler_check=content
           ccache --set-config=depend_mode=true
@@ -182,7 +195,12 @@ jobs:
         env:
           CCACHE_DIR: ${{ steps.core_key.outputs.ccache_dir }}
         run: |
-          brew install ninja || true
+          if ! command -v ninja >/dev/null; then
+            # prebuilt universal binary (Homebrew builds from source on the Intel runner)
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/ninja-mac.zip" \
+              https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
+            unzip -o -q "$RUNNER_TEMP/ninja-mac.zip" -d "$RUNNER_TEMP/bin"
+          fi
           ccache --set-config=max_size=2G
           ccache --set-config=compiler_check=content
           ccache --set-config=sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime
