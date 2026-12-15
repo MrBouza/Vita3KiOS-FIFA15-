@@ -222,6 +222,18 @@ jobs:
           path: artifacts-3ds
           key: core3ds-v1-${{ steps.core_key.outputs.hash }}
 
+      # Shader compiler for the frame generation shaders (build-ios.sh), built from the glslang
+      # submodule: Homebrew has no bottles for the Intel runner, and `brew install glslang` was
+      # compiling glslang, spirv-tools and spirv-headers from source (half an hour or more)
+      - name: Build glslangValidator
+        run: |
+          cmake -S external/glslang -B "$RUNNER_TEMP/glslang-build" -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_OPT=OFF -DGLSLANG_TESTS=OFF -DENABLE_HLSL=OFF -DBUILD_EXTERNAL=OFF -DENABLE_SPVREMAPPER=OFF
+          cmake --build "$RUNNER_TEMP/glslang-build" --target glslang-standalone -j "$(sysctl -n hw.ncpu)"
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp "$RUNNER_TEMP/glslang-build/StandAlone/glslang" "$RUNNER_TEMP/bin/glslangValidator"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
       - name: Build IPA
         run: |
           ccache -z
