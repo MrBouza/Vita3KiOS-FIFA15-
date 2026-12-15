@@ -335,13 +335,14 @@ bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) 
     // over the seconds measured so far (the history starts as zeros: averaged in, they showed half
     // the frame rate and a minimum of 0 for the first 20 seconds)
     emuenv.fps_samples = std::min<uint32_t>(emuenv.fps_samples + 1, perf_frames_size);
-    const float *const history_end = std::begin(emuenv.fps_values) + emuenv.fps_samples;
+    const float *const history_begin = std::begin(emuenv.fps_values);
+    const float *const history_end = history_begin + emuenv.fps_samples;
     float avg_fps = 0.0f;
-    for (const float *value = std::begin(emuenv.fps_values); value != history_end; ++value)
+    for (const float *value = history_begin; value != history_end; ++value)
         avg_fps += *value;
     emuenv.avg_fps = static_cast<uint32_t>(avg_fps / emuenv.fps_samples + 0.5f);
-    emuenv.min_fps = static_cast<uint32_t>(*std::min_element(std::begin(emuenv.fps_values), history_end));
-    emuenv.max_fps = static_cast<uint32_t>(*std::max_element(std::begin(emuenv.fps_values), history_end));
+    emuenv.min_fps = static_cast<uint32_t>(*std::min_element(history_begin, history_end));
+    emuenv.max_fps = static_cast<uint32_t>(*std::max_element(history_begin, history_end));
 
     if (!emuenv.renderer)
         return true;
