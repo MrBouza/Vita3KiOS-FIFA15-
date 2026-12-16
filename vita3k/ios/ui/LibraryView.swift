@@ -686,9 +686,58 @@ struct EmptyLibrary: View {
                 Button(action: importFolder) { Label("Import folder", systemImage: "folder.badge.plus") }
                     .buttonStyle(.bordered)
             }
+            ReadyChecklist()
+                .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 30)
+    }
+}
+
+/// On the empty library: what a newcomer still needs before the first game, each with the button that
+/// does it. Gone once JIT and the PS Vita firmware are both there.
+struct ReadyChecklist: View {
+    @EnvironmentObject var model: LibraryModel
+
+    private var firmwareReady: Bool { FirmwareDownload.missing(model.firmwareState).isEmpty }
+
+    var body: some View {
+        if !model.jitEnabled || !firmwareReady {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Before your first game").font(.headline)
+                row(done: model.jitEnabled, title: "JIT",
+                    detail: LocalizedStringKey(model.jitEnabled ? "Ready: games run at full speed" : "Turn it on so games run at full speed"))
+                if !model.jitEnabled {
+                    EnableJITButtons()
+                        .buttonStyle(.bordered)
+                        .padding(.leading, 36)
+                }
+                row(done: firmwareReady, title: "PS Vita firmware",
+                    detail: LocalizedStringKey(firmwareReady ? "Installed" : "Most PS Vita games need it. 3DS games don't"))
+                if !firmwareReady {
+                    FirmwareDownloadButton()
+                        .padding(.leading, 36)
+                }
+            }
+            .frame(maxWidth: 460, alignment: .leading)
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func row(done: Bool, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle.dashed")
+                .font(.title3)
+                .foregroundStyle(done ? Color.green : Color.white.opacity(0.5))
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.white.opacity(0.65))
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

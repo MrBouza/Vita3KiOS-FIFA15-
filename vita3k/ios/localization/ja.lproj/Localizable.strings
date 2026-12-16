@@ -1345,3 +1345,11 @@
 "Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available." = "試験的機能：MoltenVK を介さず GPU と直接やり取りする新しいレンダラーです。フレーム生成と MetalFX も使えます。設定 › グラフィックまたはゲームごとに選べます。Vulkan も引き続き使えます。";
 "Closer to a real PS Vita" = "より本物の PS Vita に近く";
 "Dozens of fixes in the core: textures, transfers, sound, video and system dialogs now behave more like they do on the console." = "コアに数十件の修正：テクスチャ、転送、サウンド、動画、システムダイアログが実機により近い動きになりました。";
+"This game ran faster on %@ last time: %.0f FPS against %.0f now." = "前回は %@ のほうが速く動きました：%.0f FPS（今回は %.0f）。";
+"Use %@ for this game" = "このゲームで %@ を使う";
+"Before your first game" = "最初のゲームの前に";
+"Ready: games run at full speed" = "準備完了：ゲームがフルスピードで動きます";
+"Turn it on so games run at full speed" = "オンにするとゲームがフルスピードで動きます";
+"Most PS Vita games need it. 3DS games don't" = "ほとんどの PS Vita ゲームに必要です。3DS ゲームには不要です";
+"Game menu: press Home/PS or hold Select + Start. Save states, settings and Quit are there" = "ゲームメニュー：Home/PS を押すか Select + Start を長押し。ステートセーブ、設定、終了はここにあります";
+"Game menu: tap HOME at the bottom left. Save states, settings and Quit are there" = "ゲームメニュー：左下の HOME をタップ。ステートセーブ、設定、終了はここにあります";

@@ -25,6 +25,16 @@ final class SessionRecap {
         var hitches: Int
         var batteryUsed: Int?
         var peakThermal: Int
+        /// PS Vita: "metal" or "vulkan", the renderer the session ran on (nil in older recaps)
+        var renderer: String?
+
+        var rendererName: String? {
+            switch renderer {
+            case "metal": return "Metal"
+            case "vulkan": return "Vulkan"
+            default: return nil
+            }
+        }
 
         /// e.g. "42 min · 30 FPS (60 on screen) · smooth · 9% battery"
         var summary: String {
@@ -37,6 +47,7 @@ final class SessionRecap {
             parts.append(hitches == 0 ? L("smooth") : hitches == 1 ? L("1 hitch") : String(format: L("%d hitches"), hitches))
             if let batteryUsed, batteryUsed > 0 { parts.append(String(format: L("%d%% battery"), batteryUsed)) }
             if peakThermal >= 2 { parts.append(peakThermal >= 3 ? L("got very hot") : L("got warm")) }
+            if let rendererName { parts.append(rendererName) }
             return parts.joined(separator: " · ")
         }
 
@@ -51,6 +62,7 @@ final class SessionRecap {
     private var titleId: String?
     private var title = ""
     private var is3DS = false
+    private var renderer: String?
     private var started = Date()
     private var fpsTotal = 0.0
     private var fpsSamples = 0
@@ -67,10 +79,11 @@ final class SessionRecap {
     /// Shorter sessions (a quick look, a crash at boot) aren't worth a card
     static let minimumSeconds = 120.0
 
-    func start(titleId: String, title: String, is3DS: Bool) {
+    func start(titleId: String, title: String, is3DS: Bool, renderer: String? = nil) {
         self.titleId = titleId
         self.title = title
         self.is3DS = is3DS
+        self.renderer = renderer
         started = Date()
         fpsTotal = 0
         fpsSamples = 0
@@ -120,9 +133,11 @@ final class SessionRecap {
                           averageFPS: fpsTotal / Double(fpsSamples),
                           lowFPS: lowFPS.isFinite ? lowFPS : fpsTotal / Double(fpsSamples),
                           averageOutputFPS: outputSamples > 0 ? outputTotal / Double(outputSamples) : 0,
-                          hitches: hitches, batteryUsed: battery, peakThermal: peakThermal)
+                          hitches: hitches, batteryUsed: battery, peakThermal: peakThermal, renderer: renderer)
         if let data = try? JSONEncoder().encode(recap) {
             UserDefaults.standard.set(data, forKey: Self.key(titleId))
+            // and per renderer, so the two can be compared (RecapTip)
+            if let renderer { UserDefaults.standard.set(data, forKey: Self.key(titleId) + "." + renderer) }
         }
         return recap
     }
@@ -132,8 +147,9 @@ final class SessionRecap {
     static func key(_ titleId: String) -> String { "hinoki.recap.\(titleId)" }
 
     /// The last session of a game, if it had one worth keeping
-    static func last(for titleId: String) -> Recap? {
-        guard let data = UserDefaults.standard.data(forKey: key(titleId)) else { return nil }
+    static func last(for titleId: String, renderer: String? = nil) -> Recap? {
+        let key = renderer.map { key(titleId) + "." + $0 } ?? key(titleId)
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(Recap.self, from: data)
     }
 }
@@ -145,12 +161,28 @@ struct RecapTip: Equatable {
     let action: String
     let key: String
     let value: String
+    /// the per-game renderer (a choice kept by the app, not a core setting)
+    var isRenderer = false
 
     static func suggest(for recap: SessionRecap.Recap) -> RecapTip? {
         guard !recap.is3DS, let json = takeString(v3k_game_settings_json(recap.titleId)),
               let data = json.data(using: .utf8),
               let settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let minutes = max(1, recap.seconds / 60)
+        // Renderer duel: the other renderer ran this game clearly better last time (in the last two months)
+        if let renderer = recap.renderer, Renderer.gameOverride(recap.titleId) == nil || Renderer.gameOverride(recap.titleId) == renderer {
+            let other = renderer == "metal" ? "vulkan" : "metal"
+            if let them = SessionRecap.last(for: recap.titleId, renderer: other), them.rendererName != nil,
+               Date().timeIntervalSince(them.ended) < 60 * 24 * 3600, them.averageFPS > 0, recap.averageFPS > 0 {
+                let theirMinutes = max(1, them.seconds / 60)
+                let fasterBy = them.averageFPS / recap.averageFPS
+                let steadier = Double(them.hitches) / theirMinutes <= Double(recap.hitches) / minutes + 0.5
+                if fasterBy >= 1.15, them.averageFPS - recap.averageFPS >= 3, steadier, let name = them.rendererName {
+                    return RecapTip(text: String(format: L("This game ran faster on %@ last time: %.0f FPS against %.0f now."), name, them.averageFPS, recap.averageFPS),
+                                    action: String(format: L("Use %@ for this game"), name), key: Renderer.gameKey(recap.titleId), value: other, isRenderer: true)
+                }
+            }
+        }
         // hitches from shaders being made on the spot: async shaders make them in the background
         if recap.hitches >= max(5, Int(minutes / 2)), settings["asyncShaders"] as? Bool == false {
             return RecapTip(text: L("Hitches came from shaders made while playing. Async shaders make them in the background."),
@@ -165,6 +197,11 @@ struct RecapTip: Equatable {
     }
 
     func apply(_ titleId: String) -> Bool {
+        if isRenderer {
+            UserDefaults.standard.set(value, forKey: key)
+            v3k_log_ui("Session recap tip for \(titleId): renderer \(value)")
+            return true
+        }
         let ok = v3k_set_game_setting_over_fix(titleId, key, value)
         v3k_log_ui("Session recap tip for \(titleId): \(key)=\(value) \(ok ? "applied" : "failed")")
         return ok

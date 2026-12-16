@@ -795,6 +795,13 @@ final class ControlsOverlayView: UIView {
     /// generation is off, says it is there
     private func checkFrameGenerationHint() {
         hintTicks += 1
+        // The very first game: where the game menu is (once, a few seconds in)
+        if hintTicks == 60, editor == nil, !UserDefaults.standard.bool(forKey: "hinoki.gameMenuHint") {
+            UserDefaults.standard.set(true, forKey: "hinoki.gameMenuHint")
+            let controller = GCController.controllers().contains { $0.extendedGamepad != nil }
+            showToast(controller ? L("Game menu: press Home/PS or hold Select + Start. Save states, settings and Quit are there")
+                                 : L("Game menu: tap HOME at the bottom left. Save states, settings and Quit are there"), duration: 5)
+        }
         guard hintTicks % 50 == 0, hintTicks >= 600, let titleId = VitaSession.titleId, !titleId.isEmpty else { return }
         let shownKey = "v3k.frameGenHint.\(titleId)"
         guard !UserDefaults.standard.bool(forKey: shownKey), !v3k_frame_generation_enabled() else { return }

@@ -1343,3 +1343,11 @@
 "Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available." = "Sperimentale: un nuovo renderer che parla direttamente con la GPU, senza MoltenVK in mezzo. Anche la generazione di fotogrammi e MetalFX funzionano. Sceglilo in Impostazioni › Grafica o per ogni gioco; Vulkan resta disponibile.";
 "Closer to a real PS Vita" = "Più vicino a una vera PS Vita";
 "Dozens of fixes in the core: textures, transfers, sound, video and system dialogs now behave more like they do on the console." = "Decine di correzioni nel core: texture, trasferimenti, audio, video e finestre di sistema ora si comportano più come sulla console.";
+"This game ran faster on %@ last time: %.0f FPS against %.0f now." = "Questo gioco andava più veloce con %@ l'ultima volta: %.0f FPS contro %.0f ora.";
+"Use %@ for this game" = "Usa %@ per questo gioco";
+"Before your first game" = "Prima del tuo primo gioco";
+"Ready: games run at full speed" = "Pronto: i giochi vanno a piena velocità";
+"Turn it on so games run at full speed" = "Attivalo perché i giochi vadano a piena velocità";
+"Most PS Vita games need it. 3DS games don't" = "Serve alla maggior parte dei giochi PS Vita, non ai giochi 3DS";
+"Game menu: press Home/PS or hold Select + Start. Save states, settings and Quit are there" = "Menu di gioco: premi Home/PS o tieni premuti Select + Start. Lì trovi stati salvati, impostazioni ed Esci";
+"Game menu: tap HOME at the bottom left. Save states, settings and Quit are there" = "Menu di gioco: tocca HOME in basso a sinistra. Lì trovi stati salvati, impostazioni ed Esci";

@@ -1345,3 +1345,11 @@
 "Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available." = "实验性：一个直接与 GPU 通信的新渲染器，中间不经过 MoltenVK。帧生成和 MetalFX 也可用。可在设置 › 图形或为每个游戏单独选择；Vulkan 依然可用。";
 "Closer to a real PS Vita" = "更接近真正的 PS Vita";
 "Dozens of fixes in the core: textures, transfers, sound, video and system dialogs now behave more like they do on the console." = "核心中的数十项修复：纹理、传输、声音、视频和系统对话框的表现更接近主机。";
+"This game ran faster on %@ last time: %.0f FPS against %.0f now." = "这个游戏上次用 %@ 运行得更快：%.0f FPS，这次是 %.0f。";
+"Use %@ for this game" = "此游戏使用 %@";
+"Before your first game" = "开始第一个游戏之前";
+"Ready: games run at full speed" = "已就绪：游戏全速运行";
+"Turn it on so games run at full speed" = "开启后游戏才能全速运行";
+"Most PS Vita games need it. 3DS games don't" = "大多数 PS Vita 游戏需要它，3DS 游戏不需要";
+"Game menu: press Home/PS or hold Select + Start. Save states, settings and Quit are there" = "游戏菜单：按 Home/PS 或按住 Select + Start。存档状态、设置和退出都在这里";
+"Game menu: tap HOME at the bottom left. Save states, settings and Quit are there" = "游戏菜单：点按左下角的 HOME。存档状态、设置和退出都在这里";

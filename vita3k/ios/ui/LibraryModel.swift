@@ -411,7 +411,8 @@ final class LibraryModel: ObservableObject {
         VitaSession.titleId = app.titleId
         VitaSession.iconPath = app.iconPath
         VitaSession.startedAt = Date()
-        SessionRecap.shared.start(titleId: app.titleId, title: app.title, is3DS: false)
+        SessionRecap.shared.start(titleId: app.titleId, title: app.title, is3DS: false,
+                                  renderer: getenv("V3K_RENDERER").map { String(cString: $0) })
         CrashGuard.gameStarted(app.titleId)
         v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? -1))
         v3k_set_turbo_buttons(UInt32(TurboButtonsView.mask))
@@ -650,6 +651,12 @@ enum Renderer {
     static let globalKey = "v3k.renderer"
 
     static func gameKey(_ titleId: String) -> String { "v3k.renderer.\(titleId)" }
+
+    /// The game's own choice, if it has one ("vulkan" or "metal")
+    static func gameOverride(_ titleId: String) -> String? {
+        let own = UserDefaults.standard.string(forKey: gameKey(titleId))
+        return own == "vulkan" || own == "metal" ? own : nil
+    }
 
     /// "vulkan" or "metal" for this game
     static func effective(for titleId: String) -> String {
