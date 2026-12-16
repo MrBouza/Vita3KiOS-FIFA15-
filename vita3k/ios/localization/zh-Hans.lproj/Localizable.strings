@@ -1353,3 +1353,10 @@
 "Most PS Vita games need it. 3DS games don't" = "大多数 PS Vita 游戏需要它，3DS 游戏不需要";
 "Game menu: press Home/PS or hold Select + Start. Save states, settings and Quit are there" = "游戏菜单：按 Home/PS 或按住 Select + Start。存档状态、设置和退出都在这里";
 "Game menu: tap HOME at the bottom left. Save states, settings and Quit are there" = "游戏菜单：点按左下角的 HOME。存档状态、设置和退出都在这里";
+"Your phone is almost full" = "你的手机快满了";
+"Play anyway" = "仍然游玩";
+"Only %lld MB is free. Saves and save states may not be written, and progress can be lost. Free up some space in Settings › General › iPhone Storage." = "仅剩 %lld MB 可用空间。存档和存档状态可能无法写入，进度可能丢失。请在 设置 › 通用 › iPhone 储存空间 中释放一些空间。";
+"Fixes in one tap" = "一键修复";
+"When a session clearly shows what would help, like async shaders, a lower resolution or the renderer that ran the game faster, the recap offers it for that game." = "当一次游玩明确显示怎样会更好时（如异步着色器、更低的分辨率，或让游戏跑得更快的渲染器），回顾卡片会为该游戏提供这一调整。";
+"A warmer welcome" = "更友好的上手体验";
+"A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "空游戏库会显示准备清单，第一个游戏会提示游戏菜单的位置，手机空间快满时会在游玩前提醒你。";

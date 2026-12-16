@@ -407,6 +407,7 @@ void PipelineCache::start_warmup() {
                 {
                     const std::lock_guard lock(results->mutex);
                     results->done.push_back(std::move(done));
+                    results->has_done.store(true, std::memory_order_release);
                 }
                 warmed++;
             }
@@ -504,9 +505,13 @@ id<MTLFunction> PipelineCache::retrieve_function(const SceGxmProgram &program, c
 
 // What the compile queues finished: into the caches (render thread only)
 void PipelineCache::take_finished() {
+    // (every draw asks: nothing finished is the usual answer, and needs no lock)
+    if (!async_results->has_done.load(std::memory_order_acquire))
+        return;
     std::vector<AsyncPipelines::Done> done;
     {
         const std::lock_guard lock(async_results->mutex);
+        async_results->has_done.store(false, std::memory_order_relaxed);
         if (async_results->done.empty())
             return;
         done.swap(async_results->done);
@@ -761,6 +766,7 @@ id<MTLRenderPipelineState> PipelineCache::retrieve(MetalContext &context, SceGxm
                 {
                     const std::lock_guard lock(results->mutex);
                     results->done.push_back(std::move(done));
+                    results->has_done.store(true, std::memory_order_release);
                 }
                 results->finished.notify_all();
             }

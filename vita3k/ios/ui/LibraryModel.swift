@@ -210,6 +210,8 @@ final class LibraryModel: ObservableObject {
     @Published var crashReport: CrashReport?
     /// Crash Guard: the game crashed last time, how to start it (CrashGuard.swift)
     @Published var crashGuardPrompt: CrashGuard.Prompt?
+    /// Almost no free storage before a game: saves could fail to write (the game to start anyway)
+    @Published var lowStorageApp: (app: GameApp, stateSlot: Int?, skipMods: Bool, safe: Bool?, freeMB: Int)?
 
     private var queue: [PendingImport] = []
     private var installing = false
@@ -339,9 +341,17 @@ final class LibraryModel: ObservableObject {
     private static var cloudSyncedAtStart = false
 
     /// safe: nil asks first when the game crashed last time (Crash Guard), true starts it safely
-    func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false, safe: Bool? = nil) {
+    func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false, safe: Bool? = nil, storageChecked: Bool = false) {
         if safe == nil, !app.is3DS, let crash = CrashGuard.pending(app.titleId) {
             crashGuardPrompt = CrashGuard.Prompt(app: app, stateSlot: stateSlot, skipMods: skipMods, crash: crash)
+            return
+        }
+        // a full phone: saves, save states and the shader cache fail to write (asked at most once a day)
+        if !storageChecked, let free = Self.freeStorageMB(), free < 500,
+           Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "hinoki.lowStorageAsked") > 24 * 3600 {
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "hinoki.lowStorageAsked")
+            v3k_log_ui("Low storage before a game: \(free) MB free")
+            lowStorageApp = (app, stateSlot, skipMods, safe, free)
             return
         }
         let safeStart = safe == true
@@ -353,6 +363,14 @@ final class LibraryModel: ObservableObject {
         CloudSaves.shared.beforeLaunch(app) { [weak self] in
             self?.launchNow(app, stateSlot: safeStart ? nil : stateSlot, skipMods: skipMods || safeStart, safe: safeStart)
         }
+    }
+
+    /// Free space on the phone in MB (what iOS can make room for when something important is saved)
+    static func freeStorageMB() -> Int? {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        guard let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+              let bytes = values.volumeAvailableCapacityForImportantUsage, bytes > 0 else { return nil }
+        return Int(bytes / 1_048_576)
     }
 
     private func launchNow(_ app: GameApp, stateSlot: Int?, skipMods: Bool, safe: Bool = false) {

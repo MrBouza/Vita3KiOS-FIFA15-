@@ -1353,3 +1353,10 @@
 "Most PS Vita games need it. 3DS games don't" = "ほとんどの PS Vita ゲームに必要です。3DS ゲームには不要です";
 "Game menu: press Home/PS or hold Select + Start. Save states, settings and Quit are there" = "ゲームメニュー：Home/PS を押すか Select + Start を長押し。ステートセーブ、設定、終了はここにあります";
 "Game menu: tap HOME at the bottom left. Save states, settings and Quit are there" = "ゲームメニュー：左下の HOME をタップ。ステートセーブ、設定、終了はここにあります";
+"Your phone is almost full" = "端末の空き容量がほとんどありません";
+"Play anyway" = "このままプレイ";
+"Only %lld MB is free. Saves and save states may not be written, and progress can be lost. Free up some space in Settings › General › iPhone Storage." = "空き容量が %lld MB しかありません。セーブやステートセーブが書き込めず、進行状況が失われることがあります。設定 › 一般 › iPhoneストレージ で空き容量を増やしてください。";
+"Fixes in one tap" = "ワンタップで改善";
+"When a session clearly shows what would help, like async shaders, a lower resolution or the renderer that ran the game faster, the recap offers it for that game." = "非同期シェーダー、低い解像度、より速く動いたレンダラーなど、効果がはっきりしているときは、まとめカードがそのゲームに適用する方法を提案します。";
+"A warmer welcome" = "もっとやさしいスタート";
+"A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "空のライブラリにはチェックリスト、最初のゲームではゲームメニューのヒント、空き容量が少ないときはプレイ前に警告を表示します。";

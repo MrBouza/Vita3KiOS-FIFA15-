@@ -202,7 +202,11 @@ final class RecompStore: ObservableObject {
             let draft: Bool?
             let prerelease: Bool?
         }
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(project.repo)/releases?per_page=15")!)
+        // (the repo comes from the store's list: a malformed one is an error, not a crash)
+        guard let url = URL(string: "https://api.github.com/repos/\(project.repo)/releases?per_page=15") else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
         let (data, response) = try await URLSession.shared.data(for: request)

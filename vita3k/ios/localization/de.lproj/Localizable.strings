@@ -1349,3 +1349,10 @@
 "Most PS Vita games need it. 3DS games don't" = "Die meisten PS-Vita-Spiele brauchen sie, 3DS-Spiele nicht";
 "Game menu: press Home/PS or hold Select + Start. Save states, settings and Quit are there" = "Spielmenü: Home/PS drücken oder Select + Start halten. Dort findest du Spielstände, Einstellungen und Beenden";
 "Game menu: tap HOME at the bottom left. Save states, settings and Quit are there" = "Spielmenü: unten links auf HOME tippen. Dort findest du Spielstände, Einstellungen und Beenden";
+"Your phone is almost full" = "Dein Telefon ist fast voll";
+"Play anyway" = "Trotzdem spielen";
+"Only %lld MB is free. Saves and save states may not be written, and progress can be lost. Free up some space in Settings › General › iPhone Storage." = "Nur %lld MB sind frei. Spielstände und Sicherungspunkte werden eventuell nicht geschrieben, und Fortschritt kann verloren gehen. Gib unter Einstellungen › Allgemein › iPhone-Speicher etwas Platz frei.";
+"Fixes in one tap" = "Korrekturen mit einem Tipp";
+"When a session clearly shows what would help, like async shaders, a lower resolution or the renderer that ran the game faster, the recap offers it for that game." = "Zeigt eine Sitzung klar, was helfen würde, etwa asynchrone Shader, eine niedrigere Auflösung oder der Renderer, mit dem das Spiel schneller lief, bietet der Rückblick es für dieses Spiel an.";
+"A warmer welcome" = "Ein herzlicherer Empfang";
+"A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "Eine Checkliste in der leeren Bibliothek, ein Hinweis aufs Spielmenü in deinem ersten Spiel und eine Warnung vor dem Spielen, wenn dein Telefon fast voll ist.";

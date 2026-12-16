@@ -246,6 +246,8 @@ struct AsyncPipelines {
     std::mutex mutex;
     // set when the game ends: the warm-up stops
     std::atomic<bool> cancelled{ false };
+    // something is in done (read without the lock)
+    std::atomic<bool> has_done{ false };
     std::condition_variable finished;
     std::vector<Done> done;
 };

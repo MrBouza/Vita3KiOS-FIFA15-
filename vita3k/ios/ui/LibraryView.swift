@@ -312,6 +312,17 @@ struct LibraryView: View {
             } message: { prompt in
                 Text(CrashGuard.message(for: prompt.crash))
             }
+            .alert(L("Your phone is almost full"), isPresented: Binding(get: { model.lowStorageApp != nil }, set: { if !$0 { model.lowStorageApp = nil } })) {
+                Button(L("Play anyway")) {
+                    if let pending = model.lowStorageApp {
+                        model.lowStorageApp = nil
+                        model.launch(pending.app, stateSlot: pending.stateSlot, skipMods: pending.skipMods, safe: pending.safe, storageChecked: true)
+                    }
+                }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: {
+                Text(String(format: L("Only %lld MB is free. Saves and save states may not be written, and progress can be lost. Free up some space in Settings › General › iPhone Storage."), model.lowStorageApp?.freeMB ?? 0))
+            }
             .sheet(item: $updater.available) { release in
                 UpdateSheet(release: release)
             }

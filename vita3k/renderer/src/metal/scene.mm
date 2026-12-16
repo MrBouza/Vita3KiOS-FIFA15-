@@ -30,6 +30,9 @@
 
 namespace renderer::metal {
 
+// the most one vertex stream may take once repacked for Metal (a guest stream never needs more)
+constexpr uint64_t MAX_REPACKED_STREAM_BYTES = 256ull << 20;
+
 // ---------------------------------------------------------------- scene
 
 static id<MTLTexture> make_target_texture(id<MTLDevice> device, MTLPixelFormat format, uint32_t width, uint32_t height, const char *label) {
@@ -1047,7 +1050,19 @@ static void draw_impl(MetalContext &context, SceGxmPrimitiveType type, SceGxmInd
             const uint32_t vertices = src_stride == 0 ? 1 : (stream_size + src_stride - 1) / src_stride;
             const uint32_t out_stride = stream_layout.stride != 0 ? stream_layout.stride
                 : (stream_layout.slots.empty() ? 4 : stream_layout.slots.back().dst_offset + align(stream_layout.slots.back().size, 4u));
-            allocation = impl.transient.allocate(vertices * out_stride);
+            // (the repacked size in 64 bits: a huge stream must not wrap to a small allocation)
+            const uint64_t repacked_bytes = static_cast<uint64_t>(vertices) * out_stride;
+            if (repacked_bytes > MAX_REPACKED_STREAM_BYTES) {
+                LOG_WARN_ONCE("Metal: a vertex stream too large to repack ({} bytes) is skipped", repacked_bytes);
+                const Allocation empty = impl.transient.allocate(64);
+                stream_buffers[i] = empty.buffer;
+                stream_offsets[i] = empty.offset;
+                stream_sizes[i] = 64;
+                info.data = nullptr;
+                info.size = 0;
+                continue;
+            }
+            allocation = impl.transient.allocate(static_cast<uint32_t>(repacked_bytes));
             if (allocation.data) {
                 std::memset(allocation.data, 0, static_cast<size_t>(vertices) * out_stride);
                 for (uint32_t v = 0; v < vertices; v++) {
@@ -1067,6 +1082,16 @@ static void draw_impl(MetalContext &context, SceGxmPrimitiveType type, SceGxmInd
             const uint32_t src_stride = stream_layout.src_stride;
             const uint32_t dst_stride = stream_layout.stride;
             const uint32_t vertices = (stream_size + src_stride - 1) / src_stride;
+            if (static_cast<uint64_t>(vertices) * dst_stride > MAX_REPACKED_STREAM_BYTES) {
+                LOG_WARN_ONCE("Metal: a vertex stream too large to realign ({} vertices) is skipped", vertices);
+                const Allocation empty = impl.transient.allocate(64);
+                stream_buffers[i] = empty.buffer;
+                stream_offsets[i] = empty.offset;
+                stream_sizes[i] = 64;
+                info.data = nullptr;
+                info.size = 0;
+                continue;
+            }
             allocation = impl.transient.allocate(vertices * dst_stride);
             if (allocation.data) {
                 for (uint32_t v = 0; v < vertices; v++) {
