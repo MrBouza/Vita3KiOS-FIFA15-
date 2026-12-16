@@ -343,6 +343,11 @@ void DestroyQueue::add_cmd_buffer(vk::CommandBuffer cmd_buffer, vk::CommandPool 
         break;                                        \
     }
 
+void DestroyQueue::append(DestroyQueue &other) {
+    destroy_list.insert(destroy_list.end(), other.destroy_list.begin(), other.destroy_list.end());
+    other.destroy_list.clear();
+}
+
 void DestroyQueue::destroy_objects() {
     if (destroy_list.empty())
         return;

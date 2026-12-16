@@ -66,6 +66,11 @@ unsigned memory_warning_count();
 // Called on the main thread when the app stops being active (home screen, app switcher, Control
 // Center, a call) and when it is active again. The GPU is already blocked/unblocked by then.
 void set_activity_callback(void (*callback)(bool active));
+// The app went to the background (true) or is coming back (false), main thread. Unlike the activity
+// callback, Control Center, a notification or a call banner don't count: only really leaving the app.
+void set_background_callback(void (*callback)(bool background));
+// Settings › Memory › "Free memory in the background" (v3k.trimInBackground, on by default)
+bool trim_in_background_enabled();
 
 // Sets the AVAudioSession to Playback at 48 kHz and activates it. Returns a line for the log.
 std::string configure_audio_session();

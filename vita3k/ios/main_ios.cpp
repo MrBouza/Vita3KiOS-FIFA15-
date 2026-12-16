@@ -45,6 +45,7 @@
 #include <kernel/state.h>
 #include <kernel/thread/thread_state.h>
 #include <mem/functions.h>
+#include <renderer/state.h>
 #include <renderer/vulkan/device_lost.h>
 #include <savestate/savestate.h>
 #include <sdl-frontend/session.h>
@@ -158,6 +159,16 @@ static void on_app_activity(bool active) {
     }
 }
 
+// The app really left (not just Control Center or a banner): the render thread, idle by then, frees
+// the textures no recent frame used and returns free heap to the system, so iOS is less likely to close
+// the app while it's away. Coming back cancels a trim that hasn't run yet.
+static void on_app_background(bool background) {
+    EmuEnvState *emuenv = ios::get_emuenv();
+    if (!emuenv || !emuenv->renderer || !g_session.load())
+        return;
+    emuenv->renderer->background_trim_requested = background && ios::trim_in_background_enabled();
+}
+
 // Paused for any reason (pause button, game menu, off screen)
 static bool session_paused() {
     const app::AppSessionController *session = g_session.load();
@@ -248,6 +259,7 @@ int main(int argc, char *argv[]) {
 
     ios::observe_app_state();
     ios::set_activity_callback(on_app_activity);
+    ios::set_background_callback(on_app_background);
 
     // The audio session is activated when a game starts (before SDL opens its audio device, so the
     // audio unit actually runs; from Tsubomi), not at launch: the library only takes it for its music.
@@ -744,7 +756,7 @@ int main(int argc, char *argv[]) {
         if (!restore_state.empty())
             LOG_INFO("Launching {} from the save state {}", title_id, restore_state);
         LOG_INFO("Vita game speed at launch: {}%", v3k_game_speed());
-        ios::set_vita_high_refresh(v3k_frame_generation_enabled());
+        ios::set_vita_high_refresh(v3k_frame_generation_high_refresh());
         const int result = sdl_frontend::run(*emuenv, session_controller, AppLaunchRequest{ .app_path = title_id, .restore_state_path = restore_state }, hooks);
         ios::game_audio_ended();
         session_over = true;
