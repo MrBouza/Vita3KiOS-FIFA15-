@@ -28,7 +28,7 @@ engine="${CONTAINER_ENGINE:-$(command -v podman || command -v docker || true)}"
 
 run() {
     mkdir -p "$cache/home"
-    local options=(--rm --security-opt label=disable -v "$repo:/src" -v "$cache:/cache" -w /src -e HOME=/cache/home -e JOBS -e VITA3KIOS_VERSION)
+    local options=(--rm --security-opt label=disable -v "$repo:/src" -v "$cache:/cache" -w /src -e HOME=/cache/home -e XDG_CONFIG_HOME=/cache/home/.config -e JOBS -e VITA3KIOS_VERSION)
     [[ -t 0 && -t 1 ]] && options+=(-it)
     # docker runs as root on the host too: keep the files yours (podman already does)
     if [[ "$(basename "$(readlink -f "$engine")")" == docker* ]]; then options+=(--user "$(id -u):$(id -g)"); fi
@@ -42,6 +42,9 @@ case "${1:-}" in
         [[ -f "${2:-}" ]] || { echo "Give the path to Xcode_*.xip (developer.apple.com/download/all)" >&2; exit 1; }
         xip="$(realpath "$2")"
         run -v "$xip:/xcode.xip:ro" xtool sdk install /xcode.xip --slim
+        [[ -d "$cache/home/.config/swiftpm/swift-sdks/darwin.artifactbundle" ]] ||
+            { echo "The SDK wasn't saved in $cache" >&2; exit 1; }
+        echo "iOS SDK ready. Next: ./hinoki-linux build"
         ;;
     core)
         [[ -f "${2:-}" ]] || { echo "Give the path to a Hinoki IPA" >&2; exit 1; }

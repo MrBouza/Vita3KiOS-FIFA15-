@@ -1,5 +1,6 @@
 # Where the tools are, for build.sh, toolchain.cmake, shims/ and tools/ (sourced). Set any of these to override.
-sdk_bundle="${HINOKI_SDK_BUNDLE:-$HOME/.swiftpm/swift-sdks/darwin.artifactbundle}"
+# (xtool ignores HOME: hinoki-linux sets XDG_CONFIG_HOME so the SDK lands in the folder that is kept)
+sdk_bundle="${HINOKI_SDK_BUNDLE:-${XDG_CONFIG_HOME:-$HOME/.config}/swiftpm/swift-sdks/darwin.artifactbundle}"
 export HINOKI_PLATFORM_DIR="${HINOKI_PLATFORM_DIR:-$sdk_bundle/Developer/Platforms/iPhoneOS.platform}"
 export HINOKI_IOS_SDK="${HINOKI_IOS_SDK:-$HINOKI_PLATFORM_DIR/Developer/SDKs/iPhoneOS.sdk}"
 toolchain_lib="$sdk_bundle/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib"
