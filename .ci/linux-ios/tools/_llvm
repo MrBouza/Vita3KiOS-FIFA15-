@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs LLVM's version of the Apple tool this is called as (ar, ranlib, libtool, ...)
+name="$(basename "$0")"
+case "$name" in
+    libtool) tool=llvm-libtool-darwin ;;
+    install_name_tool) tool=llvm-install-name-tool ;;
+    *) tool="llvm-$name" ;;
+esac
+for dir in "${HINOKI_LLVM_BIN:-}" "${HINOKI_CLANG_BIN:-}"; do
+    [ -n "$dir" ] && [ -x "$dir/$tool" ] && exec "$dir/$tool" "$@"
+done
+exec "$tool" "$@"

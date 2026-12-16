@@ -1,7 +1,14 @@
 # Vita3KiOS: creates the iOS app target. Included from vita3k/CMakeLists.txt when IOS is set,
 # in place of the desktop executable and the Android shared library.
 
-enable_language(Swift)
+# Outside Xcode (.ci/linux-ios: building on Linux) Swift is compiled by hinoki_add_swift instead
+if(CMAKE_GENERATOR STREQUAL "Xcode")
+	set(VITA3K_IOS_XCODE ON)
+	enable_language(Swift)
+else()
+	set(VITA3K_IOS_XCODE OFF)
+	include("${CMAKE_SOURCE_DIR}/.ci/linux-ios/swift.cmake")
+endif()
 
 set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/Compat.swift
@@ -91,10 +98,15 @@ add_executable(vita3k MACOSX_BUNDLE
 	ios/patcher/rom_patch.h
 	ios/patcher/archive_7z.cpp
 	ios/patcher/archive_7z.h
-	${VITA3K_IOS_SWIFT_SOURCES}
 	interface.cpp
 	performance.cpp
 )
+if(VITA3K_IOS_XCODE)
+	target_sources(vita3k PRIVATE ${VITA3K_IOS_SWIFT_SOURCES})
+else()
+	hinoki_add_swift(vita3k MODULE Vita3K SOURCES ${VITA3K_IOS_SWIFT_SOURCES}
+		BRIDGING_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/ios/ui/Vita3K-Bridging-Header.h")
+endif()
 
 target_include_directories(vita3k PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(vita3k PRIVATE

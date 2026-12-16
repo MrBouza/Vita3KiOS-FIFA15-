@@ -69,7 +69,13 @@ if(EXISTS "${STIKJIT_DIR}/Sources/StikJIT.swift")
 	message(STATUS "Built-in JIT: StikJIT ${STIKJIT_COMMIT}")
 	file(GLOB STIKJIT_SWIFT "${STIKJIT_DIR}/Sources/*.swift")
 	set(STIKJIT_SCRIPTS "${STIKJIT_DIR}/Scripts/universal.js" "${STIKJIT_DIR}/Scripts/legacy.js")
-	target_sources(V3KRamHelper PRIVATE ${STIKJIT_SWIFT} ios/ramhelper/builtin_jit_helper.swift ${STIKJIT_SCRIPTS})
+	target_sources(V3KRamHelper PRIVATE ${STIKJIT_SCRIPTS})
+	if(VITA3K_IOS_XCODE)
+		target_sources(V3KRamHelper PRIVATE ${STIKJIT_SWIFT} ios/ramhelper/builtin_jit_helper.swift)
+	else()
+		hinoki_add_swift(V3KRamHelper MODULE V3KRamHelper SOURCES ${STIKJIT_SWIFT} ios/ramhelper/builtin_jit_helper.swift
+			INCLUDES "${STIKJIT_DIR}/idevice" "${STIKJIT_DIR}/iokit" FLAGS -application-extension)
+	endif()
 	target_compile_definitions(V3KRamHelper PRIVATE V3K_HELPER_HAS_STIKJIT=1)
 	target_link_libraries(V3KRamHelper PRIVATE
 		"-L${STIKJIT_DIR}/idevice" "-Wl,-hidden-lidevice_ffi"
@@ -88,6 +94,13 @@ else()
 endif()
 
 add_dependencies(vita3k V3KRamHelper)
+if(NOT VITA3K_IOS_XCODE)
+	# What Xcode does for an app extension: it starts in the system's entry point, and goes in PlugIns
+	target_compile_options(V3KRamHelper PRIVATE -fapplication-extension)
+	target_link_options(V3KRamHelper PRIVATE -fapplication-extension "SHELL:-Xlinker -e -Xlinker _NSExtensionMain" "SHELL:-Xlinker -dead_strip")
+	add_custom_command(TARGET vita3k POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:V3KRamHelper>" "$<TARGET_BUNDLE_DIR:vita3k>/PlugIns/V3KRamHelper.appex")
+endif()
 set_target_properties(vita3k PROPERTIES
 	XCODE_EMBED_APP_EXTENSIONS V3KRamHelper
 	XCODE_EMBED_APP_EXTENSIONS_REMOVE_HEADERS_ON_COPY YES

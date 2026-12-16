@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Builds Hinoki's IPA on Linux, in a container. See README.md.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$here/../.." && pwd)"
+# The SDK, libraries, compiled files and compiler cache: kept between builds, outside the repository
+cache="${HINOKI_LINUX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/hinoki-linux}"
+image=hinoki-linux
+
+usage() {
+    cat <<USAGE
+Usage: $(basename "$0") <command>
+
+  setup                 build the container (once, and after Dockerfile changes)
+  sdk <Xcode_*.xip>     take the iOS SDK out of an Xcode download (once)
+  core <Hinoki-*.ipa>   reuse the 3DS core from an IPA built on GitHub (optional)
+  build                 build the IPA into $repo/artifacts
+  shell                 a shell in the container
+  clean                 forget compiled files (the SDK and the compiler cache stay)
+
+Everything is kept in $cache (set HINOKI_LINUX_CACHE to change it).
+USAGE
+}
+
+engine="${CONTAINER_ENGINE:-$(command -v podman || command -v docker || true)}"
+[[ -n "$engine" ]] || { echo "Install podman first (CachyOS: sudo pacman -S podman. Ubuntu: sudo apt install podman)." >&2; exit 1; }
+
+run() {
+    mkdir -p "$cache/home"
+    local options=(--rm --security-opt label=disable -v "$repo:/src" -v "$cache:/cache" -w /src -e HOME=/cache/home -e JOBS -e VITA3KIOS_VERSION)
+    [[ -t 0 && -t 1 ]] && options+=(-it)
+    # docker runs as root on the host too: keep the files yours (podman already does)
+    if [[ "$(basename "$(readlink -f "$engine")")" == docker* ]]; then options+=(--user "$(id -u):$(id -g)"); fi
+    while [[ "${1:-}" == -v ]]; do options+=(-v "$2"); shift 2; done
+    "$engine" run "${options[@]}" "$image" "$@"
+}
+
+case "${1:-}" in
+    setup) "$engine" build -t "$image" "$here" ;;
+    sdk)
+        [[ -f "${2:-}" ]] || { echo "Give the path to Xcode_*.xip (developer.apple.com/download/all)" >&2; exit 1; }
+        xip="$(realpath "$2")"
+        run -v "$xip:/xcode.xip:ro" xtool sdk install /xcode.xip --slim
+        ;;
+    core)
+        [[ -f "${2:-}" ]] || { echo "Give the path to a Hinoki IPA" >&2; exit 1; }
+        mkdir -p "$cache/core"
+        python3 - "$2" "$cache/core/libazahar_hinoki.dylib" <<'PY'
+import sys, zipfile
+ipa = zipfile.ZipFile(sys.argv[1])
+names = [n for n in ipa.namelist() if n.endswith("/Frameworks/libazahar_hinoki.dylib")]
+if not names:
+    sys.exit("This IPA has no 3DS core")
+open(sys.argv[2], "wb").write(ipa.read(names[0]))
+print("3DS core saved")
+PY
+        ;;
+    build) run bash .ci/linux-ios/build.sh ;;
+    shell) run bash ;;
+    clean) rm -rf "$cache/build" ;;
+    *) usage; [[ -z "${1:-}" || "${1:-}" == -h || "${1:-}" == --help ]] || exit 1 ;;
+esac

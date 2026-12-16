@@ -1,0 +1,5 @@
+#!/bin/sh
+# clang for the iOS SDK (cc, c++)
+case "$(basename "$0")" in c++) compiler=clang++ ;; *) compiler=clang ;; esac
+exec "$HINOKI_CLANG_BIN/$compiler" -target arm64-apple-ios15.0 -isysroot "$HINOKI_IOS_SDK" \
+    -fuse-ld=lld --ld-path="$HINOKI_LD" -Wno-unused-command-line-argument "$@"

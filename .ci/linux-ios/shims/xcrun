@@ -1,0 +1,25 @@
+#!/bin/sh
+# The few things the build asks xcrun for: the SDK's path, and tools run against that SDK
+here="$(cd "$(dirname "$0")/../tools" && pwd)"
+find=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -sdk | --sdk) shift 2 ;;
+        --show-sdk-path | -show-sdk-path) echo "$HINOKI_IOS_SDK"; exit 0 ;;
+        --show-sdk-version | -show-sdk-version)
+            python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["Version"])' "$HINOKI_IOS_SDK/SDKSettings.json"; exit 0 ;;
+        -f | -find | --find) find=1; shift ;;
+        -*) shift ;;
+        *) break ;;
+    esac
+done
+[ $# -gt 0 ] || { echo "xcrun (Linux): no tool named" >&2; exit 1; }
+tool="$1"; shift
+case "$tool" in
+    cc | clang | gcc) path="$here/cc" ;;
+    c++ | clang++ | g++) path="$here/c++" ;;
+    *) path="$here/$tool" ;;
+esac
+[ -x "$path" ] || { echo "xcrun (Linux): $tool isn't available" >&2; exit 1; }
+[ -n "$find" ] && { echo "$path"; exit 0; }
+exec "$path" "$@"
