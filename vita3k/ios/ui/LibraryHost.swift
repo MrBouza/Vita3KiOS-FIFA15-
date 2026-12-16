@@ -77,6 +77,11 @@ enum LibraryHost {
                 MainActor.assumeIsolated { takeLaunchRequest() }
             }
             observeReturnForJIT()
+            // Cellular data or a VPN the JIT shortcut changed before Hinoki was closed (not while JIT is
+            // being enabled: that puts them back itself)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if !BuiltinJIT.shared.busy { JITNetwork.shared.restoreLeftover() }
+            }
         }
         // A launch link or quick action may have opened the app; give JIT setup a moment to begin
         DispatchQueue.main.asyncAfter(deadline: .now() + (firstShow ? 0.6 : 0.3)) { takeLaunchRequest() }
@@ -171,7 +176,7 @@ enum LibraryHost {
                     if BuiltinJIT.usable && !BuiltinJIT.shared.busy && Date().timeIntervalSince(lastBuiltinFallback) > 20 {
                         lastBuiltinFallback = Date()
                         v3k_log_ui("JIT: attached without being made ready, attaching the built-in JIT")
-                        BuiltinJIT.shared.enable()
+                        BuiltinJIT.shared.enable(automatic: true)
                     } else if !BuiltinJIT.usable && !askedStikDebugAgain && JITProvider.stikDebug.isInstalled {
                         askedStikDebugAgain = true
                         v3k_log_ui("JIT: attached without being made ready, asking StikDebug again with Hinoki's script")
@@ -232,7 +237,8 @@ enum LibraryHost {
             externalLaunch = nil
             return
         }
-        if v3k_jit_preparing() || model.settingUpJIT {
+        // (nor while the JIT shortcut is switching apps)
+        if v3k_jit_preparing() || model.settingUpJIT || JITNetwork.shared.active {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { takeLaunchRequest() }
             return
         }

@@ -70,6 +70,15 @@ enum JITEnabler {
     private static var bundleId: String { Bundle.main.bundleIdentifier ?? "org.vita3k.ios" }
 
     static func enable(with provider: JITProvider) {
+        // TrollStore needs no tunnel; the others can't reach the device over cellular data
+        guard provider != .trollStore else {
+            open(provider)
+            return
+        }
+        JITNetwork.shared.prepare(automatic: false, builtin: false) { _ in open(provider) }
+    }
+
+    private static func open(_ provider: JITProvider) {
         let pid = getpid()
         var link: String
         switch provider {
@@ -353,10 +362,11 @@ final class BuiltinJIT: ObservableObject {
     /// At launch (library shown) with JIT off: enable it without being asked
     func enableAtLaunchIfPossible() {
         guard Self.usable, !v3k_is_jit_enabled(), !busy else { return }
-        enable()
+        enable(automatic: true)
     }
 
-    func enable() {
+    /// `automatic`: Hinoki's own idea, not a tap
+    func enable(automatic: Bool = false) {
         guard !busy else { return }
         if let reason = Self.unavailableReason {
             status = reason
@@ -369,6 +379,16 @@ final class BuiltinJIT: ObservableObject {
         busy = true
         status = "Looking for the device (LocalDevVPN)"
         v3k_log_jit_state("built-in JIT started")
+        JITNetwork.shared.prepare(automatic: automatic, builtin: true) { [self] problem in
+            if let problem {
+                finished(ok: false, message: problem)
+            } else {
+                findDevice(pairing: pairing)
+            }
+        }
+    }
+
+    private func findDevice(pairing: Data) {
         // The device's developer services are found from the app first: iOS only asks for Local Network
         // access from the app, and newer iOS versions move the Remote Pairing port away from 49152
         DeviceTunnel.find { [weak self] found in
@@ -379,11 +399,19 @@ final class BuiltinJIT: ObservableObject {
                     if let port = found.port {
                         self.start(pairing: pairing, port: port)
                     } else {
-                        self.finished(ok: false, message: found.problem ?? "LocalDevVPN isn't connected")
+                        let problem = found.problem ?? "LocalDevVPN isn't connected"
+                        // Connected or not, the tunnel can't work there: say that instead
+                        let cellular = problem.hasPrefix("LocalDevVPN") && JITNetwork.shared.cellularOnly
+                        self.finished(ok: false, message: cellular ? Self.cellularProblem : problem)
                     }
                 }
             }
         }
+    }
+
+    private static var cellularProblem: String {
+        "LocalDevVPN doesn't work over cellular data: connect to Wi-Fi"
+            + (JITNetwork.supported ? ", or use the JIT shortcut (Settings › JIT)" : ", or turn Cellular Data off while JIT is enabled")
     }
 
     private func start(pairing: Data, port: UInt16) {
@@ -435,7 +463,7 @@ final class BuiltinJIT: ObservableObject {
             let reason = message ?? "unknown error"
             // The usual cause: no route to the device's own developer services
             let lowered = reason.lowercased()
-            if reason.hasPrefix("Local Network") || reason.hasPrefix("LocalDevVPN") {
+            if reason.hasPrefix("Local Network") || reason.hasPrefix("LocalDevVPN") || reason.hasPrefix("The JIT shortcut") {
                 status = reason
             } else if lowered.contains("unreachable") || lowered.contains("timed out") || lowered.contains("connect") {
                 status = "Couldn't reach the device: is LocalDevVPN connected? (\(reason))"

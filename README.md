@@ -140,6 +140,8 @@ Vita3K translates game code while it runs, so it needs JIT. Without JIT, games w
 
 **One tap:** if JIT is off, tap **JIT off · Enable** in the status bar (or **Settings → JIT → Enable JIT**). Hinoki opens StikDebug with its bundle ID (inside LiveContainer, its process) and, where StikDebug needs one, its own JIT script, then keeps running in the background until the debugger attaches.
 
+**On cellular data (iOS 27).** LocalDevVPN's tunnel doesn't work while cellular data is in use. In **Settings → JIT → JIT on cellular data**, add the shortcut once and turn on **Use the JIT shortcut**: when there's no Wi-Fi, Hinoki turns Cellular Data off, connects LocalDevVPN, enables JIT and puts both back. Enable JIT once on Wi-Fi first. Not available inside LiveContainer.
+
 The status pill turns green (**JIT ready**) once Hinoki has set up its JIT memory.
 
 **iOS 17.4–18, or older chips.** Enabling JIT in StikDebug, or LiveContainer's "Launch with JIT", is enough.

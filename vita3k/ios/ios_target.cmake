@@ -8,6 +8,7 @@ set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/SaveStates.swift
 	ios/ui/LibraryHost.swift
 	ios/ui/JITEnabler.swift
+	ios/ui/JITNetwork.swift
 	ios/ui/JITDoctor.swift
 	ios/ui/InstantReplay.swift
 	ios/ui/ScreenTranslator.swift

@@ -1205,6 +1205,7 @@ struct JITSection: View {
 
     var body: some View {
         BuiltinJITSection()
+        JITShortcutSection()
         Section("JIT") {
             LabeledRow("Status", value: model.jitEnabled ? "Ready" : "Not ready")
             Text(model.jitStatus)

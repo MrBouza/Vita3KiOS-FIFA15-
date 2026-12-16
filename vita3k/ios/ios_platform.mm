@@ -660,6 +660,11 @@ bool take_launch_url(NSURL *url) {
         return true;
     if (![url.scheme.lowercaseString isEqualToString:@"vita3k"])
         return false;
+    // vita3k://jit-network/success, /error, /cancel: the JIT shortcut's answer (JITNetwork.swift)
+    if ([url.host.lowercaseString isEqualToString:@"jit-network"]) {
+        [NSNotificationCenter.defaultCenter postNotificationName:@"V3KJITNetworkAnswer" object:url];
+        return true;
+    }
     // vita3k://launch/PCSE00000 or vita3k://PCSE00000
     NSString *title_id = url.lastPathComponent;
     if (!title_id.length || [title_id isEqualToString:@"/"])
