@@ -240,8 +240,12 @@ struct AsyncPipelines {
         id<MTLRenderPipelineState> pipeline = nil;
         uint64_t vertex_key = 0, fragment_key = 0;
         id<MTLFunction> vertex = nil, fragment = nil;
+        // a shader compiled ahead of time from the disk cache (no pipeline)
+        bool warm = false;
     };
     std::mutex mutex;
+    // set when the game ends: the warm-up stops
+    std::atomic<bool> cancelled{ false };
     std::condition_variable finished;
     std::vector<Done> done;
 };
@@ -263,6 +267,7 @@ public:
 
 private:
     void init_archive();
+    void start_warmup();
     id<MTLRenderPipelineState> make_pipeline(MTLRenderPipelineDescriptor *descriptor, NSError **error);
     bool archive_initialized = false;
     fs::path msl_cache_path;

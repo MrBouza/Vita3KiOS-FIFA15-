@@ -138,11 +138,46 @@ final class SessionRecap {
     }
 }
 
+/// Performance coach: one change that would have helped the session that just ended, when the numbers
+/// clearly point at it, applied to that game alone with one tap. PS Vita games only.
+struct RecapTip: Equatable {
+    let text: String
+    let action: String
+    let key: String
+    let value: String
+
+    static func suggest(for recap: SessionRecap.Recap) -> RecapTip? {
+        guard !recap.is3DS, let json = takeString(v3k_game_settings_json(recap.titleId)),
+              let data = json.data(using: .utf8),
+              let settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let minutes = max(1, recap.seconds / 60)
+        // hitches from shaders being made on the spot: async shaders make them in the background
+        if recap.hitches >= max(5, Int(minutes / 2)), settings["asyncShaders"] as? Bool == false {
+            return RecapTip(text: L("Hitches came from shaders made while playing. Async shaders make them in the background."),
+                            action: L("Turn on async shaders"), key: "async-shaders", value: "true")
+        }
+        // a hot phone slows itself down: a lower resolution is the biggest saving
+        if recap.peakThermal >= 3, let scale = settings["resolutionMultiplier"] as? Double, scale > 1 {
+            return RecapTip(text: L("Your phone got very hot, which slows games down. A lower resolution keeps it cooler."),
+                            action: L("Use 1x resolution"), key: "resolution-multiplier", value: "1")
+        }
+        return nil
+    }
+
+    func apply(_ titleId: String) -> Bool {
+        let ok = v3k_set_game_setting_over_fix(titleId, key, value)
+        v3k_log_ui("Session recap tip for \(titleId): \(key)=\(value) \(ok ? "applied" : "failed")")
+        return ok
+    }
+}
+
 /// The card at the top of the library after a session: the game's name and its recap, gone after a few
 /// seconds or with a tap
 struct SessionRecapCard: View {
     let recap: SessionRecap.Recap
     let dismiss: () -> Void
+    @State private var tip: RecapTip?
+    @State private var applied = false
 
     var body: some View {
         VStack {
@@ -160,6 +195,26 @@ struct SessionRecapCard: View {
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.white.opacity(0.8))
                         .fixedSize(horizontal: false, vertical: true)
+                    if let tip {
+                        Text(applied ? L("Done. It applies from the next launch.") : tip.text)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.7))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 4)
+                        if !applied {
+                            Button {
+                                if tip.apply(recap.titleId) {
+                                    withAnimation(.easeOut(duration: 0.2)) { applied = true }
+                                }
+                            } label: {
+                                Text(tip.action).font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .tint(Theme.accent)
+                            .padding(.top, 2)
+                        }
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -172,10 +227,16 @@ struct SessionRecapCard: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .onTapGesture(perform: dismiss)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
+            .accessibilityElement(children: tip == nil ? .combine : .contain)
+            .accessibilityAddTraits(tip == nil ? .isButton : [])
             .accessibilityHint(Text("Dismisses the session recap"))
             Spacer()
         }
+        .onAppear { tip = RecapTip.suggest(for: recap) }
+    }
+
+    /// With a tip the card stays longer, so it can be read and used
+    static func seconds(for recap: SessionRecap.Recap) -> UInt64 {
+        RecapTip.suggest(for: recap) == nil ? 7 : 14
     }
 }

@@ -233,7 +233,7 @@ struct LibraryView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(3)
                     .task(id: recap.ended) {
-                        try? await Task.sleep(nanoseconds: 7_000_000_000)
+                        try? await Task.sleep(nanoseconds: SessionRecapCard.seconds(for: recap) * 1_000_000_000)
                         if model.recap == recap {
                             withAnimation(.easeIn(duration: 0.35)) { model.recap = nil }
                         }
@@ -300,6 +300,17 @@ struct LibraryView: View {
             }
             .sheet(item: $model.crashReport) { report in
                 CrashReportView(report: report)
+            }
+            .alert(L("This game crashed last time"), isPresented: Binding(get: { model.crashGuardPrompt != nil }, set: { if !$0 { model.crashGuardPrompt = nil } }), presenting: model.crashGuardPrompt) { prompt in
+                Button(L("Start safely")) {
+                    model.launch(prompt.app, stateSlot: prompt.stateSlot, skipMods: prompt.skipMods, safe: true)
+                }
+                Button(L("Play normally")) {
+                    model.launch(prompt.app, stateSlot: prompt.stateSlot, skipMods: prompt.skipMods, safe: false)
+                }
+                Button(L("Cancel"), role: .cancel) {}
+            } message: { prompt in
+                Text(CrashGuard.message(for: prompt.crash))
             }
             .sheet(item: $updater.available) { release in
                 UpdateSheet(release: release)

@@ -208,6 +208,8 @@ final class LibraryModel: ObservableObject {
     @Published var launchRequested: GameApp?
     /// How the previous session ended, if it crashed (shown once)
     @Published var crashReport: CrashReport?
+    /// Crash Guard: the game crashed last time, how to start it (CrashGuard.swift)
+    @Published var crashGuardPrompt: CrashGuard.Prompt?
 
     private var queue: [PendingImport] = []
     private var installing = false
@@ -307,6 +309,7 @@ final class LibraryModel: ObservableObject {
         if let json = takeString(v3k_take_crash_report()), let data = json.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(CrashReport.self, from: data) {
             crashReport = decoded
+            CrashGuard.noteCrash()
         }
     }
 
@@ -335,12 +338,24 @@ final class LibraryModel: ObservableObject {
 
     private static var cloudSyncedAtStart = false
 
-    func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false) {
+    /// safe: nil asks first when the game crashed last time (Crash Guard), true starts it safely
+    func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false, safe: Bool? = nil) {
+        if safe == nil, !app.is3DS, let crash = CrashGuard.pending(app.titleId) {
+            crashGuardPrompt = CrashGuard.Prompt(app: app, stateSlot: stateSlot, skipMods: skipMods, crash: crash)
+            return
+        }
+        let safeStart = safe == true
+        if safeStart, let crash = CrashGuard.pending(app.titleId), crash.early {
+            _ = v3k_delete_shader_cache(app.titleId)
+        }
+        if safe != nil { CrashGuard.answered(app.titleId) }
         // Cloud saves: the newer save from the cloud first (Settings › Cloud saves)
-        CloudSaves.shared.beforeLaunch(app) { [weak self] in self?.launchNow(app, stateSlot: stateSlot, skipMods: skipMods) }
+        CloudSaves.shared.beforeLaunch(app) { [weak self] in
+            self?.launchNow(app, stateSlot: safeStart ? nil : stateSlot, skipMods: skipMods || safeStart, safe: safeStart)
+        }
     }
 
-    private func launchNow(_ app: GameApp, stateSlot: Int?, skipMods: Bool) {
+    private func launchNow(_ app: GameApp, stateSlot: Int?, skipMods: Bool, safe: Bool = false) {
         if app.is3DS {
             N3DSLauncher.launch(app, model: self)
             return
@@ -370,6 +385,13 @@ final class LibraryModel: ObservableObject {
             v3k_set_frame_generation_continuous(profile == .smooth)
             v3k_set_frame_generation(profile == .smooth)
         }
+        if safe {
+            // Crash Guard's safe start, for this launch only
+            setenv("V3K_RENDERER", "vulkan", 1)
+            v3k_set_frame_generation_continuous(false)
+            v3k_set_frame_generation(false)
+            v3k_log_ui("Crash Guard: safe start of \(app.titleId)")
+        }
         let pstv = UserDefaults.standard.integer(forKey: "v3k.pstv.\(app.titleId)")
         setenv("V3K_PSTV_GAME", pstv == 1 ? "1" : pstv == 2 ? "0" : "", 1)
         if let stateSlot {
@@ -390,6 +412,7 @@ final class LibraryModel: ObservableObject {
         VitaSession.iconPath = app.iconPath
         VitaSession.startedAt = Date()
         SessionRecap.shared.start(titleId: app.titleId, title: app.title, is3DS: false)
+        CrashGuard.gameStarted(app.titleId)
         v3k_set_touchpad_port(Int32(UserDefaults.standard.object(forKey: "v3k.touchpadPort") as? Int ?? -1))
         v3k_set_turbo_buttons(UInt32(TurboButtonsView.mask))
         v3k_set_sticky_buttons(UInt32(TurboButtonsView.stickyMask))

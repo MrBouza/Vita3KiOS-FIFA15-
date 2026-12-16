@@ -27,6 +27,7 @@
 
 #include <xxh3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
@@ -53,6 +54,8 @@ void PipelineCache::init_archive() {
     fs::create_directories(msl_cache_path, ec);
     if (ec)
         msl_cache_path.clear();
+    else
+        start_warmup();
 }
 
 void PipelineCache::save_archive() {
@@ -348,6 +351,71 @@ static id<MTLFunction> compile_function(id<MTLDevice> device, const MslShader &m
     return [library newFunctionWithName:[NSString stringWithUTF8String:msl.entry.c_str()]];
 }
 
+// Shader warm-up: the shaders this game used before (the MSL disk cache, newest first) are compiled
+// in the background while it starts, so the first time a scene needs them they are ready (no
+// missing draws while a pipeline is made, no hitch). Only functions: pipelines still need the draw.
+void PipelineCache::start_warmup() {
+    if (msl_cache_path.empty() || getenv("V3K_METAL_NO_WARMUP"))
+        return;
+    id<MTLDevice> device = impl->device;
+    std::shared_ptr<AsyncPipelines> results = async_results;
+    const fs::path folder = msl_cache_path;
+    dispatch_queue_t queue = dispatch_queue_create("Vita Metal shader warm-up", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    dispatch_async(queue, ^{
+        constexpr size_t max_shaders = 2048;
+        std::vector<std::pair<fs::file_time_type, fs::path>> files;
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(folder, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            if (it->path().extension() != ".msl")
+                continue;
+            std::error_code time_ec;
+            const auto time = it->last_write_time(time_ec);
+            files.emplace_back(time_ec ? fs::file_time_type{} : time, it->path());
+        }
+        if (files.empty())
+            return;
+        std::sort(files.begin(), files.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+        if (files.size() > max_shaders)
+            files.resize(max_shaders);
+        const auto start = std::chrono::steady_clock::now();
+        size_t warmed = 0;
+        for (const auto &file : files) {
+            if (results->cancelled.load(std::memory_order_relaxed))
+                return;
+            @autoreleasepool {
+                const std::string stem = file.second.stem().string();
+                char *end = nullptr;
+                const uint64_t key = strtoull(stem.c_str(), &end, 16);
+                if (stem.size() != 16 || !end || *end != '\0')
+                    continue;
+                const MslShader msl = read_msl(file.second);
+                if (msl.source.empty())
+                    continue;
+                NSError *error = nil;
+                id<MTLFunction> function = compile_function(device, msl, &error);
+                if (!function)
+                    continue;
+                AsyncPipelines::Done done;
+                done.warm = true;
+                if (key & 2) {
+                    done.vertex_key = key;
+                    done.vertex = function;
+                } else {
+                    done.fragment_key = key;
+                    done.fragment = function;
+                }
+                {
+                    const std::lock_guard lock(results->mutex);
+                    results->done.push_back(std::move(done));
+                }
+                warmed++;
+            }
+        }
+        const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+        LOG_INFO("Metal: shader warm-up compiled {} of {} cached shaders in {} ms", warmed, files.size(), took);
+    });
+}
+
 static uint64_t function_key(const Sha256Hash &hash, bool is_vertex, bool point_size) {
     const uint64_t key = XXH3_64bits(hash.data(), hash.size());
     return key * 4 + (is_vertex ? 2 : 0) + (point_size ? 1 : 0);
@@ -444,6 +512,14 @@ void PipelineCache::take_finished() {
         done.swap(async_results->done);
     }
     for (auto &entry : done) {
+        if (entry.warm) {
+            // ahead of time: never replaces a function the game already made
+            if (entry.vertex)
+                functions.try_emplace(entry.vertex_key, entry.vertex);
+            if (entry.fragment)
+                functions.try_emplace(entry.fragment_key, entry.fragment);
+            continue;
+        }
         pending_pipelines.erase(entry.key);
         if (entry.vertex)
             functions[entry.vertex_key] = entry.vertex;
@@ -526,8 +602,8 @@ id<MTLRenderPipelineState> PipelineCache::retrieve(MetalContext &context, SceGxm
 
     // read once: the setting may change from another thread
     const bool async = async_compilation.load(std::memory_order_relaxed);
-    if (async)
-        take_finished();
+    // (also the warm-up's shaders when compiling on this thread)
+    take_finished();
     if (const auto found = pipelines.find(key); found != pipelines.end())
         return found->second;
     if (failed_pipelines.contains(key))
@@ -799,6 +875,7 @@ id<MTLDepthStencilState> PipelineCache::no_depth_stencil() {
 
 void PipelineCache::cleanup() {
     // what the compile queues still make goes nowhere (a new result list for the next game)
+    async_results->cancelled = true;
     for (auto &queue : compile_queues) {
         if (queue)
             dispatch_sync(queue, ^{});

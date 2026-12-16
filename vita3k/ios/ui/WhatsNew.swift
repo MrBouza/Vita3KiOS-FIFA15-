@@ -19,7 +19,7 @@ enum WhatsNew {
     /// Which highlights this build shows: its major.minor (2.0.1 shows 2.0's). A test build (version
     /// 1.0.0) shows the newest ones
     static var currentKey: String {
-        // a patch release with highlights of its own (2.0.2, Hinoki Enhanced) shows those
+        // a patch release with highlights of its own shows those
         if highlights[version] != nil { return version }
         let key = version.split(separator: ".").prefix(2).joined(separator: ".")
         if highlights[key] != nil || Updater.isReleaseBuild { return key }
@@ -31,7 +31,11 @@ enum WhatsNew {
     }
 
     static let highlights: [String: [Item]] = [
-        "2.0.2": [
+        "3.0": [
+            Item(symbol: "shield.lefthalf.filled", title: "Crash Guard",
+                 detail: "When a game crashed last time, Hinoki offers a safe start: Vulkan, no frame generation or mods, and a fresh shader cache if it crashed while starting."),
+            Item(symbol: "bolt.fill", title: "Shaders ready before you need them",
+                 detail: "On Metal, the shaders a game used before are prepared in the background while it starts, so new scenes show up whole, without hitches."),
             Item(symbol: "flag.checkered", title: "Session Recap",
                  detail: "Come back from a game to a card that says how it went: time played, frame rate, hitches, battery used and how warm your phone got. Each game keeps its last one."),
             Item(symbol: "cpu.fill", title: "A steadier Metal renderer",
