@@ -57,7 +57,16 @@ if [[ ! -f "$build/build.ninja" ]]; then
         -DUSE_LTO=NEVER \
         -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
         -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ||
-        { rm -f "$build/build.ninja"; exit 1; }
+        {
+            rm -f "$build/build.ninja"
+            # vcpkg only names the log of a library that failed: show what went wrong
+            log="$(grep -oE '/[^ ]+-out\.log' "$build/vcpkg-manifest-install.log" 2> /dev/null | tail -1 || true)"
+            if [[ -f "$log" ]]; then
+                echo "== From $log:"
+                grep -E 'error:|undefined|FAILED' -A4 "$log" | cut -c1-300 | head -40 || true
+            fi
+            exit 1
+        }
 fi
 
 echo "== Building with $jobs jobs"
