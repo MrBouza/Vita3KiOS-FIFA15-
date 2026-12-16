@@ -376,6 +376,32 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
 - What's New has a `2.0.2` list (`currentKey` prefers an exact version). **2.0.2 is not released**: wait for the
   owner's OK.
 
+### 2.14 3.0.0 (branch `v3`, 15-16 Dec; NOT released, owner tests first)
+
+2.0.2 was never released; it is folded into 3.0.0. The version number is set by the release dispatch.
+- **Metal shader warm-up** (`metal/pipeline.mm` `start_warmup`): at the first shader request the game's MSL
+  disk cache (newest first, at most 1024) is compiled on a utility queue and handed to the render thread
+  through `AsyncPipelines::done` (`warm = true`, functions only, `try_emplace`). `cleanup` sets `cancelled`.
+  `take_finished` now runs on every lookup (sync mode too) and skips the lock via `has_done`.
+  `V3K_METAL_NO_WARMUP=1` turns it off.
+- **Crash Guard** (`ui/CrashGuard.swift`): Vita games only. `gameStarted` (launchNow) stores the running
+  title + a 10 s heartbeat; `gameEnded` (LibraryHost.show) clears it. A crash report at the next start
+  (`checkForCrashReport` -> `noteCrash`) marks the game; "early" = heartbeat < 60 s after start. The next
+  `launch()` of it sets `crashGuardPrompt` (alert in LibraryView): safe start = V3K_RENDERER vulkan, frame gen
+  off, mods skipped, no save state, and `v3k_delete_shader_cache` when early. Asked once per crash, 7 days.
+- **Low storage** (`launch()`): under 500 MB free (`volumeAvailableCapacityForImportantUsage`), an alert at
+  most once a day (`hinoki.lowStorageAsked`), then `launch(..., storageChecked: true)`.
+- **Session Recap** keeps `renderer` (Vita) and a copy per renderer (`hinoki.recap.<id>.<renderer>`).
+  `RecapTip.suggest`: renderer duel (other renderer >= 15% and 3 FPS faster, no more hitches/min, < 60 days,
+  only if the game has no other override), async shaders (hitches >= max(5, min/2) with async off), 1x
+  (peak thermal serious with scale > 1). Applied with `v3k_set_game_setting_over_fix` or the renderer key.
+- **Newcomers**: `ReadyChecklist` on the empty library (JIT, PS Vita firmware), first-game toast about the
+  game menu (`hinoki.gameMenuHint`, TouchControls hint timer at 6 s).
+- **Metal**: vertex repack sizes in 64 bits, capped at 256 MiB (skipped stream instead of a wrapped size).
+- **Recomp store**: a malformed repo name throws instead of force-unwrapping a URL.
+- What's New "3.0" leads with native Metal for Vita. Release notes draft: section 2.14 in this file's history
+  / the 3.0 test builds' commit messages; no game names.
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go
