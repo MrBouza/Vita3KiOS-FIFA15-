@@ -362,7 +362,7 @@ void PipelineCache::start_warmup() {
     const fs::path folder = msl_cache_path;
     dispatch_queue_t queue = dispatch_queue_create("Vita Metal shader warm-up", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
     dispatch_async(queue, ^{
-        constexpr size_t max_shaders = 2048;
+        constexpr size_t max_shaders = 1024;
         std::vector<std::pair<fs::file_time_type, fs::path>> files;
         std::error_code ec;
         for (auto it = fs::directory_iterator(folder, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
