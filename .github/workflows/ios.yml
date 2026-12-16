@@ -68,13 +68,21 @@ env:
 jobs:
   ipa:
     name: Build IPA
-    runs-on: ${{ inputs.runner || vars.MAC_RUNNER || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || vars.MAC_RUNNER || 'macos-15-intel' }}
     timeout-minutes: 150
 
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      # The Intel image defaults to an older Xcode whose libc++ can't build for iOS 15: use the newest one
+      - name: Select the newest Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app
+          newest=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$newest/Contents/Developer"
+          xcodebuild -version
 
       # Caches must live at paths without "..": actions/cache rejects relative segments
       - name: Set up paths
@@ -124,8 +132,21 @@ jobs:
 
       - name: Set up ccache
         id: ccache
+        # ccache's own prebuilt universal binary: Homebrew has no bottles for the Intel runner and
+        # was building ccache's whole dependency tree (Python, z3, ...) from source, over an hour.
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
         run: |
-          brew install ccache
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+          echo "$CCACHE_SHA256  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin/ccache" "$RUNNER_TEMP/bin/"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          ccache --version | head -1
           ccache --set-config=max_size=3G
           ccache --set-config=compiler_check=content
           ccache --set-config=depend_mode=true
@@ -174,7 +195,12 @@ jobs:
         env:
           CCACHE_DIR: ${{ steps.core_key.outputs.ccache_dir }}
         run: |
-          brew install ninja || true
+          if ! command -v ninja >/dev/null; then
+            # prebuilt universal binary (Homebrew builds from source on the Intel runner)
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/ninja-mac.zip" \
+              https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
+            unzip -o -q "$RUNNER_TEMP/ninja-mac.zip" -d "$RUNNER_TEMP/bin"
+          fi
           ccache --set-config=max_size=2G
           ccache --set-config=compiler_check=content
           ccache --set-config=sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime
@@ -195,6 +221,18 @@ jobs:
         with:
           path: artifacts-3ds
           key: core3ds-v1-${{ steps.core_key.outputs.hash }}
+
+      # Shader compiler for the frame generation shaders (build-ios.sh), built from the glslang
+      # submodule: Homebrew has no bottles for the Intel runner, and `brew install glslang` was
+      # compiling glslang, spirv-tools and spirv-headers from source (half an hour or more)
+      - name: Build glslangValidator
+        run: |
+          cmake -S external/glslang -B "$RUNNER_TEMP/glslang-build" -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_OPT=OFF -DGLSLANG_TESTS=OFF -DENABLE_HLSL=OFF -DBUILD_EXTERNAL=OFF -DENABLE_SPVREMAPPER=OFF
+          cmake --build "$RUNNER_TEMP/glslang-build" --target glslang-standalone -j "$(sysctl -n hw.ncpu)"
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp "$RUNNER_TEMP/glslang-build/StandAlone/glslang" "$RUNNER_TEMP/bin/glslangValidator"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Build IPA
         run: |
