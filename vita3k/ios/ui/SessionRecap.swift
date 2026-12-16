@@ -144,12 +144,12 @@ final class SessionRecap {
 
     static var enabled: Bool { UserDefaults.standard.object(forKey: "hinoki.sessionRecap") as? Bool ?? true }
 
-    static func key(_ titleId: String) -> String { "hinoki.recap.\(titleId)" }
+    nonisolated static func key(_ titleId: String) -> String { "hinoki.recap.\(titleId)" }
 
     /// The last session of a game, if it had one worth keeping
-    static func last(for titleId: String, renderer: String? = nil) -> Recap? {
-        let key = renderer.map { key(titleId) + "." + $0 } ?? key(titleId)
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+    nonisolated static func last(for titleId: String, renderer: String? = nil) -> Recap? {
+        let storeKey = renderer.map { key(titleId) + "." + $0 } ?? key(titleId)
+        guard let data = UserDefaults.standard.data(forKey: storeKey) else { return nil }
         return try? JSONDecoder().decode(Recap.self, from: data)
     }
 }
