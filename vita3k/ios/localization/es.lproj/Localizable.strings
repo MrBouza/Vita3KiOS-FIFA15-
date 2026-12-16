@@ -1341,3 +1341,7 @@
 "Sharp" = "Nítido";
 "Battery" = "Batería";
 "Custom" = "Personalizado";
+"Native Metal for PS Vita" = "Metal nativo para PS Vita";
+"Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available." = "Experimental: un renderizador nuevo que habla directamente con tu GPU, sin MoltenVK de por medio. La generación de fotogramas y MetalFX también funcionan con él. Elígelo en Ajustes › Gráficos o para cada juego; Vulkan sigue disponible.";
+"Closer to a real PS Vita" = "Más cerca de una PS Vita real";
+"Dozens of fixes in the core: textures, transfers, sound, video and system dialogs now behave more like they do on the console." = "Decenas de correcciones en el núcleo: texturas, transferencias, sonido, vídeo y diálogos del sistema se comportan ahora más como en la consola.";

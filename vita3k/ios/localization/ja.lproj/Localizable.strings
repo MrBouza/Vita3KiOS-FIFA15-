@@ -1341,3 +1341,7 @@
 "Sharp" = "くっきり";
 "Battery" = "バッテリー";
 "Custom" = "カスタム";
+"Native Metal for PS Vita" = "PS Vita にネイティブ Metal";
+"Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available." = "試験的機能：MoltenVK を介さず GPU と直接やり取りする新しいレンダラーです。フレーム生成と MetalFX も使えます。設定 › グラフィックまたはゲームごとに選べます。Vulkan も引き続き使えます。";
+"Closer to a real PS Vita" = "より本物の PS Vita に近く";
+"Dozens of fixes in the core: textures, transfers, sound, video and system dialogs now behave more like they do on the console." = "コアに数十件の修正：テクスチャ、転送、サウンド、動画、システムダイアログが実機により近い動きになりました。";

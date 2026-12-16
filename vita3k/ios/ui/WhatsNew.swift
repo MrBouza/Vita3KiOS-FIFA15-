@@ -32,20 +32,22 @@ enum WhatsNew {
 
     static let highlights: [String: [Item]] = [
         "3.0": [
+            Item(symbol: "cpu.fill", title: "Native Metal for PS Vita",
+                 detail: "Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available."),
             Item(symbol: "shield.lefthalf.filled", title: "Crash Guard",
                  detail: "When a game crashed last time, Hinoki offers a safe start: Vulkan, no frame generation or mods, and a fresh shader cache if it crashed while starting."),
             Item(symbol: "bolt.fill", title: "Shaders ready before you need them",
                  detail: "On Metal, the shaders a game used before are prepared in the background while it starts, so new scenes show up whole, without hitches."),
             Item(symbol: "flag.checkered", title: "Session Recap",
                  detail: "Come back from a game to a card that says how it went: time played, frame rate, hitches, battery used and how warm your phone got. Each game keeps its last one."),
-            Item(symbol: "cpu.fill", title: "A steadier Metal renderer",
-                 detail: "Fewer crashes, games that read their own lighting back now see it (no more blinding white), and scenes that run out of memory are skipped instead of closing the app."),
             Item(symbol: "gauge.with.dots.needle.67percent", title: "An honest performance overlay",
                  detail: "The resolution a game is really drawn at and the size it reaches your screen, frame rates that start right, and frame pacing on Metal too."),
             Item(symbol: "speaker.wave.2.fill", title: "Sturdier sound",
                  detail: "Damaged game audio no longer crashes, and games that stop sounds from inside their own audio no longer freeze."),
             Item(symbol: "bolt.horizontal.fill", title: "Smoother loading",
                  detail: "A fix in a library several games ship with keeps loading from stalling behind a finished job."),
+            Item(symbol: "checkmark.seal.fill", title: "Closer to a real PS Vita",
+                 detail: "Dozens of fixes in the core: textures, transfers, sound, video and system dialogs now behave more like they do on the console."),
         ],
         "2.0": [
             Item(symbol: "square.and.arrow.down.on.square.fill", title: "Save states",
