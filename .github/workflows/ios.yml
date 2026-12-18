@@ -59,6 +59,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 env:
   BUILD_CONFIG: Release
@@ -121,6 +122,12 @@ jobs:
           path: ${{ runner.temp }}/cmake-checks
           key: cmake-checks-ios16-${{ steps.paths.outputs.image }}-${{ github.sha }}
           restore-keys: cmake-checks-ios16-${{ steps.paths.outputs.image }}-
+
+      - name: Seed a cold Eden cache from the verified test build
+        if: github.event_name == 'push' && github.repository == 'oledz-i/Hinoki' && github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .ci/seed-eden.py
 
       - name: Set up ccache
         id: ccache

@@ -3,11 +3,22 @@
 set -euo pipefail
 app="$(cd "$1" && pwd)"
 here="$(cd "$(dirname "$0")" && pwd)"
+cache_tool="$here/eden/cache.py"
+if python3 "$cache_tool" restore "$app"; then
+    echo "Reusing verified Eden and MoltenVK. Skipping checkout and compilation."
+    touch "$app.ready"
+    exit 0
+fi
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/eden.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 git init -q
-git fetch --depth=1 https://github.com/kiddreads/eden-ios.git 753260d400aeb1e79fc62aed98171343ebef5791
+revision=753260d400aeb1e79fc62aed98171343ebef5791
+for delay in 0 3 10; do
+    sleep "$delay"
+    if git fetch --depth=1 https://github.com/kiddreads/eden-ios.git "$revision"; then break; fi
+done
+test "$(git rev-parse FETCH_HEAD)" = "$revision"
 git checkout -q --detach FETCH_HEAD
 python3 "$here/eden/adapt.py"
 for tool in ninja ccache glslang; do
@@ -22,6 +33,9 @@ bash ci/fetch-moltenvk.sh --embed "$app"
 test -s "$app/Frameworks/libMoltenVK.dylib"
 sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
 target=arm64-apple-ios16.0
+# Make temporary checkout paths reusable in the compiler cache.
+export CCACHE_BASEDIR="$PWD"
+export CCACHE_NOHASHDIR=1
 # On case-insensitive macOS src/network/network.h shadows Apple's Network framework.
 mkdir include-ios
 ln -s ../src/libretro_core include-ios/libretro_core
@@ -33,6 +47,7 @@ xcrun swiftc -emit-object -whole-module-optimization -module-name HinokiEden -sw
     -import-objc-header src/ios/Bridge/Eden-Bridging-Header.h src/ios/App/*.swift -o frontend.o
 touch "$app.ready"
 BUILD_DIR=build-ios
+configure_eden() {
 cmake -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$PWD/CMakeModules/toolchains/iOS.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -57,7 +72,14 @@ cmake -B "$BUILD_DIR" -G Ninja \
   -DYUZU_DOWNLOAD_TIME_ZONE_DATA=ON \
   -DYUZU_DOWNLOAD_ANDROID_VVL=OFF \
   2>&1 | tee configure.log
-cmake --build "$BUILD_DIR" --target eden_libretro -j"$(( $(sysctl -n hw.ncpu) > 3 ? $(sysctl -n hw.ncpu) - 1 : 2 ))"
+}
+# Reuse the already downloaded CPM dependencies on a transient network error.
+if ! configure_eden; then
+    grep -Eiq 'could not resolve|timed out|HTTP (429|5[0-9][0-9])|connection reset|RPC failed|failed to clone' configure.log || exit 1
+    sleep 5
+    configure_eden
+fi
+cmake --build "$BUILD_DIR" --target eden_libretro --parallel "${EDEN_JOBS:-$(sysctl -n hw.ncpu)}"
 bash ci/generate-link-flags.sh "$PWD/link-flags.txt" "$PWD/$BUILD_DIR"
 frameworks=(-framework MetalFX)
 while read -r fw; do frameworks+=(-framework "$fw"); done < <(sed -nE 's/.*- sdk: ([a-zA-Z0-9]+)\.framework.*/\1/p' src/ios/project.yml)
@@ -70,3 +92,5 @@ xcrun strip -x "$out"
 nm -gU "$out" | grep _hinoki_eden_controller
 cp LICENSE.txt "$app/Eden-License.txt"
 cp build-ios/moltenvk/PROVENANCE.txt "$app/MoltenVK-Provenance.txt"
+python3 "$cache_tool" check "$app"
+python3 "$cache_tool" save "$app" || echo "Eden cache write failed. Using verified local build."

@@ -27,17 +27,22 @@ if [[ -e "${glsl_sources[0]}" ]]; then
     echo "Compiled ${#glsl_sources[@]} frame generation shaders"
 fi
 
-eden_stage="$(mktemp -d)/Hinoki.app"
+eden_tmp="$(mktemp -d)"
+eden_stage="$eden_tmp/Hinoki.app"
 mkdir -p "$eden_stage/Frameworks"
 bash "$repo_root/.ci/build-eden.sh" "$eden_stage" &
 eden_pid=$!
 
 # Stop early on iOS SDK / bridge incompatibilities. Overlap the big C++ builds.
-while [[ ! -e "$eden_stage.ready" ]]; do
-    if ! kill -0 "$eden_pid" 2>/dev/null; then
-        wait "$eden_pid"
-        exit 1
+check_eden() {
+    if [[ -n "$eden_pid" ]] && ! kill -0 "$eden_pid" 2>/dev/null; then
+        wait "$eden_pid" || { echo "Eden build failed. See the first error above."; exit 1; }
+        eden_pid=""
     fi
+}
+while [[ ! -e "$eden_stage.ready" ]]; do
+    check_eden
+    [[ -n "$eden_pid" || -e "$eden_stage.ready" ]] || exit 1
     sleep 1
 done
 rm -f "$eden_stage.ready"
@@ -96,6 +101,7 @@ if command -v ccache > /dev/null; then
     )
 fi
 
+check_eden
 xcodebuild \
     -project "$build_dir/Vita3K.xcodeproj" \
     -target vita3k \
@@ -217,9 +223,9 @@ echo "Version $version ($build_number), commit $commit"
 mkdir -p "$output_dir"
 staging="$(mktemp -d)"
 mkdir -p "$staging/Payload"
-wait "$eden_pid"
+if [[ -n "$eden_pid" ]]; then wait "$eden_pid"; fi
 cp -R "$eden_stage/." "$app_path/"
-rm -rf "$eden_stage"
+rm -rf "$eden_tmp"
 cp -R "$app_path" "$staging/Payload/"
 if [[ "${VITA3KIOS_RELEASE:-0}" == 1 ]]; then
     ipa_name="Hinoki-${version}.ipa"
@@ -243,7 +249,10 @@ with zipfile.ZipFile(sys.argv[1]) as ipa:
     for key, value in expected.items():
         if app.get(key) != value:
             sys.exit(f"Unexpected {key}: {app.get(key)}")
-    ipa.getinfo(root + "/Vita3K")
+    for item in ("Vita3K", "Frameworks/libHinokiEden.dylib", "Frameworks/libMoltenVK.dylib",
+                 "PlugIns/V3KRamHelper.appex/V3KRamHelper"):
+        if not ipa.getinfo(root + "/" + item).file_size:
+            sys.exit(f"Empty binary: {item}")
     helper = plistlib.loads(ipa.read(root + "/PlugIns/V3KRamHelper.appex/Info.plist"))
     if helper.get("CFBundleIdentifier") != "org.vita3k.ios.RamHelper":
         sys.exit("Unexpected RAM helper identity")
