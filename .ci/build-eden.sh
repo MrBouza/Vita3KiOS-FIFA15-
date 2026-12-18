@@ -14,6 +14,9 @@ for tool in ninja ccache glslang; do
     command -v "$tool" >/dev/null || brew install "$tool"
 done
 export EDEN_MOLTENVK_REQUIRED=1
+export EDEN_MOLTENVK_TARBALL="$PWD/MoltenVK-ios.tar"
+curl -fLsS --retry 4 --retry-all-errors -o "$EDEN_MOLTENVK_TARBALL" \
+    https://github.com/V380-Ori/Ryujinx.MoltenVK/releases/download/v1.4.1-ryujinx/MoltenVK-ios.tar
 bash ci/fetch-moltenvk.sh
 bash ci/fetch-moltenvk.sh --embed "$app"
 test -s "$app/Frameworks/libMoltenVK.dylib"
