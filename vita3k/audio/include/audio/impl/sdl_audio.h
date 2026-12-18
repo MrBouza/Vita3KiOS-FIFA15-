@@ -28,6 +28,9 @@ class SDLAudioAdapter : public AudioAdapter {
 private:
     SDL_AudioDeviceID device_id = 0;
     int device_buffer_samples = 0;
+    std::atomic<int> output_rate{ 48000 };
+    std::atomic<int> output_frame_bytes{ 8 };
+    std::atomic<int> buffer_samples{ 512 };
     SDL_AudioSpec dst_spec{};
     // device_id, paused and suspended: the device can be closed and reopened (suspend_output) while
     // game threads use it
@@ -56,6 +59,8 @@ using AudioStreamPtr = std::shared_ptr<SDL_AudioStream>;
 
 struct SDLAudioOutPort : public AudioOutPort {
     int channels = 2;
+    std::atomic<int> stalled_writes{ 0 };
+    std::atomic<bool> reported_signal{ false };
     int speed_percent = 100; // the game speed the stream plays at
     // How much stays queued (see audio_output): starts at 48 ms and grows by itself when the queue ran
     // dry while the game was feeding it (an audible crackle), up to 128 ms

@@ -60,11 +60,17 @@ void AudioState::deinit() {
         in_port.len_bytes = 0;
     }
 
+#if defined(VITA3K_PLATFORM_IOS)
+    // A suspended device from a previous game has no playback queue.
+    // Start the next game with a fresh device after activating its session.
+    adapter.reset();
+    audio_backend.clear();
+#endif
     next_port_id = 1;
 }
 
 void AudioState::set_backend(const std::string &adapter_name) {
-    if (adapter_name == this->audio_backend)
+    if (adapter && adapter_name == this->audio_backend)
         return;
 
     // first delete all ports then delete the backend

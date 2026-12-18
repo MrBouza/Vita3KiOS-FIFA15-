@@ -173,6 +173,8 @@ EXPORT(int, sceAudioOutOpenPort, SceAudioOutPortType type, int len, int freq, Sc
 
     const int channels = (mode == SCE_AUDIO_OUT_MODE_MONO) ? 1 : 2;
 
+    // Publish the stream under the same lock used to rebind ports on resume.
+    const std::lock_guard<std::mutex> lock(emuenv.audio.mutex);
     AudioOutPortPtr port = emuenv.audio.open_port(channels, freq, len);
     if (!port)
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_NOT_OPENED);
@@ -183,7 +185,6 @@ EXPORT(int, sceAudioOutOpenPort, SceAudioOutPortType type, int len, int freq, Sc
     port->freq = freq;
     port->mode = mode;
 
-    const std::lock_guard<std::mutex> lock(emuenv.audio.mutex);
     const int port_id = emuenv.audio.next_port_id++;
     emuenv.audio.out_ports.emplace(port_id, port);
 
@@ -299,16 +300,21 @@ EXPORT(int, sceAudioOutSetConfig, int port, int len, int freq, int mode) {
 
     const auto channels = (set_mode == SCE_AUDIO_OUT_MODE_MONO) ? 1 : 2;
 
+    const std::lock_guard<std::mutex> lock(emuenv.audio.mutex);
+    const auto old = prt;
     prt = emuenv.audio.open_port(channels, set_freq, set_len);
     if (!prt)
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_NOT_OPENED);
+    prt->type = old->type;
+    prt->left_channel_volume = old->left_channel_volume;
+    prt->right_channel_volume = old->right_channel_volume;
+    emuenv.audio.set_volume(*prt, old->volume);
 
     // Save the port configuration
     prt->freq = set_freq;
     prt->len = set_len;
     prt->mode = set_mode;
 
-    const std::lock_guard<std::mutex> lock(emuenv.audio.mutex);
     emuenv.audio.out_ports.emplace(port, prt);
 
     return 0;

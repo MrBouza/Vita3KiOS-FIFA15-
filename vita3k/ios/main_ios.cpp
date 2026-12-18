@@ -140,6 +140,25 @@ static void apply_audio_output(void *) {
         emuenv->audio.resume_output();
 }
 
+static void retry_audio_output() {
+    for (int delay : { 350, 1500, 3500 })
+        dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_MSEC), audio_output_queue(), nullptr, apply_audio_output);
+}
+
+extern "C" void v3k_recover_audio() {
+    if (!g_audio_output_allowed.load() || !g_audio_output_wanted.load())
+        return;
+    static std::atomic<int64_t> retry_after{ 0 };
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    auto expected = retry_after.load();
+    if (now < expected || !retry_after.compare_exchange_strong(expected, now + 5000))
+        return;
+    LOG_WARN("Restarting interrupted audio output");
+    g_audio_restart_pending = true;
+    dispatch_async_f(audio_output_queue(), nullptr, apply_audio_output);
+    retry_audio_output();
+}
+
 static void on_app_activity(bool active) {
     LOG_INFO("Vita3K {} the screen{}", active ? "is back on" : "is leaving", active ? "" : ": the game and the GPU pause");
     app::AppSessionController *session = g_session.load();
@@ -148,14 +167,9 @@ static void on_app_activity(bool active) {
     g_audio_output_wanted = active;
     if (!session)
         return;
-    if (!active)
-        g_audio_restart_pending = true;
     dispatch_async_f(audio_output_queue(), nullptr, apply_audio_output);
-    if (active) {
-        // iOS can keep the route unavailable briefly after activation.
-        for (int delay : { 350, 1500 })
-            dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_MSEC), audio_output_queue(), nullptr, apply_audio_output);
-    }
+    if (active)
+        retry_audio_output();
 }
 
 // Paused for any reason (pause button, game menu, off screen)
@@ -382,20 +396,20 @@ int main(int argc, char *argv[]) {
                     // Getting close to the limit iOS closes the app at: guest memory the boot left in this
                     // app's own memory (no helper had room then) goes to the helpers now, 64 MiB at a time,
                     // where the game hasn't used it yet, so what it allocates next isn't counted against us
-                    if (memory_left < 640ull * 1024 * 1024 && now - last_lend >= 5s) {
+                    if (memory_left < 768ull * 1024 * 1024 && now - last_lend >= (memory_left < 384ull * 1024 * 1024 ? 2s : 5s)) {
                         last_lend = now;
                         void *host = nullptr;
                         uint64_t size = 0;
                         // the first 64 MiB stretch of an unbacked part the game hasn't allocated any of
-                        constexpr uint64_t CHUNK = 64ull * 1024 * 1024;
+                        const uint64_t chunk_limit = (memory_left < 384ull * 1024 * 1024 ? 32ull : 64ull) * 1024 * 1024;
                         bool lent = false;
                         bool helpers_ready = true;
                         for (size_t part = 0; !lent && helpers_ready && v3k_ram_helpers_unbacked(part, &host, &size); part++) {
                             const auto start = static_cast<uint8_t *>(host) - emuenv->mem.memory.get();
                             if (start <= 0 || uint64_t(start) + size > (uint64_t(1) << 32))
                                 continue;
-                            for (uint64_t at = 0; at < size; at += CHUNK) {
-                                const uint64_t chunk = std::min<uint64_t>(size - at, CHUNK);
+                            for (uint64_t at = 0; at < size; at += chunk_limit) {
+                                const uint64_t chunk = std::min<uint64_t>(size - at, chunk_limit);
                                 if (chunk < 4ull * 1024 * 1024)
                                     break;
                                 if (!v3k_ram_helpers_ready_for(chunk)) {

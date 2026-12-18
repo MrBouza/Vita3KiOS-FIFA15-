@@ -337,6 +337,8 @@ static void reclaim_audio_session() {
         configure_audio_session();
 }
 
+extern "C" void v3k_recover_audio();
+
 static void set_app_active(bool active) {
     if (app_activity::gpu_allowed().exchange(active) == active)
         return;
@@ -383,6 +385,17 @@ void observe_app_state() {
                     usingBlock:^(NSNotification *) { update_thermal_state(); }];
     [center addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:nil
                     usingBlock:^(NSNotification *) { update_power_state(); }];
+    [center addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *note) {
+                        if ([note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue] == AVAudioSessionInterruptionTypeEnded
+                            && session_wanted.load() && app_activity::gpu_allowed().load())
+                            v3k_recover_audio();
+                    }];
+    [center addObserverForName:AVAudioSessionMediaServicesWereResetNotification object:nil queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification *) {
+                        if (session_wanted.load() && app_activity::gpu_allowed().load())
+                            v3k_recover_audio();
+                    }];
     [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
                     usingBlock:^(NSNotification *) { set_app_active(false); }];
     [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil
@@ -446,6 +459,10 @@ void game_audio_ended() {
 extern "C" void v3k_audio_device_opened(void) {
     @autoreleasepool {
         AVAudioSession *session = AVAudioSession.sharedInstance;
+        // Closing the old device may have deactivated the session after foregrounding.
+        NSError *activationError = nil;
+        if (![session setActive:YES error:&activationError])
+            NSLog(@"Hinoki audio reactivation failed: %@", activationError);
         if (session.categoryOptions != AVAudioSessionCategoryOptionMixWithOthers
             || ![session.category isEqualToString:AVAudioSessionCategoryPlayback]) {
             NSError *error = nil;

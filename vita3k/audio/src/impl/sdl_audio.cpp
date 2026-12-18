@@ -24,6 +24,10 @@
 #include <algorithm>
 #include <chrono>
 
+#if defined(VITA3K_PLATFORM_IOS)
+extern "C" void v3k_recover_audio();
+#endif
+
 #define SDL_CHECK_EXT(condition, ret)                         \
     do {                                                      \
         if (!(condition)) {                                   \
@@ -53,7 +57,7 @@ void SDLCALL SDLAudioAdapter::thread_wakeup_callback(void *userdata, SDL_AudioSt
             port->underruns.fetch_add(1, std::memory_order_relaxed);
     }
     const int samples_available = port->adapter.get_rest_sample(*port);
-    if (samples_available < get_threshold_samples(port->adapter.device_buffer_samples) || additional_amount > 0) {
+    if (samples_available < get_threshold_samples(port->adapter.buffer_samples.load()) || additional_amount > 0) {
         port->cond_var.notify_one();
     }
 }
@@ -131,8 +135,12 @@ void SDLAudioAdapter::suspend_output() {
 void SDLAudioAdapter::resume_output() {
     std::lock_guard<std::mutex> state_lock(state.mutex);
     std::lock_guard<std::mutex> lock(device_mutex);
-    if (!suspended)
+    if (!suspended) {
+        // A pause request can race with open_port or a previous reopen.
+        if (device_id && !paused.load() && SDL_AudioDevicePaused(device_id))
+            SDL_ResumeAudioDevice(device_id);
         return;
+    }
     device_id = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
     if (device_id == 0) {
         LOG_ERROR("Audio output could not be reopened: {}", SDL_GetError());
@@ -140,10 +148,17 @@ void SDLAudioAdapter::resume_output() {
     }
     audio_device_opened();
     bool ready = SDL_GetAudioDeviceFormat(device_id, &dst_spec, &device_buffer_samples);
+    if (ready) {
+        output_rate = dst_spec.freq;
+        output_frame_bytes = SDL_AUDIO_FRAMESIZE(dst_spec);
+        buffer_samples = device_buffer_samples;
+    }
     for (auto &[_, port_ptr] : state.out_ports) {
         if (!ready)
             break;
         auto &port = static_cast<SDLAudioOutPort &>(*port_ptr);
+        port.stalled_writes = 0;
+        port.last_put_ns = 0;
         SDL_ClearAudioStream(port.stream.get());
         ready = SDL_BindAudioStream(device_id, port.stream.get());
     }
@@ -167,8 +182,12 @@ AudioOutPortPtr SDLAudioAdapter::open_port(int nb_channels, int freq, int nb_sam
         .freq = freq
     };
     std::unique_lock<std::mutex> device_lock(device_mutex);
-    if (device_id != 0)
+    if (device_id != 0) {
         SDL_CHECK(SDL_GetAudioDeviceFormat(device_id, &dst_spec, &device_buffer_samples));
+        output_rate = dst_spec.freq;
+        output_frame_bytes = SDL_AUDIO_FRAMESIZE(dst_spec);
+        buffer_samples = device_buffer_samples;
+    }
     const AudioStreamPtr stream(SDL_CreateAudioStream(&src_spec, &dst_spec), SDL_DestroyAudioStream);
     SDL_CHECK(stream);
     // While suspended the stream is bound when the device is reopened
@@ -180,7 +199,12 @@ AudioOutPortPtr SDLAudioAdapter::open_port(int nb_channels, int freq, int nb_sam
     port->channels = nb_channels;
     port->len_microseconds = (nb_sample * 1'000'000ULL) / freq;
     port->len_bytes = nb_sample * nb_channels * sizeof(int16_t);
-    switch_state(false);
+    {
+        std::lock_guard<std::mutex> lock(device_mutex);
+        if (device_id && !paused.load() && SDL_AudioDevicePaused(device_id))
+            SDL_ResumeAudioDevice(device_id);
+    }
+    LOG_INFO("Audio port opened: {} channels, {} Hz, {} samples, output {} Hz", nb_channels, freq, nb_sample, output_rate.load());
     return port;
 }
 
@@ -220,9 +244,10 @@ void SDLAudioAdapter::audio_output(AudioOutPort &out_port, const void *buffer) {
             LOG_INFO("Audio: the sound had a gap (the game's audio came late), keeping {} ms queued from now on", port.cushion_us / 1000);
         }
     }
-    const int cushion = static_cast<int>(static_cast<uint64_t>(port.cushion_us) * std::max(dst_spec.freq, 1) / 1'000'000ULL);
-    const int threshold = std::max({ get_threshold_samples(device_buffer_samples), cushion,
-        static_cast<int>(static_cast<uint64_t>(out_port.len_microseconds) * std::max(dst_spec.freq, 1) / 1'000'000ULL) });
+    const int rate = std::max(output_rate.load(), 1);
+    const int cushion = static_cast<int>(static_cast<uint64_t>(port.cushion_us) * rate / 1'000'000ULL);
+    const int threshold = std::max({ get_threshold_samples(buffer_samples.load()), cushion,
+        static_cast<int>(static_cast<uint64_t>(out_port.len_microseconds) * rate / 1'000'000ULL) });
     // never longer than a few buffers in all: a device that stopped consuming (closed off screen, iOS
     // interrupting the audio) must not hang the game's audio thread
     const auto give_up = std::chrono::steady_clock::now() + std::chrono::microseconds(game_speed::scale_duration(out_port.len_microseconds * 4) + 20'000);
@@ -232,6 +257,24 @@ void SDLAudioAdapter::audio_output(AudioOutPort &out_port, const void *buffer) {
         if (out_port.stopping)
             return;
     }
+#if defined(VITA3K_PLATFORM_IOS)
+    // Bound queued audio if iOS has stopped pulling from a still-open device.
+    if (std::chrono::steady_clock::now() >= give_up && get_rest_sample(port) > threshold) {
+        if (!paused.load() && ++port.stalled_writes >= 3) {
+            port.stalled_writes = 0;
+            v3k_recover_audio();
+        }
+        return;
+    }
+    port.stalled_writes = 0;
+    if (!port.reported_signal.load(std::memory_order_relaxed) && buffer && out_port.len_bytes > 0) {
+        const auto *pcm = static_cast<const uint8_t *>(buffer);
+        if (std::any_of(pcm, pcm + out_port.len_bytes, [](uint8_t b) { return b != 0; })) {
+            port.reported_signal = true;
+            LOG_INFO("Audio: first non-silent PCM, stream gain {}", SDL_GetAudioStreamGain(port.stream.get()));
+        }
+    }
+#endif
     SDL_CHECK_VOID(SDL_PutAudioStreamData(port.stream.get(), buffer, out_port.len_bytes));
     port.last_put_ns.store(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(), std::memory_order_relaxed);
 }
@@ -245,7 +288,7 @@ int SDLAudioAdapter::get_rest_sample(AudioOutPort &out_port) {
     const int bytes_available = SDL_GetAudioStreamAvailable(port.stream.get());
     SDL_CHECK_NEG(bytes_available);
     // we have the number of bytes left, we can convert it back to the number of samples left
-    return bytes_available / SDL_AUDIO_FRAMESIZE(dst_spec);
+    return bytes_available / std::max(1, output_frame_bytes.load());
 }
 
 void SDLAudioAdapter::wake_all_ports() {
