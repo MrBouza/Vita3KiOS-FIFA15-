@@ -91,6 +91,7 @@ struct LibraryView: View {
     @State private var pendingLaunch: GameApp?
     @State private var pendingDelete: GameApp?
     @State private var pendingDeleteSave: GameApp?
+    @State private var editingSwitch: GameApp?
     @State private var gameDetails: GameApp?
     @State private var zrifInput = ""
     @State private var showingZrifEntry = false
@@ -184,8 +185,11 @@ struct LibraryView: View {
                                                     Label("Add to favorites", systemImage: "star")
                                                 }
                                             }
+                                            if app.isSwitch {
+                                                Button { editingSwitch = app } label: { Label("Rename & change icon", systemImage: "pencil") }
+                                            }
                                             Button { gameDetails = app } label: {
-                                                Label(app.isSwitch ? "Switch settings and games" : "Game settings, patches, cheats & mods", systemImage: "slider.horizontal.3")
+                                                Label(app.isSwitch ? "Game settings" : "Game settings, patches, cheats & mods", systemImage: "slider.horizontal.3")
                                             }
                                             if !app.isSwitch {
                                             Button(role: .destructive) { pendingDeleteSave = app } label: {
@@ -280,17 +284,19 @@ struct LibraryView: View {
             }
             .modifier(ImportPickers(model: model, showingImporter: $showingImporter, importerTypes: importerTypes,
                                     showingBuiltInPicker: $showingBuiltInPicker))
-            .fullScreenCover(item: $model.switchLaunch, onDismiss: { model.reload() }) { game in
-                CompatNavigationStack {
-                    EdenHost(path: game.path)
-                        .navigationTitle("Nintendo Switch")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("LiveArea") { model.switchLaunch = nil }
-                            }
-                        }
-                }
+            .fullScreenCover(item: $model.switchLaunch, onDismiss: {
+                MenuMusic.shared.switchPlayback(false)
+                model.reload()
+            }) { game in
+                EdenHost(game: game)
+                    .ignoresSafeArea()
+                    .interactiveDismissDisabled()
+                    .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HinokiSwitchExit"))) { _ in
+                        model.switchLaunch = nil
+                    }
+            }
+            .sheet(item: $editingSwitch) { game in
+                N3DSArtPicker(app: game) { model.reload() }
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsView().environmentObject(model)
@@ -307,7 +313,7 @@ struct LibraryView: View {
             }
             .sheet(item: $gameDetails) { app in
                 if app.isSwitch {
-                    EdenHost().onDisappear { model.reload() }
+                    SwitchGameSettings(game: app).environmentObject(model)
                 } else if app.is3DS {
                     N3DSGameDetailsView(app: app).environmentObject(model)
                 } else {

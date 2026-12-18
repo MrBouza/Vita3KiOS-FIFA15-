@@ -206,13 +206,13 @@ for name in ["HinokiHost.h", "HinokiHost.m"]:
 Path(".patch/oaknut/0001-ios-jit-modes.patch").write_bytes((base / "pool.diff").read_bytes())
 header.write_text(header.read_text() + """
 void HKConfigure(void *, const char *);
-NSString * _Nullable HKPendingGame(void);
+
 bool HKPoolMode(void);
 bool HKReady(void);
 int HKUnpack(const char *, const char *);
 """)
-edit(root, 'public func edenController() -> UnsafeMutableRawPointer {\n    Unmanaged', '''public func edenController(_ host: UnsafeMutableRawPointer?, _ path: UnsafePointer<CChar>?) -> UnsafeMutableRawPointer {
-    HKConfigure(host, path)
+edit(root, 'public func edenController() -> UnsafeMutableRawPointer {\n    Unmanaged', '''public func edenController(_ host: UnsafeMutableRawPointer?, _ path: UnsafePointer<CChar>?, _ gameID: UnsafePointer<CChar>?) -> UnsafeMutableRawPointer {
+    HKConfigure(host, gameID)
     return Unmanaged''')
 edit(root, '_ = eden_jit_probe()', 'if !HKPoolMode() { _ = eden_jit_probe() }')
 edit(root, '            case .active:', '''            case .active:
@@ -308,13 +308,6 @@ edit(content, '        .navigationViewStyle(.stack)', '''        .navigationView
         .disabled(installing || session.phase == .stopping)
         .overlay {
             if installing { ProgressView("Installing firmware…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14)) }
-        }
-        .onAppear {
-            library.refresh()
-            guard let path = HKPendingGame() else { return }
-            if let game = library.games.first(where: { $0.url.path == path }) {
-                DispatchQueue.main.async { session.start(game) }
-            } else { importReport = "This file is unavailable. Import it again from Files." }
         }''')
 edit(content, 'Label("Install prod.keys"', 'Label("Install prod.keys and title.keys"')
 edit(content, 'Label("Install firmware (NCAs)"', 'Label("Install firmware (ZIP or NCAs)"')
@@ -514,3 +507,131 @@ edit(session, '''            guard game.url.startAccessingSecurityScopedResource
                 phase = .failed("iOS refused access to that file. Re-import it from Files.")
                 return
             }''')
+
+(app / 'DirectPlayer.swift').write_bytes((base / 'DirectPlayer.swift').read_bytes())
+edit(root, 'rootView: EdenApp()', 'rootView: EdenApp(path: path.map { String(cString: $0) })')
+edit(root, '    init() {', '''    let launchPath: String?
+    init(path: String?) {
+        launchPath = path''')
+edit(root, '''            ContentView()
+                .environmentObject(session)
+                .environmentObject(jit)
+                .preferredColorScheme(.dark)
+        }''', '''            if let path = launchPath {
+                DirectPlayer(path: path)
+            } else {
+                ContentView()
+            }
+        }
+        .environmentObject(session)
+        .environmentObject(jit)
+        .preferredColorScheme(.dark)''')
+# Settings no longer double as a second game library.
+edit(content, '                gamesSection', '')
+s = content.read_text()
+content.write_text(s[:s.index('    private var gamesSection:')] + s[s.index('    private var importSection:'):])
+edit(bridge, '        NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;', '        extern id HKOption(NSString *);')
+edit(bridge, '[prefs stringForKey:@"eden_resolution"]', 'HKOption(@"eden_resolution")')
+assert bridge.read_text().count('[prefs objectForKey:[NSString stringWithUTF8String:key]]') == 2
+bridge.write_text(bridge.read_text().replace('[prefs objectForKey:[NSString stringWithUTF8String:key]]',
+                                            'HKOption([NSString stringWithUTF8String:key])'))
+edit(session, '        currentGame = game', '''        NotificationCenter.default.post(name: Notification.Name("HinokiSwitchPlayback"), object: NSNumber(value: true))
+        currentGame = game''')
+edit(session, '                self.phase = .idle', '''                self.phase = .idle
+                NotificationCenter.default.post(name: Notification.Name("HinokiSwitchPlayback"), object: NSNumber(value: false))''')
+edit(session, '''        status = readStatus()
+        iterationsPerSecond = eden_bridge_iterations_per_second()''', '''        let latest = readStatus()
+        if latest != status { status = latest }
+        let rate = eden_bridge_iterations_per_second()
+        if rate != iterationsPerSecond { iterationsPerSecond = rate }''')
+edit(session, '            phase = .running', '            if phase != .running { phase = .running }')
+edit(session, '            phase = .starting', '            if phase != .starting { phase = .starting }')
+# Driver cache serialization fails on the bundled MoltenVK. Keep the in-memory
+# pipeline cache and Eden's independent disk shader cache.
+edit(device, 'owns_static_pipeline_cache = surface != VkSurfaceKHR{};',
+     'owns_static_pipeline_cache = !IsMoltenVK() && surface != VkSurfaceKHR{};')
+# NONE means an unused render target. Preserve the existing placeholder format.
+edit(video / 'surface.cpp', '    case Tegra::RenderTargetFormat::R32G32B32A32_FLOAT:',
+     '''    case Tegra::RenderTargetFormat::NONE:
+        return PixelFormat::A8B8G8R8_UNORM;
+    case Tegra::RenderTargetFormat::R32G32B32A32_FLOAT:''')
+
+# Compact overlay. Keep the controls mounted and release held input before hiding.
+edit(play, '    @State private var showOverlay = true', '''    @State private var showOverlay = true
+    @AppStorage("eden.showRate") private var showRate = false''')
+s = play.read_text()
+a = s.index('            OnScreenControlLayer()')
+b = s.index('// MARK: - the surface',a)
+play.write_text(s[:a]+'''            if showOverlay {
+                OnScreenControlLayer().ignoresSafeArea()
+            }
+            VStack(spacing: 1) {
+                Menu {
+                    Button(showOverlay ? "Hide controls" : "Show controls") { showOverlay.toggle() }
+                    Toggle("Show emulation rate", isOn: $showRate)
+                    Button("Stop game", role: .destructive) { session.stop() }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.headline)
+                        .frame(width: 38, height: 26)
+                        .background(Color.black.opacity(0.56), in: Capsule())
+                        .foregroundColor(.white.opacity(0.78))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Game menu")
+                if showRate {
+                    Text(session.rateDescription).font(.caption2.monospacedDigit())
+                        .padding(4).background(Color.black.opacity(0.65), in: Capsule())
+                }
+                Spacer()
+            }
+        }
+        .statusBarHidden(true)
+        .task { await session.startWhenVisible() }
+    }
+}
+
+''' +s[b:])
+
+edit(pad, '        landscape ? landscapeSpecs() : portraitSpecs()', '''        let base = landscape ? landscapeSpecs() : portraitSpecs()
+        let prefs = UserDefaults.standard
+        let flip = prefs.object(forKey: "eden.directionsOutside") as? Bool ?? true
+        let split = prefs.object(forKey: "eden.splitDirections") as? Bool ?? true
+        let stick = landscape ? CGPoint(x: 100, y: 106) : CGPoint(x: 84, y: 226)
+        let directions = landscape ? CGPoint(x: 232, y: 82) : CGPoint(x: 82, y: 92)
+        var result: [PadControlSpec] = []
+        for spec in base {
+            switch spec.kind {
+            case .stick(let index) where index == RetroPadID.analogLeft && flip:
+                result.append(PadControlSpec(kind: spec.kind, shape: .circle, label: "",
+                    anchor: .bottomLeading, inset: directions, size: spec.size))
+            case .dpad:
+                let anchor = flip ? stick : directions
+                if split {
+                    let buttons: [(UInt32, String, CGFloat, CGFloat)] = [
+                        (RetroPadID.up, "▲", 0, 43), (RetroPadID.down, "▼", 0, -43),
+                        (RetroPadID.left, "◀", -43, 0), (RetroPadID.right, "▶", 43, 0)
+                    ]
+                    for (id, label, dx, dy) in buttons {
+                        result.append(PadControlSpec(kind: .button(id), shape: .circle, label: label,
+                            anchor: .bottomLeading, inset: CGPoint(x: anchor.x + dx, y: anchor.y + dy),
+                            size: CGSize(width: 51, height: 51)))
+                    }
+                } else {
+                    result.append(PadControlSpec(kind: .dpad, shape: .cross, label: "",
+                        anchor: .bottomLeading, inset: anchor, size: spec.size))
+                }
+            default: result.append(spec)
+            }
+        }
+        return result''')
+touch = app / 'OnScreenControlLayer.swift'
+edit(touch, 'UIColor.white.withAlphaComponent(0.17 * alpha)', 'UIColor.black.withAlphaComponent(0.88 * alpha)')
+edit(touch, 'UIColor.white.withAlphaComponent(0.45 * alpha)', 'UIColor.white.withAlphaComponent(0.30 * alpha)')
+edit(touch, 'min(1.0, 0.85 + alpha * 0.15)', 'min(0.83, alpha * 1.14)')
+edit(touch, 'UIColor.white.withAlphaComponent(0.38 * alpha)', 'UIColor.black.withAlphaComponent(0.95 * alpha)')
+edit(touch, 'UIColor.white.withAlphaComponent(0.6 * alpha)', 'UIColor.white.withAlphaComponent(0.44 * alpha)')
+edit(touch, '''node.shape.fillColor = UIColor.white
+            .withAlphaComponent((pressed ? 0.5 : 0.17) * alpha).cgColor''', '''node.shape.fillColor = (pressed ? UIColor.systemTeal : UIColor.black)
+            .withAlphaComponent((pressed ? 0.98 : 0.88) * alpha).cgColor''')

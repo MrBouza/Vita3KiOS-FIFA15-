@@ -293,6 +293,7 @@ struct VitaHomeView: View {
     @State private var page = 0
     @State private var openApp: GameApp?
     @State private var searching = false
+    @State private var editingSwitch: GameApp?
     @State private var infoApp: GameApp?
     @State private var panel: VitaPanelKind?
 
@@ -415,6 +416,9 @@ struct VitaHomeView: View {
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden(true)
         .compatHiddenSystemOverlays()
+        .sheet(item: $editingSwitch) { game in
+            N3DSArtPicker(app: game) { model.reload() }
+        }
         .sheet(item: $infoApp) { app in GameInfoView(app: app).environmentObject(LibraryHost.model) }
         .onAppear(perform: applyPreview)
         // Deleting games can leave fewer pages than the one being shown
@@ -515,8 +519,11 @@ struct VitaHomeView: View {
     private func menu(_ item: VitaHomeItem) -> some View {
         if case .game(let app) = item {
             Button { onLaunch(app) } label: { Label("Start", systemImage: "play.fill") }
+            if app.isSwitch {
+                Button { editingSwitch = app } label: { Label("Rename & change icon", systemImage: "pencil") }
+            }
             Button { infoApp = app } label: { Label("Information", systemImage: "info.circle") }
-            Button { onDetails(app) } label: { Label(app.isSwitch ? "Switch settings and games" : "Game settings, patches & saves", systemImage: "slider.horizontal.3") }
+            Button { onDetails(app) } label: { Label(app.isSwitch ? "Game settings" : "Game settings, patches & saves", systemImage: "slider.horizontal.3") }
             // the same favorites as the library (starred games come first on both)
             Button { toggleFavorite(app) } label: {
                 if favoriteIds.contains(app.titleId) {

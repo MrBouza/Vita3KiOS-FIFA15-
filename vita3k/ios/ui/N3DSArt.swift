@@ -326,7 +326,7 @@ struct N3DSArtPicker: View {
                             TextField("Display name", text: $displayName)
                                 .textFieldStyle(.roundedBorder)
                                 .autocorrectionDisabled()
-                            Button("Save") {
+                            Button("Rename") {
                                 SwitchCatalog.rename(app, to: displayName)
                                 onChanged()
                                 dismiss()
@@ -341,7 +341,7 @@ struct N3DSArtPicker: View {
                     }
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Game name", text: $query)
+                        TextField(app.isSwitch ? "Search SteamGridDB" : "Game name", text: $query)
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
                             .onSubmit { Task { await search() } }
@@ -401,7 +401,7 @@ struct N3DSArtPicker: View {
                 Button("OK", role: .cancel) {}
             }
             .task {
-                displayName = app.title
+                if displayName.isEmpty { displayName = app.title }
                 if !app.isSwitch, let json = takeString(v3k_n3ds_info_json(app.titleId)), let data = json.data(using: .utf8),
                    let info = try? JSONDecoder().decode(N3DSGameInfo.self, from: data) {
                     product = info.product

@@ -3,15 +3,14 @@
 #import "HinokiHost.h"
 
 static const HinokiEdenHost *host;
-static NSString *requestedGame;
-void HKConfigure(void *value, const char *path) {
+static NSDictionary *profile;
+void HKConfigure(void *value, const char *gameID) {
     host = value;
-    requestedGame = path ? [NSString stringWithUTF8String:path] : nil;
+    profile = gameID ? [NSUserDefaults.standardUserDefaults dictionaryForKey:
+        [@"eden.game." stringByAppendingString:[NSString stringWithUTF8String:gameID]]] : nil;
 }
-NSString *HKPendingGame(void) {
-    NSString *path = requestedGame;
-    requestedGame = nil;
-    return path;
+id HKOption(NSString *key) {
+    return profile[key] ?: [NSUserDefaults.standardUserDefaults objectForKey:key];
 }
 bool HKPoolMode(void) { return host && host->usesPool(); }
 bool HKReady(void) { return host && host->ready(); }
@@ -31,6 +30,8 @@ void HKArtwork(const char *path, const void *bytes, size_t size) {
         [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
         NSString *name = [[NSString stringWithUTF8String:path] lastPathComponent];
         NSURL *dest = [dir URLByAppendingPathComponent:[name stringByAppendingString:@".jpg"]];
-        [[NSData dataWithBytes:bytes length:size] writeToURL:dest atomically:YES];
+        NSData *image = [NSData dataWithBytesNoCopy:(void *)bytes length:size freeWhenDone:NO];
+        if (![image isEqualToData:[NSData dataWithContentsOfURL:dest options:NSDataReadingMappedIfSafe error:nil]])
+            [image writeToURL:dest atomically:YES];
     }
 }

@@ -380,6 +380,7 @@ final class LibraryModel: ObservableObject {
     func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false, safe: Bool? = nil, storageChecked: Bool = false) {
         if app.isSwitch {
             guard switchLaunch == nil else { return }
+            MenuMusic.shared.switchPlayback(true)
             switchLaunch = app
             return
         }

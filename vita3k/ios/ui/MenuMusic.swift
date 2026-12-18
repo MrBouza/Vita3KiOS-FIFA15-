@@ -504,6 +504,18 @@ final class MenuMusic: ObservableObject {
     private var synth: MusicSynth?
     private var source: AVAudioSourceNode?
     private var wanted = false // the library is on screen
+    private var switchActive = false
+
+    func switchPlayback(_ active: Bool) {
+        guard switchActive != active else { return }
+        switchActive = active
+        if active {
+            titleTimer?.invalidate()
+            pauseForBackground()
+        } else if wanted {
+            libraryShown()
+        }
+    }
     private var titleTimer: Timer?
     private var stopWork: DispatchWorkItem?
     private var waitingForJIT = false
@@ -512,6 +524,10 @@ final class MenuMusic: ObservableObject {
 
     private init() {
         let center = NotificationCenter.default
+        center.addObserver(forName: Notification.Name("HinokiSwitchPlayback"), object: nil, queue: .main) { note in
+            let active = (note.object as? NSNumber)?.boolValue ?? false
+            MainActor.assumeIsolated { MenuMusic.shared.switchPlayback(active) }
+        }
         center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { MenuMusic.shared.pauseForBackground() }
         }
@@ -572,6 +588,7 @@ final class MenuMusic: ObservableObject {
     /// The library is showing
     func libraryShown() {
         wanted = true
+        guard !switchActive else { return }
         resume()
         // No music: the audio session goes back to iOS (other apps' videos play normally)
         if !enabled { v3k_audio_session_idle() }
@@ -598,6 +615,7 @@ final class MenuMusic: ObservableObject {
     }
 
     private func resume() {
+        guard !switchActive else { return }
         // Only on screen. The configuration-change and interruption-ended notifications also arrive in
         // the background (handing the audio session back to iOS is itself a configuration change), and
         // restarting from them took the session back and kept the music engine running off screen,

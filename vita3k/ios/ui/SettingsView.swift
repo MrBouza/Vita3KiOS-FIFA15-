@@ -180,7 +180,7 @@ struct SettingsPage: Identifiable {
             },
         ]),
         Group(title: "Nintendo Switch", pages: [
-            page("eden", "Eden • Experimental", "Games, firmware, keys and graphics", "gamecontroller.fill", .red,
+            page("eden", "Eden • Experimental", "Graphics, controls, firmware and keys", "gamecontroller.fill", .red,
                  "switch eden moltenvk home menu mii maker") {
                 EdenSettings().navigationTitle("Switch").navigationBarTitleDisplayMode(.inline)
             },
@@ -1542,7 +1542,7 @@ struct TurboButtonsView: View {
 
 // Keep Eden out of normal Vita/3DS startup. Never unload a live Swift module.
 struct EdenHost: UIViewControllerRepresentable {
-    var path: String? = nil
+    var game: GameApp? = nil
     private static let module = Bundle.main.privateFrameworksPath.flatMap {
         dlopen($0 + "/libHinokiEden.dylib", RTLD_NOW | RTLD_LOCAL)
     }
@@ -1550,12 +1550,24 @@ struct EdenHost: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         guard let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
             let reason = dlerror().map { String(cString: $0) } ?? "Missing Eden module"
-            return UIHostingController(rootView: Text("Eden could not start. " + reason).padding())
+            return UIHostingController(rootView: VStack {
+                Text("Eden could not start. " + reason).padding()
+                if game != nil {
+                    Button("Return to LiveArea") {
+                        NotificationCenter.default.post(name: Notification.Name("HinokiSwitchExit"), object: nil)
+                    }
+                }
+            })
         }
-        typealias Factory = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer
+        typealias Factory = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer
         let factory = unsafeBitCast(symbol, to: Factory.self)
         let host = v3k_eden_host()
-        let value = path?.withCString { factory(host, $0) } ?? factory(host, nil)
+        let value: UnsafeMutableRawPointer
+        if let game {
+            value = game.path.withCString { path in game.id.withCString { factory(host, path, $0) } }
+        } else {
+            value = factory(host, nil, nil)
+        }
         return Unmanaged<UIViewController>.fromOpaque(value).takeRetainedValue()
     }
 
@@ -1566,5 +1578,92 @@ private struct EdenSettings: View {
     @EnvironmentObject var model: LibraryModel
     var body: some View {
         EdenHost().onDisappear { model.reload() }
+    }
+}
+
+// Overrides are read once by Eden at launch. An empty choice inherits the global setting.
+private struct SwitchOptionRow: View {
+    let title: String
+    let key: String
+    @Binding var values: [String: String]
+    var body: some View {
+        Picker(title, selection: Binding(get: { values[key] ?? "" }, set: { value in
+            values[key] = value.isEmpty ? nil : value
+        })) {
+            Text("Default").tag("")
+            if key == "eden_resolution" {
+                ForEach(["0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"], id: \.self) { Text($0).tag($0) }
+            } else {
+                Text("On").tag("1")
+                Text("Off").tag("0")
+            }
+        }
+    }
+}
+
+struct SwitchGameSettings: View {
+    let game: GameApp
+    @EnvironmentObject private var model: LibraryModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var values: [String: String]
+    @State private var artwork = false
+    @State private var name: String
+
+    init(game: GameApp) {
+        self.game = game
+        _name = State(initialValue: game.title)
+        _values = State(initialValue: UserDefaults.standard.dictionary(forKey: "eden.game." + game.id) as? [String: String] ?? [:])
+    }
+
+    private func option(_ title: String, _ key: String) -> some View {
+        SwitchOptionRow(title: title, key: key, values: $values)
+    }
+
+    var body: some View {
+        CompatNavigationStack {
+            Form {
+                Section("LiveArea") {
+                    TextField("Game name", text: $name).autocorrectionDisabled()
+                    Button("Rename & change icon") { artwork = true }
+                    Text(URL(fileURLWithPath: game.path).lastPathComponent).font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Graphics") {
+                    option("Resolution", "eden_resolution")
+                    option("Docked mode", "eden_use_docked")
+                    option("High GPU accuracy", "eden_accurate")
+                    option("Disk shader cache", "eden_cache")
+                    option("Asynchronous shaders", "eden_async_shaders")
+                    option("Asynchronous presentation", "eden_present")
+                }
+                Section("Performance") {
+                    option("Multicore CPU", "eden_multi_core")
+                    option("Asynchronous GPU", "eden_async_gpu")
+                    Button("Use global settings") { values = [:] }
+                }
+                Section {
+                    NavigationLink("All Switch settings") { EdenHost() }
+                } footer: {
+                    Text("Default follows your global Switch settings. Changes apply the next time you play.")
+                }
+            }
+            .navigationTitle("Game settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        if name != game.title { SwitchCatalog.rename(game, to: name) }
+                        model.reload()
+                        dismiss()
+                    }
+                }
+            }
+            .onChange(of: values) { UserDefaults.standard.set($0, forKey: "eden.game." + game.id) }
+            .sheet(isPresented: $artwork) {
+                N3DSArtPicker(app: model.apps.first { $0.id == game.id } ?? game) {
+                    model.reload()
+                    name = model.apps.first { $0.id == game.id }?.title ?? game.title
+                }
+            }
+        }
     }
 }

@@ -12,6 +12,11 @@ struct SwitchOptions: View {
     @AppStorage("eden.touchControls.hideWithController") private var hide = true
     @AppStorage("eden_volume") private var volume = 0.8
 
+    @AppStorage("eden.directionsOutside") private var outside = true
+    @AppStorage("eden.splitDirections") private var split = true
+    @AppStorage("eden.showRate") private var rate = false
+    @AppStorage("eden.touchControls.enabled") private var touch = true
+
     var body: some View {
         Section("Rendering") {
             Toggle("Disk shader cache", isOn: $cache)
@@ -21,13 +26,17 @@ struct SwitchOptions: View {
             Text("Asynchronous shaders can hide objects while shaders compile. Higher accuracy can help with rendering glitches.").font(.caption)
         }
         Section("Switch controls") {
+            Toggle("Show touch controls", isOn: $touch)
+            Toggle("Separate direction buttons", isOn: $split)
+            Toggle("Swap left stick and directions", isOn: $outside)
+            Toggle("Show emulation rate", isOn: $rate)
             Text("Control size · \(Int((size * 100).rounded()))%")
             Slider(value: $size, in: 0.6...1.4, step: 0.05)
             Text("Opacity · \(Int((opacity * 100).rounded()))%")
             Slider(value: $opacity, in: 0.1...1.0, step: 0.05)
             Toggle("Button haptics", isOn: $haptic)
             Toggle("Hide touch controls with gamepad", isOn: $hide)
-            Button("Reset controls") { size = 0.75; opacity = 0.55; haptic = true; hide = true }
+            Button("Reset controls") { size = 0.75; opacity = 0.55; haptic = true; hide = true; outside = true; split = true; touch = true; rate = false }
         }
         Section("Audio") {
             Text("Game volume · \(Int((volume * 100).rounded()))%")
