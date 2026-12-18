@@ -198,6 +198,7 @@ struct HinokiFilePicker: View {
     private func icon(_ entry: Entry) -> String {
         if entry.isGameFolder { return "gamecontroller.fill" }
         if entry.isFolder { return "folder.fill" }
+        if SwitchCatalog.isGame(entry.url) { return "gamecontroller.fill" }
         switch v3k_install_kind(entry.url.path) {
         case 1: return "cpu"
         case 2, 3: return "shippingbox.fill"
@@ -244,7 +245,7 @@ struct HinokiFilePicker: View {
             let kind = isFolder ? 4 : Int(v3k_install_kind(url.path))
             let usable: Bool
             switch purpose {
-            case .install: usable = kind != 0
+            case .install: usable = kind != 0 || SwitchCatalog.isGame(url)
             case .plugin: usable = kind == 6
             case .keys:
                 let name = url.lastPathComponent.lowercased()

@@ -502,3 +502,15 @@ edit(core, '        const auto why = LibretroCore::Content::DescribeLoadFailure(
             g_environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
         }
         const auto why = LibretroCore::Content::DescribeLoadFailure(result);''')
+
+# Local Hinoki files already have sandbox access. Only release a scope we acquired.
+edit(session, '''            guard game.url.startAccessingSecurityScopedResource() else {
+                phase = .failed("iOS refused access to that file. Re-import it from Files.")
+                return
+            }
+            scopedURL = game.url''', '''            if game.url.startAccessingSecurityScopedResource() {
+                scopedURL = game.url
+            } else if !FileManager.default.isReadableFile(atPath: game.url.path) {
+                phase = .failed("iOS refused access to that file. Re-import it from Files.")
+                return
+            }''')
