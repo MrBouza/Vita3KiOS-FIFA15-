@@ -358,7 +358,10 @@ struct GameInfoView: View {
                     N3DSInfoSections(app: app)
                 }
                 Section("Details") {
-                    if app.is3DS {
+                    if app.isSwitch {
+                        LabeledRow("System", value: "Nintendo Switch")
+                        LabeledRow("Core", value: "Eden • MoltenVK")
+                    } else if app.is3DS {
                         LabeledRow("System", value: app.version == "Homebrew" ? "Nintendo 3DS (homebrew)" : "Nintendo 3DS")
                     } else {
                         if !app.version.isEmpty { LabeledRow("Version", value: app.version) }
@@ -373,7 +376,7 @@ struct GameInfoView: View {
                         Text(compatibility.detail).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                if !app.is3DS {
+                if !app.is3DS && !app.isSwitch {
                     Section {
                         Text("Descriptions, ratings and screenshots come from the PlayStation Store, which isn't available offline. The pictures above are the ones that came with the game.")
                             .font(.caption).foregroundStyle(.secondary)

@@ -170,9 +170,9 @@ struct LibraryView: View {
                                     GameCard(app: app, favorite: favorites.contains(app.titleId))
                                         .onTapGesture { requestLaunch(app) }
                                         .contextMenu {
-                                            resumeActions(app, checkpoints: SaveStates.checkpoints(for: app))
+                                            if !app.isSwitch { resumeActions(app, checkpoints: SaveStates.checkpoints(for: app)) }
                                             Button { requestLaunch(app) } label: { Label("Play", systemImage: "play.fill") }
-                                            if !app.is3DS {
+                                            if !app.is3DS && !app.isSwitch {
                                                 Button { requestLaunch(app, skipMods: true) } label: {
                                                     Label("Play with file mods disabled", systemImage: "puzzlepiece.extension")
                                                 }
@@ -185,13 +185,15 @@ struct LibraryView: View {
                                                 }
                                             }
                                             Button { gameDetails = app } label: {
-                                                Label("Game settings, patches, cheats & mods", systemImage: "slider.horizontal.3")
+                                                Label(app.isSwitch ? "Switch settings and games" : "Game settings, patches, cheats & mods", systemImage: "slider.horizontal.3")
                                             }
+                                            if !app.isSwitch {
                                             Button(role: .destructive) { pendingDeleteSave = app } label: {
                                                 Label("Delete save data", systemImage: "externaldrive.badge.minus")
                                             }
                                             Button(role: .destructive) { pendingDelete = app } label: {
                                                 Label("Delete game", systemImage: "trash")
+                                            }
                                             }
                                         }
                                 }
@@ -278,6 +280,18 @@ struct LibraryView: View {
             }
             .modifier(ImportPickers(model: model, showingImporter: $showingImporter, importerTypes: importerTypes,
                                     showingBuiltInPicker: $showingBuiltInPicker))
+            .fullScreenCover(item: $model.switchLaunch, onDismiss: { model.reload() }) { game in
+                CompatNavigationStack {
+                    EdenHost(path: game.path)
+                        .navigationTitle("Nintendo Switch")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("LiveArea") { model.switchLaunch = nil }
+                            }
+                        }
+                }
+            }
             .sheet(isPresented: $showingSettings) {
                 SettingsView().environmentObject(model)
             }
@@ -292,7 +306,9 @@ struct LibraryView: View {
                 }
             }
             .sheet(item: $gameDetails) { app in
-                if app.is3DS {
+                if app.isSwitch {
+                    EdenHost().onDisappear { model.reload() }
+                } else if app.is3DS {
                     N3DSGameDetailsView(app: app).environmentObject(model)
                 } else {
                     GameSettingsView(app: app).environmentObject(model)

@@ -182,7 +182,7 @@ struct SettingsPage: Identifiable {
         Group(title: "Nintendo Switch", pages: [
             page("eden", "Eden • Experimental", "Games, firmware, keys and graphics", "gamecontroller.fill", .red,
                  "switch eden moltenvk home menu mii maker") {
-                EdenHost().navigationTitle("Switch").navigationBarTitleDisplayMode(.inline)
+                EdenSettings().navigationTitle("Switch").navigationBarTitleDisplayMode(.inline)
             },
         ]),
         Group(title: "Performance", pages: [
@@ -1541,7 +1541,8 @@ struct TurboButtonsView: View {
 }
 
 // Keep Eden out of normal Vita/3DS startup. Never unload a live Swift module.
-private struct EdenHost: UIViewControllerRepresentable {
+struct EdenHost: UIViewControllerRepresentable {
+    var path: String? = nil
     private static let module = Bundle.main.privateFrameworksPath.flatMap {
         dlopen($0 + "/libHinokiEden.dylib", RTLD_NOW | RTLD_LOCAL)
     }
@@ -1551,10 +1552,19 @@ private struct EdenHost: UIViewControllerRepresentable {
             let reason = dlerror().map { String(cString: $0) } ?? "Missing Eden module"
             return UIHostingController(rootView: Text("Eden could not start. " + reason).padding())
         }
-        typealias Factory = @convention(c) () -> UnsafeMutableRawPointer
+        typealias Factory = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer
         let factory = unsafeBitCast(symbol, to: Factory.self)
-        return Unmanaged<UIViewController>.fromOpaque(factory()).takeRetainedValue()
+        let host = v3k_eden_host()
+        let value = path?.withCString { factory(host, $0) } ?? factory(host, nil)
+        return Unmanaged<UIViewController>.fromOpaque(value).takeRetainedValue()
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+private struct EdenSettings: View {
+    @EnvironmentObject var model: LibraryModel
+    var body: some View {
+        EdenHost().onDisappear { model.reload() }
+    }
 }

@@ -515,7 +515,7 @@ struct VitaHomeView: View {
         if case .game(let app) = item {
             Button { onLaunch(app) } label: { Label("Start", systemImage: "play.fill") }
             Button { infoApp = app } label: { Label("Information", systemImage: "info.circle") }
-            Button { onDetails(app) } label: { Label("Game settings, patches & saves", systemImage: "slider.horizontal.3") }
+            Button { onDetails(app) } label: { Label(app.isSwitch ? "Switch settings and games" : "Game settings, patches & saves", systemImage: "slider.horizontal.3") }
             // the same favorites as the library (starred games come first on both)
             Button { toggleFavorite(app) } label: {
                 if favoriteIds.contains(app.titleId) {
@@ -524,8 +524,10 @@ struct VitaHomeView: View {
                     Label("Add to favorites", systemImage: "star")
                 }
             }
+            if !app.isSwitch {
             Button(role: .destructive) { onDeleteSave(app) } label: { Label("Delete save data", systemImage: "externaldrive.badge.minus") }
             Button(role: .destructive) { onDelete(app) } label: { Label("Delete game", systemImage: "trash") }
+            }
         }
     }
 }
@@ -1553,7 +1555,8 @@ struct VitaBubbleView: View {
                     if let icon = app.icon {
                         Image(uiImage: icon).resizable().scaledToFill()
                     } else {
-                        systemIcon("gamecontroller.fill", [Color(white: 0.5), Color(white: 0.25)])
+                        systemIcon("gamecontroller.fill",
+                                   app.isSwitch ? [.red, .indigo] : [Color(white: 0.5), Color(white: 0.25)])
                     }
                 case .search:
                     systemIcon("magnifyingglass", [Color(red: 0.98, green: 0.62, blue: 0.16), Color(red: 0.9, green: 0.38, blue: 0.05)])
@@ -2133,7 +2136,7 @@ struct VitaLiveArea: View {
                 } else if let art = gameArt {
                     // No LiveArea of its own: the game's picture fills it (as the Vita does for homebrew)
                     Image(uiImage: art).resizable().scaledToFill()
-                } else if app.is3DS, let icon = app.icon {
+                } else if app.is3DS || app.isSwitch, let icon = app.icon {
                     // A 3DS game without box art (yet): the icon's colours, blurred
                     IconAmbience(icon: icon, space: space)
                 } else {
@@ -2206,7 +2209,7 @@ struct VitaLiveArea: View {
                             ZStack {
                                 if let art = gameArt {
                                     Image(uiImage: art).resizable().scaledToFill().overlay(Color.black.opacity(0.3))
-                                } else if app.is3DS, let icon = app.icon {
+                                } else if app.is3DS || app.isSwitch, let icon = app.icon {
                                     IconAmbience(icon: icon, space: space)
                                 } else {
                                     Color(red: 47 / 255, green: 51 / 255, blue: 50 / 255)
@@ -2321,7 +2324,7 @@ private struct VitaInfoStrip: View {
                     .font(VitaFont.font(space.len(22), bold: true))
                     .lineLimit(1)
                 HStack(spacing: space.len(12)) {
-                    Text(app.is3DS ? (app.version == "Homebrew" ? "3DS homebrew" : "Nintendo 3DS · \(app.titleId)") : "\(app.titleId) · v\(app.version)")
+                    Text(app.isSwitch ? "Nintendo Switch · Eden" : app.is3DS ? (app.version == "Homebrew" ? "3DS homebrew" : "Nintendo 3DS · \(app.titleId)") : "\(app.titleId) · v\(app.version)")
                     Label(app.playTimeText, systemImage: "clock")
                     if app.lastPlayed > 0 {
                         Label(Date(timeIntervalSince1970: TimeInterval(app.lastPlayed)).formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")

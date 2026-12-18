@@ -1,0 +1,81 @@
+--- a/include/oaknut/code_block.hpp
++++ b/include/oaknut/code_block.hpp
+@@ -23,2 +23,6 @@
+
++extern "C" bool HKPoolMode();
++extern "C" bool HKTake(std::size_t, void**, void**);
++extern "C" void HKReturn(void*, void*, std::size_t);
++
+ namespace oaknut {
+@@ -32,18 +36,34 @@
+         m_memory = (std::uint32_t*)VirtualAlloc(nullptr, size, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+-#elif defined(__APPLE__)
+-#    if TARGET_OS_IPHONE
+-        m_memory = (std::uint32_t*)mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+-#    else
+-        m_memory = (std::uint32_t*)mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_JIT, -1, 0);
+-#    endif
+-#elif defined(__NetBSD__)
+-        m_memory = (std::uint32_t*)mmap(nullptr, size, PROT_MPROTECT(PROT_READ | PROT_WRITE | PROT_EXEC), MAP_ANON | MAP_PRIVATE, -1, 0);
+-#elif defined(__OpenBSD__)
+-        m_memory = (std::uint32_t*)mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+-#else
+-        m_memory = (std::uint32_t*)mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+-#endif
+-
+         if (m_memory == nullptr)
+             throw std::bad_alloc{};
++#else
++        // Hinoki owns the tested JIT regions. Never modify their page permissions.
++        if (HKPoolMode()) {
++            void* rx = nullptr;
++            void* rw = nullptr;
++            if (!HKTake(size, &rx, &rw))
++                throw std::bad_alloc{};
++            m_memory = static_cast<std::uint32_t*>(rx);
++            m_alias = static_cast<std::uint32_t*>(rw);
++            return;
++        }
++        void* mem = MAP_FAILED;
++#    if defined(__APPLE__)
++#        if TARGET_OS_IPHONE
++        mem = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
++#        else
++        mem = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_JIT, -1, 0);
++#        endif
++#    elif defined(__NetBSD__)
++        mem = mmap(nullptr, size, PROT_MPROTECT(PROT_READ | PROT_WRITE | PROT_EXEC), MAP_ANON | MAP_PRIVATE, -1, 0);
++#    elif defined(__OpenBSD__)
++        mem = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
++#    else
++        mem = mmap(nullptr, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
++#    endif
++
++        if (mem == MAP_FAILED)
++            throw std::bad_alloc{};
++        m_memory = (std::uint32_t*)mem;
++#endif
+     }
+@@ -58,2 +78,6 @@
+ #else
++        if (m_alias) {
++            HKReturn(m_memory, m_alias, m_size);
++            return;
++        }
+         munmap(m_memory, m_size);
+@@ -72,4 +96,7 @@
+
++    std::uint32_t* wptr() const { return m_alias ? m_alias : m_memory; }
++
+     void protect()
+     {
++        if (m_alias) return;
+ #if defined(__APPLE__) && !TARGET_OS_IPHONE
+@@ -83,2 +110,3 @@
+     {
++        if (m_alias) return;
+ #if defined(__APPLE__) && !TARGET_OS_IPHONE
+@@ -139,2 +167,3 @@
+     std::uint32_t* m_memory;
++    std::uint32_t* m_alias = nullptr;
+     std::size_t m_size = 0;

@@ -198,3 +198,191 @@ edit(vk, '    RenderScreenshot(framebuffers);', '''    RenderScreenshot(framebuf
         rasterizer.TickFrame();
         return;
     }''')
+
+# Host services and memory owned by Hinoki (same ABI as the 3DS host).
+base = Path(__file__).parent
+for name in ["HinokiHost.h", "HinokiHost.m"]:
+    (bridge.parent / name).write_bytes((base / name).read_bytes())
+Path(".patch/oaknut/0001-ios-jit-modes.patch").write_bytes((base / "pool.diff").read_bytes())
+header.write_text(header.read_text() + """
+void HKConfigure(void *, const char *);
+NSString * _Nullable HKPendingGame(void);
+bool HKPoolMode(void);
+bool HKReady(void);
+int HKUnpack(const char *, const char *);
+""")
+edit(root, 'public func edenController() -> UnsafeMutableRawPointer {\n    Unmanaged', '''public func edenController(_ host: UnsafeMutableRawPointer?, _ path: UnsafePointer<CChar>?) -> UnsafeMutableRawPointer {
+    HKConfigure(host, path)
+    return Unmanaged''')
+edit(root, '_ = eden_jit_probe()', 'if !HKPoolMode() { _ = eden_jit_probe() }')
+edit(root, '            case .active:', '''            case .active:
+                if session.phase == .idle { jit.recheck() }''')
+jit = app / 'JITStatus.swift'
+edit(jit, '        switch eden_jit_report().verdict {', '''        if HKPoolMode() { return HKReady() ? .viaDebugger : .unavailable }
+        switch eden_jit_report().verdict {''')
+edit(jit, '        _ = eden_jit_probe()', '        if !HKPoolMode() { _ = eden_jit_probe() }')
+edit(jit, 'return "JIT is available for this launch"', 'return HKPoolMode() ? "Hinoki JIT ready" : "JIT ready for this launch"')
+edit(jit, 'return "ant.circle"', 'return "cpu.fill"')
+edit(jit, 'return .yellow', 'return .green')
+edit(jit, '    private static func readDiagnostics() -> String {', '''    private static func readDiagnostics() -> String {
+        if HKPoolMode() { return HKReady() ? "Hinoki prepared and tested the shared JIT pool." : "Enable JIT in Hinoki, then check again." }''')
+edit(session, '        eden_jit_lock_verdict()', '        if !HKPoolMode() { eden_jit_lock_verdict() }')
+dyn = Path('src/dynarmic/src/dynarmic')
+space = dyn / 'backend/arm64/address_space.cpp'
+src = space.read_text()
+assert src.count("mem.ptr(), mem.ptr()") == 3
+space.write_text(src.replace('mem.ptr(), mem.ptr()', 'mem.wptr(), mem.ptr()'))
+spin = dyn / 'common/spin_lock_arm64.cpp'
+src = spin.read_text()
+spin.write_text(src[:src.index('namespace {\n\nstruct SpinLockImpl')] + """
+void SpinLock::Lock() noexcept {
+    while (__atomic_exchange_n(&storage, 1, __ATOMIC_ACQUIRE)) {
+        while (__atomic_load_n(&storage, __ATOMIC_RELAXED))
+            __asm__ volatile("yield");
+    }
+}
+void SpinLock::Unlock() noexcept {
+    __atomic_store_n(&storage, 0, __ATOMIC_RELEASE);
+}
+} // namespace Dynarmic
+""")
+for bits in [32, 64]:
+    arm = Path(f"src/core/arm/dynarmic/arm_dynarmic_{bits}.cpp")
+    s = arm.read_text()
+    a = s.index("    config.code_cache_size = std::uint32_t(128_MiB);")
+    b = s.index("    config.code_cache_size = std::uint32_t(8_MiB);")
+    arm.write_text('#include <cstddef>\nextern "C" std::size_t HKCacheSize();\n' +
+                   s[:a] + s[a:b].replace('128_MiB','HKCacheSize()').replace('512_MiB','HKCacheSize()') +
+                   s[b:].replace('8_MiB','HKCacheSize()',1))
+edit(core, '#include "core/loader/loader.h"' if '#include "core/loader/loader.h"' in core.read_text() else '#include "core/core.h"', '''#include "core/core.h"
+#include "core/loader/loader.h"
+extern "C" void HKArtwork(const char*, const void*, size_t);''')
+edit(core, '    LibretroCore::Video::OnGameLoaded();', '''    if (!home && params.applet_id == Service::AM::AppletId::Application) {
+        try {
+            std::vector<u8> icon;
+            if (g_system->GetAppLoader().ReadIcon(icon) == Loader::ResultStatus::Success)
+                HKArtwork(path.c_str(), icon.data(), icon.size());
+        } catch (...) {
+            LOG_WARNING(Frontend, "Could not read optional Switch artwork");
+        }
+    }
+    LibretroCore::Video::OnGameLoaded();''')
+edit(core, '    return LoadGameInternal(g_game_path);', '''    try {
+        return LoadGameInternal(g_game_path);
+    } catch (const std::exception& e) {
+        LOG_ERROR(Frontend, "Eden launch failed: {}", e.what());
+        retro_message msg{"Launch failed. Check available memory, JIT and the game log.", 240};
+        if (g_environ_cb) g_environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+        return false;
+    }''')
+edit(bridge, '        if (!strcmp(key, "eden_resolution")) {', '''        if (!strcmp(key, "eden_resolution")) {''')
+edit(bridge, '            if ([s isEqualToString:@"1x"])', '''            if ([s isEqualToString:@"1.25x"]) return "1.25x";
+            if ([s isEqualToString:@"1.5x"]) return "1.5x";
+            if ([s isEqualToString:@"1x"])''')
+edit(core, '        if (std::strcmp(value, "0.25x") == 0) {', '''        if (std::strcmp(value, "1.25x") == 0) {
+            resolution = Settings::ResolutionSetup::Res5_4X;
+        } else if (std::strcmp(value, "1.5x") == 0) {
+            resolution = Settings::ResolutionSetup::Res3_2X;
+        } else if (std::strcmp(value, "0.25x") == 0) {''')
+edit(core, '    Settings::values.resolution_setup.SetValue(resolution);', '''    Settings::values.resolution_setup.SetValue(resolution);
+    Settings::values.use_disk_shader_cache.SetValue(ReadBoolOption("eden_cache", true));
+    Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", false));
+    Settings::values.async_presentation.SetValue(ReadBoolOption("eden_present", true));
+    Settings::values.gpu_accuracy.SetValue(ReadBoolOption("eden_accurate", true)
+        ? Settings::GpuAccuracy::High : Settings::GpuAccuracy::Low);''')
+edit(bridge, '        if (!strcmp(key, "eden_use_docked")', '''        if (!strcmp(key, "eden_cache") || !strcmp(key, "eden_async_shaders") ||
+            !strcmp(key, "eden_present") || !strcmp(key, "eden_accurate")) {
+            NSNumber *v = [prefs objectForKey:[NSString stringWithUTF8String:key]];
+            if (v) return v.boolValue ? "Enabled" : "Disabled";
+            return !strcmp(key, "eden_async_shaders") ? "Disabled" : "Enabled";
+        }
+        if (!strcmp(key, "eden_use_docked")''')
+for name in ['SwitchOptions.swift', 'Firmware.swift']:
+    (app / name).write_bytes((base / name).read_bytes())
+edit(content, '                importSection', '''                SwitchOptions()
+                importSection''')
+edit(content, '"0.75x", "1x", "2x"', '"0.75x", "1x", "1.25x", "1.5x", "2x"')
+edit(content, '    @State private var importKind:', '''    @State private var installing = false
+    @State private var importKind:''')
+edit(content, '        .navigationViewStyle(.stack)', '''        .navigationViewStyle(.stack)
+        .disabled(installing || session.phase == .stopping)
+        .overlay {
+            if installing { ProgressView("Installing firmware…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14)) }
+        }
+        .onAppear {
+            library.refresh()
+            guard let path = HKPendingGame() else { return }
+            if let game = library.games.first(where: { $0.url.path == path }) {
+                DispatchQueue.main.async { session.start(game) }
+            } else { importReport = "This file is unavailable. Import it again from Files." }
+        }''')
+edit(content, 'Label("Install prod.keys"', 'Label("Install prod.keys and title.keys"')
+edit(content, 'Label("Install firmware (NCAs)"', 'Label("Install firmware (ZIP or NCAs)"')
+edit(content, 'var allowsMultiple: Bool { self != .keys }','var allowsMultiple: Bool { true }')
+edit(content, '            importReport = DocumentImport.installFirmware(from: urls)', '''            guard !installing else { return }
+            installing = true
+            Task {
+                let result = await Task.detached(priority: .userInitiated) { SwitchFirmware.install(urls) }.value
+                installing = false
+                importReport = result
+            }''')
+edit(content, '        case .firmware:\n            return [.data]', '        case .firmware:\n            return [.zip, .data]')
+edit(content, '            Text("Keys and firmware can also be dropped straight into \\(EdenPaths.filesAppHint).")', '''            Text("Select both key files together. Firmware ZIPs can contain nested folders. Games also appear in Hinoki’s LiveArea.")''')
+doc = app / 'DocumentImport.swift'
+edit(doc, '            guard accepted.contains(name.lowercased()) else {','''            let name = name.lowercased()
+            guard accepted.contains(name) else {''')
+edit(doc, '            let name = url.lastPathComponent\n            let name = name.lowercased()', '            let name = url.lastPathComponent.lowercased()')
+edit(doc, '''                if fm.fileExists(atPath: staging.path) {
+                    try fm.removeItem(at: staging)
+                }
+                try fm.copyItem(at: url, to: staging)''', '''                let info = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                guard info.isRegularFile == true, let bytes = info.fileSize, bytes > 0, bytes <= 16 * 1024 * 1024 else {
+                    rejected.append(name)
+                    continue
+                }
+                let data = try Data(contentsOf: url)
+                if name.hasSuffix(".keys") && !data.contains(61) {
+                    rejected.append(name)
+                    continue
+                }
+                try data.write(to: staging, options: .atomic)''')
+edit(session, '            phase = .running', '''            if phase != .running, let file = currentGame?.url.lastPathComponent {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "eden.last." + file)
+            }
+            phase = .running''')
+edit(bridge, '    if (AudioQueueStart(outputQueue, NULL)) CloseOutput();', '''    NSNumber *gain = [NSUserDefaults.standardUserDefaults objectForKey:@"eden_volume"];
+    AudioQueueSetParameter(outputQueue, kAudioQueueParam_Volume, gain ? fminf(1, fmaxf(0, gain.floatValue)) : 0.8f);
+    if (AudioQueueStart(outputQueue, NULL)) CloseOutput();''')
+play = app / 'EmulationView.swift'
+src = play.read_text()
+src = src[:src.index('struct TouchControls: View')]
+src = src.replace('            TouchControls()', '            OnScreenControlLayer()\n                .ignoresSafeArea()')
+src = src[:src.index('        .onTapGesture(count: 2)')] + '    }\n\n' + src[src.index('    private var hud:'):]
+src = src.replace('                hud\n','                hud.frame(maxWidth: 300)\n').replace('            Spacer()\n\n            // Labelled','''            Spacer()
+            Button { showOverlay.toggle() } label: {
+                Image(systemName: showOverlay ? "gamecontroller.fill" : "gamecontroller")
+            }.accessibilityLabel("Toggle touch controls")
+
+            // Labelled''')
+play.write_text(src)
+edit(jit, '    var detail: String {', '''    var detail: String {
+        if HKPoolMode() {
+            return HKReady() ? "Eden uses Hinoki’s shared JIT memory for this session." : "Enable JIT in Hinoki and return to this screen."
+        }''')
+edit(content, '                session.jitRefusal = jit.status','''                if session.phase == .idle { jit.recheck() }
+                session.jitRefusal = jit.status''')
+edit(content, '                    Toggle("MetalFX Spatial"', '''                    Button("2D performance preset") {
+                        scale = "1x"
+                        fx = false
+                        fg = false
+                        docked = false
+                        multi = true
+                        asyncGPU = true
+                        let prefs = UserDefaults.standard
+                        prefs.set(true, forKey: "eden_cache")
+                        prefs.set(true, forKey: "eden_present")
+                        prefs.set(false, forKey: "eden_async_shaders")
+                        prefs.set(true, forKey: "eden_accurate")
+                    }
+                    Toggle("MetalFX Spatial"''')
+play.write_text(play.read_text().split('// MARK: - on-screen controls')[0])

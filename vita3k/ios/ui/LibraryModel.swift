@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Vita3K team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import CryptoKit
 import Foundation
 import SwiftUI
 import UIKit
@@ -21,6 +22,7 @@ struct GameApp: Codable, Identifiable, Hashable {
     let compatIssue: Int
 
     var id: String { titleId }
+    var isSwitch: Bool { category == "switch" }
 
     var compatibility: Compatibility? { Compatibility(rawValue: compat) }
 
@@ -186,6 +188,7 @@ func takeString(_ pointer: UnsafeMutablePointer<CChar>?) -> String? {
 
 @MainActor
 final class LibraryModel: ObservableObject {
+    @Published var switchLaunch: GameApp?
     @Published var apps: [GameApp] = []
     @Published var firmwareState: Int32 = 0
     @Published var jitEnabled = false
@@ -257,7 +260,7 @@ final class LibraryModel: ObservableObject {
         firmwareState = v3k_firmware_state()
         if let json = takeString(v3k_apps_json()), let data = json.data(using: .utf8),
            let decoded = try? JSONDecoder().decode([GameApp].self, from: data) {
-            let sorted = decoded.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            let sorted = (decoded + SwitchCatalog.games()).sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
             if sorted != apps { apps = sorted }
             if #available(iOS 16.0, *) { HinokiGame.remember(sorted) }
             HinokiSpotlight.index(sorted)
@@ -266,7 +269,7 @@ final class LibraryModel: ObservableObject {
         // Cloud saves: once per app launch, both ways (newer saves from the user's other devices)
         if !Self.cloudSyncedAtStart && !apps.isEmpty && CloudSaves.shared.isOn {
             Self.cloudSyncedAtStart = true
-            CloudSaves.shared.syncAll(apps)
+            CloudSaves.shared.syncAll(apps.filter { !$0.isSwitch })
         }
         CloudSettings.start()
         if let json = takeString(v3k_storage_info_json()), let data = json.data(using: .utf8),
@@ -342,6 +345,11 @@ final class LibraryModel: ObservableObject {
 
     /// safe: nil asks first when the game crashed last time (Crash Guard), true starts it safely
     func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false, safe: Bool? = nil, storageChecked: Bool = false) {
+        if app.isSwitch {
+            guard switchLaunch == nil else { return }
+            switchLaunch = app
+            return
+        }
         if safe == nil, !app.is3DS, let crash = CrashGuard.pending(app.titleId) {
             crashGuardPrompt = CrashGuard.Prompt(app: app, stateSlot: stateSlot, skipMods: skipMods, crash: crash)
             return
@@ -468,6 +476,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func deleteSaveData(_ app: GameApp) {
+        guard !app.isSwitch else { return }
         lastMessage = v3k_delete_save_data(app.titleId) ? "Save data of \(app.title) deleted." : "\(app.title) has no save data to delete."
     }
 
@@ -514,6 +523,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func delete(_ app: GameApp) {
+        guard !app.isSwitch else { return }
         if app.is3DS {
             _ = v3k_n3ds_remove(app.titleId)
             reload()
@@ -527,6 +537,14 @@ final class LibraryModel: ObservableObject {
     // MARK: Importing
 
     func enqueue(_ urls: [URL]) {
+        let switchFiles = urls.filter { SwitchCatalog.isGame($0) }
+        if !switchFiles.isEmpty {
+            let failures = SwitchCatalog.remember(switchFiles)
+            reload()
+            if failures != 0 { lastMessage = "Could not keep access to \(failures) Switch file(s). Copy them into Eden/roms in Files." }
+        }
+        let urls = urls.filter { !SwitchCatalog.isGame($0) }
+        if urls.isEmpty { return }
         // Licenses (work.bin, .rif, .zrif) before the games picked with them, so those find them
         let isLicense: (URL) -> Bool = { url in
             let accessing = url.startAccessingSecurityScopedResource()
@@ -690,4 +708,55 @@ enum Renderer {
     }
 
     static let note = "Vulkan runs through MoltenVK and supports every feature. Metal draws natively, without MoltenVK in between, and is experimental: frame generation and MetalFX work, and some effects may still be missing. Applies from the next game launch."
+}
+
+// Reading the shared catalog must never load the emulator or allocate JIT memory.
+private enum SwitchCatalog {
+    static let key = "dev.edenios.Eden.romBookmarks"
+    static func isGame(_ url: URL) -> Bool {
+        ["nsp", "xci", "nca", "nro", "nso", "kip"].contains(url.pathExtension.lowercased())
+    }
+
+    static func remember(_ files: [URL]) -> Int {
+        var marks = UserDefaults.standard.array(forKey: key) as? [Data] ?? []
+        var failed = 0
+        for url in files {
+            let held = url.startAccessingSecurityScopedResource()
+            defer { if held { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+                failed += 1
+                continue
+            }
+            if !marks.contains(data) { marks.append(data) }
+        }
+        UserDefaults.standard.set(marks, forKey: key)
+        return failed
+    }
+
+    static func games() -> [GameApp] {
+        let fm = FileManager.default
+        guard let root = fm.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("Eden") else { return [] }
+        var urls = (try? fm.contentsOfDirectory(at: root.appendingPathComponent("roms"),
+                                                includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        for mark in UserDefaults.standard.array(forKey: key) as? [Data] ?? [] {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: mark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                urls.append(url)
+            }
+        }
+        var seen = Set<String>()
+        return urls.compactMap { url -> GameApp? in
+            guard isGame(url), seen.insert(url.path).inserted else { return nil }
+            let title = url.deletingPathExtension().lastPathComponent
+            let identity = url.path.hasPrefix(root.path + "/") ? url.lastPathComponent : url.path
+            let id = "NX" + SHA256.hash(data: Data(identity.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+            let icons = root.appendingPathComponent("icons")
+            let custom = icons.appendingPathComponent(title + ".png")
+            let icon = fm.fileExists(atPath: custom.path) ? custom : icons.appendingPathComponent(url.lastPathComponent + ".jpg")
+            let played = Int64(UserDefaults.standard.double(forKey: "eden.last." + url.lastPathComponent))
+            return GameApp(titleId: id, title: title, version: url.pathExtension.uppercased(), category: "switch",
+                           iconPath: icon.path, path: url.path, lastPlayed: played, playTime: 0,
+                           customConfig: false, compat: -1, compatIssue: 0)
+        }
+    }
 }

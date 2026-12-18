@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import SwiftUI
+
+struct SwitchOptions: View {
+    @AppStorage("eden_cache") private var cache = true
+    @AppStorage("eden_present") private var asyncPresent = true
+    @AppStorage("eden_async_shaders") private var asyncShaders = false
+    @AppStorage("eden_accurate") private var accurate = true
+    @AppStorage("eden.touchControls.scale") private var size = 1.0
+    @AppStorage("eden.touchControls.opacity") private var opacity = 0.55
+    @AppStorage("eden.touchControls.haptics") private var haptic = true
+    @AppStorage("eden.touchControls.hideWithController") private var hide = true
+    @AppStorage("eden_volume") private var volume = 0.8
+
+    var body: some View {
+        Section("Rendering") {
+            Toggle("Disk shader cache", isOn: $cache)
+            Toggle("Asynchronous presentation", isOn: $asyncPresent)
+            Toggle("Asynchronous shaders", isOn: $asyncShaders)
+            Toggle("High GPU accuracy", isOn: $accurate)
+            Text("Asynchronous shaders can hide objects while shaders compile. Higher accuracy can help with rendering glitches.").font(.caption)
+        }
+        Section("Switch controls") {
+            Text("Control size · \(Int((size * 100).rounded()))%")
+            Slider(value: $size, in: 0.7...1.4, step: 0.05)
+            Text("Opacity · \(Int((opacity * 100).rounded()))%")
+            Slider(value: $opacity, in: 0.1...1.0, step: 0.05)
+            Toggle("Button haptics", isOn: $haptic)
+            Toggle("Hide touch controls with gamepad", isOn: $hide)
+            Button("Reset controls") { size = 1; opacity = 0.55; haptic = true; hide = true }
+        }
+        Section("Audio") {
+            Text("Game volume · \(Int((volume * 100).rounded()))%")
+            Slider(value: $volume, in: 0...1, step: 0.05)
+        }
+    }
+}

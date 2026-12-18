@@ -32,6 +32,7 @@ extern "C" {
 const char *v3k_version(void);
 // True once the JIT arena is prepared and passed its self-test
 bool v3k_is_jit_enabled(void);
+void *v3k_eden_host(void);
 // Why JIT is or isn't available, for the UI (free with v3k_free_string)
 char *v3k_jit_status_text(void);
 // True while JIT is being checked or set up

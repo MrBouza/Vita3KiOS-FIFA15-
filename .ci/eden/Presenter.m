@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#import <UIKit/UIKit.h>
 #import <Metal/Metal.h>
 #import <MetalFX/MetalFX.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -13,6 +14,9 @@
 @property(nonatomic,strong) id<MTLComputePipelineState> motion;
 @property(nonatomic,strong) id<MTLTexture> previous, midpoint, scaled;
 @property(nonatomic) double last;
+@property(nonatomic,strong) NSArray<id<MTLTexture>> *uploads;
+@property(nonatomic) NSUInteger nextUpload;
+@property(nonatomic) double minimumInterval;
 @property(nonatomic,strong) dispatch_semaphore_t capacity;
 @end
 @implementation HKEdenDisplay
@@ -87,6 +91,15 @@ void HKPrepare(void *ptr) {
         if (!d.midpoint) d.motion = nil;
     }
     if (!d.motion && !d.scaler) return;
+    // Two in flight plus the previous frame retained for motion analysis.
+    NSMutableArray *uploads = [NSMutableArray array];
+    for (NSUInteger i = 0; i < (d.motion ? 3 : 2); ++i) {
+        id<MTLTexture> t = MakeTexture(gpu,960,540,MTLTextureUsageShaderRead | d.scaler.colorTextureUsage,YES);
+        if (!t) return;
+        [uploads addObject:t];
+    }
+    d.uploads = uploads;
+    d.minimumInterval = 1.35 / MAX(60, UIScreen.mainScreen.maximumFramesPerSecond);
     d.capacity = dispatch_semaphore_create(2);
     d.layer = [CAMetalLayer layer];
     d.layer.device = gpu;
@@ -120,12 +133,13 @@ void HKSubmit(const void *pixels) {
     @autoreleasepool {
         HKEdenDisplay *d = display;
         if (!d || dispatch_semaphore_wait(d.capacity, DISPATCH_TIME_NOW)) return;
-        id<MTLTexture> next = MakeTexture(d.layer.device,960,540,MTLTextureUsageShaderRead | d.scaler.colorTextureUsage,YES);
+        id<MTLTexture> next = d.uploads[d.nextUpload];
         id<MTLCommandBuffer> cb = [d.queue commandBuffer];
         if (!next || !cb) { dispatch_semaphore_signal(d.capacity); return; }
+        d.nextUpload = (d.nextUpload + 1) % d.uploads.count;
         [next replaceRegion:MTLRegionMake2D(0,0,960,540) mipmapLevel:0 withBytes:pixels bytesPerRow:3840];
         double now = CACurrentMediaTime(), dt = now - d.last;
-        BOOL generate = d.motion && d.previous && dt > 0.021 && dt < 0.067;
+        BOOL generate = d.motion && d.previous && dt > d.minimumInterval && dt < 0.067;
         if (generate) {
             id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
             [enc setComputePipelineState:d.motion];
@@ -137,7 +151,7 @@ void HKSubmit(const void *pixels) {
             Present(d,cb,d.midpoint,0);
             [cb commit];
             cb = [d.queue commandBuffer];
-            if (!cb) { dispatch_semaphore_signal(d.capacity); return; }
+            if (!cb) { d.previous = nil; d.last = 0; dispatch_semaphore_signal(d.capacity); return; }
         }
         Present(d,cb,next,generate ? dt * 0.5 : 0);
         [cb addCompletedHandler:^(id<MTLCommandBuffer> done) { dispatch_semaphore_signal(d.capacity); }];

@@ -2942,3 +2942,52 @@ void v3k_savestate_load_now(const char *title_id, const char *path) {
     ios::set_pending_relaunch(title_id);
     v3k_pad_request_exit();
 }
+
+#include "../../../.ci/eden/HinokiHost.h"
+
+// Extract only single, regular firmware records. Never use a ZIP directory
+// name on disk. The caller owns an empty, private staging directory.
+static int unpack_eden_firmware(const char *path, const char *folder) {
+    mz_zip_archive zip{};
+    if (!mz_zip_reader_init_file(&zip, path, 0))
+        return -1;
+    const auto extract = [&]() -> int {
+        const auto count = mz_zip_reader_get_num_files(&zip);
+        if (count > 8192)
+            return -1;
+        uint64_t total = 0;
+        std::set<std::string> names;
+        for (mz_uint i = 0; i < count; ++i) {
+            mz_zip_archive_file_stat info{};
+            if (!mz_zip_reader_file_stat(&zip, i, &info))
+                return -1;
+            if (info.m_is_directory)
+                continue;
+            const auto name = string_utils::tolower(fs::path(info.m_filename).filename().string());
+            if (name.size() != 36 && name.size() != 41)
+                continue;
+            if (name.substr(32) != ".nca" && name.substr(32) != ".cnmt.nca")
+                continue;
+            if (name.find_first_not_of("0123456789abcdef") != 32)
+                continue;
+            if (!names.insert(name).second || info.m_uncomp_size < 1024 || info.m_uncomp_size > (1ULL << 30))
+                return -1;
+            total += info.m_uncomp_size;
+            if (total > (4ULL << 30) || !mz_zip_reader_extract_to_file(&zip, i, (fs::path(folder) / name).string().c_str(), 0))
+                return -1;
+        }
+        return static_cast<int>(names.size());
+    };
+    const int result = extract();
+    mz_zip_reader_end(&zip);
+    return result;
+}
+
+void *v3k_eden_host(void) {
+    static HinokiEdenHost host{
+        v3k_is_jit_enabled,
+        []() { return ios::jit_pool_available() >= 0; },
+        ios_jit_lend_size, ios_jit_lend_region, ios_jit_take_back_region, unpack_eden_firmware
+    };
+    return &host;
+}
