@@ -11,7 +11,7 @@ import zipfile
 
 from eden import cache
 
-EXPECTED = "15ddd7f00760290beb285cf49f72650ad49df94233ba4a3d877d1640fcc010e4"
+EXPECTED = "acddbe494a5de4647e7d227db1f9b20c815a40d65dd0eaca2f295af7a1e7a697"
 IPA_DIGEST = "f71e0f6cc969b70d519c694f555a9e1a10cdf0ba770183d9da21a1476d764836"
 
 

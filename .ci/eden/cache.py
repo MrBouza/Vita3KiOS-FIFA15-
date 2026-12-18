@@ -49,7 +49,7 @@ def manifest(root):
 def validate(root):
     for name in FILES[:2]:
         p = root / name
-        subprocess.run(["lipo", "-verify_arch", "arm64", str(p)], check=True)
+        subprocess.run(["lipo", str(p), "-verify_arch", "arm64"], check=True)
         info = subprocess.check_output(["xcrun", "vtool", "-show-build", str(p)], text=True)
         if not any(line.split() == ["platform", "IOS"] for line in info.splitlines()):
             raise ValueError("expected iPhoneOS " + name)
