@@ -141,7 +141,7 @@ struct HinokiFilePicker: View {
         case .xdeltaSource:
             return L("Put the original game file (the one the patch was made for) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick it here.")
         case .install:
-            return "Put games (.vpk, .zip, .pkg, 3DS .3ds/.cci/.cia/.3dsx), firmware (.PUP), licenses (work.bin, .rif, .zrif), plugins or game folders in Hinoki's folder (Files app › On My iPhone › Hinoki, the Import folder is a good spot), then pick them here. Tap a folder to open it; tick it to install everything in it."
+            return "Put games (.vpk, .zip, .pkg, 3DS .3ds/.cci/.cia/.3dsx, Switch .nsp/.xci), firmware (.PUP), licenses (work.bin, .rif, .zrif), plugins or game folders in Hinoki's folder (Files app › On My iPhone › Hinoki, the Import folder is a good spot), then pick them here. Tap a folder to open it; tick it to install everything in it."
         case .plugin:
             return "Put .suprx / .skprx plugins (and libshacccg.suprx for ports) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick them here."
         case .keys:

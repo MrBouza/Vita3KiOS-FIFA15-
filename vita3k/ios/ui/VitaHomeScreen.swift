@@ -339,7 +339,8 @@ struct VitaHomeView: View {
                     .opacity(openApp == nil ? 1 : 0)
                     .allowsHitTesting(openApp == nil && panel == nil && !searching && !locked)
 
-                if let app = openApp {
+                if let selected = openApp {
+                    let app = model.apps.first { $0.id == selected.id } ?? selected
                     Peelable(fold: space.len(44), onPeeled: { openApp = nil }) {
                         VitaLiveArea(app: app, space: space, theme: theme,
                                      start: { launch(app) }, info: { infoApp = app }, settings: { onDetails(app) })
@@ -2191,9 +2192,8 @@ struct VitaLiveArea: View {
                     VitaLiveAreaIcon(symbol: "book.fill", title: "Manual", colors: [Color(red: 0.95, green: 0.3, blue: 0.6), Color(red: 0.75, green: 0.05, blue: 0.4)], space: space) { showingManual = true }
                 }
                 VitaLiveAreaIcon(symbol: "info.circle.fill", title: "Information", colors: [Color(red: 0.4, green: 0.8, blue: 1), Color(red: 0.05, green: 0.45, blue: 0.85)], space: space, action: info)
-                if app.is3DS && app.version != "Homebrew" {
-                    // 3DS only: pick the LiveArea's picture (box art, SteamGridDB)
-                    VitaLiveAreaIcon(symbol: "photo.fill", title: "Artwork", colors: [Color(red: 0.6, green: 0.9, blue: 0.5), Color(red: 0.15, green: 0.6, blue: 0.3)], space: space) { showingArt = true }
+                if app.isSwitch || (app.is3DS && app.version != "Homebrew") {
+                    VitaLiveAreaIcon(symbol: "photo.fill", title: app.isSwitch ? "Name & icon" : "Artwork", colors: [Color(red: 0.6, green: 0.9, blue: 0.5), Color(red: 0.15, green: 0.6, blue: 0.3)], space: space) { showingArt = true }
                 }
                 VitaLiveAreaIcon(symbol: "slider.horizontal.3", title: "Settings", colors: [Color(red: 1, green: 0.8, blue: 0.3), Color(red: 0.95, green: 0.55, blue: 0.1)], space: space, action: settings)
             }
@@ -2694,7 +2694,7 @@ struct VitaPanel: View {
     private var contentManager: some View {
         ScrollView {
             VStack(spacing: space.len(12)) {
-                row("doc.badge.plus", "Install from files", "VPK, ZIP, PKG, PUP, licenses, plugins, 3DS games", action: importFiles)
+                row("doc.badge.plus", "Install from files", "Vita, 3DS, Switch (NSP, XCI), firmware, licenses and plugins", action: importFiles)
                 row("folder.badge.plus", "Install a game folder", "A decrypted game folder or an existing Vita3K folder", action: importFolder)
                 row("key.horizontal.fill", "Enter a zRIF key", "For a PKG that needs its license key", action: enterZrif)
                 if !model.hasFirmware || !model.hasFonts {

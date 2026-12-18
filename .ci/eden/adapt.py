@@ -386,3 +386,119 @@ edit(content, '                    Toggle("MetalFX Spatial"', '''               
                     }
                     Toggle("MetalFX Spatial"''')
 play.write_text(play.read_text().split('// MARK: - on-screen controls')[0])
+
+# Hinoki owns UIApplicationMain. Eden has its own copy of SDL.
+sdl = Path("src/input_common/drivers/sdl_driver.cpp")
+edit(sdl, '#include <array>', '#define SDL_MAIN_HANDLED\n#include <SDL3/SDL_main.h>\n#include <array>')
+edit(sdl, '    if (start_thread && !SDL_Init', '    if (start_thread) SDL_SetMainReady();\n    if (start_thread && !SDL_Init')
+edit(layer, '#import <QuartzCore/CAMetalLayer.h>', '#import <QuartzCore/CAMetalLayer.h>\n#import <Metal/Metal.h>')
+edit(layer, '        self.opaque = YES;', '''        self.opaque = YES;
+        self.metalLayer.device = MTLCreateSystemDefaultDevice();
+        self.metalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+        self.metalLayer.framebufferOnly = NO;''')
+
+video = Path("src/video_core")
+vk = video / "vulkan_common"
+device = vk / "vulkan_device.cpp"
+edit(vk / "vulkan_instance.cpp",
+     'AreExtensionsSupported(dld, properties, std::array{VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME})',
+     '''std::ranges::any_of(properties, [](const auto& p) {
+            return std::strcmp(p.extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0;
+        })''')
+edit(vk / "vulkan_instance.cpp", '#include <cstddef>', '#include <algorithm>\n#include <cstddef>')
+wrapper = vk / "vulkan_wrapper.cpp"
+edit(wrapper, '#include "video_core/vulkan_common/vulkan_wrapper.h"', '#include <cstring>\n#include "video_core/vulkan_common/vulkan_wrapper.h"')
+edit(wrapper, 'constexpr VkFlags ci_flags{VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR};',
+     '''VkFlags ci_flags{};
+    for (u32 i = 0; i < extensions.size(); ++i) {
+        if (std::strcmp(extensions.data()[i], VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0)
+            ci_flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+    }''')
+edit(device, '    loaded_extensions.clear();', '''    loaded_extensions.clear();
+    if (supported_extensions.contains("VK_KHR_portability_subset"))
+        loaded_extensions.insert("VK_KHR_portability_subset");''')
+# Driver properties aren't populated yet when the mandatory feature loop runs.
+edit(device, 'if (IsMoltenVK() && (strcmp(#name', 'if ((properties.properties.vendorID == 0x106b || IsMoltenVK()) && (strcmp(#name')
+edit(device, '    create(data.size(), data.empty() ? nullptr : data.data());', '''    try {
+        create(data.size(), data.empty() ? nullptr : data.data());
+    } catch (const vk::Exception& e) {
+        if (e.GetResult() != VK_ERROR_INITIALIZATION_FAILED || data.empty()) throw;
+        LOG_WARNING(Render_Vulkan, "Driver rejected the saved pipeline cache, rebuilding");
+        create(0, nullptr);
+    }''')
+edit(vk / "vulkan_wrapper.h", '#include <exception>', '#include <exception>\n#include "common/logging.h"')
+edit(vk / "vulkan_wrapper.h", '''inline void Check(VkResult result) {
+    if (result != VK_SUCCESS) {''', '''inline void Check(VkResult result, const char* operation = __builtin_FUNCTION(), int line = __builtin_LINE()) {
+    if (result != VK_SUCCESS) {
+        if (result < 0) LOG_ERROR(Render_Vulkan, "{} at line {} returned {}", operation, line, static_cast<int>(result));''')
+# Keep dispatch counts paired with the Metal-friendly group width.
+compute = video / 'renderer_vulkan/vk_compute_pass.cpp'
+for shader in ['vulkan_uint8.comp', 'vulkan_quad_indexed.comp']:
+    edit(video / 'host_shaders' / shader, 'local_size_x = 1024', 'local_size_x = 256')
+assert compute.read_text().count('DISPATCH_SIZE = 1024') == 2
+compute.write_text(compute.read_text().replace('DISPATCH_SIZE = 1024', 'DISPATCH_SIZE = 256'))
+edit(compute, 'device_.IsSubgroupFeatureSupported(VK_SUBGROUP_FEATURE_BASIC_BIT)',
+     '!device_.IsMoltenVK() && device_.IsSubgroupFeatureSupported(VK_SUBGROUP_FEATURE_BASIC_BIT)')
+edit(compute, '    pipeline = device.GetLogical().CreateComputePipeline(', '''    try {
+    pipeline = device.GetLogical().CreateComputePipeline(''')
+edit(compute, '    }, device.StaticPipelineCache());', '''    }, device.StaticPipelineCache());
+    } catch (const vk::Exception&) {
+        LOG_ERROR(Render_Vulkan, "Startup compute pass failed ({} words, first binding count {})", code.size(), bindings.size());
+        throw;
+    }''')
+# Apple GPUs already have ASTC. Avoid compiling the software ASTC shader there.
+edit(video / 'renderer_vulkan/vk_texture_cache.cpp',
+     'if (Settings::values.accelerate_astc.GetValue() == Settings::AstcDecodeMode::Gpu) {',
+     'if (!device.IsOptimalAstcSupported() && Settings::values.accelerate_astc.GetValue() == Settings::AstcDecodeMode::Gpu) {')
+edit(core, '    Settings::values.use_disk_shader_cache.SetValue(ReadBoolOption', '''    Settings::values.accelerate_astc.SetValue(Settings::AstcDecodeMode::Cpu);
+    Settings::values.use_disk_shader_cache.SetValue(ReadBoolOption''')
+edit(core, 'Settings::values.log_flush_line.SetValue(false);', 'Settings::values.log_flush_line.SetValue(true);')
+edit(core, '    g_system->RegisterHostThread();', '    Settings::values.log_flush_line.SetValue(false);\n    g_system->RegisterHostThread();')
+
+pad = app / 'TouchControlLayout.swift'
+edit(pad, 'Key.scale: 1.0', 'Key.scale: 0.75')
+edit(pad, 'forKey: Key.scale), 0.7)', 'forKey: Key.scale), 0.6)')
+edit(pad, 'let scale = deviceScale * userScale', '''let scale = deviceScale * userScale
+        let spacing = deviceScale * max(0.87, userScale)''')
+for axis in ['x','y']:
+    edit(pad, 'spec.inset.' + axis + ' * scale', 'spec.inset.' + axis + ' * spacing')
+edit(pad, 'let slop = hitSlop * scale', 'let slop = max(hitSlop * scale, (44 - min(size.width, size.height)) / 2)')
+
+library = app / "GameLibrary.swift"
+edit(library, 'games = found.sorted', '''var seen = Set<String>()
+        games = found.filter { seen.insert($0.url.standardizedFileURL.path).inserted }.sorted''')
+edit(library, 'func addBookmark(for url: URL) {', '''func addBookmark(for url: URL) -> Bool {
+        guard Self.supportedExtensions.contains(url.pathExtension.lowercased()) else { return false }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard FileManager.default.isReadableFile(atPath: url.path),
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return false }''')
+edit(library, '            all.append(data)', '            if !all.contains(data) { all.append(data) }')
+edit(library, '            refresh()\n        } catch {', """            refresh()
+            return games.contains { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }
+        } catch {
+            return false""")
+edit(library, r'            lastError = "Could not remember that file: \(error.localizedDescription)"', '')
+edit(library, 'continue   // the file is gone; drop the bookmark', 'surviving.append(data) // a file provider may be temporarily offline\n                continue')
+edit(content, 'Label("Add a game"', 'Label("Import game (NSP, XCI…)"')
+edit(content, 'return [UTType(exportedAs: "dev.edenios.switch-rom"), .data]', 'return ["nsp", "xci"].compactMap { UTType(filenameExtension: $0) } + [.data]')
+edit(content, r'''            for url in urls { library.addBookmark(for: url) }
+            importReport = "Added \(urls.count) game\(urls.count == 1 ? "" : "s")."''', r'''            let before = library.games.count
+            let accepted = urls.filter { library.addBookmark(for: $0) }.count
+            let added = min(accepted, max(0, library.games.count - before))
+            var report = "Imported \(added) Switch game(s) into LiveArea."
+            if accepted > added { report += " Already present: \(accepted - added)." }
+            if accepted < urls.count { report += " Could not open \(urls.count - accepted) file(s). Choose readable NSP or XCI files." }
+            importReport = report''')
+
+# The local Service::Process still owns a KProcess until the applet manager
+# takes it. Its destructor closes/removes the handle and needs a live kernel.
+edit(Path('src/core/core.cpp'), '''            ShutdownMainProcess();
+            return init_result;''', '''            process.reset();
+            ShutdownMainProcess();
+            return init_result;''')
+edit(core, '        const auto why = LibretroCore::Content::DescribeLoadFailure(result);', '''        if (result == Core::SystemResultStatus::ErrorVideoCore && g_environ_cb) {
+            retro_message msg{"Eden could not initialize graphics. See the Vulkan error in eden_log.txt.", 300};
+            g_environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+        }
+        const auto why = LibretroCore::Content::DescribeLoadFailure(result);''')

@@ -36,13 +36,15 @@ struct GameApp: Codable, Identifiable, Hashable {
         if let cached = Self.iconCache.object(forKey: key) { return cached }
         guard let image = UIImage(contentsOfFile: iconPath) else { return nil }
         let ready = image.preparingForDisplay() ?? image
-        Self.iconCache.setObject(ready, forKey: key)
+        let cost = ready.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        Self.iconCache.setObject(ready, forKey: key, cost: cost)
         return ready
     }
 
     private static let iconCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 400
+        cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
 }
@@ -266,6 +268,7 @@ final class LibraryModel: ObservableObject {
             HinokiSpotlight.index(sorted)
         }
         fetch3DSArt()
+        fetchSwitchIcons()
         // Cloud saves: once per app launch, both ways (newer saves from the user's other devices)
         if !Self.cloudSyncedAtStart && !apps.isEmpty && CloudSaves.shared.isOn {
             Self.cloudSyncedAtStart = true
@@ -279,6 +282,36 @@ final class LibraryModel: ObservableObject {
         if let json = takeString(v3k_settings_json()), let data = json.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(EmulatorSettings.self, from: data) {
             settings = decoded
+        }
+    }
+
+    private var fetchingSwitchIcons = false
+    private var attemptedIcons = Set<String>()
+
+    private func fetchSwitchIcons() {
+        guard !fetchingSwitchIcons, !N3DSArt.steamGridKey.isEmpty,
+              apps.contains(where: { $0.isSwitch }) else { return }
+        fetchingSwitchIcons = true
+        Task {
+            defer { fetchingSwitchIcons = false }
+            while !N3DSArt.steamGridKey.isEmpty,
+                  let game = apps.first(where: { $0.isSwitch && !FileManager.default.fileExists(atPath: $0.iconPath)
+                      && !attemptedIcons.contains($0.id + "|" + $0.title) }) {
+                attemptedIcons.insert(game.id + "|" + game.title)
+                do {
+                    let wanted = N3DSArt.normalized(game.title)
+                    guard !wanted.isEmpty,
+                          let match = try await N3DSArt.steamGridGames(game.title).first(where: { N3DSArt.normalized($0.name) == wanted }),
+                          let icon = try await N3DSArt.switchIcons(game: match.id).first,
+                          let png = try await N3DSArt.switchPNG(icon.full),
+                          apps.contains(game),
+                          !FileManager.default.fileExists(atPath: game.iconPath) else { continue }
+                    try SwitchCatalog.storeIcon(png, for: game)
+                    reload()
+                } catch let error as NSError {
+                    if error.code == 401 || error.code == 429 { break }
+                }
+            }
         }
     }
 
@@ -539,9 +572,16 @@ final class LibraryModel: ObservableObject {
     func enqueue(_ urls: [URL]) {
         let switchFiles = urls.filter { SwitchCatalog.isGame($0) }
         if !switchFiles.isEmpty {
-            let failures = SwitchCatalog.remember(switchFiles)
+            let before = Set(apps.filter { $0.isSwitch }.map { $0.path })
+            let failed = SwitchCatalog.remember(switchFiles)
             reload()
-            if failures != 0 { lastMessage = "Could not keep access to \(failures) Switch file(s). Copy them into Eden/roms in Files." }
+            let added = apps.filter { $0.isSwitch && !before.contains($0.path) && switchFiles.map(\.path).contains($0.path) }
+            var message = added.count == 1 ? "Imported \(added[0].title) into LiveArea." : "Imported \(added.count) Switch games into LiveArea."
+            let existing = switchFiles.count - failed - added.count
+            if existing > 0 { message += " Already in your library: \(existing)." }
+            if failed > 0 { message += " Could not access \(failed) file(s). Try copying them into Eden/roms." }
+            if !added.isEmpty { message += " Keep the original game files in place." }
+            lastMessage = message
         }
         let urls = urls.filter { !SwitchCatalog.isGame($0) }
         if urls.isEmpty { return }
@@ -711,7 +751,23 @@ enum Renderer {
 }
 
 // Reading the shared catalog must never load the emulator or allocate JIT memory.
-private enum SwitchCatalog {
+enum SwitchCatalog {
+    static func rename(_ game: GameApp, to name: String) {
+        guard game.isSwitch else { return }
+        let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        let key = "eden.title." + game.id
+        if clean.isEmpty { UserDefaults.standard.removeObject(forKey: key) }
+        else { UserDefaults.standard.set(clean, forKey: key) }
+    }
+
+    static func storeIcon(_ data: Data, for game: GameApp) throws {
+        guard game.isSwitch, !game.id.contains("/") else { throw CocoaError(.fileWriteInvalidFileName) }
+        let root = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = root.appendingPathComponent("Eden/icons")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try data.write(to: dir.appendingPathComponent(game.id + ".png"), options: .atomic)
+    }
+
     static let key = "dev.edenios.Eden.romBookmarks"
     static func isGame(_ url: URL) -> Bool {
         ["nsp", "xci", "nca", "nro", "nso", "kip"].contains(url.pathExtension.lowercased())
@@ -723,11 +779,21 @@ private enum SwitchCatalog {
         for url in files {
             let held = url.startAccessingSecurityScopedResource()
             defer { if held { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            guard FileManager.default.isReadableFile(atPath: url.path),
+                  (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                  let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else {
                 failed += 1
                 continue
             }
-            if !marks.contains(data) { marks.append(data) }
+            var stale = false
+            guard (try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)) != nil else {
+                failed += 1
+                continue
+            }
+            marks.removeAll { old in
+                (try? URL(resolvingBookmarkData: old, options: [], relativeTo: nil, bookmarkDataIsStale: &stale))?.path == url.path
+            }
+            marks.append(data)
         }
         UserDefaults.standard.set(marks, forKey: key)
         return failed
@@ -747,12 +813,17 @@ private enum SwitchCatalog {
         var seen = Set<String>()
         return urls.compactMap { url -> GameApp? in
             guard isGame(url), seen.insert(url.path).inserted else { return nil }
-            let title = url.deletingPathExtension().lastPathComponent
+            let filename = url.deletingPathExtension().lastPathComponent
             let identity = url.path.hasPrefix(root.path + "/") ? url.lastPathComponent : url.path
             let id = "NX" + SHA256.hash(data: Data(identity.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
             let icons = root.appendingPathComponent("icons")
-            let custom = icons.appendingPathComponent(title + ".png")
-            let icon = fm.fileExists(atPath: custom.path) ? custom : icons.appendingPathComponent(url.lastPathComponent + ".jpg")
+            let cleaned = filename.replacingOccurrences(of: #"\s*\[[^\]]*\]"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = UserDefaults.standard.string(forKey: "eden.title." + id) ?? (cleaned.isEmpty ? filename : cleaned)
+            let custom = icons.appendingPathComponent(id + ".png")
+            let legacy = icons.appendingPathComponent(filename + ".png")
+            let icon = [custom, legacy, icons.appendingPathComponent(url.lastPathComponent + ".jpg")]
+                .first { fm.fileExists(atPath: $0.path) } ?? icons.appendingPathComponent(url.lastPathComponent + ".jpg")
             let played = Int64(UserDefaults.standard.double(forKey: "eden.last." + url.lastPathComponent))
             return GameApp(titleId: id, title: title, version: url.pathExtension.uppercased(), category: "switch",
                            iconPath: icon.path, path: url.path, lastPlayed: played, playTime: 0,

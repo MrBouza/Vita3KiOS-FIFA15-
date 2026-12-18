@@ -6,7 +6,7 @@ struct SwitchOptions: View {
     @AppStorage("eden_present") private var asyncPresent = true
     @AppStorage("eden_async_shaders") private var asyncShaders = false
     @AppStorage("eden_accurate") private var accurate = true
-    @AppStorage("eden.touchControls.scale") private var size = 1.0
+    @AppStorage("eden.touchControls.scale") private var size = 0.75
     @AppStorage("eden.touchControls.opacity") private var opacity = 0.55
     @AppStorage("eden.touchControls.haptics") private var haptic = true
     @AppStorage("eden.touchControls.hideWithController") private var hide = true
@@ -22,12 +22,12 @@ struct SwitchOptions: View {
         }
         Section("Switch controls") {
             Text("Control size · \(Int((size * 100).rounded()))%")
-            Slider(value: $size, in: 0.7...1.4, step: 0.05)
+            Slider(value: $size, in: 0.6...1.4, step: 0.05)
             Text("Opacity · \(Int((opacity * 100).rounded()))%")
             Slider(value: $opacity, in: 0.1...1.0, step: 0.05)
             Toggle("Button haptics", isOn: $haptic)
             Toggle("Hide touch controls with gamepad", isOn: $hide)
-            Button("Reset controls") { size = 1; opacity = 0.55; haptic = true; hide = true }
+            Button("Reset controls") { size = 0.75; opacity = 0.55; haptic = true; hide = true }
         }
         Section("Audio") {
             Text("Game volume · \(Int((volume * 100).rounded()))%")

@@ -10,6 +10,7 @@
 
 import SwiftUI
 import UIKit
+import ImageIO
 
 struct N3DSArtCandidate: Identifiable, Hashable {
     let id: String // the full picture's URL
@@ -177,9 +178,16 @@ enum N3DSArt {
         request.timeoutInterval = 20
         let (data, response) = try await URLSession.shared.data(for: request)
         if (response as? HTTPURLResponse)?.statusCode == 401 {
-            throw NSError(domain: "SteamGridDB", code: 401, userInfo: [NSLocalizedDescriptionKey: "SteamGridDB refused the API key. Check it in Settings › Nintendo 3DS."])
+            throw NSError(domain: "SteamGridDB", code: 401, userInfo: [NSLocalizedDescriptionKey: "SteamGridDB refused this key. Enter a valid API key here."])
         }
-        return try JSONDecoder().decode(SGDBList<T>.self, from: data).data ?? []
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            throw NSError(domain: "SteamGridDB", code: code, userInfo: [NSLocalizedDescriptionKey:
+                code == 429 ? "SteamGridDB is busy. Try again later." : "SteamGridDB request failed (\(code))."])
+        }
+        let list = try JSONDecoder().decode(SGDBList<T>.self, from: data)
+        guard list.success else { throw URLError(.badServerResponse) }
+        return list.data ?? []
     }
 
     static func steamGridGames(_ query: String) async throws -> [SGDBGame] {
@@ -202,6 +210,44 @@ enum N3DSArt {
             }
         }
         return found
+    }
+
+    private static func artworkURL(_ value: String) -> URL? {
+        guard let url = URL(string: value), url.scheme == "https",
+              let host = url.host?.lowercased(), host.hasSuffix(".steamgriddb.com") else { return nil }
+        return url
+    }
+
+    static func switchIcons(game: Int) async throws -> [N3DSArtCandidate] {
+        for path in ["icons/game/\(game)?types=static", "grids/game/\(game)?dimensions=512x512,1024x1024&types=static"] {
+            let images = try await sgdb(path, SGDBImage.self)
+            let results = images.prefix(24).compactMap { image -> N3DSArtCandidate? in
+                guard let full = artworkURL(image.url) else { return nil }
+                return N3DSArtCandidate(id: image.url, thumb: artworkURL(image.thumb) ?? full,
+                                        full: full, label: "Icon", wide: false)
+            }
+            if !results.isEmpty { return results }
+        }
+        return []
+    }
+
+    static func switchPNG(_ url: URL) async throws -> Data? {
+        guard artworkURL(url.absoluteString) != nil else { return nil }
+        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        let limit = 8 * 1024 * 1024
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              response.expectedContentLength <= Int64(limit) else { return nil }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { return nil }
+            data.append(byte)
+        }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                       kCGImageSourceCreateThumbnailWithTransform: true,
+                                       kCGImageSourceThumbnailMaxPixelSize: 512]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image).pngData()
     }
 
     // MARK: Putting it in place
@@ -255,6 +301,7 @@ struct N3DSArtPicker: View {
     let app: GameApp
     var onChanged: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
+    @State private var displayName = ""
     @State private var query = ""
     @State private var product = ""
     @State private var boxArt: [N3DSArtCandidate] = []
@@ -273,6 +320,25 @@ struct N3DSArtPicker: View {
         CompatNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if app.isSwitch {
+                        Text("LiveArea name").font(.headline)
+                        HStack {
+                            TextField("Display name", text: $displayName)
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                            Button("Save") {
+                                SwitchCatalog.rename(app, to: displayName)
+                                onChanged()
+                                dismiss()
+                            }.buttonStyle(.borderedProminent)
+                        }
+                        Button("Use original name") {
+                            SwitchCatalog.rename(app, to: "")
+                            onChanged()
+                            dismiss()
+                        }.font(.footnote)
+                        Text("Game icon").font(.headline)
+                    }
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                         TextField("Game name", text: $query)
@@ -280,15 +346,17 @@ struct N3DSArtPicker: View {
                             .autocorrectionDisabled()
                             .onSubmit { Task { await search() } }
                         if loading { ProgressView() }
+                        else { Button("Search") { Task { await search() } } }
                     }
                     .padding(10)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.15)))
 
-                    section("3DS box art", footnote: "GameTDB (by the game's product code) and libretro's 3DS set: always the 3DS version.", items: boxArt)
+                    if !app.isSwitch { section("3DS box art", footnote: "GameTDB (by the game's product code) and libretro's 3DS set: always the 3DS version.", items: boxArt) }
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("SteamGridDB").font(.headline)
                         if hasKey {
+                            Button("Change API key") { keyDraft = ""; hasKey = false }.font(.caption)
                             if !games.isEmpty {
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack {
@@ -326,14 +394,15 @@ struct N3DSArtPicker: View {
                 }
                 .padding()
             }
-            .navigationTitle("Artwork")
+            .navigationTitle(app.isSwitch ? "Name & icon" : "Artwork")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             }
             .task {
-                if let json = takeString(v3k_n3ds_info_json(app.titleId)), let data = json.data(using: .utf8),
+                displayName = app.title
+                if !app.isSwitch, let json = takeString(v3k_n3ds_info_json(app.titleId)), let data = json.data(using: .utf8),
                    let info = try? JSONDecoder().decode(N3DSGameInfo.self, from: data) {
                     product = info.product
                     query = info.title.isEmpty ? app.title : info.title
@@ -365,7 +434,7 @@ struct N3DSArtPicker: View {
                 } label: {
                     AsyncImage(url: item.thumb) { phase in
                         switch phase {
-                        case .success(let image): image.resizable().scaledToFill()
+                        case .success(let image): image.resizable().aspectRatio(contentMode: app.isSwitch ? .fit : .fill)
                         case .failure: Color.clear
                         default: Color.secondary.opacity(0.15).overlay(ProgressView())
                         }
@@ -388,9 +457,14 @@ struct N3DSArtPicker: View {
     private func search() async {
         loading = true
         defer { loading = false }
-        var found = N3DSArt.gameTDBCandidates(product: product)
-        found += await N3DSArt.libretroCandidates(title: query, product: product)
-        boxArt = found
+        if !app.isSwitch {
+            var found = N3DSArt.gameTDBCandidates(product: product)
+            found += await N3DSArt.libretroCandidates(title: query, product: product)
+            boxArt = found
+        }
+        games = []
+        gridImages = []
+        selectedGame = nil
         guard hasKey else { return }
         do {
             games = Array(try await N3DSArt.steamGridGames(query).prefix(8))
@@ -404,12 +478,27 @@ struct N3DSArtPicker: View {
         selectedGame = game
         loading = true
         defer { loading = false }
-        gridImages = (try? await N3DSArt.steamGridImages(game: game)) ?? []
+        do {
+            let result: [N3DSArtCandidate]
+            if app.isSwitch { result = try await N3DSArt.switchIcons(game: game) }
+            else { result = try await N3DSArt.steamGridImages(game: game) }
+            if selectedGame == game { gridImages = result }
+        } catch { message = error.localizedDescription }
     }
 
     private func choose(_ item: N3DSArtCandidate) async {
         applying = item.id
-        let ok = await N3DSArt.apply(item.full, to: app.titleId)
+        var ok = false
+        if app.isSwitch {
+            do {
+                if let data = try await N3DSArt.switchPNG(item.full) {
+                    try SwitchCatalog.storeIcon(data, for: app)
+                    ok = true
+                }
+            } catch { ok = false }
+        } else {
+            ok = await N3DSArt.apply(item.full, to: app.titleId)
+        }
         applying = nil
         if ok {
             VitaImageCache.forgetAll()

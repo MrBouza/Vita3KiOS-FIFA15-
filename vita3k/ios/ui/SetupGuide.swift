@@ -179,8 +179,9 @@ struct SetupGuideView: View {
             }
         case .games:
             title("square.stack.3d.down.forward", "Add your games")
-            Text("Import games you dumped from your own consoles. Hinoki installs them, so the original file can be deleted afterwards.")
+            Text("Import games you dumped from your own consoles. Switch games stay in their original location. Keep those files in place.")
                 .foregroundStyle(.secondary)
+            point("gamecontroller", "Nintendo Switch", ".nsp or .xci • Open Name & icon in LiveArea to personalize a game.")
             point("rectangle.portrait", "PS Vita", ".vpk, .zip or a game folder; .pkg with its zRIF key or license file")
             point("rectangle.split.1x2", "Nintendo 3DS", ".3ds, .cci, .cia or .3dsx. Encrypted ones need your 3DS's aes_keys.txt (and seeddb.bin for newer games)")
             HStack {
