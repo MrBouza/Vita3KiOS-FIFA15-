@@ -202,6 +202,7 @@ echo "Version $version ($build_number), commit $commit"
 mkdir -p "$output_dir"
 staging="$(mktemp -d)"
 mkdir -p "$staging/Payload"
+bash "$repo_root/.ci/build-eden.sh" "$app_path"
 cp -R "$app_path" "$staging/Payload/"
 if [[ "${VITA3KIOS_RELEASE:-0}" == 1 ]]; then
     ipa_name="Hinoki-${version}.ipa"

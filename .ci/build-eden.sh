@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Pinned GPL-3.0-or-later Eden iOS port. Keep its static SDL and C++ symbols local.
+set -euo pipefail
+app="$(cd "$1" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/eden.XXXXXXXX")"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+git init -q
+git fetch --depth=1 https://github.com/kiddreads/eden-ios.git 753260d400aeb1e79fc62aed98171343ebef5791
+git checkout -q --detach FETCH_HEAD
+python3 "$here/eden/adapt.py"
+for tool in ninja ccache glslang; do
+    command -v "$tool" >/dev/null || brew install "$tool"
+done
+export EDEN_MOLTENVK_REQUIRED=1
+bash ci/fetch-moltenvk.sh
+bash ci/fetch-moltenvk.sh --embed "$app"
+test -s "$app/Frameworks/libMoltenVK.dylib"
+sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+target=arm64-apple-ios16.0
+for file in src/ios/Bridge/*.m; do
+    xcrun clang -target "$target" -isysroot "$sdk" -fobjc-arc -fmodules -O2 -Isrc -Isrc/libretro_core -c "$file"
+done
+xcrun swiftc -emit-object -whole-module-optimization -module-name HinokiEden -swift-version 5 -O \
+    -sdk "$sdk" -target "$target" -I src -I src/libretro_core \
+    -import-objc-header src/ios/Bridge/Eden-Bridging-Header.h src/ios/App/*.swift -o frontend.o
+BUILD_DIR=build-ios
+cmake -B "$BUILD_DIR" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/CMakeModules/toolchains/iOS.cmake" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DENABLE_QT=OFF \
+  -DENABLE_QT_TRANSLATION=OFF \
+  -DYUZU_CMD=OFF \
+  -DYUZU_ROOM=OFF \
+  -DYUZU_ROOM_STANDALONE=OFF \
+  -DENABLE_CUBEB=OFF \
+  -DENABLE_LIBUSB=OFF \
+  -DENABLE_WEB_SERVICE=OFF \
+  -DENABLE_UPDATE_CHECKER=OFF \
+  -DUSE_DISCORD_PRESENCE=OFF \
+  -DENABLE_WIFI_SCAN=OFF \
+  -DYUZU_TESTS=OFF \
+  -DBUILD_TESTING=OFF \
+  -DENABLE_LIBRETRO=ON \
+  -DUSE_CCACHE=ON \
+  -DYUZU_DISABLE_LLVM=ON \
+  -DYUZU_USE_BUNDLED_FFMPEG=ON \
+  -DYUZU_USE_BUNDLED_SIRIT=ON \
+  -DYUZU_DOWNLOAD_TIME_ZONE_DATA=ON \
+  -DYUZU_DOWNLOAD_ANDROID_VVL=OFF \
+  2>&1 | tee configure.log
+cmake --build "$BUILD_DIR" --target eden_libretro -j"$(sysctl -n hw.ncpu)"
+bash ci/generate-link-flags.sh "$PWD/link-flags.txt" "$PWD/$BUILD_DIR"
+frameworks=()
+while read -r fw; do frameworks+=(-framework "$fw"); done < <(sed -nE 's/.*- sdk: ([a-zA-Z0-9]+)\.framework.*/\1/p' src/ios/project.yml)
+out="$app/Frameworks/libHinokiEden.dylib"
+xcrun clang++ -dynamiclib -target "$target" -isysroot "$sdk" -ObjC ./*.o @link-flags.txt \
+    -L"$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos" -L"$sdk/usr/lib/swift" \
+    -Wl,-dead_strip,-install_name,@rpath/libHinokiEden.dylib,-exported_symbol,_hinoki_eden_controller \
+    "${frameworks[@]}" -o "$out"
+xcrun strip -x "$out"
+nm -gU "$out" | grep _hinoki_eden_controller
+cp LICENSE.txt "$app/Eden-License.txt"
+cp build-ios/moltenvk/PROVENANCE.txt "$app/MoltenVK-Provenance.txt"

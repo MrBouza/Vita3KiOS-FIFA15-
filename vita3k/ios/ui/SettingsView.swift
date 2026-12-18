@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Vita3K team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import Darwin
+import UIKit
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
@@ -175,6 +177,12 @@ struct SettingsPage: Identifiable {
             page("3ds-online", "Online play", "3DS local wireless over the internet", "globe", .green,
                  "3ds online play multiplayer room host join internet local wireless download play trade friends") {
                 SettingsForm("Online play") { N3DSOnlineSections() }
+            },
+        ]),
+        Group(title: "Nintendo Switch", pages: [
+            page("eden", "Eden • Experimental", "Games, firmware, keys and graphics", "gamecontroller.fill", .red,
+                 "switch eden moltenvk home menu mii maker") {
+                EdenHost().navigationTitle("Switch").navigationBarTitleDisplayMode(.inline)
             },
         ]),
         Group(title: "Performance", pages: [
@@ -1530,4 +1538,23 @@ struct TurboButtonsView: View {
         }
         .navigationTitle(L("Turbo buttons"))
     }
+}
+
+// Keep Eden out of normal Vita/3DS startup. Never unload a live Swift module.
+private struct EdenHost: UIViewControllerRepresentable {
+    private static let module = Bundle.main.privateFrameworksPath.flatMap {
+        dlopen($0 + "/libHinokiEden.dylib", RTLD_NOW | RTLD_LOCAL)
+    }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        guard let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
+            let reason = dlerror().map { String(cString: $0) } ?? "Missing Eden module"
+            return UIHostingController(rootView: Text("Eden could not start. " + reason).padding())
+        }
+        typealias Factory = @convention(c) () -> UnsafeMutableRawPointer
+        let factory = unsafeBitCast(symbol, to: Factory.self)
+        return Unmanaged<UIViewController>.fromOpaque(factory()).takeRetainedValue()
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
