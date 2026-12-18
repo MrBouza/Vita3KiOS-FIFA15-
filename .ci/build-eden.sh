@@ -20,10 +20,10 @@ test -s "$app/Frameworks/libMoltenVK.dylib"
 sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
 target=arm64-apple-ios16.0
 for file in src/ios/Bridge/*.m; do
-    xcrun clang -target "$target" -isysroot "$sdk" -fobjc-arc -fmodules -O2 -Isrc -Isrc/libretro_core -c "$file"
+    xcrun clang -target "$target" -isysroot "$sdk" -fobjc-arc -fmodules -O2 -Isrc -Isrc/ios/App -Isrc/libretro_core -c "$file"
 done
 xcrun swiftc -emit-object -whole-module-optimization -module-name HinokiEden -swift-version 5 -O \
-    -sdk "$sdk" -target "$target" -I src -I src/libretro_core \
+    -sdk "$sdk" -target "$target" -I src -I src/ios/App -I src/libretro_core \
     -import-objc-header src/ios/Bridge/Eden-Bridging-Header.h src/ios/App/*.swift -o frontend.o
 BUILD_DIR=build-ios
 cmake -B "$BUILD_DIR" -G Ninja \
@@ -50,9 +50,9 @@ cmake -B "$BUILD_DIR" -G Ninja \
   -DYUZU_DOWNLOAD_TIME_ZONE_DATA=ON \
   -DYUZU_DOWNLOAD_ANDROID_VVL=OFF \
   2>&1 | tee configure.log
-cmake --build "$BUILD_DIR" --target eden_libretro -j"$(sysctl -n hw.ncpu)"
+cmake --build "$BUILD_DIR" --target eden_libretro -j"$(( $(sysctl -n hw.ncpu) > 3 ? $(sysctl -n hw.ncpu) - 1 : 2 ))"
 bash ci/generate-link-flags.sh "$PWD/link-flags.txt" "$PWD/$BUILD_DIR"
-frameworks=()
+frameworks=(-framework MetalFX)
 while read -r fw; do frameworks+=(-framework "$fw"); done < <(sed -nE 's/.*- sdk: ([a-zA-Z0-9]+)\.framework.*/\1/p' src/ios/project.yml)
 out="$app/Frameworks/libHinokiEden.dylib"
 xcrun clang++ -dynamiclib -target "$target" -isysroot "$sdk" -ObjC ./*.o @link-flags.txt \

@@ -81,6 +81,11 @@ if command -v ccache > /dev/null; then
     )
 fi
 
+eden_stage="$(mktemp -d)/Hinoki.app"
+mkdir -p "$eden_stage/Frameworks"
+bash "$repo_root/.ci/build-eden.sh" "$eden_stage" &
+eden_pid=$!
+
 xcodebuild \
     -project "$build_dir/Vita3K.xcodeproj" \
     -target vita3k \
@@ -202,7 +207,9 @@ echo "Version $version ($build_number), commit $commit"
 mkdir -p "$output_dir"
 staging="$(mktemp -d)"
 mkdir -p "$staging/Payload"
-bash "$repo_root/.ci/build-eden.sh" "$app_path"
+wait "$eden_pid"
+cp -R "$eden_stage/." "$app_path/"
+rm -rf "$eden_stage"
 cp -R "$app_path" "$staging/Payload/"
 if [[ "${VITA3KIOS_RELEASE:-0}" == 1 ]]; then
     ipa_name="Hinoki-${version}.ipa"

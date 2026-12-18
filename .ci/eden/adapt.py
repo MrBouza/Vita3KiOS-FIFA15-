@@ -19,10 +19,6 @@ public func edenController() -> UnsafeMutableRawPointer {
 struct EdenApp: View""")
 edit(root, "some Scene {\n        WindowGroup {", "some View {\n        Group {")
 edit(root, ".onChange(of: scenePhase)", """.onAppear { eden_bridge_set_visible(true) }
-        .onDisappear {
-            if session.isRunning || session.phase == .starting { session.stop() }
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
         .onChange(of: scenePhase)""")
 edit(app / "EdenPaths.swift", ".userDomainMask)[0]", '.userDomainMask)[0].appendingPathComponent("Eden", isDirectory: true)')
 edit(app / "EdenPaths.swift", " -> Eden", " -> Hinoki -> Eden")
@@ -109,3 +105,96 @@ edit(bridge, '            window_start = EdenNowSeconds();', '            CloseO
 guide = app / "SetupGuideView.swift"
 src = guide.read_text()
 guide.write_text(src[:src.index("Audio is silent.")] + "Audio output is experimental.\n\n                    " + src[src.index("There are no save states."):])
+
+# The upstream view exists only once .starting is published. Wait for its
+# first nonempty layout before the C bridge checks the layer pointer.
+session = app / "EmulatorSession.swift"
+edit(session, "        let started = game.url.path.withCString", """    }
+
+    func startWhenVisible() async {
+        guard phase == .starting, let game = currentGame else { return }
+        let surface = EdenMetalLayerView.shared
+        for _ in 0..<180 {
+            guard !Task.isCancelled, phase == .starting else { return }
+            if surface.window != nil && !surface.bounds.isEmpty { break }
+            try? await Task.sleep(nanoseconds: 16_000_000)
+        }
+        guard !Task.isCancelled, phase == .starting else { return }
+        guard surface.window != nil && !surface.bounds.isEmpty else {
+            phase = .failed("The display did not become ready.")
+            releaseScope()
+            return
+        }
+        surface.setNeedsLayout()
+        surface.layoutIfNeeded()
+        let started = game.url.path.withCString""")
+edit(app / "EmulationView.swift", ".statusBarHidden(true)", """.statusBarHidden(true)
+        .task { await session.startWhenVisible() }""")
+edit(session, "guard phase != .idle else { return }", """guard phase != .idle && phase != .stopping else { return }
+        endPolling()""")
+edit(content, 'Section("Launch failed") { Text(reason) }', '''Section("Launch failed") {
+                        Text(reason)
+                        Button("Dismiss") { session.stop() }
+                    }''')
+edit(bridge, '    if (!g.thread_valid) {\n        return;', '''    if (!g.thread_valid) {
+        atomic_store(&g.state, EdenBridgeStateIdle);
+        return;''')
+edit(bridge, '    const int rc = pthread_create', '''    atomic_store(&g.state, EdenBridgeStateStarting);
+    const int rc = pthread_create''')
+edit(session, '                phase = .idle\n                releaseScope()', '''                stop()
+                return''')
+# Join on spontaneous shutdown as well as user stops.
+edit(session, '''                return
+                endPolling()
+                currentGame = nil
+                UIApplication.shared.isIdleTimerDisabled = false''', '                return')
+edit(content, '    @AppStorage("eden_resolution")', '''    @AppStorage("eden_fx") private var fx = false
+    @AppStorage("eden_fg") private var fg = false
+    @AppStorage("eden_resolution")''')
+edit(content, '                    Toggle("Docked mode"', '''                    Toggle("MetalFX Spatial", isOn: $fx)
+                    Toggle("2× frame generation", isOn: $fg)
+                    if fx || fg {
+                        Text("Experimental 960 × 540 presentation bridge. Extra GPU copies can lower game speed. MetalFX targets 1600 × 900 on supported devices.").font(.caption)
+                    }
+                    Toggle("Docked mode"''')
+
+# Optional presentation bridge. Leave direct MoltenVK untouched by default.
+layer = bridge.parent / "EdenMetalLayerView.m"
+(bridge.parent / "Presenter.m").write_text((Path(__file__).parent / "Presenter.m").read_text())
+edit(layer, '    const CGSize px = self.physicalPixelSize;', '''    extern void HKLayout(CAMetalLayer *);
+    HKLayout(self.metalLayer);
+    const CGSize px = self.physicalPixelSize;''')
+edit(bridge, '    strlcpy(g.rom_path', '''    extern void HKPrepare(void *);
+    HKPrepare(g.layer);
+    strlcpy(g.rom_path''')
+header = bridge.parent / "Eden-Bridging-Header.h"
+header.write_text(header.read_text() + "\nvoid HKClear(void);\n")
+edit(session, "                self.releaseScope()", "                HKClear()\n                self.releaseScope()")
+vk = Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")
+edit(vk.with_suffix(".h"), "    Frame applet_frame;", """    Frame applet_frame{};
+    Frame hk_frame{};
+    std::optional<vk::Buffer> hk_download;""")
+edit(vk, 'namespace Vulkan {\nnamespace {', '''extern "C" bool HKEnabled();
+extern "C" void HKSubmit(const void*);
+namespace Vulkan {
+namespace {''')
+edit(vk, '    RenderScreenshot(framebuffers);', '''    RenderScreenshot(framebuffers);
+    if (HKEnabled() && swapchain.GetImageFormat() == VK_FORMAT_B8G8R8A8_UNORM) {
+        const auto layout = Layout::DefaultFrameLayout(960, 540);
+        if (!hk_download) {
+            hk_download.emplace(CreateWrappedBuffer(memory_allocator, 960 * 540 * 4, MemoryUsage::Download));
+        }
+        scheduler.RequestOutsideRenderPassOperationContext();
+        blit_swapchain.DrawToFrame(device, rasterizer, &hk_frame, framebuffers, layout,
+                                   1, swapchain.GetImageViewFormat());
+        scheduler.RequestOutsideRenderPassOperationContext();
+        scheduler.Record([this](vk::CommandBuffer cmdbuf) {
+            DownloadColorImage(cmdbuf, *hk_frame.image, **hk_download, VkExtent3D{960, 540, 1});
+        });
+        scheduler.Finish();
+        hk_download->Invalidate();
+        HKSubmit(hk_download->Mapped().data());
+        gpu.RendererFrameEndNotify();
+        rasterizer.TickFrame();
+        return;
+    }''')
