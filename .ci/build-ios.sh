@@ -27,6 +27,21 @@ if [[ -e "${glsl_sources[0]}" ]]; then
     echo "Compiled ${#glsl_sources[@]} frame generation shaders"
 fi
 
+eden_stage="$(mktemp -d)/Hinoki.app"
+mkdir -p "$eden_stage/Frameworks"
+bash "$repo_root/.ci/build-eden.sh" "$eden_stage" &
+eden_pid=$!
+
+# Stop early on iOS SDK / bridge incompatibilities. Overlap the big C++ builds.
+while [[ ! -e "$eden_stage.ready" ]]; do
+    if ! kill -0 "$eden_pid" 2>/dev/null; then
+        wait "$eden_pid"
+        exit 1
+    fi
+    sleep 1
+done
+rm -f "$eden_stage.ready"
+
 # Results of CMake's feature checks from an earlier build (see ios.yml). With the Xcode generator
 # every check is a slow try-compile, so reusing them cuts configuring from ~10 minutes to seconds.
 seed="${CMAKE_CHECKS_SEED:-}"
@@ -80,11 +95,6 @@ if command -v ccache > /dev/null; then
         COMPILER_INDEX_STORE_ENABLE=NO
     )
 fi
-
-eden_stage="$(mktemp -d)/Hinoki.app"
-mkdir -p "$eden_stage/Frameworks"
-bash "$repo_root/.ci/build-eden.sh" "$eden_stage" &
-eden_pid=$!
 
 xcodebuild \
     -project "$build_dir/Vita3K.xcodeproj" \

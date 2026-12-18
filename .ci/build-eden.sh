@@ -19,12 +19,16 @@ bash ci/fetch-moltenvk.sh --embed "$app"
 test -s "$app/Frameworks/libMoltenVK.dylib"
 sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
 target=arm64-apple-ios16.0
+# On case-insensitive macOS src/network/network.h shadows Apple's Network framework.
+mkdir include-ios
+ln -s ../src/libretro_core include-ios/libretro_core
 for file in src/ios/Bridge/*.m; do
-    xcrun clang -target "$target" -isysroot "$sdk" -fobjc-arc -fmodules -O2 -Isrc -Isrc/ios/App -Isrc/libretro_core -c "$file"
+    xcrun clang -target "$target" -isysroot "$sdk" -fobjc-arc -fmodules -O2 -Iinclude-ios -Isrc/ios/App -c "$file"
 done
 xcrun swiftc -emit-object -whole-module-optimization -module-name HinokiEden -swift-version 5 -O \
-    -sdk "$sdk" -target "$target" -I src -I src/ios/App -I src/libretro_core \
+    -sdk "$sdk" -target "$target" -I include-ios -I src/ios/App \
     -import-objc-header src/ios/Bridge/Eden-Bridging-Header.h src/ios/App/*.swift -o frontend.o
+touch "$app.ready"
 BUILD_DIR=build-ios
 cmake -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$PWD/CMakeModules/toolchains/iOS.cmake" \
