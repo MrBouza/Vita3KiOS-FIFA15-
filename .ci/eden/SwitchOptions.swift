@@ -17,8 +17,11 @@ struct SwitchOptions: View {
     @AppStorage("eden.showRate") private var rate = false
     @AppStorage("eden.touchControls.enabled") private var touch = true
 
+    @AppStorage("switch.audioBuffer") private var buffer = 60
+    @AppStorage("eden_speed_limit") private var limiter = true
     var body: some View {
         Section("Rendering") {
+            Toggle("Frame limiter", isOn: $limiter)
             Toggle("Disk shader cache", isOn: $cache)
             Toggle("Asynchronous presentation", isOn: $asyncPresent)
             Toggle("Asynchronous shaders", isOn: $asyncShaders)
@@ -41,6 +44,13 @@ struct SwitchOptions: View {
         Section("Audio") {
             Text("Game volume · \(Int((volume * 100).rounded()))%")
             Slider(value: $volume, in: 0...1, step: 0.05)
+            Picker("Audio buffer", selection: $buffer) {
+                Text("Low latency (40 ms)").tag(40)
+                Text("Balanced (60 ms)").tag(60)
+                Text("Extra buffering (100 ms)").tag(100)
+            }
+            Button("Reset audio") { volume = 0.8; buffer = 60 }
+            Text("Changes apply on the next launch. Extra buffering can help with crackling during slow frames.").font(.caption)
         }
     }
 }

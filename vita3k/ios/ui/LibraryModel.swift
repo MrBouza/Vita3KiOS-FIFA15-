@@ -580,7 +580,7 @@ final class LibraryModel: ObservableObject {
             var message = added.count == 1 ? "Imported \(added[0].title) into LiveArea." : "Imported \(added.count) Switch games into LiveArea."
             let existing = switchFiles.count - failed - added.count
             if existing > 0 { message += " Already in your library: \(existing)." }
-            if failed > 0 { message += " Could not access \(failed) file(s). Try copying them into Eden/roms." }
+            if failed > 0 { message += " Could not access \(failed) file(s). Make sure they are downloaded and readable in Files." }
             if !added.isEmpty { message += " Keep the original game files in place." }
             lastMessage = message
         }

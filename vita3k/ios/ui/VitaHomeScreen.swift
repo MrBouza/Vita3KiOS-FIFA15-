@@ -2099,6 +2099,12 @@ struct VitaLiveArea: View {
     @State private var starting = false
     @State private var showingManual = false
     @State private var showingArt = false
+    @State private var showingSwitchSettings = false
+
+    private func openSettings() {
+        if app.isSwitch { showingSwitchSettings = true }
+        else { settings() }
+    }
     /// redraws the background after new 3DS art
     @State private var artVersion = 0
 
@@ -2202,9 +2208,17 @@ struct VitaLiveArea: View {
                 if app.isSwitch || (app.is3DS && app.version != "Homebrew") {
                     VitaLiveAreaIcon(symbol: "photo.fill", title: app.isSwitch ? "Name & icon" : "Artwork", colors: [Color(red: 0.6, green: 0.9, blue: 0.5), Color(red: 0.15, green: 0.6, blue: 0.3)], space: space) { showingArt = true }
                 }
-                VitaLiveAreaIcon(symbol: "slider.horizontal.3", title: "Settings", colors: [Color(red: 1, green: 0.8, blue: 0.3), Color(red: 0.95, green: 0.55, blue: 0.1)], space: space, action: settings)
+                VitaLiveAreaIcon(symbol: app.isSwitch ? "gearshape.fill" : "slider.horizontal.3", title: "Settings",
+                    colors: app.isSwitch ? [.cyan, .blue] : [Color(red: 1, green: 0.8, blue: 0.3), Color(red: 0.95, green: 0.55, blue: 0.1)],
+                    space: space, action: openSettings)
             }
             .position(x: space.x(gate.midX), y: space.y(44 + 46))
+            .zIndex(app.isSwitch && !starting ? 2 : 0)
+            .background {
+                Color.clear.allowsHitTesting(false).sheet(isPresented: $showingSwitchSettings) {
+                    SwitchGameSettings(game: app).environmentObject(LibraryHost.model)
+                }
+            }
 
             // Gate with the Start button
             Button(action: pressStart) {
@@ -2256,14 +2270,14 @@ struct VitaLiveArea: View {
             .contextMenu {
                 Button(action: pressStart) { Label("Start", systemImage: "play.fill") }
                 Button(action: info) { Label("Information", systemImage: "info.circle") }
-                Button(action: settings) { Label("Game settings, patches & saves", systemImage: "slider.horizontal.3") }
+                Button(action: openSettings) { Label(app.isSwitch ? "Game settings" : "Game settings, patches & saves", systemImage: "slider.horizontal.3") }
             }
             .position(x: space.x(gate.midX), y: space.y(gate.midY))
 
             // Options (the Vita's triangle menu): information and the game's settings
             Menu {
                 Button(action: info) { Label("Information", systemImage: "info.circle") }
-                Button(action: settings) { Label("Game settings, patches & saves", systemImage: "slider.horizontal.3") }
+                Button(action: openSettings) { Label(app.isSwitch ? "Game settings" : "Game settings, patches & saves", systemImage: "slider.horizontal.3") }
             } label: {
                 Image(systemName: "triangle")
                     .font(.system(size: space.len(18), weight: .bold))
@@ -2331,7 +2345,7 @@ private struct VitaInfoStrip: View {
                     .font(VitaFont.font(space.len(22), bold: true))
                     .lineLimit(1)
                 HStack(spacing: space.len(12)) {
-                    Text(app.isSwitch ? "Nintendo Switch · Eden" : app.is3DS ? (app.version == "Homebrew" ? "3DS homebrew" : "Nintendo 3DS · \(app.titleId)") : "\(app.titleId) · v\(app.version)")
+                    Text(app.isSwitch ? "Nintendo Switch" : app.is3DS ? (app.version == "Homebrew" ? "3DS homebrew" : "Nintendo 3DS · \(app.titleId)") : "\(app.titleId) · v\(app.version)")
                     Label(app.playTimeText, systemImage: "clock")
                     if app.lastPlayed > 0 {
                         Label(Date(timeIntervalSince1970: TimeInterval(app.lastPlayed)).formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
@@ -2379,10 +2393,12 @@ private struct VitaLiveAreaIcon: View {
                     .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
             }
             .frame(width: space.len(64), height: space.len(64))
+            .contentShape(Rectangle())
             .overlay(RoundedRectangle(cornerRadius: space.len(14), style: .continuous).strokeBorder(.white.opacity(0.9), lineWidth: 2))
             .shadow(color: .black.opacity(0.35), radius: space.len(5), y: space.len(3))
         }
         .buttonStyle(VitaPressStyle())
+        .frame(minWidth: 44, minHeight: 44)
         .accessibilityLabel(title)
     }
 }

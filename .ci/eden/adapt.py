@@ -101,7 +101,8 @@ end = src.index("static void EdenAudioSampleCB", start)
 bridge.write_text(src[:start] + (Path(__file__).parent / "audio.inc").read_text() + src[end:])
 edit(bridge, '    EdenSetStatus("running");', '    OpenOutput();\n    EdenSetStatus("running");')
 edit(bridge, '    EdenSetStatus("shutting down");', '    CloseOutput();\n    EdenSetStatus("shutting down");')
-edit(bridge, '            window_start = EdenNowSeconds();', '            CloseOutput();\n            OpenOutput();\n            window_start = EdenNowSeconds();')
+edit(bridge, '            EdenWaitWhileHidden();', '            CloseOutput();\n            EdenWaitWhileHidden();')
+edit(bridge, '            window_start = EdenNowSeconds();', '\n            OpenOutput();\n            window_start = EdenNowSeconds();')
 guide = app / "SetupGuideView.swift"
 src = guide.read_text()
 guide.write_text(src[:src.index("Audio is silent.")] + "Audio output is experimental.\n\n                    " + src[src.index("There are no save states."):])
@@ -343,9 +344,6 @@ edit(session, '            phase = .running', '''            if phase != .runnin
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "eden.last." + file)
             }
             phase = .running''')
-edit(bridge, '    if (AudioQueueStart(outputQueue, NULL)) CloseOutput();', '''    NSNumber *gain = [NSUserDefaults.standardUserDefaults objectForKey:@"eden_volume"];
-    AudioQueueSetParameter(outputQueue, kAudioQueueParam_Volume, gain ? fminf(1, fmaxf(0, gain.floatValue)) : 0.8f);
-    if (AudioQueueStart(outputQueue, NULL)) CloseOutput();''')
 play = app / 'EmulationView.swift'
 src = play.read_text()
 src = src[:src.index('struct TouchControls: View')]
@@ -635,3 +633,159 @@ edit(touch, 'UIColor.white.withAlphaComponent(0.6 * alpha)', 'UIColor.white.with
 edit(touch, '''node.shape.fillColor = UIColor.white
             .withAlphaComponent((pressed ? 0.5 : 0.17) * alpha).cgColor''', '''node.shape.fillColor = (pressed ? UIColor.systemTeal : UIColor.black)
             .withAlphaComponent((pressed ? 0.98 : 0.88) * alpha).cgColor''')
+
+# Match the Android frontend's manual provider. HOME's NS record list and
+# AM application creator both look up programs through ContentProviderUnion.
+edit(core, 'namespace LibretroCore {\n\n// Definitions', '''extern "C" void HKVisitLibrary(void (*)(const char*));
+extern "C" void HKReleaseLibrary();
+static std::unique_ptr<FileSys::ManualContentProvider> hk_library;
+
+namespace LibretroCore {
+
+// Definitions''')
+edit(core, 'bool LoadGameInternal(const std::string& path) {', '''static void HKAddContainer(const char* path) {
+    if (!path || !hk_library) return;
+    try {
+        const auto file = g_system->GetFilesystem()->OpenFile(std::string_view(path), FileSys::OpenMode::Read);
+        if (!file || file->GetSize() < 1024) return;
+        if (Loader::GuessFromFilename(file->GetName()) != Loader::FileType::NCA) {
+            hk_library->AddEntriesFromContainer(file);
+            return;
+        }
+        auto loader = Loader::GetLoader(*g_system, file);
+        u64 id{};
+        if (loader && loader->GetFileType() == Loader::FileType::NCA &&
+            loader->ReadProgramId(id) == Loader::ResultStatus::Success && id &&
+            (id & 0xfff) == 0 && id > 0x0100000000001fffull) {
+            auto nca = std::make_unique<FileSys::NCA>(file);
+            if (nca->GetStatus() == Loader::ResultStatus::Success &&
+                nca->GetType() == FileSys::NCAContentType::Program)
+                hk_library->AddEntry(FileSys::TitleType::Application, FileSys::ContentRecordType::Program, id, file);
+        }
+    } catch (const std::exception& e) {
+        LOG_WARNING(Frontend, "Skipping unreadable HOME title: {}", e.what());
+    }
+}
+
+bool LoadGameInternal(const std::string& path) {''')
+edit(core, '    g_system.reset();', '''    g_system.reset();
+    hk_library.reset();
+    HKReleaseLibrary();''')
+edit(core, '    g_system->SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());', '''    hk_library.reset();
+    HKReleaseLibrary();
+    g_system->SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());''')
+edit(core, '        if (!nca || !nca->GetBaseFile()) {', '''        if (!nca || nca->GetStatus() != Loader::ResultStatus::Success || !nca->GetBaseFile() ||
+            nca->GetType() != FileSys::NCAContentType::Program || nca->GetTitleId() != params.program_id ||
+            !nca->GetExeFS()) {''')
+edit(core, '        target = nca->GetBaseFile()->GetFullPath();', '''        if (home) {
+            auto version = nand->GetEntry(0x0100000000000809ULL, FileSys::ContentRecordType::Data);
+            auto mii = nand->GetEntry(static_cast<u64>(AppletProgramId::MiiEdit), FileSys::ContentRecordType::Program);
+            if (!version || version->GetStatus() != Loader::ResultStatus::Success || !version->GetRomFS() ||
+                !mii || mii->GetStatus() != Loader::ResultStatus::Success || !mii->GetExeFS()) {
+                retro_message msg{"Incomplete or unreadable system firmware. Install a complete firmware archive and matching keys.", 300};
+                if (g_environ_cb) g_environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+                return false;
+            }
+            hk_library = std::make_unique<FileSys::ManualContentProvider>();
+            g_system->RegisterContentProvider(FileSys::ContentProviderUnionSlot::FrontendManual, hk_library.get());
+            HKVisitLibrary(HKAddContainer);
+            auto games = hk_library->ListEntriesFilter(FileSys::TitleType::Application, FileSys::ContentRecordType::Program, std::nullopt);
+            LOG_WARNING(Frontend, "HOME library registered {} application programs", games.size());
+        }
+        target = nca->GetFullPath();''')
+# Reuse the registered VFS program instead of reopening a synthetic path
+# (split firmware files can have no standalone host file).
+system = Path('src/core/core.cpp')
+edit(system, '        const auto file = GetGameFileFromPath(virtual_filesystem, filepath);', '''        FileSys::VirtualFile file;
+        if (params.applet_id == Service::AM::AppletId::QLaunch ||
+            params.applet_id == Service::AM::AppletId::MiiEdit) {
+            auto* nand = fs_controller.GetSystemNANDContents();
+            if (nand) file = nand->GetEntryRaw(params.program_id, FileSys::ContentRecordType::Program);
+        } else {
+            file = GetGameFileFromPath(virtual_filesystem, filepath);
+        }
+        if (!file) {
+            ShutdownMainProcess();
+            return SystemResultStatus::ErrorGetLoader;
+        }''')
+edit(system, '        if (!app_loader) {\n            LOG_CRITICAL(Core, "Failed to obtain loader', '''        if (!app_loader || !process || !process->GetHandle()) {
+            process.reset();
+            ShutdownMainProcess();
+            LOG_CRITICAL(Core, "Failed to obtain loader''')
+
+# Accumulate 800-frame audio ticks independently of video cadence. Bound catch-up
+# after an interruption so a suspended session never produces seconds of stale PCM.
+edit(core, '''    LibretroCore::Audio::Pump(g_audio_batch_cb);
+    LibretroCore::Video::Present();''', '''    using AudioClock = std::chrono::steady_clock;
+    constexpr auto tick = std::chrono::nanoseconds{16666667};
+    const auto now = AudioClock::now();
+    static thread_local auto next_audio = now;
+    if (now - next_audio > tick * 4) next_audio = now;
+    for (int i = 0; i < 4 && next_audio <= now; ++i) {
+        LibretroCore::Audio::Pump(g_audio_batch_cb);
+        next_audio += tick;
+    }
+    LibretroCore::Video::Present();''')
+edit(core, '    Settings::values.use_speed_limit.SetValue(', '''    Settings::values.audio_muted.SetValue(false);
+    Settings::values.volume.SetValue(100);
+    Settings::values.use_speed_limit.SetValue(''')
+edit(bridge, 'if (!strcmp(key, "eden_cache") ||', 'if (!strcmp(key, "eden_speed_limit") || !strcmp(key, "eden_cache") ||')
+edit(bridge, '''    (void)left;
+    (void)right;''', '''    const int16_t sample[] = {left, right};
+    EdenAudioSampleBatchCB(sample, 1);''')
+edit(content, '    private func launchSystem(_ name: String) {', '''    @AppStorage("switch.home.library") private var homeLibrary = true
+    private func launchSystem(_ name: String) {
+        guard session.phase == .idle, !installing else { return }
+        let firmware = (try? FileManager.default.contentsOfDirectory(at: EdenPaths.firmwareDirectory,
+                              includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        guard !firmware.isEmpty else {
+            importReport = "Install Nintendo Switch firmware and matching keys first."
+            return
+        }''')
+edit(content, '                    Button("HOME Menu") { launchSystem("HOME") }', '''                    Button { launchSystem("HOME") } label: {
+                        Label("Start HOME Menu", systemImage: "house.fill")
+                    }
+                    Toggle("Show Hinoki games in HOME", isOn: $homeLibrary)''')
+edit(content, 'Requires installed firmware and matching keys. Applet support is experimental.',
+     'Requires installed firmware and matching keys. HOME reads local NSP and XCI base games on launch. Games use their original names and icons. Experimental.')
+edit(content, '        .fullScreenCover(isPresented: .constant(session.isRunning || session.phase == .starting)) {', '''        .fullScreenCover(isPresented: Binding(get: {
+            session.isRunning || session.phase == .starting || session.phase == .stopping
+        }, set: { _ in })) {''')
+edit(content, '            EmulationView()\n                .environmentObject(session)', '''            ZStack {
+                if session.phase == .stopping {
+                    ProgressView("Closing…")
+                } else {
+                    EmulationView().environmentObject(session)
+                }
+            }
+            .interactiveDismissDisabled()''')
+edit(content, '            .navigationTitle("Eden")', '            .navigationTitle("Nintendo Switch")')
+edit(content, 'Eden iOS source and license', 'Emulator source and license')
+edit(content, 'Eden has no interpreter. Without JIT there is no emulation at all.', 'Enable JIT for Hinoki to start Nintendo Switch software.')
+edit(core, 'Eden could not initialize graphics.', 'Nintendo Switch graphics could not start.')
+edit(core, 'Eden: decryption keys missing - install prod.keys', 'Nintendo Switch keys missing. Install prod.keys.')
+edit(jit, '''            return "Eden-TrollStore.ipa for a TrollStore install; Eden.ipa for a "
+                 + "sideload where a debugger attaches at launch."''', '''            return "Enable JIT for Hinoki before opening Nintendo Switch."''')
+# Keep on-disk directories, preference keys and source URLs unchanged.
+import re
+for ui in [jit, guide, app / 'FirmwareSetupView.swift', app / 'EdenSetupModel.swift']:
+    ui.write_text(re.sub(r'\bEden\b', 'Hinoki', ui.read_text()))
+
+# Deliver HOME on the emulation thread, never through a dangling UIKit pointer.
+header.write_text(header.read_text() + "\nvoid HKHomeButton(void);\n")
+edit(core, 'extern "C" void HKReleaseLibrary();', '''#include "core/hle/service/am/window_system.h"
+extern "C" void HKReleaseLibrary();
+static std::atomic_bool hk_press_home{false};
+extern "C" void HKHomeButton() { hk_press_home.store(true); }''')
+edit(core, '    const bool home = path.ends_with("/HOME.applet");', '''    hk_press_home.store(false);
+    const bool home = path.ends_with("/HOME.applet");''')
+edit(core, '    using AudioClock = std::chrono::steady_clock;', '''    if (hk_press_home.exchange(false) && hk_library && !g_system->IsShuttingDown()) {
+        if (auto* windows = g_system->GetAppletManager().GetWindowSystem())
+            windows->OnHomeButtonPressed(Service::AM::ButtonPressDuration::ShortPressing);
+    }
+    using AudioClock = std::chrono::steady_clock;''')
+edit(play, '                    Toggle("Show emulation rate"', '''                    if session.currentGame?.url.lastPathComponent == "HOME.applet" {
+                        Button { HKHomeButton() } label: { Label("HOME button", systemImage: "house") }
+                    }
+                    Toggle("Show emulation rate"''')
+edit(jit, 'Hinoki uses Hinoki’s shared JIT memory for this session.', 'Nintendo Switch is using Hinoki’s shared JIT memory.')

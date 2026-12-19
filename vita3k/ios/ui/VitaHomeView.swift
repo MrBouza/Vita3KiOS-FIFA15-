@@ -360,7 +360,7 @@ struct GameInfoView: View {
                 Section("Details") {
                     if app.isSwitch {
                         LabeledRow("System", value: "Nintendo Switch")
-                        LabeledRow("Core", value: "Eden • MoltenVK")
+                        LabeledRow("Graphics", value: "MoltenVK")
                     } else if app.is3DS {
                         LabeledRow("System", value: app.version == "Homebrew" ? "Nintendo 3DS (homebrew)" : "Nintendo 3DS")
                     } else {

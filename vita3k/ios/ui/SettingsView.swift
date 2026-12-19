@@ -51,14 +51,31 @@ struct SettingsView: View {
             .compatNavigationBarHidden(onDone != nil)
         }
         .tint(AppTheme(rawValue: themeName)?.accent ?? Theme.accent)
+        .sheet(isPresented: $switchSettingsOpen, onDismiss: { model.reload() }) {
+            SwitchOptionsSheet()
+        }
     }
 
-    private func row(_ page: SettingsPage) -> some View {
-        NavigationLink {
-            page.destination
-                .environmentObject(model)
-        } label: {
-            HStack(spacing: 12) {
+    @State private var switchSettingsOpen = false
+
+    @ViewBuilder private func row(_ page: SettingsPage) -> some View {
+        if page.id == "eden" {
+            Button { switchSettingsOpen = true } label: {
+                HStack {
+                    pageLabel(page)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        } else {
+            NavigationLink {
+                page.destination.environmentObject(model)
+            } label: { pageLabel(page) }
+        }
+    }
+
+    private func pageLabel(_ page: SettingsPage) -> some View {
+        HStack(spacing: 12) {
                 Image(systemName: page.symbol)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
@@ -70,7 +87,6 @@ struct SettingsView: View {
                 }
             }
             .padding(.vertical, 2)
-        }
     }
 
     /// A line of live state under some pages
@@ -180,9 +196,9 @@ struct SettingsPage: Identifiable {
             },
         ]),
         Group(title: "Nintendo Switch", pages: [
-            page("eden", "Eden • Experimental", "Graphics, controls, firmware and keys", "gamecontroller.fill", .red,
+            page("eden", "Nintendo Switch", "Graphics, controls, firmware and keys", "gamecontroller.fill", .red,
                  "switch eden moltenvk home menu mii maker") {
-                EdenSettings().navigationTitle("Switch").navigationBarTitleDisplayMode(.inline)
+                EdenSettings().navigationTitle("Nintendo Switch").navigationBarTitleDisplayMode(.inline)
             },
         ]),
         Group(title: "Performance", pages: [
@@ -1549,9 +1565,9 @@ struct EdenHost: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIViewController {
         guard let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
-            let reason = dlerror().map { String(cString: $0) } ?? "Missing Eden module"
+            let reason = dlerror().map { String(cString: $0) } ?? "Missing Nintendo Switch module"
             return UIHostingController(rootView: VStack {
-                Text("Eden could not start. " + reason).padding()
+                Text("Nintendo Switch could not start. " + reason).padding()
                 if game != nil {
                     Button("Return to LiveArea") {
                         NotificationCenter.default.post(name: Notification.Name("HinokiSwitchExit"), object: nil)
@@ -1572,6 +1588,20 @@ struct EdenHost: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+private struct SwitchOptionsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.padding(.horizontal).frame(minHeight: 44)
+            }
+            EdenHost()
+        }
+        .preferredColorScheme(.dark)
+    }
 }
 
 private struct EdenSettings: View {
@@ -1607,6 +1637,7 @@ struct SwitchGameSettings: View {
     @Environment(\.dismiss) private var dismiss
     @State private var values: [String: String]
     @State private var artwork = false
+    @State private var globalOptions = false
     @State private var name: String
 
     init(game: GameApp) {
@@ -1636,12 +1667,16 @@ struct SwitchGameSettings: View {
                     option("Asynchronous presentation", "eden_present")
                 }
                 Section("Performance") {
+                    option("Frame limiter", "eden_speed_limit")
                     option("Multicore CPU", "eden_multi_core")
                     option("Asynchronous GPU", "eden_async_gpu")
                     Button("Use global settings") { values = [:] }
                 }
                 Section {
-                    NavigationLink("All Switch settings") { EdenHost() }
+                    Button { globalOptions = true } label: {
+                        Label("Nintendo Switch settings", systemImage: "gearshape.fill")
+                    }
+                    .sheet(isPresented: $globalOptions, onDismiss: { model.reload() }) { SwitchOptionsSheet() }
                 } footer: {
                     Text("Default follows your global Switch settings. Changes apply the next time you play.")
                 }

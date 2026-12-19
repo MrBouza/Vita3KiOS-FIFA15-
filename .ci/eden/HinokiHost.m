@@ -35,3 +35,51 @@ void HKArtwork(const char *path, const void *bytes, size_t size) {
             [image writeToURL:dest atomically:YES];
     }
 }
+
+// The core retains the provider's VFS files for the entire HOME session.
+// Resolve bookmarks on the emulation thread and keep external URLs scoped
+// until the provider has released every game, including after a failed boot.
+static NSMutableArray<NSURL *> *libraryScopes;
+void HKReleaseLibrary(void) {
+    for (NSURL *url in libraryScopes) [url stopAccessingSecurityScopedResource];
+    libraryScopes = nil;
+}
+
+void HKVisitLibrary(void (*visit)(const char *)) {
+    @autoreleasepool {
+        NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+        if ([prefs objectForKey:@"switch.home.library"] && ![prefs boolForKey:@"switch.home.library"]) return;
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSURL *docs = [fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+        NSURL *roms = [docs URLByAppendingPathComponent:@"Eden/roms" isDirectory:YES];
+        NSArray *local = [fm contentsOfDirectoryAtURL:roms includingPropertiesForKeys:nil
+                                             options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
+        libraryScopes = [NSMutableArray array];
+        NSMutableSet<NSString *> *seen = [NSMutableSet set];
+        void (^add)(NSURL *) = ^(NSURL *url) {
+            if (!url.isFileURL) return;
+            NSString *ext = url.pathExtension.lowercaseString;
+            if (![ext isEqualToString:@"nsp"] && ![ext isEqualToString:@"xci"] && ![ext isEqualToString:@"nca"]) return;
+            NSString *path = url.path.stringByStandardizingPath;
+            if (!path.length || [seen containsObject:path]) return;
+            BOOL scoped = [url startAccessingSecurityScopedResource];
+            NSNumber *regular = nil;
+            if (![url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nil] ||
+                !regular.boolValue || ![fm isReadableFileAtPath:url.path]) {
+                if (scoped) [url stopAccessingSecurityScopedResource];
+                return;
+            }
+            if (scoped) [libraryScopes addObject:url];
+            [seen addObject:path];
+            visit(url.fileSystemRepresentation);
+        };
+        for (NSURL *url in local) @autoreleasepool { add(url); }
+        for (id data in [prefs arrayForKey:@"dev.edenios.Eden.romBookmarks"]) @autoreleasepool {
+            if (![data isKindOfClass:NSData.class]) continue;
+            BOOL stale = NO;
+            NSURL *url = [NSURL URLByResolvingBookmarkData:data options:0
+                                             relativeToURL:nil bookmarkDataIsStale:&stale error:nil];
+            add(url);
+        }
+    }
+}

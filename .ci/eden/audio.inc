@@ -1,49 +1,101 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <AVFoundation/AVFoundation.h>
 
-// Producer is the retro_run thread. AudioQueue returns each slot on completion.
+// One retro_run producer and one AudioQueue consumer. Counters are in stereo
+// frames. Never wait for a hardware buffer on the emulation thread.
+enum { HKRing = 8192, HKChunk = 480 };
+static int16_t pcm[HKRing * 2];
+static _Atomic uint32_t produced, consumed, callbacks;
+static _Atomic bool audioActive, audioFault;
 static AudioQueueRef outputQueue;
-static AudioQueueBufferRef slots[4];
-static _Atomic bool busy[4];
+static uint32_t lastCallbacks, stalledRuns, audioLimit;
 
-static void FinishedBuffer(void *unused, AudioQueueRef queue, AudioQueueBufferRef buffer) {
-    for (int i = 0; i < 4; ++i)
-        if (slots[i] == buffer) atomic_store(&busy[i], false);
+static void FinishedBuffer(void *unused, AudioQueueRef queue, AudioQueueBufferRef b) {
+    if (!atomic_load(&audioActive)) return;
+    uint32_t head = atomic_load(&consumed);
+    uint32_t available = atomic_load(&produced) - head;
+    uint32_t n = available < HKChunk ? available : HKChunk;
+    uint32_t offset = head % HKRing;
+    uint32_t first = n < HKRing - offset ? n : HKRing - offset;
+    int16_t *out = b->mAudioData;
+    memcpy(out, pcm + 2 * offset, first * 4);
+    memcpy(out + 2 * first, pcm, (n - first) * 4);
+    memset(out + 2 * n, 0, (HKChunk - n) * 4);
+    atomic_store(&consumed, head + n);
+    b->mAudioDataByteSize = HKChunk * 4;
+    if (atomic_load(&audioActive) && AudioQueueEnqueueBuffer(queue, b, 0, NULL))
+        atomic_store(&audioFault, true);
+    atomic_fetch_add(&callbacks, 1);
 }
 
 static void CloseOutput(void) {
-    if (outputQueue) AudioQueueDispose(outputQueue, true);
-    outputQueue = NULL;
+    atomic_store(&audioActive, false);
+    if (outputQueue) {
+        AudioQueueStop(outputQueue, true);
+        AudioQueueDispose(outputQueue, true);
+        outputQueue = NULL;
+    }
 }
 
 static void OpenOutput(void) {
+    CloseOutput();
+    lastCallbacks = stalledRuns = 0;
+    atomic_store(&produced, 0);
+    atomic_store(&consumed, 0);
+    atomic_store(&callbacks, 0);
+    atomic_store(&audioFault, false);
     @autoreleasepool {
         AVAudioSession *session = AVAudioSession.sharedInstance;
-        [session setCategory:AVAudioSessionCategoryPlayback error:nil];
-        [session setActive:YES error:nil];
-    }
-    AudioStreamBasicDescription fmt = {48000, kAudioFormatLinearPCM,
-        kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, 4, 1, 4, 2, 16, 0};
-    if (AudioQueueNewOutput(&fmt, FinishedBuffer, NULL, NULL, NULL, 0, &outputQueue)) return;
-    for (int i = 0; i < 4; ++i) {
-        atomic_store(&busy[i], false);
-        if (AudioQueueAllocateBuffer(outputQueue, 4096, &slots[i])) {
-            CloseOutput();
+        NSError *error = nil;
+        if (![session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&error]
+            || ![session setActive:YES error:&error]) {
+            NSLog(@"Nintendo Switch audio session: %@", error);
             return;
         }
+        NSUserDefaults *audioPrefs = NSUserDefaults.standardUserDefaults;
+        NSInteger delay = [audioPrefs integerForKey:@"switch.audioBuffer"];
+        audioLimit = delay == 40 ? 1920 : delay == 100 ? 4800 : 2880;
+        AudioStreamBasicDescription fmt = {48000, kAudioFormatLinearPCM,
+            kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, 4, 1, 4, 2, 16, 0};
+        OSStatus err = AudioQueueNewOutput(&fmt, FinishedBuffer, NULL, NULL, NULL, 0, &outputQueue);
+        // Prime before starting. Returning a buffer always schedules another,
+        // including during loading screens or a frame pacing stall.
+        for (int i = 0; !err && i < 3; ++i) {
+            AudioQueueBufferRef b = NULL;
+            err = AudioQueueAllocateBuffer(outputQueue, HKChunk * 4, &b);
+            if (err) break;
+            memset(b->mAudioData, 0, HKChunk * 4);
+            b->mAudioDataByteSize = HKChunk * 4;
+            err = AudioQueueEnqueueBuffer(outputQueue, b, 0, NULL);
+        }
+        if (!err) {
+            NSNumber *gain = [audioPrefs objectForKey:@"eden_volume"];
+            AudioQueueSetParameter(outputQueue, kAudioQueueParam_Volume, gain ? fminf(1, fmaxf(0, gain.floatValue)) : 0.8f);
+            atomic_store(&audioActive, true);
+            err = AudioQueueStart(outputQueue, NULL);
+        }
+        if (err) {
+            NSLog(@"Nintendo Switch audio queue failed (%d)", (int)err);
+            CloseOutput();
+        }
     }
-    if (AudioQueueStart(outputQueue, NULL)) CloseOutput();
 }
 
 static size_t EdenAudioSampleBatchCB(const int16_t *data, size_t frames) {
-    if (!outputQueue || !data || frames > 1024) return frames;
-    for (int i = 0; i < 4; ++i) {
-        if (atomic_exchange(&busy[i], true)) continue;
-        AudioQueueBufferRef b = slots[i];
-        b->mAudioDataByteSize = (UInt32)frames * 4;
-        memcpy(b->mAudioData, data, b->mAudioDataByteSize);
-        if (AudioQueueEnqueueBuffer(outputQueue, b, 0, NULL)) atomic_store(&busy[i], false);
-        break;
-    }
+    uint32_t count = atomic_load(&callbacks);
+    if (count != lastCallbacks) stalledRuns = 0;
+    lastCallbacks = count;
+    if (++stalledRuns >= 90 || atomic_load(&audioFault)) OpenOutput();
+    if (!data || !frames || !atomic_load(&audioActive)) return frames;
+    uint32_t tail = atomic_load(&produced);
+    uint32_t used = tail - atomic_load(&consumed);
+    if (used >= audioLimit) return frames;
+    uint32_t room = audioLimit - used;
+    uint32_t n = frames < room ? (uint32_t)frames : room;
+    uint32_t offset = tail % HKRing;
+    uint32_t first = n < HKRing - offset ? n : HKRing - offset;
+    memcpy(pcm + 2 * offset, data, first * 4);
+    memcpy(pcm, data + first * 2, (n - first) * 4);
+    atomic_store(&produced, tail + n);
     return frames;
 }
