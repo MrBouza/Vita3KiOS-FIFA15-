@@ -2328,7 +2328,7 @@ final class N3DSGameViewController: UIViewController {
             cooledDown = false
             let restored = adaptiveScale.map { String($0) } ?? chosen
             v3k_n3ds_apply_setting("resolution_factor", restored)
-            showToast("Cooled down: resolution back to \(restored)×")
+            showToast(String(format: L("Cooled down: resolution back to %@×"), restored))
         }
     }
 

@@ -1360,3 +1360,4 @@
 "When a session clearly shows what would help, like async shaders, a lower resolution or the renderer that ran the game faster, the recap offers it for that game." = "非同期シェーダー、低い解像度、より速く動いたレンダラーなど、効果がはっきりしているときは、まとめカードがそのゲームに適用する方法を提案します。";
 "A warmer welcome" = "もっとやさしいスタート";
 "A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "空のライブラリにはチェックリスト、最初のゲームではゲームメニューのヒント、空き容量が少ないときはプレイ前に警告を表示します。";
+"Cooled down: resolution back to %@×" = "冷えました：解像度を %@× に戻しました";
