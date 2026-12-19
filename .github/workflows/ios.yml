@@ -217,6 +217,16 @@ jobs:
           path: ${{ env.IPA_PATH }}
           if-no-files-found: error
 
+      # Eden's function names for Switch crash backtraces (only when Eden was compiled in this run)
+      - name: Upload Eden symbols
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eden-symbols-${{ github.sha }}
+          path: ${{ runner.temp }}/eden-symbols
+          if-no-files-found: ignore
+          retention-days: 30
+
       # The IPA is still uploaded (Vita testing goes on), but a 3DS core that failed to build must not
       # pass as green: that IPA has no 3DS
       - name: Fail if the 3DS core didn't build

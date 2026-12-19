@@ -123,6 +123,14 @@ void terminate_handler() {
             what = std::string(type && status == 0 ? type : typeid(e).name()) + ": " + e.what();
             std::free(type);
         } catch (...) {
+            // Not matched as std::exception (an exception from a library with its own copy of the C++
+            // runtime's types, such as the Switch core): its type name still says what it is
+            if (const std::type_info *type_info = abi::__cxa_current_exception_type()) {
+                int status = 0;
+                char *type = abi::__cxa_demangle(type_info->name(), nullptr, nullptr, &status);
+                what = std::string("exception of type ") + (type && status == 0 ? type : type_info->name());
+                std::free(type);
+            }
         }
     }
     LOG_CRITICAL("Uncaught C++ exception: {}", what);
