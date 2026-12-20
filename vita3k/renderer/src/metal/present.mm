@@ -461,6 +461,8 @@ static void present_frame_impl(MetalState &state, DisplayState &display, MemStat
             if (slots && !between[0])
                 slots = 0;
         }
+    } else if (presenter.frame_gen && presenter.frame_gen->width() && !dialog_visible && !generation_on) {
+        presenter.frame_gen->release_images();
     } else if (presenter.frame_gen && (!generation_on || allowed)) {
         presenter.frame_gen->reset();
     }

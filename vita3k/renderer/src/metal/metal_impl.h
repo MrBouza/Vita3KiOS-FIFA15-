@@ -340,6 +340,7 @@ public:
     std::array<id<MTLTexture>, max_generated> record(id<MTLCommandBuffer> command_buffer, id<MTLTexture> source,
         uint32_t offset_y, uint32_t width, uint32_t height, unsigned generated_count, bool &interpolated);
     void reset();
+    void release_images();
     uint32_t width() const { return hist_w; }
     uint32_t height() const { return hist_h; }
 

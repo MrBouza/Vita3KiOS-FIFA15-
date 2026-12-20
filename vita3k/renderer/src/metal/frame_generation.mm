@@ -149,6 +149,18 @@ void MetalFrameGenerator::create_images(uint32_t w, uint32_t h) {
     LOG_INFO("Frame generation (Metal): {}x{} frames, motion searched at {}x{}", w, h, l1_w, l1_h);
 }
 
+void MetalFrameGenerator::release_images() {
+    hist = {};
+    intermediate = {};
+    luma0 = {};
+    luma1 = {};
+    field0 = nil;
+    field1 = nil;
+    field2 = nil;
+    hist_w = hist_h = 0;
+    reset();
+}
+
 void MetalFrameGenerator::reset() {
     history_valid = false;
     last_frame = {};
@@ -307,11 +319,8 @@ std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> MetalFrameGenerat
     }
     if (!hist[0] || !hist[1] || !luma0[0] || !luma0[1] || !luma1[0] || !luma1[1] || !field0 || !field1 || !field2) {
         // Try again after a transient allocation failure at the same resolution.
-        hist_w = hist_h = 0;
         allocation_backoff = 60;
-        hist = {};
-        intermediate = {};
-        reset();
+        release_images();
         LOG_WARN_ONCE("Frame generation (Metal): texture allocation failed, presenting the game frame");
         return result;
     }

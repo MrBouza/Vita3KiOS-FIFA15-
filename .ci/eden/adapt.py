@@ -1072,3 +1072,264 @@ edit(content, '                    Button("Balanced handheld · FSR") {', '''   
 edit(content, '                    if !fx && !fg {', '''                }
                 Section("Output and motion") {
                     if !fx && !fg {''')
+
+# Frontend keyboard and pause gate. Visibility and quick menu are independent.
+keyboard = Path('src/core/frontend/applets/software_keyboard.cpp')
+s = keyboard.read_text()
+keyboard.write_text('#include <algorithm>\n#include <mutex>\n' + s[:s.index('DefaultSoftwareKeyboardApplet::~')] + (base/'Keyboard.inc').read_text())
+header.write_text(header.read_text()+'''
+unsigned HKPromptID(void);
+unsigned HKPromptValue(unsigned, unsigned, unsigned short *);
+void HKReply(unsigned, const unsigned short *, unsigned, bool);
+void HKMenuPause(bool);
+unsigned long long HKFootprint(void);
+''')
+edit(core, 'extern "C" bool HKEnabled();', '''extern "C" void HKPumpPrompt();
+extern "C" void HKHidePrompt();
+extern "C" bool HKEnabled();''')
+edit(core, '    if (hk_press_home.exchange(false)', '    HKPumpPrompt();\n    if (hk_press_home.exchange(false)')
+edit(core, '    g_emu_window.reset();', '    HKHidePrompt();\n    g_emu_window.reset();')
+edit(core, 'unsigned long long HKSourceFrames() {', '''void HKPauseGuest(bool pause) {
+    if (!g_system || !g_game_loaded.load() || g_system->IsShuttingDown()) return;
+    if (pause) {
+        g_system->Pause();
+    } else {
+        g_system->Run();
+    }
+}
+unsigned long long HKSourceFrames() {''')
+edit(bridge, 'static void EdenWaitWhileHidden(void) {', '''#include <mach/mach.h>
+unsigned long long HKFootprint(void) {
+    task_vm_info_data_t vm = {0};
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &count) == KERN_SUCCESS ? vm.phys_footprint : 0;
+}
+extern void HKPauseGuest(bool);
+static _Atomic bool menuPaused;
+void HKMenuPause(bool pause) {
+    EdenBridgeInitOnce();
+    pthread_mutex_lock(&g.gate_mutex);
+    atomic_store(&menuPaused, pause);
+    pthread_cond_broadcast(&g.gate_cond);
+    pthread_mutex_unlock(&g.gate_mutex);
+}
+static bool HKShouldPark(void) {
+    return !atomic_load(&g.visible) || atomic_load(&menuPaused);
+}
+static void EdenWaitWhileHidden(void) {''')
+edit(bridge, 'while (!atomic_load(&g.visible) && atomic_load(&g.should_run))', 'while (HKShouldPark() && atomic_load(&g.should_run))')
+s = bridge.read_text()
+a = s.index('        // HONEST LIMIT: this parks')
+b = s.index('            window_start = EdenNowSeconds();',a)
+bridge.write_text(s[:a]+'''        if (HKShouldPark()) {
+            HKPauseGuest(true);
+            CloseOutput();
+            EdenWaitWhileHidden();
+            if (!atomic_load(&g.should_run)) break;
+            OpenOutput();
+            HKPauseGuest(false);
+'''+s[b:])
+edit(bridge, '    atomic_store(&g.iterations, 0ULL);', '    atomic_store(&menuPaused, false);\n    atomic_store(&g.iterations, 0ULL);')
+
+# HOME passes a byte span of packed 64-bit IDs, not one ID per byte.
+ns = Path('src/core/hle/service/ns/read_only_application_control_data_interface.cpp')
+s = ns.read_text()
+a = s.index('    LOG_WARNING(Service_NS, "(stubbed)");', s.index('void IReadOnlyApplicationControlDataInterface::ListApplicationIcon('))
+b = s.index('    auto async_value',a)
+s = s[:a]+'''    const auto ids = ctx.ReadBuffer();
+    const u64 count = ids.size() / sizeof(u64);
+    auto transfer = ctx.GetObjectFromHandle<Kernel::KTransferMemory>(ctx.GetCopyHandle(0));
+    auto* mem = transfer.GetPointerUnsafe();
+    size_t out_length = 0;
+    if (mem && mem->GetOwner() && count && count <= 4096 && (count + 1) * sizeof(u64) <= mem->GetSize()) {
+        auto& memory = mem->GetOwner()->GetMemory();
+        const auto address = mem->GetSourceAddress();
+        out_length = sizeof(u64) * (1 + count);
+        memory.WriteBlock(address, &count, sizeof(count));
+        for (size_t i = 0; i < count; ++i) {
+            u64 id{}, length{};
+            std::memcpy(&id, ids.data() + i * sizeof(id), sizeof(id));
+            const FileSys::PatchManager pm{id, system.GetFileSystemController(), system.GetContentProvider()};
+            const auto control = pm.GetControlMetadata();
+            const auto size = control.second ? control.second->GetSize() : 0;
+            if (size && size <= 2 * 1024 * 1024 && size <= mem->GetSize() - out_length) {
+                auto bytes = control.second->ReadBytes(size);
+                if (bytes.size() == size) {
+                    SanitizeJPEGImageSize(bytes);
+                    if (bytes.size() <= mem->GetSize() - out_length) {
+                        length = bytes.size();
+                        memory.WriteBlock(address + out_length, bytes.data(), length);
+                        out_length += length;
+                    }
+                }
+            }
+            memory.WriteBlock(address + (i + 1) * sizeof(u64), &length, sizeof(length));
+        }
+    }
+''' + s[b:]
+ns.write_text(s)
+edit(ns, '    const size_t total_data_size = app_count * title_entry_size;', '    const size_t total_data_size = t_mem && t_mem->GetOwner() && app_count <= t_mem->GetSize() / title_entry_size ? app_count * title_entry_size : 0;')
+edit(ns, '''    if (t_mem != nullptr && app_count > 0) {
+        auto& memory = system.ApplicationMemory();''','''    if (total_data_size) {
+        auto& memory = t_mem->GetOwner()->GetMemory();''')
+edit(ns, '            const u64 app_id = app_ids_buffer[i];', '''            u64 app_id{};
+            std::memcpy(&app_id, app_ids_buffer.data() + i * sizeof(app_id), sizeof(app_id));''')
+# Populate the host icon cache before a direct launch, using the title's control metadata.
+edit(core, '            hk_library->AddEntriesFromContainer(file);', '''            if (hk_library->AddEntriesFromContainer(file)) {
+                auto loader = Loader::GetLoader(*g_system, file);
+                std::vector<u8> icon;
+                if (loader && loader->ReadIcon(icon) == Loader::ResultStatus::Success && !icon.empty())
+                    HKArtwork(path, icon.data(), icon.size());
+            }''')
+# Retain entry until the firmware has stopped and the surface is detached.
+edit(session, '    private var scopedURL: URL?', '    var pendingTitle: GameEntry?\n    private var scopedURL: URL?')
+edit(content, '        }, set: { _ in })) {', '''        }, set: { _ in }), onDismiss: {
+            if let title = session.pendingTitle, session.phase == .idle {
+                session.pendingTitle = nil
+                session.start(title)
+            }
+        }) {''')
+
+play.write_text((base / 'Play.swift').read_text() + '\n// MARK: - the surface' + play.read_text().split('// MARK: - the surface', 1)[1])
+(app / 'Controls.swift').write_bytes((base / 'Controls.swift').read_bytes())
+edit(root, '    HKConfigure(host, gameID)', '''    HKConfigure(host, gameID)
+    SwitchBindings.configure(gameID.map { String(cString: $0) } ?? "home")''')
+edit(pad, '                      userScale: CGFloat) -> [PlacedPadControl] {', '''                      userScale: CGFloat,
+                      placements: [String:HKPlacement] = SwitchBindings.layout,
+                      editing: Bool = false) -> [PlacedPadControl] {''')
+edit(pad, '''        return specs.map { spec in
+            let size = CGSize(width: spec.size.width * scale, height: spec.size.height * scale)''', '''        return specs.compactMap { spec -> PlacedPadControl? in
+            let key = (bounds.width > bounds.height ? "w" : "p") + spec.identity
+            let saved = placements[key] ?? HKPlacement()
+            if saved.hidden && !editing { return nil }
+            let factor = scale * min(1.8,max(0.55,saved.size))
+            let size = CGSize(width:min(bounds.width,spec.size.width * factor),height:min(bounds.height,spec.size.height * factor))''')
+edit(pad, '            // Keep the whole control on screen', '''            if let x = saved.x { centre.x = bounds.minX + bounds.width*x }
+            if let y = saved.y { centre.y = bounds.minY + bounds.height*y }
+            // Keep the whole control on screen''')
+mixer = app / 'EdenInputMixer.swift'
+edit(mixer, '        let combined = masks.reduce(UInt32(0)) { $0 | $1 }', '''        let combined = SwitchBindings.map(masks[EdenInputSource.hardware.rawValue],hardware:true)
+            | SwitchBindings.map(masks[EdenInputSource.onScreen.rawValue],hardware:false)''')
+edit(mixer, '        let chosen = hardware.isOffCentre ? hardware : onScreen', '''        let radius = hypot(hardware.x,hardware.y)
+        let gain: Float = radius > SwitchBindings.dead ? min(1,(radius - SwitchBindings.dead)/(1 - SwitchBindings.dead))/radius : 0
+        var chosen = gain > 0 ? StickValue(x:hardware.x*gain,y:hardware.y*gain) : onScreen
+        if index == 1 && SwitchBindings.flip { chosen.y = -chosen.y }''')
+edit(mixer,'eden_input_set_stick(UInt32(index),', 'eden_input_set_stick(UInt32(SwitchBindings.swap ? 1-index : index),')
+hw = app / 'HardwareControllerInput.swift'
+edit(hw, '    private var started = false', '''    private var started = false
+    private var menuHeld = false
+    func updateMotion() {
+        if let motion = active?.motion {
+            HKMotion(Unmanaged.passUnretained(motion).toOpaque(), SwitchBindings.motion)
+        }
+    }''')
+edit(hw, '        active = controller', '        active = controller\n        updateMotion()')
+edit(hw, '        active = nil', '''        if let motion = active?.motion { HKMotion(Unmanaged.passUnretained(motion).toOpaque(),false) }
+        menuHeld = false
+        active = nil''')
+edit(hw, '        var mask: UInt32 = 0', '''        let chord = (pad.buttonMenu.isPressed && pad.buttonOptions?.isPressed == true) || pad.buttonHome?.isPressed == true
+        let wasHeld = menuHeld
+        menuHeld = chord
+        if chord && !wasHeld { NotificationCenter.default.post(name:.hkQuick, object:nil) }
+        if chord || HKMenuOpen() || HKPromptID() != 0 {
+            EdenInputMixer.shared.release(.hardware)
+            return
+        }
+        var mask: UInt32 = 0''')
+s = hw.read_text()
+hw.write_text(s[:s.index('        // MOTION IS NOT FORWARDED')] + '    }\n}\n')
+header.write_text(header.read_text()+'''void HKMotion(void *, bool);
+bool HKMenuOpen(void);
+''')
+edit(bridge, 'static bool HKShouldPark(void) {', '''bool HKMenuOpen(void) { return atomic_load(&menuPaused); }
+static bool HKShouldPark(void) {''')
+s = bridge.read_text()
+a = s.index('    case RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE:')
+b = s.index('    default:',a)
+bridge.write_text(s[:a]+'''    case RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE: {
+        if (!data) return false;
+        struct retro_sensor_interface *iface = data;
+        iface->set_sensor_state = HKSensorState;
+        iface->get_sensor_input = HKSensorInput;
+        return true;
+    }
+
+'''+s[b:])
+edit(bridge,'static bool EdenEnvironmentCB(unsigned cmd, void *data) {','''#import <GameController/GameController.h>
+static _Atomic float hkSensors[6] = {0,0,1,0,0,0};
+static bool HKSensorState(unsigned port, enum retro_sensor_action action, unsigned rate) {
+    return port == 0 && action <= RETRO_SENSOR_GYROSCOPE_DISABLE;
+}
+static float HKSensorInput(unsigned port, unsigned id) {
+    return port == 0 && id < 6 ? atomic_load(&hkSensors[id]) : 0;
+}
+void HKMotion(void *ptr, bool enabled) {
+    GCMotion *motion = (__bridge GCMotion *)ptr;
+    motion.valueChangedHandler = nil;
+    for (int i=0; i<6; ++i) atomic_store(&hkSensors[i], i == 2 ? 1.f : 0.f);
+    if (motion.sensorsRequireManualActivation) [motion setSensorsActive:enabled];
+    if (!enabled) return;
+    motion.valueChangedHandler = ^(GCMotion *m) {
+        GCAcceleration a = m.acceleration;
+        atomic_store(&hkSensors[0], (float)-a.x);
+        atomic_store(&hkSensors[1], (float)-a.y);
+        atomic_store(&hkSensors[2], (float)-a.z);
+        if (m.hasRotationRate) {
+            GCRotationRate r = m.rotationRate;
+            atomic_store(&hkSensors[3], (float)r.x);
+            atomic_store(&hkSensors[4], (float)r.y);
+            atomic_store(&hkSensors[5], (float)r.z);
+        }
+    };
+}
+static bool EdenEnvironmentCB(unsigned cmd, void *data) {''')
+
+# Respect game timing. Only QLaunch may opt out of the second vblank.
+composer = Path('src/core/hle/service/nvnflinger/hardware_composer.cpp')
+edit(composer,'#include <optional>','#include <optional>\n#include "common/settings.h"\nextern "C" bool HKHome60();')
+edit(composer,'    if (swap_interval <= 0) {','''    if (swap_interval == 2 && HKHome60() && Settings::GetCurrentProgramID() == 0x0100000000001000ULL)
+        return 1;
+    if (swap_interval <= 0) {''')
+settings = Path('src/common/settings.cpp')
+edit(settings,'static u64 current_program_id = 0;', 'static std::atomic<u64> current_program_id{0};')
+settings.write_text('#include <atomic>\n'+settings.read_text())
+edit(content,'    @AppStorage("switch.home.library")','''    @AppStorage("switch.home.smooth") private var homeSmooth = true
+    @AppStorage("switch.home.library")''')
+edit(content,'                    Toggle("Show Hinoki games in HOME"', '''                    Toggle("Target 60 FPS in HOME", isOn: $homeSmooth)
+                    Toggle("Show Hinoki games in HOME"''')
+edit(bridge,'static _Atomic bool menuPaused;', '''static _Atomic bool homeSmooth, fullCapture;
+bool HKHome60(void) { return atomic_load(&homeSmooth); }
+bool HKFullCapture(void) { return atomic_load(&fullCapture); }
+static _Atomic bool menuPaused;''')
+edit(bridge,'    atomic_store(&menuPaused, false);','''    NSUserDefaults *opts = NSUserDefaults.standardUserDefaults;
+    bool home = [[NSString stringWithUTF8String:rom_path] hasSuffix:@".applet"];
+    atomic_store(&homeSmooth, home && (![opts objectForKey:@"switch.home.smooth"] || [opts boolForKey:@"switch.home.smooth"]));
+    atomic_store(&fullCapture, home || [opts boolForKey:@"switch.capture.full"]);
+    atomic_store(&menuPaused, false);''')
+renderer = video/'renderer_vulkan/renderer_vulkan.cpp'
+edit(renderer.with_suffix('.h'), '    unsigned bridge_index{};', '    unsigned bridge_index{}, capture_phase{};')
+edit(renderer, 'extern "C" bool HKEnabled();','''extern "C" bool HKEnabled();
+extern "C" bool HKFullCapture();
+extern "C" bool HKCanPresent();''')
+edit(renderer, '''    RenderAppletCaptureLayer(framebuffers);
+
+    if (!render_window.IsShown()) {
+        return;
+    }''','''    if (!render_window.IsShown() || !HKCanPresent()) return;
+    // The guest's LastFrame preview is separate from the displayed picture.
+    // Keep full cadence for system software, never throttle screenshots.
+    if (HKFullCapture() || capture_phase++ % 4 == 0)
+        RenderAppletCaptureLayer(framebuffers);''')
+edit(bridge,'bool HKMenuOpen(void) {', '''bool HKCanPresent(void) {
+    return atomic_load(&g.visible) && atomic_load(&g.should_run) && !atomic_load(&menuPaused);
+}
+bool HKMenuOpen(void) {''')
+edit(renderer,'                slot->download->Invalidate();','''                if (!HKCanPresent()) return;
+                slot->download->Invalidate();''')
+edit(bridge.parent/'Presenter.m', 'static HKEdenDisplay *display;', 'static HKEdenDisplay *display;\nextern bool HKCanPresent(void);')
+edit(bridge.parent/'Presenter.m', '    if (!drawable) return NO;', '    if (!drawable || !HKCanPresent()) return NO;')
+edit(app/'SwitchOptions.swift', '    @AppStorage("eden_cache")','''    @AppStorage("switch.capture.full") private var capture = false
+    @AppStorage("eden_cache")''')
+edit(app/'SwitchOptions.swift', '            Toggle("Disk shader cache"', '''            Toggle("Full-rate applet previews", isOn: $capture)
+            Text("Leave off to update system previews every fourth game frame. Enable if an in-game applet shows an outdated image.").font(.caption)
+            Toggle("Disk shader cache"''')

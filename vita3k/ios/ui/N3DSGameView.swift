@@ -1754,6 +1754,7 @@ final class N3DSGameViewController: UIViewController {
 
     enum ControlGroup: String, CaseIterable {
         case circle, dpad, face, cstick, left, right, system
+        case singleA, singleB, singleX, singleY, singleL, singleZL, singleR, singleZR, singleStart, singleSelect, singleHome
     }
 
     struct Placement: Codable, Equatable {
@@ -1809,6 +1810,17 @@ final class N3DSGameViewController: UIViewController {
         case .left: [N3DSKey.l, .zl].compactMap { button($0) }
         case .right: [N3DSKey.r, .zr].compactMap { button($0) }
         case .system: [N3DSKey.select, .home, .start].compactMap { button($0) }
+        case .singleA: [button(.a)].compactMap { $0 }
+        case .singleB: [button(.b)].compactMap { $0 }
+        case .singleX: [button(.x)].compactMap { $0 }
+        case .singleY: [button(.y)].compactMap { $0 }
+        case .singleL: [button(.l)].compactMap { $0 }
+        case .singleZL: [button(.zl)].compactMap { $0 }
+        case .singleR: [button(.r)].compactMap { $0 }
+        case .singleZR: [button(.zr)].compactMap { $0 }
+        case .singleStart: [button(.start)].compactMap { $0 }
+        case .singleSelect: [button(.select)].compactMap { $0 }
+        case .singleHome: [button(.home)].compactMap { $0 }
         }
     }
 
@@ -1849,8 +1861,12 @@ final class N3DSGameViewController: UIViewController {
         return circleOut
     }
 
+    var individualButtons = false
+
     func groupFrame(_ group: ControlGroup) -> CGRect {
-        group == .circle ? circleFrameNow : groupViews(group).map(\.frame).reduce(CGRect.null) { $0.union($1) }
+        if group.rawValue.hasPrefix("single") && !individualButtons { return .null }
+        if individualButtons && [.face, .left, .right, .system].contains(group) { return .null }
+        return group == .circle ? circleFrameNow : groupViews(group).map(\.frame).reduce(CGRect.null) { $0.union($1) }
     }
 
     /// The smallest group under the finger
@@ -3069,11 +3085,12 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
             outlines[group] = outline
         }
         let hint = UILabel()
-        hint.text = "Drag to move · pinch to resize"
+        hint.text = "Drag · pinch"
         hint.font = .systemFont(ofSize: 13, weight: .medium)
         hint.textColor = .white
         let gridButton = LayoutGrid.makeButton { [weak self] in self?.refresh() }
-        [hint, gridButton, button("Reset", #selector(reset), filled: false), button("Cancel", #selector(cancel), filled: false),
+        let mode = button(owner.individualButtons ? "Single" : "Group", #selector(toggleMode(_:)), filled: false)
+        [hint, mode, gridButton, button("Reset", #selector(reset), filled: false), button("Cancel", #selector(cancel), filled: false),
          button("Done", #selector(done), filled: true)].forEach { bar.addArrangedSubview($0) }
         bar.axis = .horizontal
         bar.spacing = 10
@@ -3183,6 +3200,17 @@ final class N3DSControlEditor: UIView, UIGestureRecognizerDelegate {
         placement.dx += offset.x / max(bounds.width, 1)
         placement.dy += offset.y / max(bounds.height, 1)
         owner.setPlacement(placement, for: group)
+    }
+
+    @objc private func toggleMode(_ sender: UIButton) {
+        guard let owner else { return }
+        owner.individualButtons.toggle()
+        sender.configuration?.title = owner.individualButtons ? "Single" : "Group"
+        dragging = nil
+        pinching = nil
+        last = nil
+        setNeedsLayout()
+        refresh()
     }
 
     @objc private func reset() {
