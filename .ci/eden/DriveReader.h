@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <cerrno>
@@ -38,18 +39,23 @@ public:
     std::size_t Read(std::uint8_t* dst, std::size_t count, std::size_t offset) const {
         if (!pages || !dst || !count || offset >= size || count > 4096)
             return ReadRaw(dst, count, offset);
+        // Read ahead only when the previous small request ended here.
+        // Sparse asset lookups should cost exactly the requested bytes.
+        count = std::min(count, size - offset);
+        const bool sequential = nextOffset.exchange(offset + count, std::memory_order_relaxed) == offset;
         const auto base = offset - offset % pageSize;
         const auto pos = offset - base;
-        count = std::min(count, size - offset);
         if (pos + count > pageSize) return ReadRaw(dst, count, offset);
         auto& page = (*pages)[(base / pageSize) % pages->size()];
         {
             std::unique_lock lock(page.mutex, std::try_to_lock);
-            if (lock && page.base == base) {
+            if (!lock) return ReadRaw(dst, count, offset);
+            if (page.base == base) {
                 std::memcpy(dst, page.data.data() + pos, count);
                 return count;
             }
         }
+        if (!sequential) return ReadRaw(dst, count, offset);
         return Fill(page, base, pos, dst, count);
     }
 
@@ -62,6 +68,7 @@ private:
     };
     using Cache = std::array<Page, 16>;
     std::unique_ptr<Cache> pages;
+    mutable std::atomic<std::size_t> nextOffset{SIZE_MAX};
     std::size_t Fill(Page& page, std::size_t base, std::size_t pos, std::uint8_t* dst,
                      std::size_t count) const {
         std::array<std::uint8_t, pageSize> local;

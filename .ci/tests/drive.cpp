@@ -26,6 +26,14 @@ int main() {
     assert(reader.Ready(false) && !reader.Ready(true));
     HKDriveReader cached(path);
     cached.EnableCache();
+    // Seed both a normal page and a short final page with consecutive reads.
+    std::uint8_t prefix[4];
+    for (const auto offset : {std::size_t{0}, boundary}) {
+        assert(cached.Read(prefix, 2, offset) == 2);
+        assert(cached.Read(prefix+2, 2, offset+2) == 2);
+        assert(cached.Read(prefix, 4, offset) == 4);
+        assert(!std::memcmp(prefix, offset ? "CD\0\0" : "PFS0", 4));
+    }
     std::vector<std::thread> workers;
     for (int i = 0; i < 8; ++i) {
         workers.emplace_back([&, i] {

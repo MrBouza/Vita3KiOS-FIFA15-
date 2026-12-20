@@ -1524,3 +1524,10 @@ edit(xci_file, '    const auto result = nca_loader->Load(process, system);',''' 
         HKAttachControl(system, xci->GetProgramTitleID(), xci->GetNCAFileByType(FileSys::NCAContentType::Control));
     }
     const auto result = nca_loader->Load(process, system);''')
+
+# A guest can request exit itself. Run the same join and cleanup as Stop
+# before entering .stopping, since stop() ignores a second request.
+edit(session, '''        case EdenBridgeStateStopping:
+            phase = .stopping''','''        case EdenBridgeStateStopping:
+            stop()
+            return''')
