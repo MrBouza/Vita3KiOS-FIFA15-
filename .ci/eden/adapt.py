@@ -173,28 +173,50 @@ header.write_text(header.read_text() + "\nvoid HKClear(void);\n")
 edit(session, "                self.releaseScope()", "                HKClear()\n                self.releaseScope()")
 vk = Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")
 edit(vk.with_suffix(".h"), "    Frame applet_frame;", """    Frame applet_frame{};
-    Frame hk_frame{};
-    std::optional<vk::Buffer> hk_download;""")
+    struct BridgeSlot {
+        Frame frame{};
+        std::optional<vk::Buffer> download;
+        std::binary_semaphore available{1};
+    };
+    BridgeSlot bridge_slots[2];
+    unsigned bridge_index{};
+    std::unique_ptr<Common::ThreadWorker> bridge_worker;""")
+edit(vk.with_suffix(".h"), "#include <memory>", '#include <memory>\n#include <semaphore>\n#include "common/thread_worker.h"')
 edit(vk, 'namespace Vulkan {\nnamespace {', '''extern "C" bool HKEnabled();
 extern "C" void HKSubmit(const void*);
 namespace Vulkan {
 namespace {''')
+edit(vk, 'RendererVulkan::~RendererVulkan() {', '''RendererVulkan::~RendererVulkan() {
+    if (bridge_worker) bridge_worker->WaitForRequests();''')
 edit(vk, '    RenderScreenshot(framebuffers);', '''    RenderScreenshot(framebuffers);
     if (HKEnabled() && swapchain.GetImageFormat() == VK_FORMAT_B8G8R8A8_UNORM) {
+        // Bounded readback. The worker owns a slot until Metal has copied its bytes.
+        if (!bridge_worker)
+            bridge_worker = std::make_unique<Common::ThreadWorker>(1, "Switch display");
+        auto* slot = &bridge_slots[bridge_index];
+        bridge_index ^= 1;
+        slot->available.acquire();
         const auto layout = Layout::DefaultFrameLayout(960, 540);
-        if (!hk_download) {
-            hk_download.emplace(CreateWrappedBuffer(memory_allocator, 960 * 540 * 4, MemoryUsage::Download));
-        }
+        if (!slot->download)
+            slot->download.emplace(CreateWrappedBuffer(memory_allocator, 960 * 540 * 4, MemoryUsage::Download));
         scheduler.RequestOutsideRenderPassOperationContext();
-        blit_swapchain.DrawToFrame(device, rasterizer, &hk_frame, framebuffers, layout,
-                                   1, swapchain.GetImageViewFormat());
+        blit_swapchain.DrawToFrame(device, rasterizer, &slot->frame, framebuffers, layout,
+                                   2, swapchain.GetImageViewFormat());
         scheduler.RequestOutsideRenderPassOperationContext();
-        scheduler.Record([this](vk::CommandBuffer cmdbuf) {
-            DownloadColorImage(cmdbuf, *hk_frame.image, **hk_download, VkExtent3D{960, 540, 1});
+        scheduler.Record([slot](vk::CommandBuffer cmdbuf) {
+            DownloadColorImage(cmdbuf, *slot->frame.image, **slot->download, VkExtent3D{960, 540, 1});
         });
-        scheduler.Finish();
-        hk_download->Invalidate();
-        HKSubmit(hk_download->Mapped().data());
+        const auto tick = scheduler.Flush();
+        bridge_worker->QueueWork([this, slot, tick] {
+            SCOPE_EXIT { slot->available.release(); };
+            try {
+                scheduler.Wait(tick);
+                slot->download->Invalidate();
+                HKSubmit(slot->download->Mapped().data());
+            } catch (const std::exception& e) {
+                LOG_ERROR(Render_Vulkan, "Display readback failed: {}", e.what());
+            }
+        });
         gpu.RendererFrameEndNotify();
         rasterizer.TickFrame();
         return;
@@ -876,3 +898,177 @@ edit(dyn / 'backend/arm64/emit_arm64_memory.cpp',
         code.TBZ(Xscratch0, *ctx.conf.page_table_marked_bit, unmarked);
         code.B(*fallback);
         code.l(unmarked);''')
+
+# Cap the presentation surface independently of the emulated resolution.
+edit(layer, '    return CGSizeMake(self.bounds.size.width * scale, self.bounds.size.height * scale);',
+'''    extern id HKOption(NSString *);
+    CGFloat w = self.bounds.size.width * scale, h = self.bounds.size.height * scale;
+    NSInteger limit = [HKOption(@"eden_output") integerValue];
+    if (limit != 720 && limit != 900 && limit != 1080) return CGSizeMake(w, h);
+    CGFloat factor = MIN(1.0, limit / MAX(1.0, MIN(w, h)));
+    return CGSizeMake(round(w * factor), round(h * factor));''')
+edit(bridge, '        if (!strcmp(key, "eden_resolution")) {', '''        if (!strcmp(key, "eden_filter")) {
+            id filter = HKOption(@"eden_filter");
+            if ([filter isEqual:@"fsr"]) return "fsr";
+            if ([filter isEqual:@"nearest"]) return "nearest";
+            return "linear";
+        }
+        if (!strcmp(key, "eden_resolution")) {''')
+edit(core, '    Settings::values.resolution_setup.SetValue(resolution);', '''    const bool system_applet = g_game_path.ends_with(".applet");
+    Settings::values.resolution_setup.SetValue(system_applet ? Settings::ResolutionSetup::Res1X : resolution);
+    const char* filter = ReadStringOption("eden_filter");
+    Settings::values.scaling_filter.SetValue(!system_applet && filter && std::strcmp(filter, "fsr") == 0 && !HKEnabled()
+        ? Settings::ScalingFilter::Fsr
+        : filter && std::strcmp(filter, "nearest") == 0 && !system_applet
+            ? Settings::ScalingFilter::NearestNeighbor : Settings::ScalingFilter::Bilinear);''')
+edit(core, 'extern "C" void HKArtwork', 'extern "C" bool HKEnabled();\nextern "C" void HKArtwork')
+edit(bridge, '    HKPrepare(g.layer);', '''    extern void HKClear(void);
+    if ([[NSString stringWithUTF8String:rom_path] hasSuffix:@".applet"]) HKClear();
+    else HKPrepare(g.layer);''')
+edit(content, '    @AppStorage("eden_fx")', '''    @AppStorage("eden_filter") private var filter = "linear"
+    @AppStorage("eden_output") private var output = 0
+    @AppStorage("eden_target") private var target = 60
+    @AppStorage("eden_fx")''')
+edit(content, '                    Toggle("MetalFX Spatial", isOn: $fx)', '''                    Button("Balanced handheld · FSR") {
+                        scale = "0.75x"
+                        filter = "fsr"
+                        output = 900
+                        fx = false
+                        fg = false
+                        docked = false
+                        multi = true
+                        asyncGPU = true
+                        let prefs = UserDefaults.standard
+                        for key in ["eden_cache", "eden_present", "eden_speed_limit"] { prefs.set(true, forKey: key) }
+                        prefs.set(false, forKey: "eden_accurate")
+                        prefs.set(false, forKey: "eden_async_shaders")
+                    }
+                    if !fx && !fg {
+                        Picker("Output height", selection: $output) {
+                            Text("Native").tag(0)
+                            ForEach([720, 900, 1080], id: \\.self) { Text("\\($0)p").tag($0) }
+                        }
+                        Picker("Scaling filter", selection: $filter) {
+                            Text("Bilinear").tag("linear")
+                            Text("AMD FSR").tag("fsr")
+                            Text("Nearest").tag("nearest")
+                        }
+                    }
+                    Toggle("MetalFX Spatial", isOn: $fx)''')
+edit(content, '                    Toggle("2× frame generation", isOn: $fg)', '''                    Toggle("Motion interpolation", isOn: $fg)
+                    if fg && UIScreen.main.maximumFramesPerSecond >= 90 {
+                        Picker("Display target", selection: $target) {
+                            Text("60 FPS").tag(60)
+                            Text("90 FPS").tag(90)
+                        }
+                    }''')
+edit(content, 'Experimental 960 × 540 presentation bridge. Extra GPU copies can lower game speed. MetalFX targets 1600 × 900 on supported devices.',
+     'MetalFX scales 540p to 900p on supported devices. Interpolation targets 30 → 60 or 60 → 90 on ProMotion. It smooths motion without increasing game speed and pauses when hot. These modes replace direct FSR and add GPU work.')
+edit(content, '                        scale = "1x"', '''                        scale = "1x"
+                        filter = "linear"
+                        output = 900''')
+edit(content, 'Start at 0.5x to reduce memory use.', 'Try Balanced handheld for 3D games. Use 0.5x and 720p for lower power.')
+
+# Match the upstream GPU startup order. Without LoadDiskResources no per-title
+# cache filename is initialized, even if use_disk_shader_cache was enabled.
+edit(core, '#include "video_core/gpu.h"', '''#include "video_core/gpu.h"
+#include "video_core/rasterizer_interface.h"
+#include "video_core/renderer_base.h"''')
+edit(core, '    g_system->RegisterExitCallback([] {', '''    if (params.applet_id == Service::AM::AppletId::Application &&
+        Settings::values.use_disk_shader_cache.GetValue()) {
+        const auto id = g_system->GetApplicationProcessProgramID();
+        if (id) {
+            g_system->Renderer().ReadRasterizer()->LoadDiskResources(
+                id, std::stop_token{}, [](VideoCore::LoadCallbackStage, size_t, size_t) {});
+        }
+    }
+    g_system->RegisterExitCallback([] {''')
+edit(Path('src/video_core/renderer_vulkan/vk_pipeline_cache.cpp'), '    return max_core_threads;', '''    // Leave CPU time and transient shader memory for the emulator and audio.
+    return std::min<size_t>(max_core_threads, 3);''')
+
+# Count emulator composites, not libretro's 50 ms timeouts. The optional
+# metal layer separately measures actual display callbacks including interpolation.
+edit(core, '} // extern "C"', '''unsigned long long HKSourceFrames() {
+    return g_emu_window ? g_emu_window->PresentedFrameCount() : 0;
+}
+} // extern "C"''')
+edit(bridge, '    unsigned long long window_base = atomic_load(&g.iterations);', '''    extern unsigned long long HKSourceFrames(void);
+    unsigned long long window_base = HKSourceFrames();''')
+edit(bridge, '            window_base = atomic_load(&g.iterations);','            window_base = HKSourceFrames();')
+edit(bridge, '            const unsigned long long count = atomic_load(&g.iterations);','            const unsigned long long count = HKSourceFrames();')
+edit(bridge, '    atomic_fetch_add(&g.iterations, 1ULL);','')
+header.write_text(header.read_text() + '\ndouble HKDisplayRate(void);\n')
+s = session.read_text()
+s = s[:s.index('    /// Frames-per-second text for the HUD')] + '''    var rateDescription: String {
+        let output = HKDisplayRate()
+        if output > 0 {
+            return String(format: "%.0f source · %.0f shown", iterationsPerSecond, output)
+        }
+        return String(format: "%.0f source FPS", iterationsPerSecond)
+    }
+}
+'''
+session.write_text(s)
+edit(session, '        if rate != iterationsPerSecond { iterationsPerSecond = rate }', '''        if rate != iterationsPerSecond || HKDisplayRate() > 0 {
+            iterationsPerSecond = rate
+        }''')
+# HOME is a system applet. Isolate it from title graphics settings, validate
+# the library before parsing containers, and provide a firmware-only startup.
+edit(content, '                    Toggle("Show Hinoki games in HOME", isOn: $homeLibrary)', '''                    Toggle("Show Hinoki games in HOME", isOn: $homeLibrary)
+                    if homeLibrary {
+                        Button("Start HOME without library") { launchSystem("HOME-clean") }
+                    }''')
+edit(play, 'session.currentGame?.url.lastPathComponent == "HOME.applet"', '["HOME.applet", "HOME-clean.applet"].contains(session.currentGame?.url.lastPathComponent ?? "")')
+edit(core, '    const bool home = path.ends_with("/HOME.applet");', '''    const bool clean_home = path.ends_with("/HOME-clean.applet");
+    const bool home = clean_home || path.ends_with("/HOME.applet");''')
+edit(core, '            HKVisitLibrary(HKAddContainer);', '''            LOG_WARNING(Frontend, "HOME firmware ready, clean boot {}", clean_home);
+            if (!clean_home) HKVisitLibrary(HKAddContainer);''')
+edit(core, '            hk_library->AddEntriesFromContainer(file);', '''            const auto kind = Loader::GuessFromFilename(file->GetName());
+            if (kind != Loader::FileType::NSP && kind != Loader::FileType::XCI) return;
+            HKDriveReader check(path);
+            if (!check.Ready(kind == Loader::FileType::XCI)) {
+                LOG_WARNING(Frontend, "HOME skipped an incomplete game image");
+                return;
+            }
+            hk_library->AddEntriesFromContainer(file);''')
+edit(core, '        target = nca->GetFullPath();', '''        // The core opens the program directly via GetEntryRaw for applets.
+        // Keep the synthetic path instead of traversing a virtual parent chain.
+        LOG_WARNING(Frontend, "Starting system applet {:016X}", params.program_id);''')
+edit(core, '    Settings::values.gpu_accuracy.SetValue(ReadBoolOption("eden_accurate", true)', '    Settings::values.gpu_accuracy.SetValue(system_applet || ReadBoolOption("eden_accurate", true)')
+edit(core, '    Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", false));','    Settings::values.use_asynchronous_shaders.SetValue(!system_applet && ReadBoolOption("eden_async_shaders", false));')
+edit(core, '    Settings::values.log_flush_line.SetValue(false);', '''    if (home) LOG_WARNING(Frontend, "HOME loaded, starting GPU and guest");
+    Settings::values.log_flush_line.SetValue(false);''')
+edit(session, '    @Published private(set) var iterationsPerSecond: Double = 0', '''    @Published private(set) var iterationsPerSecond: Double = 0
+    @Published private var shownRate: Double = 0''')
+edit(session, '''        if rate != iterationsPerSecond || HKDisplayRate() > 0 {
+            iterationsPerSecond = rate
+        }''', '''        if rate.rounded() != iterationsPerSecond { iterationsPerSecond = rate.rounded() }
+        let shown = HKDisplayRate().rounded()
+        if shown != shownRate { shownRate = shown }''')
+edit(session, '        let output = HKDisplayRate()', '        let output = shownRate')
+edit(session, '                self.iterationsPerSecond = 0', '                self.iterationsPerSecond = 0\n                self.shownRate = 0')
+edit(content, 'private var output = 0', 'private var output = 900')
+edit(layer, '    NSInteger limit = [HKOption(@"eden_output") integerValue];', '''    id preference = HKOption(@"eden_output");
+    NSInteger limit = preference ? [preference integerValue] : 900;''')
+edit(content, 'private var scale = "0.5x"', 'private var scale = "0.75x"')
+edit(bridge, '            return "0.5x";', '''            if ([s isEqualToString:@"0.5x"]) return "0.5x";
+            return "0.75x";''')
+edit(content, '                    Button("Balanced handheld · FSR") {', '''                    Button("Low power · 720p") {
+                        scale = "0.5x"
+                        filter = "linear"
+                        output = 720
+                        fg = false
+                        fx = false
+                        docked = false
+                        multi = true
+                        asyncGPU = true
+                        let prefs = UserDefaults.standard
+                        for key in ["eden_cache", "eden_present", "eden_speed_limit"] { prefs.set(true, forKey: key) }
+                        prefs.set(false, forKey: "eden_accurate")
+                        prefs.set(false, forKey: "eden_async_shaders")
+                    }
+                    Button("Balanced handheld · FSR") {''')
+# Keep SwiftUI's sections short on older ViewBuilder implementations.
+edit(content, '                    if !fx && !fg {', '''                }
+                Section("Output and motion") {
+                    if !fx && !fg {''')

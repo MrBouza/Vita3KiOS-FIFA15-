@@ -444,6 +444,19 @@ static void present_frame_impl(MetalState &state, DisplayState &display, MemStat
         if (presenter.frame_gen->ready()) {
             presenter.last_source_time = source_time;
             slots = presenter.frame_gen->new_frame(source_time, refresh_hz, target_hz);
+            // Avoid encoding interpolation work that cannot be displayed. Count
+            // consecutive available screens, including one for the real frame.
+            if (slots) {
+                unsigned available = 0;
+                while (available <= slots && available < Presenter::screen_count) {
+                    auto slot = presenter.screens_free[(presenter.next_screen + available) % Presenter::screen_count];
+                    if (dispatch_semaphore_wait(slot, DISPATCH_TIME_NOW))
+                        break;
+                    dispatch_semaphore_signal(slot);
+                    ++available;
+                }
+                slots = available ? available - 1 : 0;
+            }
             between = presenter.frame_gen->record(command_buffer, source, offset_y, width, height, slots, interpolated);
             if (slots && !between[0])
                 slots = 0;

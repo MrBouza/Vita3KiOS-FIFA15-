@@ -1623,6 +1623,16 @@ private struct SwitchOptionRow: View {
             Text("Default").tag("")
             if key == "eden_resolution" {
                 ForEach(["0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"], id: \.self) { Text($0).tag($0) }
+            } else if key == "eden_filter" {
+                Text("Bilinear").tag("linear")
+                Text("AMD FSR").tag("fsr")
+                Text("Nearest").tag("nearest")
+            } else if key == "eden_output" {
+                Text("Native").tag("0")
+                ForEach([720, 900, 1080], id: \.self) { Text("\($0)p").tag(String($0)) }
+            } else if key == "eden_target" {
+                Text("60 FPS").tag("60")
+                Text("90 FPS").tag("90")
             } else {
                 Text("On").tag("1")
                 Text("Off").tag("0")
@@ -1660,6 +1670,8 @@ struct SwitchGameSettings: View {
                 }
                 Section("Graphics") {
                     option("Resolution", "eden_resolution")
+                    option("Output height", "eden_output")
+                    option("Scaling filter", "eden_filter")
                     option("Docked mode", "eden_use_docked")
                     option("High GPU accuracy", "eden_accurate")
                     option("Disk shader cache", "eden_cache")
@@ -1667,6 +1679,10 @@ struct SwitchGameSettings: View {
                     option("Asynchronous presentation", "eden_present")
                 }
                 Section("Performance") {
+                    option("MetalFX Spatial", "eden_fx")
+                    option("Motion interpolation", "eden_fg")
+                    if UIScreen.main.maximumFramesPerSecond >= 90 { option("Display target", "eden_target") }
+                    Text("MetalFX and motion interpolation use a separate 540p input and replace direct scaling.").font(.caption)
                     option("Frame limiter", "eden_speed_limit")
                     option("Multicore CPU", "eden_multi_core")
                     option("Asynchronous GPU", "eden_async_gpu")

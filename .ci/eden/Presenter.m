@@ -16,7 +16,11 @@
 @property(nonatomic) double last;
 @property(nonatomic,strong) NSArray<id<MTLTexture>> *uploads;
 @property(nonatomic) NSUInteger nextUpload;
-@property(nonatomic) double minimumInterval;
+@property(nonatomic) double interval;
+@property(nonatomic) double windowStart, lastShown, displayRate;
+@property(nonatomic) unsigned frames;
+@property(nonatomic) int target;
+@property(nonatomic) BOOL second;
 @property(nonatomic,strong) dispatch_semaphore_t capacity;
 @end
 @implementation HKEdenDisplay
@@ -44,8 +48,9 @@ static id<MTLTexture> MakeTexture(id<MTLDevice> gpu, NSUInteger w, NSUInteger h,
 void HKPrepare(void *ptr) {
     CAMetalLayer *base = (__bridge CAMetalLayer *)ptr;
     HKClear();
-    BOOL fg = [NSUserDefaults.standardUserDefaults boolForKey:@"eden_fg"];
-    BOOL fx = [NSUserDefaults.standardUserDefaults boolForKey:@"eden_fx"];
+    extern id HKOption(NSString *);
+    BOOL fg = [HKOption(@"eden_fg") boolValue];
+    BOOL fx = [HKOption(@"eden_fx") boolValue];
     if (!fg && !fx) return;
     id<MTLDevice> gpu = MTLCreateSystemDefaultDevice();
     HKEdenDisplay *d = [HKEdenDisplay new];
@@ -66,22 +71,25 @@ void HKPrepare(void *ptr) {
         }
     }
     if (fg) {
-        // Symmetric motion search per 8x8 block. Reject unreliable matches at cuts.
+        // One candidate per lane. Each group estimates one motion vector.
         NSString *source = @"#include <metal_stdlib>\nusing namespace metal;\n"
         "kernel void mid(texture2d<float> a [[texture(0)]], texture2d<float> b [[texture(1)]],"
-        "texture2d<float, access::write> dst [[texture(2)]], uint2 p [[thread_position_in_grid]],"
-        "uint i [[thread_index_in_threadgroup]]) {"
+        "texture2d<float, access::write> dst [[texture(2)]], constant float& phase [[buffer(0)]],"
+        "uint2 p [[thread_position_in_grid]], uint i [[thread_index_in_threadgroup]], uint2 g [[threadgroup_position_in_grid]]) {"
         "constexpr sampler s(coord::pixel, address::clamp_to_edge, filter::nearest);"
-        "threadgroup float2 mv; threadgroup float score;"
-        "if(i==0){ float2 c=float2(p)+4.5; score=100.; mv=0.;"
-        "for(int y=-4;y<=4;y+=2)for(int x=-4;x<=4;x+=2){ float2 v=float2(x,y);"
-        "float e=dot(v,v)*0.0004;"
+        "constexpr sampler l(coord::pixel, address::clamp_to_edge, filter::linear);"
+        "threadgroup float cost[25]; threadgroup float2 mv; threadgroup float score;"
+        "if(i<25){ float2 c=float2(g)*8.0f+4.5f; float2 v=(float2(i%5,i/5)-2.0f)*2.0f;"
+        "float e=dot(v,v)*0.0004f;"
         "for(int j=-2;j<=2;j+=4)for(int k=-2;k<=2;k+=4){float2 q=c+float2(j,k);"
-        "float3 z=a.sample(s,q-v).rgb-b.sample(s,q+v).rgb; e+=dot(z,z);}"
-        "if(e<score){score=e;mv=v;}}}"
+        "float3 z=a.sample(s,q-v).rgb-b.sample(s,q+v).rgb; e+=dot(z,z);}cost[i]=e;}"
         "threadgroup_barrier(mem_flags::mem_threadgroup);"
-        "if(p.x>=960||p.y>=540)return; float2 q=float2(p)+0.5;"
-        "dst.write(score>0.35 ? b.read(p) : mix(a.sample(s,q-mv),b.sample(s,q+mv),0.5f),p);}";
+        "if(i==0){score=cost[12];mv=float2(0);"
+        "for(uint n=0;n<25;n++)if(cost[n]<score){score=cost[n];mv=(float2(n%5,n/5)-2.0f)*4.0f;}}"
+        "threadgroup_barrier(mem_flags::mem_threadgroup);"
+        "if(p.x>=dst.get_width()||p.y>=dst.get_height())return; float2 q=float2(p)+0.5f;"
+        "if(score>0.35f){dst.write(phase<0.5f?a.read(p):b.read(p),p);return;}"
+        "dst.write(mix(a.sample(l,q-mv*phase),b.sample(l,q+mv*(1.0f-phase)),phase),p);}";
         NSError *error = nil;
         id<MTLLibrary> lib = [gpu newLibraryWithSource:source options:nil error:&error];
         id<MTLFunction> fn = [lib newFunctionWithName:@"mid"];
@@ -99,7 +107,7 @@ void HKPrepare(void *ptr) {
         [uploads addObject:t];
     }
     d.uploads = uploads;
-    d.minimumInterval = 1.35 / MAX(60, UIScreen.mainScreen.maximumFramesPerSecond);
+    d.target = [HKOption(@"eden_target") integerValue] == 90 && UIScreen.mainScreen.maximumFramesPerSecond >= 90 ? 90 : 60;
     d.capacity = dispatch_semaphore_create(2);
     d.layer = [CAMetalLayer layer];
     d.layer.device = gpu;
@@ -113,9 +121,17 @@ void HKPrepare(void *ptr) {
 
 bool HKEnabled(void) { return display != nil; }
 
-static void Present(HKEdenDisplay *d, id<MTLCommandBuffer> cb, id<MTLTexture> src, double delay) {
+double HKDisplayRate(void) {
+    HKEdenDisplay *d = display;
+    if (!d) return 0;
+    @synchronized(d) {
+        return CACurrentMediaTime() - d.lastShown < 1.0 ? d.displayRate : 0;
+    }
+}
+
+static BOOL Present(HKEdenDisplay *d, id<MTLCommandBuffer> cb, id<MTLTexture> src, double delay) {
     id<CAMetalDrawable> drawable = [d.layer nextDrawable];
-    if (!drawable) return;
+    if (!drawable) return NO;
     if (d.scaler) {
         d.scaler.colorTexture = src;
         d.scaler.outputTexture = d.scaled;
@@ -123,10 +139,31 @@ static void Present(HKEdenDisplay *d, id<MTLCommandBuffer> cb, id<MTLTexture> sr
         src = d.scaled;
     }
     id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+    if (!blit) return NO;
     [blit copyFromTexture:src toTexture:drawable.texture];
     [blit endEncoding];
+    [drawable addPresentedHandler:^(id<MTLDrawable> shown) {
+        double t = shown.presentedTime;
+        @synchronized(d) {
+            if (t <= d.lastShown) return;
+            if (!d.windowStart || t - d.lastShown > 1.0) {
+                d.windowStart = t;
+                d.frames = 0;
+                d.displayRate = 0;
+            } else {
+                d.frames += 1;
+                if (t - d.windowStart >= 0.5) {
+                    d.displayRate = d.frames / (t - d.windowStart);
+                    d.frames = 0;
+                    d.windowStart = t;
+                }
+            }
+            d.lastShown = t;
+        }
+    }];
     if (delay > 0) [cb presentDrawable:drawable afterMinimumDuration:delay];
     else [cb presentDrawable:drawable];
+    return YES;
 }
 
 void HKSubmit(const void *pixels) {
@@ -139,21 +176,46 @@ void HKSubmit(const void *pixels) {
         d.nextUpload = (d.nextUpload + 1) % d.uploads.count;
         [next replaceRegion:MTLRegionMake2D(0,0,960,540) mipmapLevel:0 withBytes:pixels bytesPerRow:3840];
         double now = CACurrentMediaTime(), dt = now - d.last;
-        BOOL generate = d.motion && d.previous && dt > d.minimumInterval && dt < 0.067;
+        BOOL valid = dt > 0.006 && dt < 0.050;
+        d.interval = valid ? (d.interval ? 0.85*d.interval + 0.15*dt : dt) : 0;
+        // Three equally spaced output samples per two 60 Hz input intervals:
+        // 2/3, 1+1/3, 2. Do not alternate a short interval with a long one.
+        BOOL high = d.target == 90 && d.interval >= 0.014 && d.interval <= 0.0195;
+        BOOL doubleRate = d.interval >= 0.027 && d.interval <= 0.040;
+        BOOL generate = d.motion && d.previous && valid && (high || doubleRate) &&
+            NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateSerious &&
+            !NSProcessInfo.processInfo.lowPowerModeEnabled;
+        BOOL omitEndpoint = NO;
+        double delay = 0;
         if (generate) {
             id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
-            [enc setComputePipelineState:d.motion];
-            [enc setTexture:d.previous atIndex:0];
-            [enc setTexture:next atIndex:1];
-            [enc setTexture:d.midpoint atIndex:2];
-            [enc dispatchThreadgroups:MTLSizeMake(120,68,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
-            [enc endEncoding];
-            Present(d,cb,d.midpoint,0);
-            [cb commit];
-            cb = [d.queue commandBuffer];
-            if (!cb) { d.previous = nil; d.last = 0; dispatch_semaphore_signal(d.capacity); return; }
+            if (enc) {
+                omitEndpoint = high && !d.second;
+                float phase = high ? (d.second ? 1.0f/3 : 2.0f/3) : 0.5f;
+                delay = high ? 1.0/90 : 1.0/60;
+                [enc setComputePipelineState:d.motion];
+                [enc setBytes:&phase length:sizeof(phase) atIndex:0];
+                [enc setTexture:d.previous atIndex:0];
+                [enc setTexture:next atIndex:1];
+                [enc setTexture:d.midpoint atIndex:2];
+                [enc dispatchThreadgroups:MTLSizeMake(120,68,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+                [enc endEncoding];
+                if (!Present(d,cb,d.midpoint,delay)) {
+                    omitEndpoint = NO;
+                    delay = 0;
+                } else if (!omitEndpoint) {
+                    id<MTLCommandBuffer> endpoint = [d.queue commandBuffer];
+                    if (endpoint) {
+                        [cb commit];
+                        cb = endpoint;
+                    } else {
+                        omitEndpoint = YES;
+                    }
+                }
+            }
         }
-        Present(d,cb,next,generate ? dt * 0.5 : 0);
+        d.second = high && omitEndpoint;
+        if (!omitEndpoint) Present(d,cb,next,delay);
         [cb addCompletedHandler:^(id<MTLCommandBuffer> done) { dispatch_semaphore_signal(d.capacity); }];
         [cb commit];
         if (d.motion) d.previous = next;

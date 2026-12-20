@@ -2112,7 +2112,7 @@ final class N3DSGameViewController: UIViewController {
         }
     }
 
-    private var perfTicks = 0
+    private var nextHUDUpdate = 0.0
 
     /// Play time not yet saved: counted while the game runs on screen (not in the menu), saved every
     /// 30 seconds so a game closed from the app switcher keeps it
@@ -2156,16 +2156,18 @@ final class N3DSGameViewController: UIViewController {
         }
 
         // the counter: four times a second is plenty (formatting it every frame cost for nothing)
-        perfTicks &+= 1
         let now = displayLink?.timestamp ?? ProcessInfo.processInfo.systemUptime
         let record = now >= recordHitchAfter
-        if record || (!fpsLabel.isHidden && perfTicks % 15 == 0) {
+        let refreshHUD = !fpsLabel.isHidden && now >= nextHUDUpdate
+        if record || refreshHUD {
             var fps = 0.0, speed = 0.0
             v3k_n3ds_perf(&fps, &speed)
             if record { adjustResolution(speed: speed, fps: fps) }
-            if !fpsLabel.isHidden {
+            if refreshHUD {
+                nextHUDUpdate = now + 0.25
                 let scaleText = adaptiveScale.map { " · \($0)×" } ?? ""
-                fpsLabel.text = String(format: "%.0f FPS · %.0f%%", fps, speed) + (fastForward ? " · »" : "") + (cooledDown ? " · cooling" : scaleText)
+                let summary = String(format: "%.0f FPS · %.0f%%", fps, speed) + (fastForward ? " · »" : "") + (cooledDown ? " · cooling" : scaleText)
+                if fpsLabel.text != summary { fpsLabel.text = summary }
             }
             if record {
                 let frame = fps > 0 ? 1000 / fps : 0
