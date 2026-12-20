@@ -388,10 +388,12 @@ final class GameInputHUD: UILabel {
         (256, "L"), (512, "R"), (1024, "Start"), (2048, "Select"), (4096, "ZL"), (8192, "ZR"),
     ]
     private var lastActivity = 0.0
+    private var lastInputs: (UInt32, CGPoint, CGPoint, CGPoint?)?
     var touch: CGPoint?
     var active = false {
         didSet {
             isHidden = !active
+            lastInputs = nil
             text = active ? L("Inputs") : nil
             touch = nil
         }
@@ -420,11 +422,17 @@ final class GameInputHUD: UILabel {
     func update(buttons: UInt32, left: CGPoint, right: CGPoint, names: [(UInt32, String)]) {
         guard active else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        let state = (buttons, left, right, touch)
+        if let previous = lastInputs, previous == state {
+            lastActivity = now
+            return
+        }
         var values = names.compactMap { buttons & $0.0 == 0 ? nil : $0.1 }
         for (name, point) in [("L", left), ("R", right)] where hypot(point.x, point.y) > 0.15 {
             values.append("\(name) \(Int(point.x * 100)),\(Int(point.y * 100))")
         }
         if let touch { values.append("Touch \(Int(touch.x)),\(Int(touch.y))") }
+        lastInputs = values.isEmpty ? nil : state
         if !values.isEmpty {
             lastActivity = now
             let next = values.joined(separator: "  ·  ")

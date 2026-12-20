@@ -11,6 +11,11 @@ struct EmulationView: View {
     @EnvironmentObject private var session: EmulatorSession
     @AppStorage("eden.showRate") private var showRate = false
     @State private var menu = false
+    @State private var started = Date()
+    @State private var tool: SwitchTool?
+    @State private var editing = false
+    @State private var quitting = false
+    @State private var stats = false
     @State private var controlsID = 0
     @State private var offset = CGSize.zero
     @State private var monitorWasOn = false
@@ -55,6 +60,7 @@ struct EmulationView: View {
 
     private func toggleMenu() {
         guard session.isRunning, prompt == 0, HKPromptID() == 0 else { return }
+        guard tool == nil, !editing, !quitting, !stats else { return }
         if !menu {
             HKMenuPause(true)
             EdenInputMixer.shared.releaseAll()
@@ -71,7 +77,7 @@ struct EmulationView: View {
             if !menu && prompt == 0 { OnScreenControlLayer().id(controlsID).ignoresSafeArea() }
             VStack(spacing: 3) {
                 Button(action: toggleMenu) {
-                    Image(systemName: "ellipsis").font(.headline)
+                    Image(systemName: "house.fill").font(.headline)
                         .frame(width: 42, height: 26)
                         .background(.black.opacity(0.65), in: Capsule())
                         .foregroundColor(.white).frame(width: 46,height: 44).contentShape(Rectangle())
@@ -98,6 +104,10 @@ struct EmulationView: View {
                         })
                 }
                 Spacer()
+            }
+            if menu, let game = session.currentGame {
+                SwitchMenuSurface(game:game, started:started, fps:session.rateDescription, command:perform)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea()
             }
             if prompt != 0 {
                 SwitchKeyboard(token: prompt) { prompt = 0 }.id(prompt)
@@ -128,74 +138,84 @@ struct EmulationView: View {
             seconds &+= 1
             if showRate && seconds % 4 == 0 { sample() }
         }
-        .sheet(isPresented: $menu, onDismiss: {
-            controlsID &+= 1
-            EdenInputMixer.shared.releaseAll()
-            HardwareControllerInput.shared.clearExtra()
-            if session.isRunning { HKMenuPause(false) }
-        }) {
-            SwitchQuick(menu: $menu, showRate: $showRate, stats: session.rateDescription + " · " + ram + " · " + thermal + " · " + battery)
-                .environmentObject(session).preferredColorScheme(.dark)
+        .onChange(of: menu) { visible in
+            if !visible {
+                controlsID &+= 1
+                EdenInputMixer.shared.releaseAll()
+                HardwareControllerInput.shared.clearExtra()
+                if session.isRunning { HKMenuPause(false) }
+            }
+        }
+        .sheet(item: $tool) { page in
+            NavigationStack {
+                Group {
+                    switch page {
+                    case .profile:
+                        if let game = session.currentGame { SwitchProfile(id: game.profileID) }
+                    case .mapping: SwitchMapping()
+                    case .library: SwitchLaunchList().environmentObject(session)
+                    }
+                }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { tool = nil } } }
+            }.preferredColorScheme(.dark)
+        }
+        .fullScreenCover(isPresented: $editing) { SwitchLayoutEditor() }
+        .confirmationDialog("Stop game and lose unsaved progress?", isPresented: $quitting, titleVisibility: .visible) {
+            Button("Stop game", role: .destructive) { session.stop() }
+        }
+        .alert("Session stats", isPresented: $stats) {
+            Button("Done",role:.cancel) {}
+        } message: {
+            Text(session.rateDescription + "\n" + ram + " RAM · " + thermal + "\n" + battery + " " + drain)
+        }
+    }
+
+    private func perform(_ action: String) {
+        switch action {
+        case "home": HKHomeButton(); menu = false
+        case "resume": menu = false
+        case "layout": editing = true
+        case "stop": quitting = true
+        case "stats": sample(); stats = true
+        default: tool = SwitchTool(rawValue:action)
         }
     }
 }
 
-private struct SwitchQuick: View {
-    @EnvironmentObject var session: EmulatorSession
-    @Binding var menu: Bool
-    @Binding var showRate: Bool
-    let stats: String
-    @AppStorage("eden_volume") private var volume = 0.8
-    @AppStorage("eden.touchControls.enabled") private var touch = true
-    @AppStorage("eden.touchControls.hideWithController") private var hide = true
-    @AppStorage("eden.touchControls.opacity") private var opacity = 0.55
-    @AppStorage("eden.touchControls.scale") private var scale = 0.75
-    @AppStorage("eden.touchControls.haptics") private var haptic = true
-    @State private var quitting = false
-    @State private var edit = false
-    private var home: Bool { ["HOME.applet","HOME-clean.applet"].contains(session.currentGame?.url.lastPathComponent ?? "") }
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button { menu = false } label: { Label("Resume", systemImage: "play.fill") }
-                    if home {
-                        Button { HKHomeButton(); menu = false } label: { Label("HOME button", systemImage: "house.fill") }
-                        NavigationLink("Launch a Hinoki game") { SwitchLaunchList().environmentObject(session) }
-                    }
-                    if let game = session.currentGame, game.profileID != "home" {
-                        NavigationLink("Game settings") { SwitchProfile(id: game.profileID) }
-                    }
-                    Toggle("Performance overlay", isOn: $showRate)
-                    HStack {
-                        Image(systemName: volume > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                        Slider(value: $volume, in: 0...1, step: 0.05)
-                        Text("\(Int((volume * 100).rounded()))%").monospacedDigit()
-                    }
-                } header: { Text(stats).textCase(nil) }
-                Section("Controls") {
-                    Button { edit = true } label: { Label("Edit touch layout", systemImage: "hand.draw") }
-                    NavigationLink("Controller and button mapping") { SwitchMapping() }
-                    Toggle("Touch controls", isOn: $touch)
-                    Toggle("Hide with controller", isOn: $hide)
-                    ForEach(HardwareControllerInput.shared.playerNames, id: \.self) { Text($0).font(.caption) }
-                    Toggle("Haptics", isOn: $haptic)
-                    HStack { Text("Size"); Slider(value: $scale, in: 0.6...1.4, step: 0.05) }
-                    HStack { Text("Opacity"); Slider(value: $opacity, in: 0.1...1, step: 0.05) }
-                }
-                Section {
-                    Button(role: .destructive) { quitting = true } label: { Label("Stop game",systemImage:"stop.fill") }
-                } footer: { Text("Press + and − together on a controller to pause or resume. Volume and controls update on resume.") }
-            }
-            .navigationTitle(session.currentGame?.name ?? "Paused")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Resume") { menu = false } } }
-            .confirmationDialog("Stop and lose unsaved progress?",isPresented:$quitting) {
-                Button("Stop game",role:.destructive) { session.stop() }
-            }
-            .fullScreenCover(isPresented:$edit) { SwitchLayoutEditor() }
+private enum SwitchTool: String, Identifiable {
+    case profile, mapping, library
+    var id: String { rawValue }
+}
+
+private struct SwitchMenuSurface: UIViewRepresentable {
+    let game: GameEntry
+    let started: Date
+    let fps: String
+    let command: (String) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let surface = UIView(frame: UIScreen.main.bounds)
+        let filename = game.url.lastPathComponent
+        let info: [String:Any] = [
+            "command":command, "title":game.name, "started":started,
+            "home":filename == "HOME.applet" || filename == "HOME-clean.applet",
+            "icon":game.artwork, "profile":game.profileID, "fps":fps,
+            "accuracy":HKHighRequired(),
+            "pads":HardwareControllerInput.shared.playerNames.joined(separator:" · ")
+        ]
+        NotificationCenter.default.post(name:Notification.Name("HinokiSwitchQuickMenu"), object:surface, userInfo:info)
+        if surface.subviews.isEmpty {
+            // Older host with no quick menu observer. Never leave a paused guest stranded.
+            let resume = UIButton(type:.system)
+            resume.setTitle("Resume",for:.normal)
+            resume.frame = CGRect(x:32,y:50,width:120,height:54)
+            resume.backgroundColor = .black
+            resume.addAction(UIAction { _ in command("resume") },for:.touchUpInside)
+            surface.addSubview(resume)
         }
+        return surface
     }
+    func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
 private struct SwitchLaunchList: View {
@@ -312,7 +332,8 @@ private struct SwitchProfile: View {
                 option("Output height","output")
                 option("Scaling filter","filter")
                 option("Docked mode","use_docked")
-                option("High GPU accuracy","accurate")
+                if HKHighRequired() { Text("High GPU accuracy is required for this game.") }
+                else { option("High GPU accuracy","accurate") }
                 option("Disk shader cache","cache")
                 option("Asynchronous shaders","async_shaders")
                 option("Asynchronous presentation","present")

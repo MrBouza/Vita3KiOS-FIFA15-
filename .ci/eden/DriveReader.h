@@ -2,6 +2,9 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <memory>
+#include <mutex>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -28,7 +31,53 @@ public:
 
     std::size_t Size() const { return size; }
 
+    // Enable only after validation on a read-only game image. Large transfers,
+    // cross-page reads and contention bypass the cache. No lock held across I/O.
+    void EnableCache() { pages = std::make_unique<Cache>(); }
+
     std::size_t Read(std::uint8_t* dst, std::size_t count, std::size_t offset) const {
+        if (!pages || !dst || !count || offset >= size || count > 4096)
+            return ReadRaw(dst, count, offset);
+        const auto base = offset - offset % pageSize;
+        const auto pos = offset - base;
+        count = std::min(count, size - offset);
+        if (pos + count > pageSize) return ReadRaw(dst, count, offset);
+        auto& page = (*pages)[(base / pageSize) % pages->size()];
+        {
+            std::unique_lock lock(page.mutex, std::try_to_lock);
+            if (lock && page.base == base) {
+                std::memcpy(dst, page.data.data() + pos, count);
+                return count;
+            }
+        }
+        return Fill(page, base, pos, dst, count);
+    }
+
+private:
+    static constexpr std::size_t pageSize = 16384;
+    struct Page {
+        std::mutex mutex;
+        std::size_t base = SIZE_MAX;
+        std::array<std::uint8_t, pageSize> data;
+    };
+    using Cache = std::array<Page, 16>;
+    std::unique_ptr<Cache> pages;
+    std::size_t Fill(Page& page, std::size_t base, std::size_t pos, std::uint8_t* dst,
+                     std::size_t count) const {
+        std::array<std::uint8_t, pageSize> local;
+        auto length = std::min(pageSize, size - base);
+        if (ReadRaw(local.data(), length, base) != length)
+            return ReadRaw(dst, count, base + pos);
+        std::memcpy(dst, local.data() + pos, count);
+        std::unique_lock lock(page.mutex, std::try_to_lock);
+        if (lock) {
+            std::memcpy(page.data.data(), local.data(), length);
+            page.base = base;
+        }
+        return count;
+    }
+
+    std::size_t ReadRaw(std::uint8_t* dst, std::size_t count, std::size_t offset) const {
         static_assert(sizeof(off_t) >= 8 && sizeof(std::size_t) >= 8);
         if (!dst || offset >= size)
             return 0;
@@ -46,6 +95,7 @@ public:
         return done;
     }
 
+public:
     // Check only outer container boundaries. The core handles content parsing.
     bool Ready(bool xci) const {
         std::uint8_t header[16]{};

@@ -547,8 +547,18 @@ final class ControlsOverlayView: UIView {
     private let opacity = CGFloat(UserDefaults.standard.object(forKey: "v3k.touchOpacity") as? Double ?? 0.6)
     private let scale = CGFloat(UserDefaults.standard.object(forKey: "v3k.touchScale") as? Double ?? 1.0)
     private let hideWithController = UserDefaults.standard.object(forKey: "v3k.touchHideWithController") as? Bool ?? true
-    private var controllerConnected = !GCController.controllers().isEmpty {
+    private var padObservers = [NSObjectProtocol]()
+    private var activePads = GCController.controllers().compactMap { $0.extendedGamepad } {
         didSet { applyVisibility() }
+    }
+    private var controllerConnected: Bool { !activePads.isEmpty }
+    private func refreshPads() {
+        activePads = GCController.controllers().compactMap { $0.extendedGamepad }
+        updateCursorLink()
+    }
+    private func removePadObservers() {
+        for token in padObservers { NotificationCenter.default.removeObserver(token) }
+        padObservers.removeAll()
     }
     // Controller shortcut: hold Select + Start to open the game menu (polled, so SDL keeps its input handlers)
     private var shortcutTimer: Timer?
@@ -644,21 +654,19 @@ final class ControlsOverlayView: UIView {
         applyVisibility()
 
         let center = NotificationCenter.default
-        center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in
-            self?.controllerConnected = !GCController.controllers().isEmpty
-            self?.updateCursorLink()
-        }
-        center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in
+        padObservers.append(center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in
+            self?.refreshPads()
+        })
+        padObservers.append(center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             let had = self.controllerConnected
-            self.controllerConnected = !GCController.controllers().isEmpty
-            self.updateCursorLink()
+            self.refreshPads()
             // The last controller went away (battery, out of range): the game waits in its menu
             if had && !self.controllerConnected && self.quickMenu == nil {
                 self.showMenu(fromController: false)
                 self.showToast(L("Controller disconnected: game paused"), duration: 2.5)
             }
-        }
+        })
 
         shortcutTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.checkControllerShortcut()
@@ -705,7 +713,7 @@ final class ControlsOverlayView: UIView {
         let dt = cursorLastTick == 0 ? 1.0 / 60 : min(now - cursorLastTick, 0.05)
         cursorLastTick = now
         guard !forwardsTouches, editor == nil, quickMenu == nil, window?.rootViewController?.presentedViewController == nil,
-              let pad = GCController.controllers().lazy.compactMap({ $0.extendedGamepad }).first else {
+              let pad = activePads.first else {
             cursorR3Was = false
             cursorR2Was = false
             hideTouchCursor()
@@ -821,6 +829,7 @@ final class ControlsOverlayView: UIView {
     }
 
     deinit {
+        for token in padObservers { NotificationCenter.default.removeObserver(token) }
         inputTimer?.invalidate()
         shortcutTimer?.invalidate()
         cursorLink?.invalidate()
@@ -828,6 +837,7 @@ final class ControlsOverlayView: UIView {
 
     /// Before new controls take this one's place: nothing stays pressed, the timer stops
     func prepareForReplacement() {
+        removePadObservers()
         releaseAll()
         shortcutTimer?.invalidate()
         shortcutTimer = nil
@@ -853,8 +863,7 @@ final class ControlsOverlayView: UIView {
             shortcutHeldSince = nil
             return
         }
-        let held = GCController.controllers().contains { controller in
-            guard let pad = controller.extendedGamepad else { return false }
+        let held = activePads.contains { pad in
             return pad.buttonMenu.isPressed && (pad.buttonOptions?.isPressed ?? false)
         }
         guard held else {
@@ -891,8 +900,8 @@ final class ControlsOverlayView: UIView {
             stateShortcut = nil
             return
         }
-        let action = GCController.controllers().compactMap { controller -> Int? in
-            guard let pad = controller.extendedGamepad, pad.buttonOptions?.isPressed == true,
+        let action = activePads.lazy.compactMap { pad -> Int? in
+            guard pad.buttonOptions?.isPressed == true,
                   !pad.buttonMenu.isPressed, pad.leftShoulder.isPressed != pad.rightShoulder.isPressed else { return nil }
             return pad.leftShoulder.isPressed ? 1 : 2
         }.first

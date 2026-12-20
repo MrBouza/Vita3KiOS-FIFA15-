@@ -883,6 +883,7 @@ edit(core, '    g_system->SetFilesystem(std::make_shared<FileSys::RealVfsFilesys
                 LOG_ERROR(Frontend, "External {} preflight failed ({} bytes)", ext, reader->Size());
                 return false;
             }
+            reader->EnableCache();
             boot_fs->boot_image = std::move(reader);
             boot_fs->boot_path = path;
         }
@@ -1327,7 +1328,7 @@ bool HKMenuOpen(void) {''')
 edit(renderer,'                slot->download->Invalidate();','''                if (!HKCanPresent()) return;
                 slot->download->Invalidate();''')
 edit(bridge.parent/'Presenter.m', 'static HKEdenDisplay *display;', 'static HKEdenDisplay *display;\nextern bool HKCanPresent(void);')
-edit(bridge.parent/'Presenter.m', '    if (!drawable) return NO;', '    if (!drawable || !HKCanPresent()) return NO;')
+edit(bridge.parent/'Presenter.m', '    if (!drawable) return NO;', '    if (!drawable || d.retired || !HKCanPresent()) return NO;')
 edit(app/'SwitchOptions.swift', '    @AppStorage("eden_cache")','''    @AppStorage("switch.capture.full") private var capture = false
     @AppStorage("eden_cache")''')
 edit(app/'SwitchOptions.swift', '            Toggle("Disk shader cache"', '''            Toggle("Full-rate applet previews", isOn: $capture)
@@ -1472,3 +1473,54 @@ edit(session,'        currentGame = game','''        let profileID = game.profil
         profileID.withCString { HKLoadProfile($0) }
         SwitchBindings.configure(profileID)
         currentGame = game''')
+
+# Select the compatibility path from the actual program ID before the GPU
+# caches its accuracy. The next load reapplies the user's settings.
+header.write_text(header.read_text() + 'bool HKHighRequired(void);\n')
+edit(core, 'extern "C" void HKPumpPrompt();', '''extern "C" bool HKHighRequired() {
+    return Settings::GetCurrentProgramID() == 0x0100EA80032EA000ULL;
+}
+extern "C" void HKPumpPrompt();''')
+engine = Path('src/core/core.cpp')
+edit(engine, '        Settings::SetCurrentProgramID(params.program_id);', '''        Settings::SetCurrentProgramID(params.program_id);
+        if (params.program_id == 0x0100EA80032EA000ULL) {
+            Settings::values.gpu_accuracy.SetValue(Settings::GpuAccuracy::High);
+            LOG_WARNING(Core, "NSMBU Deluxe: using high GPU accuracy");
+        }''')
+
+# Direct launches lacked the control record seen by the child NCA loader
+# and NS services. Reuse the parsed container, never install or copy it.
+edit(core,'static std::unique_ptr<FileSys::ManualContentProvider> hk_library;', '''static std::unique_ptr<FileSys::ManualContentProvider> hk_library;
+static thread_local bool hk_loading_game = false;
+void HKAttachControl(Core::System& system, u64 id, FileSys::VirtualFile file) {
+    if (!hk_loading_game || !id || !file || hk_library ||
+        system.GetContentProvider().HasEntry(id, FileSys::ContentRecordType::Control)) return;
+    hk_library = std::make_unique<FileSys::ManualContentProvider>();
+    hk_library->AddEntry(FileSys::TitleType::Application, FileSys::ContentRecordType::Control, id, file);
+    system.RegisterContentProvider(FileSys::ContentProviderUnionSlot::FrontendManual, hk_library.get());
+}''')
+edit(core,'    const Core::SystemResultStatus result = g_system->Load(*g_emu_window, target, params);','''    hk_loading_game = params.applet_id == Service::AM::AppletId::Application;
+    const Core::SystemResultStatus result = g_system->Load(*g_emu_window, target, params);
+    hk_loading_game = false;''')
+loader_dir = Path('src/core/loader')
+nsp_file = loader_dir/'nsp.cpp'
+xci_file = loader_dir/'xci.cpp'
+for source in [nsp_file, xci_file]:
+    edit(source, 'namespace Loader {','''void HKAttachControl(Core::System&, u64, FileSys::VirtualFile);
+namespace Loader {''')
+edit(nsp_file, '''        secondary_loader = std::make_unique<AppLoader_NCA>(
+            nsp->GetNCAFile(nsp->GetProgramTitleID(), FileSys::ContentRecordType::Program));''','')
+edit(nsp_file, '        const auto control_nca =','''        const auto program = nsp->GetNCAFile(nsp->GetProgramTitleID(), FileSys::ContentRecordType::Program);
+        if (!program) return;
+        secondary_loader = std::make_unique<AppLoader_NCA>(program);
+        const auto control_nca =''')
+edit(nsp_file, '    const auto result = secondary_loader->Load(process, system);','''    if (!secondary_loader) return {ResultStatus::ErrorNSPMissingProgramNCA, {}};
+    if (nacp_file && !nsp->IsExtractedType()) {
+        HKAttachControl(system, title_id,
+            nsp->GetNCAFile(FileSys::GetBaseTitleID(title_id), FileSys::ContentRecordType::Control));
+    }
+    const auto result = secondary_loader->Load(process, system);''')
+edit(xci_file, '    const auto result = nca_loader->Load(process, system);','''    if (nacp_file) {
+        HKAttachControl(system, xci->GetProgramTitleID(), xci->GetNCAFileByType(FileSys::NCAContentType::Control));
+    }
+    const auto result = nca_loader->Load(process, system);''')

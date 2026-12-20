@@ -1563,7 +1563,98 @@ struct EdenHost: UIViewControllerRepresentable {
         dlopen($0 + "/libHinokiEden.dylib", RTLD_NOW | RTLD_LOCAL)
     }
 
+    // Swift types in the dynamically loaded core stay private. The paused
+    // surface supplies session callbacks and the host owns every menu tile.
+    private static let menuObserver = NotificationCenter.default.addObserver(
+        forName: Notification.Name("HinokiSwitchQuickMenu"), object: nil, queue: .main
+    ) { notification in
+        guard let surface = notification.object as? UIView,
+              let info = notification.userInfo,
+              let command = info["command"] as? (String) -> Void else { return }
+        let prefs = UserDefaults.standard
+        let isHome = info["home"] as? Bool == true
+        let profile = info["profile"] as? String ?? ""
+        let protected = info["accuracy"] as? Bool == true
+        func items() -> [GameQuickMenuView.Item] {
+            typealias Item = GameQuickMenuView.Item
+            typealias Section = GameQuickMenuView.Section
+            var result: [Item] = []
+            func action(_ title: String, _ icon: String, _ section: Section, _ token: String,
+                        _ value: String? = nil, destructive: Bool = false) {
+                result.append(Item(symbol: icon, title: L(title), destructive: destructive, section: section,
+                                   value: value, keepsOpen: true, action: { command(token) }))
+            }
+            func toggle(_ title: String, _ icon: String, _ section: Section, _ key: String, _ fallback: Bool) {
+                let on = (prefs.object(forKey: key) as? NSNumber)?.boolValue ?? fallback
+                result.append(Item(symbol: icon, title: L(title), active: on, section: section,
+                                   value: on ? L("On") : L("Off"), keepsOpen: true, action: {
+                    prefs.set(!on, forKey: key)
+                }))
+            }
+            func level(_ title: String, _ icon: String, _ section: Section, _ key: String,
+                       _ fallback: Double, _ steps: [Int]) {
+                let now = (prefs.object(forKey: key) as? NSNumber)?.doubleValue ?? fallback
+                let percent = Int((now * 100).rounded())
+                result.append(Item(symbol: icon, title: L(title), section: section, value: "\(percent)%",
+                                   choices: steps.map { "\($0)%" }, selectedChoice: steps.firstIndex(of: percent) ?? -1,
+                                   choose: { prefs.set(Double(steps[$0]) / 100, forKey: key) }, action: {}))
+            }
+            if isHome {
+                action("Launch game", "square.grid.2x2.fill", .game, "library")
+                action("HOME button", "house.fill", .game, "home")
+            } else if profile != "home" {
+                action("Game settings", "gearshape.fill", .game, "profile")
+            }
+            level("Volume", "speaker.wave.2.fill", .game, "eden_volume", 0.8, Array(stride(from: 0, through: 100, by: 5)))
+            action("Stop game", "stop.fill", .game, "stop", destructive: true)
+            toggle("Performance overlay", "speedometer", .performance, "eden.showRate", false)
+            if !profile.isEmpty && profile != "home" {
+                let key = "eden.game." + profile
+                let overrides = prefs.dictionary(forKey: key) as? [String:String] ?? [:]
+                func option(_ title: String, _ icon: String, _ name: String, _ values: [String], _ labels: [String]) {
+                    let index = values.firstIndex(of: overrides[name] ?? "") ?? 0
+                    result.append(Item(symbol: icon, title: L(title), section: .performance,
+                                       value: labels[index] + " · next boot", choices: labels, selectedChoice: index, choose: { i in
+                        var saved = prefs.dictionary(forKey: key) as? [String:String] ?? [:]
+                        saved[name] = i == 0 ? nil : values[i]
+                        prefs.set(saved, forKey: key)
+                    }, action: {}))
+                }
+                let scales = ["0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"]
+                option("Resolution", "arrow.up.left.and.arrow.down.right", "eden_resolution", [""] + scales, ["Default"] + scales)
+                for (label, symbol, setting) in [("MetalFX", "sparkles", "eden_fx"), ("Frame generation", "film", "eden_fg"),
+                                                 ("High accuracy", "scope", "eden_accurate")] {
+                    if protected && setting == "eden_accurate" {
+                        result.append(Item(symbol: "lock.fill", title: "High accuracy", active: true, enabled: false,
+                                           section: .performance, value: "Game fix", action: {}))
+                    } else {
+                        option(label, symbol, setting, ["","1","0"], ["Default","On","Off"])
+                    }
+                }
+            }
+            action("Session stats", "chart.bar.fill", .tools, "stats", info["fps"] as? String)
+            action("Gamepads", "gamecontroller.fill", .tools, "mapping", info["pads"] as? String)
+            action("Edit layout", "square.and.pencil", .controls, "layout")
+            action("Remap buttons", "arrow.left.arrow.right", .controls, "mapping")
+            let base = "eden.touchControls."
+            toggle("Touch controls", "hand.tap.fill", .controls, base + "enabled", true)
+            toggle("Auto hide", "eye.slash.fill", .controls, base + "hideWithController", true)
+            toggle("Haptics", "waveform", .controls, base + "haptics", true)
+            toggle("Split directions", "dpad.fill", .controls, "eden.splitDirections", true)
+            toggle("Swap D-pad", "arrow.triangle.swap", .controls, "eden.directionsOutside", true)
+            level("Size", "plus.magnifyingglass", .controls, base + "scale", 0.75, Array(stride(from: 60, through: 140, by: 5)))
+            level("Opacity", "circle.lefthalf.filled", .controls, base + "opacity", 0.55, Array(stride(from: 10, through: 100, by: 5)))
+            return result
+        }
+        let menu = GameQuickMenuView(items: items(), paused: false, title: info["title"] as? String,
+                                     iconPath: info["icon"] as? String, startedAt: info["started"] as? Date,
+                                     detail: L("Paused") + " · Nintendo Switch", rebuild: items, resume: {},
+                                     onClose: { command("resume") })
+        menu.present(in: surface)
+    }
+
     func makeUIViewController(context: Context) -> UIViewController {
+        _ = Self.menuObserver
         guard let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
             let reason = dlerror().map { String(cString: $0) } ?? "Missing Nintendo Switch module"
             return UIHostingController(rootView: VStack {

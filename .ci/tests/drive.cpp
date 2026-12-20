@@ -24,12 +24,14 @@ int main() {
     assert(ftruncate(fd, boundary + 44) == 0);
     HKDriveReader reader(path);
     assert(reader.Ready(false) && !reader.Ready(true));
+    HKDriveReader cached(path);
+    cached.EnableCache();
     std::vector<std::thread> workers;
     for (int i = 0; i < 8; ++i) {
         workers.emplace_back([&, i] {
             std::uint8_t data[4];
             for (int j = 0; j < 1000; ++j) {
-                assert(reader.Read(data, 4, i % 2 ? boundary - 2 : 0) == 4);
+                assert(cached.Read(data, 4, i % 2 ? boundary - 2 : 0) == 4);
                 assert(!std::memcmp(data, i % 2 ? "ABCD" : "PFS0", 4));
             }
         });
@@ -40,6 +42,14 @@ int main() {
     assert(reader.Read(buf.data(), buf.size(), 0) == buf.size());
     assert(reader.Read(buf.data(), SIZE_MAX, boundary + 43) == 1);
     assert(reader.Read(buf.data(), 1, SIZE_MAX) == 0);
+    assert(cached.Read(buf.data(), SIZE_MAX, boundary + 43) == 1);
+    for (std::size_t offset : {boundary-2, boundary, boundary+1, boundary+43, boundary+44, SIZE_MAX}) {
+        for (std::size_t length : {0,1,3,4096,4097}) {
+            std::array<std::uint8_t, 4097> a{}, b{};
+            assert(reader.Read(a.data(),length,offset) == cached.Read(b.data(),length,offset));
+            assert(a == b);
+        }
+    }
     put(16, UINT64_MAX);
     assert(!reader.Ready(false));
     put(16, 0ULL);

@@ -2048,7 +2048,15 @@ final class N3DSGameViewController: UIViewController {
 
     /// The controller read every frame, looked up when controllers come and go (asking GameController
     /// for its list every frame made a new array 60 times a second, with or without a controller)
-    private var gamepad: GCExtendedGamepad?
+    private var gamepad: GCExtendedGamepad? {
+        didSet {
+            menuButtonDown = false
+            rightStickClickWasDown = false
+            rebuildControllerInputs()
+        }
+    }
+    private var menuButtonDown = false
+    private var mappedInputs: [(GCControllerButtonInput, UInt32)] = []
 
     // MARK: Input, every frame
 
@@ -2057,9 +2065,9 @@ final class N3DSGameViewController: UIViewController {
     private lazy var controllerMapping = N3DSControllerMapping.read(app.titleId)
     private lazy var gameTouchLayout = UserDefaults.standard.bool(forKey: N3DSControllerMapping.touchKey(app.titleId))
 
-    private func controllerState() -> (UInt32, CGPoint, CGPoint) {
-        guard let pad = gamepad else { return (0, .zero, .zero) }
-        var mask: UInt32 = 0
+    private func rebuildControllerInputs() {
+        mappedInputs.removeAll(keepingCapacity: true)
+        guard let pad = gamepad else { return }
         let inputs: [(GCControllerButtonInput?, N3DSControllerMapping.Input, N3DSKey)] = [
             (pad.buttonA, .a, padByLabel ? .a : .b), (pad.buttonB, .b, padByLabel ? .b : .a),
             (pad.buttonX, .x, padByLabel ? .x : .y), (pad.buttonY, .y, padByLabel ? .y : .x),
@@ -2069,13 +2077,23 @@ final class N3DSGameViewController: UIViewController {
             (pad.dpad.up, .up, .up), (pad.dpad.down, .down, .down),
             (pad.dpad.left, .left, .left), (pad.dpad.right, .right, .right),
         ]
-        for (input, source, destination) in inputs where input?.isPressed == true {
-            mask |= N3DSControllerMapping.mask(for: source, default: destination, overrides: controllerMapping)
+        for (input, source, destination) in inputs {
+            guard let input else { continue }
+            let bits = N3DSControllerMapping.mask(for: source, default: destination, overrides: controllerMapping)
+            mappedInputs.append((input, bits))
         }
+    }
+
+    private func controllerState() -> (UInt32, CGPoint, CGPoint) {
+        guard let pad = gamepad else { return (0, .zero, .zero) }
+        var mask: UInt32 = 0
+        for (input, bits) in mappedInputs where input.isPressed { mask |= bits }
         // the guide button opens Hinoki's menu, not the 3DS HOME menu
-        if pad.buttonHome?.isPressed == true, !menuOpen {
+        let home = pad.buttonHome?.isPressed == true
+        if home && !menuButtonDown && !menuOpen {
             DispatchQueue.main.async { [weak self] in self?.showMenu() }
         }
+        menuButtonDown = home
         controllerShortcuts(pad)
         // clicking the right stick: fast forward on / off
         let rightClick = pad.rightThumbstickButton?.isPressed == true
@@ -2967,6 +2985,7 @@ final class N3DSGameViewController: UIViewController {
                 self?.dismiss(animated: true) { [weak self] in
                     guard let self else { return }
                     self.controllerMapping = N3DSControllerMapping.read(self.app.titleId)
+                    self.rebuildControllerInputs()
                     self.gameTouchLayout = UserDefaults.standard.bool(forKey: N3DSControllerMapping.touchKey(self.app.titleId))
                     self.placementsLoadedFor = ""
                     self.view.setNeedsLayout()
