@@ -5,7 +5,6 @@ import SwiftUI
 struct DirectPlayer: View {
     let path: String
     @EnvironmentObject private var session: EmulatorSession
-    @StateObject private var library = GameLibrary()
     @State private var attempted = false
     @State private var problem: String?
 
@@ -30,8 +29,8 @@ struct DirectPlayer: View {
             guard !attempted else { return }
             attempted = true
             let target = URL(fileURLWithPath: path).standardizedFileURL.path
-            guard let game = library.games.first(where: { $0.url.standardizedFileURL.path == target }) else {
-                problem = "The file is unavailable. Import it again from Files."
+            guard let game = GameLibrary.resolveLaunch(target) else {
+                problem = "Reconnect the drive and retry. If the game moved, select it again in Files."
                 return
             }
             session.start(game)

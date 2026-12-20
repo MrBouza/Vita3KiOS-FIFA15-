@@ -789,3 +789,80 @@ edit(play, '                    Toggle("Show emulation rate"', '''              
                     }
                     Toggle("Show emulation rate"''')
 edit(jit, 'Hinoki uses Hinoki’s shared JIT memory for this session.', 'Nintendo Switch is using Hinoki’s shared JIT memory.')
+
+# Direct play should never scan every mounted volume or read unscoped metadata.
+edit(library, '    private func resolveBookmarks() -> [GameEntry] {', '''    static func resolveLaunch(_ target: String) -> GameEntry? {
+        let local = URL(fileURLWithPath: target, isDirectory: false)
+        if local.deletingLastPathComponent().standardizedFileURL.path == EdenPaths.romsDirectory.standardizedFileURL.path {
+            return GameEntry(url: local, needsSecurityScope: false, sizeBytes: 0)
+        }
+        for data in storedBookmarks() {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil,
+                                  bookmarkDataIsStale: &stale), url.standardizedFileURL.path == target {
+                // Keep the original scoped URL. The session holds access through teardown.
+                return GameEntry(url: url, needsSecurityScope: true, sizeBytes: 0)
+            }
+        }
+        return nil
+    }
+
+    private func resolveBookmarks() -> [GameEntry] {''')
+edit(library, '''            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            entries.append''', '''            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let size = scoped ? ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) : 0
+            entries.append''')
+edit(session, '''        let started = game.url.path.withCString { rom in
+            EdenPaths.dataRootPath.withCString { root in''', '''        let started = game.url.withUnsafeFileSystemRepresentation { rom -> Bool in
+            guard let rom else { return false }
+            return EdenPaths.dataRootPath.withCString { root in''')
+edit(bridge, '    extern void HKPrepare(void *);', '''    if (strlen(rom_path) >= sizeof(g.rom_path) || strlen(data_root) >= sizeof(g.data_root)) {
+        EdenSetStatus("Path too long. Move the game closer to the root of the drive.");
+        return false;
+    }
+    extern void HKPrepare(void *);''')
+edit(bridge, '''        atomic_store(&g.state, EdenBridgeStateFailed);
+        retro_deinit();''', '''        retro_deinit();
+        atomic_store(&g.state, EdenBridgeStateFailed);''')
+
+# Pin only the selected external image to this filesystem instance. Leave HOME,
+# installed titles, NAND and ordinary files on the upstream VFS.
+vfs = Path('src/core/file_sys/vfs')
+(vfs / 'hinoki_drive.h').write_bytes((base / 'DriveReader.h').read_bytes())
+vh = vfs / 'vfs_real.h'
+vc = vfs / 'vfs_real.cpp'
+edit(vh, '#pragma once', '#pragma once\n#include "hinoki_drive.h"')
+edit(vh, '    RealVfsFilesystem();', '''    RealVfsFilesystem();
+    std::shared_ptr<HKDriveReader> boot_image;
+    std::string boot_path;''')
+edit(vh, '    std::unique_ptr<FileReference> reference;', '''    std::unique_ptr<FileReference> reference;
+    std::shared_ptr<HKDriveReader> drive;''')
+edit(vc, 'size(size_), perms(perms_) {}', '''size(size_), perms(perms_) {
+    if (perms == OpenMode::Read && base.boot_image && path == base.boot_path)
+        drive = base.boot_image;
+}''')
+for signature, result in [('GetSize()', 'Size()'),
+                          ('Read(u8* data, std::size_t length, std::size_t offset)', 'Read(data, length, offset)')]:
+    start = 'std::size_t RealVfsFile::' + signature + ' const {'
+    edit(vc, start, start + '\n    if (drive) return drive->' + result + ';')
+edit(core, '    g_system->SetFilesystem(std::make_shared<FileSys::RealVfsFilesystem>());', '''    auto boot_fs = std::make_shared<FileSys::RealVfsFilesystem>();
+    const auto& root_path = LibretroCore::g_data_root_override;
+    if (!root_path.empty() && !path.starts_with(root_path + "/") && path.size() >= 4) {
+        auto ext = path.substr(path.size() - 4);
+        for (auto& c : ext) {
+            if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        }
+        if (ext == ".nsp" || ext == ".xci") {
+            auto reader = std::make_shared<HKDriveReader>(path);
+            if (!reader->Ready(ext == ".xci")) {
+                retro_message msg{"Cannot read the complete game image. Reconnect the drive and check the file in Files.", 300};
+                if (g_environ_cb) g_environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+                LOG_ERROR(Frontend, "External {} preflight failed ({} bytes)", ext, reader->Size());
+                return false;
+            }
+            boot_fs->boot_image = std::move(reader);
+            boot_fs->boot_path = path;
+        }
+    }
+    g_system->SetFilesystem(boot_fs);''')

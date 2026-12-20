@@ -435,7 +435,7 @@ struct LibraryView: View {
     }
 
     private func requestLaunch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false) {
-        model.reload()
+        if app.isSwitch { model.reloadJIT() } else { model.reload() }
         if model.jitEnabled {
             model.launch(app, stateSlot: stateSlot, skipMods: skipMods)
         } else if model.jitCanRequest {
