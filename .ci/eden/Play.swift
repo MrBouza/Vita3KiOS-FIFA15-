@@ -58,6 +58,12 @@ struct EmulationView: View {
         }
     }
 
+    private var statsText: String {
+        let memoryLine = "\(ram) RAM · \(thermal)"
+        let batteryLine = "\(battery) \(drain)"
+        return [session.rateDescription, memoryLine, batteryLine].joined(separator: "\n")
+    }
+
     private func toggleMenu() {
         guard session.isRunning, prompt == 0, HKPromptID() == 0 else { return }
         guard tool == nil, !editing, !quitting, !stats else { return }
@@ -166,7 +172,7 @@ struct EmulationView: View {
         .alert("Session stats", isPresented: $stats) {
             Button("Done",role:.cancel) {}
         } message: {
-            Text(session.rateDescription + "\n" + ram + " RAM · " + thermal + "\n" + battery + " " + drain)
+            Text(verbatim: statsText)
         }
     }
 
