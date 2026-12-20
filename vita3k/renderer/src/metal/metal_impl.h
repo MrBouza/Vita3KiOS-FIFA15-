@@ -422,13 +422,13 @@ struct Presenter {
     size_t next_upload = 0;
 
     // Screen-sized pictures waiting for the presentation queue (which waits for drawables, so the
-    // render thread doesn't). screens_free counts those not in use.
+    // render thread doesn't). Each screen is released by its own copy completion.
     static constexpr size_t screen_count = 4;
     std::array<id<MTLTexture>, screen_count> screens{};
     size_t next_screen = 0;
-    dispatch_semaphore_t screens_free = nil;
+    std::array<dispatch_semaphore_t, screen_count> screens_free{};
     dispatch_queue_t present_queue = nil;
-    void present_async(MetalStateImpl &impl, id<MTLTexture> screen, bool generated, bool synthetic, double after);
+    void present_async(MetalStateImpl &impl, id<MTLTexture> screen, bool generated, bool synthetic, double after, dispatch_semaphore_t free_screens);
 
     std::string filter = "Bilinear";
     // Interpolated and guest images can have different source resolutions.

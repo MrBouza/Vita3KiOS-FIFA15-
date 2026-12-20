@@ -866,3 +866,13 @@ edit(core, '    g_system->SetFilesystem(std::make_shared<FileSys::RealVfsFilesys
         }
     }
     g_system->SetFilesystem(boot_fs);''')
+
+# Build 559: Oaknut threw when linking a page-table fallback over 32 KiB
+# away. Keep the bit test local and use B for the deferred target. Like
+# TBNZ this leaves NZCV alone, including on the unmarked fast path.
+edit(dyn / 'backend/arm64/emit_arm64_memory.cpp',
+     '        code.TBNZ(Xscratch0, *ctx.conf.page_table_marked_bit, *fallback);',
+     '''        oaknut::Label unmarked;
+        code.TBZ(Xscratch0, *ctx.conf.page_table_marked_bit, unmarked);
+        code.B(*fallback);
+        code.l(unmarked);''')
