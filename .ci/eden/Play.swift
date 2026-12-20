@@ -58,6 +58,7 @@ struct EmulationView: View {
         if !menu {
             HKMenuPause(true)
             EdenInputMixer.shared.releaseAll()
+            HardwareControllerInput.shared.clearExtra()
             sample()
         }
         menu.toggle()
@@ -121,6 +122,7 @@ struct EmulationView: View {
             let next = HKPromptID()
             if next != prompt {
                 EdenInputMixer.shared.releaseAll()
+                HardwareControllerInput.shared.clearExtra()
                 prompt = next
             }
             seconds &+= 1
@@ -129,6 +131,7 @@ struct EmulationView: View {
         .sheet(isPresented: $menu, onDismiss: {
             controlsID &+= 1
             EdenInputMixer.shared.releaseAll()
+            HardwareControllerInput.shared.clearExtra()
             if session.isRunning { HKMenuPause(false) }
         }) {
             SwitchQuick(menu: $menu, showRate: $showRate, stats: session.rateDescription + " · " + ram + " · " + thermal + " · " + battery)
@@ -160,6 +163,9 @@ private struct SwitchQuick: View {
                         Button { HKHomeButton(); menu = false } label: { Label("HOME button", systemImage: "house.fill") }
                         NavigationLink("Launch a Hinoki game") { SwitchLaunchList().environmentObject(session) }
                     }
+                    if let game = session.currentGame, game.profileID != "home" {
+                        NavigationLink("Game settings") { SwitchProfile(id: game.profileID) }
+                    }
                     Toggle("Performance overlay", isOn: $showRate)
                     HStack {
                         Image(systemName: volume > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -172,6 +178,7 @@ private struct SwitchQuick: View {
                     NavigationLink("Controller and button mapping") { SwitchMapping() }
                     Toggle("Touch controls", isOn: $touch)
                     Toggle("Hide with controller", isOn: $hide)
+                    ForEach(HardwareControllerInput.shared.playerNames, id: \.self) { Text($0).font(.caption) }
                     Toggle("Haptics", isOn: $haptic)
                     HStack { Text("Size"); Slider(value: $scale, in: 0.6...1.4, step: 0.05) }
                     HStack { Text("Opacity"); Slider(value: $opacity, in: 0.1...1, step: 0.05) }
@@ -200,7 +207,7 @@ private struct SwitchLaunchList: View {
                 ForEach(library.games) { game in
                     Button { session.pendingTitle = game; session.stop() } label: {
                         HStack {
-                            if let image = UIImage(contentsOfFile: EdenPaths.dataRoot.appendingPathComponent("icons").appendingPathComponent(game.url.lastPathComponent + ".jpg").path) {
+                            if let image = UIImage(contentsOfFile: game.artwork) {
                                 Image(uiImage:image).resizable().frame(width:44,height:44).cornerRadius(8)
                             }
                             Text(game.name)
@@ -252,5 +259,76 @@ private struct SwitchKeyboard: View {
                 }.padding().background(.regularMaterial,in:RoundedRectangle(cornerRadius:18)).padding()
             }.frame(maxWidth:480)
         }.onAppear { text = string(0); editing = true }
+    }
+}
+
+
+// Same string values as the LiveArea settings stored in the host app.
+private struct SwitchOptionRow: View {
+    let title: String
+    let key: String
+    @Binding var values: [String: String]
+    var body: some View {
+        Picker(title, selection: Binding(get: { values[key] ?? "" }, set: { value in
+            values[key] = value.isEmpty ? nil : value
+        })) {
+            Text("Default").tag("")
+            if key == "eden_resolution" {
+                ForEach(["0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"], id: \.self) { Text($0).tag($0) }
+            } else if key == "eden_filter" {
+                Text("Bilinear").tag("linear")
+                Text("AMD FSR").tag("fsr")
+                Text("Nearest").tag("nearest")
+            } else if key == "eden_output" {
+                Text("Native").tag("0")
+                ForEach([720, 900, 1080], id: \.self) { Text("\($0)p").tag(String($0)) }
+            } else if key == "eden_target" {
+                Text("60 FPS").tag("60")
+                Text("90 FPS").tag("90")
+            } else {
+                Text("On").tag("1")
+                Text("Off").tag("0")
+            }
+        }
+    }
+}
+
+private struct SwitchProfile: View {
+    let key: String
+    @State private var values: [String:String]
+    init(id: String) {
+        let name = "eden.game." + id
+        key = name
+        _values = State(initialValue: UserDefaults.standard.dictionary(forKey:name) as? [String:String] ?? [:])
+    }
+    private func option(_ title: String, _ name: String) -> some View {
+        SwitchOptionRow(title:title, key:"eden_" + name, values:$values)
+    }
+    var body: some View {
+        Form {
+            Section {
+                Text("Changes apply the next time you start this game. Default follows your global Switch settings.")
+                option("Resolution","resolution")
+                option("Output height","output")
+                option("Scaling filter","filter")
+                option("Docked mode","use_docked")
+                option("High GPU accuracy","accurate")
+                option("Disk shader cache","cache")
+                option("Asynchronous shaders","async_shaders")
+                option("Asynchronous presentation","present")
+            }
+            Section("Performance") {
+                option("MetalFX Spatial","fx")
+                option("Motion interpolation","fg")
+                if UIScreen.main.maximumFramesPerSecond >= 90 { option("Display target","target") }
+                Text("MetalFX and interpolation use a 540p input and replace direct scaling.")
+                option("Frame limiter","speed_limit")
+                option("Multicore CPU","multi_core")
+                option("Asynchronous GPU","async_gpu")
+                Button("Use global settings") { values = [:] }
+            }
+        }
+        .navigationTitle("Game settings")
+        .onChange(of: values) { UserDefaults.standard.set($0, forKey:key) }
     }
 }

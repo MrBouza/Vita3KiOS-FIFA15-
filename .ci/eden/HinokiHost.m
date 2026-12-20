@@ -4,8 +4,12 @@
 
 static const HinokiEdenHost *host;
 static NSDictionary *profile;
+void HKLoadProfile(const char *gameID);
 void HKConfigure(void *value, const char *gameID) {
     host = value;
+    HKLoadProfile(gameID);
+}
+void HKLoadProfile(const char *gameID) {
     profile = gameID ? [NSUserDefaults.standardUserDefaults dictionaryForKey:
         [@"eden.game." stringByAppendingString:[NSString stringWithUTF8String:gameID]]] : nil;
 }

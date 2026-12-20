@@ -108,6 +108,7 @@ struct SwitchLayoutEditor: View {
     @State private var draft = SwitchBindings.layout
     @State private var selected = ""
     @State private var dragStart: CGPoint?
+    @State private var dock: Int = 0
     @State private var snap = false
     var body: some View {
         GeometryReader { geo in
@@ -122,6 +123,9 @@ struct SwitchLayoutEditor: View {
                 }
                 VStack(spacing:6) {
                     HStack {
+                        Button { dock = (dock + 1) % 3 } label: {
+                            Image(systemName:"arrow.up.and.down")
+                        }.accessibilityLabel("Move editor toolbar")
                         Button("Cancel") { dismiss() }
                         Button("Reset") { draft = [:]; selected = "" }
                         Button(snap ? "Grid ✓" : "Grid") { snap.toggle() }
@@ -137,7 +141,9 @@ struct SwitchLayoutEditor: View {
                             Button(draft[selected]?.hidden == true ? "Show" : "Hide") { draft[selected,default:HKPlacement()].hidden.toggle() }
                         }
                     } else { Text("Drag a control to move it. Tap to resize.").font(.caption) }
-                }.padding(10).frame(maxWidth:285).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:16))
+                }.padding(10).frame(maxWidth:310).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:16))
+                    .padding(.vertical,wide ? 12 : 60)
+                    .frame(maxHeight:.infinity,alignment:dock == 0 ? .center : (dock == 1 ? .top : .bottom))
             }.onChange(of:wide) { _ in selected = "" }
         }.ignoresSafeArea().preferredColorScheme(.dark).interactiveDismissDisabled()
     }

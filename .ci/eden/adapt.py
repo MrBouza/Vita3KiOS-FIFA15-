@@ -1333,3 +1333,142 @@ edit(app/'SwitchOptions.swift', '    @AppStorage("eden_cache")','''    @AppStora
 edit(app/'SwitchOptions.swift', '            Toggle("Disk shader cache"', '''            Toggle("Full-rate applet previews", isOn: $capture)
             Text("Leave off to update system previews every fourth game frame. Enable if an in-game applet shows an outdated image.").font(.caption)
             Toggle("Disk shader cache"''')
+
+# Port zero shares touch, motion and the quick menu. Other pads get isolated snapshots.
+header.write_text(header.read_text()+"""void HKPlayer(unsigned, bool, unsigned, float, float, float, float);
+""")
+edit(bridge, 'static void EdenInputPollCB(void) {', '''typedef struct {
+    unsigned buttons;
+    int16_t axes[2][2];
+} HKPad;
+static pthread_mutex_t hkPadsLock = PTHREAD_MUTEX_INITIALIZER;
+static HKPad hkPads[4], hkSnapshots[4];
+static atomic_uint hkConnected;
+void HKPlayer(unsigned p, bool connected, unsigned mask, float x, float y, float rx, float ry) {
+    if (!p || p >= 4) return;
+    pthread_mutex_lock(&hkPadsLock);
+    hkPads[p] = (HKPad){mask, {{x*32767,y*32767},{rx*32767,ry*32767}}};
+    if (connected) atomic_fetch_or(&hkConnected, 1u<<p);
+    else atomic_fetch_and(&hkConnected, ~(1u<<p));
+    pthread_mutex_unlock(&hkPadsLock);
+}
+static unsigned HKSyncPlayers(unsigned previous) {
+    unsigned now = atomic_load(&hkConnected);
+    for (unsigned p=1; p<4; ++p) {
+        if (previous == ~0u || ((now^previous) & (1u<<p)))
+            retro_set_controller_port_device(p, (now & (1u<<p)) ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+    }
+    return now;
+}
+static void EdenInputPollCB(void) {
+    if (atomic_load(&hkConnected)) {
+        pthread_mutex_lock(&hkPadsLock);
+        memcpy(hkSnapshots, hkPads, sizeof(hkPads));
+        pthread_mutex_unlock(&hkPadsLock);
+    } else {
+        memset(hkSnapshots, 0, sizeof(hkSnapshots));
+    }''')
+edit(bridge, '        return 0;   // one player in cut one','''        if (port >= 4) return 0;
+        const HKPad *pad = &hkSnapshots[port];
+        if (device == RETRO_DEVICE_ANALOG && index < 2 && id < 2) return pad->axes[index][id];
+        if (device == RETRO_DEVICE_JOYPAD) {
+            if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)pad->buttons;
+            if (id < 16) return !!(pad->buttons & (1u << id));
+        }
+        return 0;''')
+edit(bridge, '    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);','''    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    unsigned attachedPads = HKSyncPlayers(~0u);''')
+edit(bridge, '        retro_run();','''        attachedPads = HKSyncPlayers(attachedPads);
+        retro_run();''')
+source = hw.read_text()
+source = source[:source.index('/// ONE CONTROLLER')] + source[source.index('/// SDL3 IS NOT USED'):]
+hw.write_text(source[:source.index('    private func handleConnect')] + '''    private var extra: [Int:GCController] = [:]
+    var playerNames: [String] {
+        (0..<4).compactMap { p in
+            guard let controller = p == 0 ? active : extra[p] else { return nil }
+            return "P\\(p+1) · " + (controller.vendorName ?? "Gamepad")
+        }
+    }
+    func clearExtra() {
+        for p in extra.keys { HKPlayer(UInt32(p), true, 0,0,0,0,0) }
+    }
+    private func handleConnect(_ controller: GCController?) {
+        guard started, let controller, let pad = controller.extendedGamepad, controller !== active,
+              !extra.values.contains(where: { $0 === controller }) else { return }
+        guard active != nil else { attach(controller); return }
+        guard let p = (1...3).first(where: { extra[$0] == nil }) else { return }
+        extra[p] = controller
+        controller.handlerQueue = .main
+        controller.playerIndex = [GCControllerPlayerIndex.index1, .index2, .index3, .index4][p]
+        pad.valueChangedHandler = { [weak self] gamepad, _ in
+            guard let self, self.extra[p]?.extendedGamepad === gamepad else { return }
+            self.publish(gamepad, port:p)
+        }
+        publish(pad, port:p)
+    }
+    private func removeExtra(_ p: Int) {
+        extra.removeValue(forKey:p)?.extendedGamepad?.valueChangedHandler = nil
+        HKPlayer(UInt32(p), false, 0,0,0,0,0)
+    }
+    private func handleDisconnect(_ controller: GCController?) {
+        guard let controller else { return }
+        if controller === active { detach() }
+        if let p = extra.first(where: { $0.value === controller })?.key { removeExtra(p) }
+        for c in GCController.controllers() where c !== controller { handleConnect(c) }
+    }
+    private func adoptFirstAvailable() {
+        for c in GCController.controllers() { handleConnect(c) }
+    }
+
+''' + source[source.index('    private func attach('):])
+edit(hw,'        observers.removeAll()', '''        observers.removeAll()
+        for p in Array(extra.keys) { removeExtra(p) }''')
+edit(hw,'            self?.publish(gamepad)','''            guard let self, self.active?.extendedGamepad === gamepad else { return }
+            self.publish(gamepad)''')
+edit(hw,'private func publish(_ pad: GCExtendedGamepad) {','private func publish(_ pad: GCExtendedGamepad, port: Int = 0) {')
+edit(hw,'let chord = (pad.buttonMenu','let chord = port == 0 && ((pad.buttonMenu')
+edit(hw,'pad.buttonHome?.isPressed == true','pad.buttonHome?.isPressed == true)')
+edit(hw,'        menuHeld = chord','        if port == 0 { menuHeld = chord }')
+edit(hw,'            EdenInputMixer.shared.release(.hardware)','''            if port == 0 { EdenInputMixer.shared.release(.hardware) }
+            else { HKPlayer(UInt32(port), true, 0,0,0,0,0) }''')
+edit(hw,'        EdenInputMixer.shared.setButtons(mask, from: .hardware)','''        if port > 0 {
+            func filtered(_ stick: GCControllerDirectionPad, _ flip: Bool) -> (Float, Float) {
+                let x = stick.xAxis.value, y = stick.yAxis.value
+                let r = hypot(x,y), d = SwitchBindings.dead
+                guard r > d else { return (0,0) }
+                let scale = min(1,(r-d)/(1-d))/r
+                return (x*scale, (flip ? y : -y)*scale)
+            }
+            var l = filtered(pad.leftThumbstick,false)
+            var r = filtered(pad.rightThumbstick,SwitchBindings.flip)
+            if SwitchBindings.swap { swap(&l,&r) }
+            HKPlayer(UInt32(port),true,SwitchBindings.map(mask,hardware:true),l.0,l.1,r.0,r.1)
+            return
+        }
+        EdenInputMixer.shared.setButtons(mask, from: .hardware)''')
+# Use the LiveArea identity for launches from both the library and the HOME menu.
+header.write_text(header.read_text() + 'void HKLoadProfile(const char *);\n')
+edit(library,'import Foundation','import Foundation\nimport CryptoKit')
+edit(library,'    var name: String { url.deletingPathExtension().lastPathComponent }',r'''    var profileID: String {
+        if url.pathExtension == "applet" { return "home" }
+        let identity = url.path.hasPrefix(EdenPaths.dataRoot.path + "/") ? url.lastPathComponent : url.path
+        return "NX" + SHA256.hash(data: Data(identity.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+    }
+    var name: String {
+        let base = url.deletingPathExtension().lastPathComponent
+        let clean = base.replacingOccurrences(of: #"\s*\[[^\]]*\]"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return UserDefaults.standard.string(forKey: "eden.title." + profileID) ?? (clean.isEmpty ? base : clean)
+    }
+    var artwork: String {
+        let icons = EdenPaths.dataRoot.appendingPathComponent("icons")
+        for filename in [profileID + ".png", url.deletingPathExtension().lastPathComponent + ".png"] {
+            let path = icons.appendingPathComponent(filename).path
+            if FileManager.default.fileExists(atPath:path) { return path }
+        }
+        return icons.appendingPathComponent(url.lastPathComponent + ".jpg").path
+    }''')
+edit(session,'        currentGame = game','''        let profileID = game.profileID
+        profileID.withCString { HKLoadProfile($0) }
+        SwitchBindings.configure(profileID)
+        currentGame = game''')
