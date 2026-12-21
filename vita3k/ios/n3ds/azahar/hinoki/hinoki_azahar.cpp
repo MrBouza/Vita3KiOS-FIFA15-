@@ -873,47 +873,34 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     }
     if (Hinoki::IsHomeMenu(boot_id) && !g_library.empty())
         Hinoki::home_catalog.Begin(Hinoki::ReadHomeTitles(g_library));
-#ifdef ENABLE_METAL
-    // HOME reuses overlapping 240x400 render targets for both LCDs. Use
-    // native transfers and PICA's CPU vertex path. Metal still rasterizes.
+    // HOME can update an LCD in place. Present both LCDs even when their
+    // addresses repeat. Keep this workaround out of the selected game's session.
     auto& config = Settings::values;
-    const bool home_metal = Hinoki::IsHomeMenu(boot_id) &&
-                            config.graphics_api.GetValue() == Settings::GraphicsAPI::Metal;
-    const auto saved_quality = Metal::GetQualityOptions();
+    const bool home = Hinoki::IsHomeMenu(boot_id);
+    const auto saved_api = config.graphics_api.GetValue();
     const auto saved_scale = config.resolution_factor.GetValue();
     const auto saved_mul = config.shaders_accurate_mul.GetValue();
     const auto saved_hw = config.use_hw_shader.GetValue();
     const auto saved_async = config.async_shader_compilation.GetValue();
-    if (home_metal) {
+    const auto saved_skip = config.use_skip_duplicate_frames.GetValue();
+    if (home) {
+        config.graphics_api = Settings::GraphicsAPI::Vulkan;
         config.resolution_factor = 1;
         config.shaders_accurate_mul = true;
-        config.use_hw_shader = false;
+        config.use_hw_shader = true;
         config.async_shader_compilation = false;
-        auto quality = saved_quality;
-        quality.fast_math = quality.fast_lighting = quality.fast_color = false;
-        quality.fast_functions = quality.half_interpolants = quality.lut_textures = false;
-        quality.vertex_fast_functions = quality.vertex_fast_math = false;
-        quality.vertex_depth = quality.conservative_w_depth = false;
-        quality.vertex_reuse = quality.draw_optimizations = false;
-        quality.untracked_buffers = quality.async_depth_readback = false;
-        quality.frame_generation = 0;
-        Metal::SetQualityOptions(quality);
-        Metal::SetUpscalerMode(Metal::UpscalerMode::Off);
-        LOG_INFO(Frontend, "HOME Menu {:016X}: native Metal, 1x, CPU vertices, precise math, synchronous shaders", boot_id);
+        config.use_skip_duplicate_frames = false;
+        LOG_INFO(Frontend, "HOME Menu {:016X}: Vulkan (MoltenVK), 1x, GPU vertices, synchronous shaders, no duplicate skipping", boot_id);
     }
-#endif
-    // Restore before publishing the stopped event, even after a failed boot.
     const auto restore_home = [&] {
-#ifdef ENABLE_METAL
-        if (home_metal) {
-            config.resolution_factor = saved_scale;
-            config.shaders_accurate_mul = saved_mul;
-            config.use_hw_shader = saved_hw;
-            config.async_shader_compilation = saved_async;
-            Metal::SetQualityOptions(saved_quality);
-            Metal::SetUpscalerMode(g_spatial_upscale ? Metal::UpscalerMode::Spatial : Metal::UpscalerMode::Off);
-        }
-#endif
+        if (!home)
+            return;
+        config.graphics_api = saved_api;
+        config.resolution_factor = saved_scale;
+        config.shaders_accurate_mul = saved_mul;
+        config.use_hw_shader = saved_hw;
+        config.async_shader_compilation = saved_async;
+        config.use_skip_duplicate_frames = saved_skip;
     };
     system.ApplySettings();
     Settings::LogSettings();
