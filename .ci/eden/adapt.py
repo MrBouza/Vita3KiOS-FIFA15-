@@ -1052,7 +1052,9 @@ edit(core, '            hk_library->AddEntriesFromContainer(file);', '''        
 edit(core, '        target = nca->GetFullPath();', '''        // The core opens the program directly via GetEntryRaw for applets.
         // Keep the synthetic path instead of traversing a virtual parent chain.
         LOG_WARNING(Frontend, "Starting system applet {:016X}", params.program_id);''')
-edit(core, '    Settings::values.gpu_accuracy.SetValue(ReadBoolOption("eden_accurate", true)', '    Settings::values.gpu_accuracy.SetValue(system_applet || ReadBoolOption("eden_accurate", true)')
+# (system applets keep high accuracy, the games' choice is accurate_gpu)
+edit(core, '    const bool accurate_gpu = ReadBoolOption("eden_accurate", false);',
+     '    const bool accurate_gpu = system_applet || ReadBoolOption("eden_accurate", false);')
 edit(core, '    Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", false));','    Settings::values.use_asynchronous_shaders.SetValue(!system_applet && ReadBoolOption("eden_async_shaders", false));')
 edit(core, '    Settings::values.log_flush_line.SetValue(false);', '''    if (home) LOG_WARNING(Frontend, "HOME loaded, starting GPU and guest");
     Settings::values.log_flush_line.SetValue(false);''')
@@ -1512,6 +1514,7 @@ engine = Path('src/core/core.cpp')
 edit(engine, '        Settings::SetCurrentProgramID(params.program_id);', '''        Settings::SetCurrentProgramID(params.program_id);
         if (params.program_id == 0x0100EA80032EA000ULL) {
             Settings::values.gpu_accuracy.SetValue(Settings::GpuAccuracy::High);
+            Settings::values.use_reactive_flushing.SetValue(true);
             LOG_WARNING(Core, "NSMBU Deluxe: using high GPU accuracy");
         }''')
 

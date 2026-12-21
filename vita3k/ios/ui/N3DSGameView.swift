@@ -111,7 +111,6 @@ enum N3DSSettings {
     static func effective(_ key: String) -> String {
         if homeSession {
             switch key {
-            case "graphics_api": return "3"
             case "resolution_factor", "shaders_accurate_mul", "use_hw_shader": return "1"
             case "async_shader_compilation", "use_skip_duplicate_frames", "frame_generation", "metalfx_upscale": return "0"
             default: break
@@ -2938,7 +2937,7 @@ final class N3DSGameViewController: UIViewController {
         // Set by the game's performance profile (or Travel mode): a choice here would be shown, then undone
         // at the next start, so the item says what decides it instead
         let byProfile = { (key: String) in N3DSSettings.profileDeciding(key).map { L($0.capitalized) } }
-        let resolutionProfile = home ? "HOME Menu · Metal" : byProfile("resolution_factor")
+        let resolutionProfile = home ? "HOME Menu" : byProfile("resolution_factor")
         let filterProfile = byProfile("texture_filter")
         return [
             .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: showsPerf, section: .performance,

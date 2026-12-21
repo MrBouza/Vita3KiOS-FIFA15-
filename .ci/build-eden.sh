@@ -47,10 +47,13 @@ xcrun swiftc -emit-object -whole-module-optimization -module-name HinokiEden -sw
     -import-objc-header src/ios/Bridge/Eden-Bridging-Header.h src/ios/App/*.swift -o frontend.o
 touch "$app.ready"
 BUILD_DIR=build-ios
+# A12 and later (EdenHost in SettingsView.swift checks): single-instruction atomics for the locks and
+# reference counts the emulated cores share, and tuning for these chips instead of the A7.
 configure_eden() {
 cmake -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$PWD/CMakeModules/toolchains/iOS.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS=-mcpu=apple-a12 -DCMAKE_CXX_FLAGS=-mcpu=apple-a12 \
   -DENABLE_QT=OFF \
   -DENABLE_QT_TRANSLATION=OFF \
   -DYUZU_CMD=OFF \

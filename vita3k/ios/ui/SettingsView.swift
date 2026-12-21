@@ -1653,10 +1653,19 @@ struct EdenHost: UIViewControllerRepresentable {
         menu.present(in: surface)
     }
 
+    /// The Switch core is built for the A12 and later (.ci/build-eden.sh). Older chips lack its
+    /// instructions and would crash, so the core is not even loaded there.
+    private static let supported: Bool = {
+        var value: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm.FEAT_LRCPC", &value, &size, nil, 0) == 0 && value != 0
+    }()
+
     func makeUIViewController(context: Context) -> UIViewController {
         _ = Self.menuObserver
-        guard let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
-            let reason = dlerror().map { String(cString: $0) } ?? "Missing Nintendo Switch module"
+        guard Self.supported, let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
+            let reason = !Self.supported ? "It needs an iPhone XS, XR or newer (A12 chip)."
+                : dlerror().map { String(cString: $0) } ?? "Missing Nintendo Switch module"
             return UIHostingController(rootView: VStack {
                 Text("Nintendo Switch could not start. " + reason).padding()
                 if game != nil {
