@@ -7,6 +7,14 @@ import Foundation
 import SwiftUI
 import UIKit
 
+enum GameShelf: String, CaseIterable {
+    case all = "All", recent = "Recent", favorites = "Favorites", unplayed = "Unplayed", most = "Most played"
+}
+
+enum LibrarySystem: String, CaseIterable {
+    case all = "All systems", vita = "Vita", threeDS = "3DS", nintendoSwitch = "Switch"
+}
+
 struct GameApp: Codable, Identifiable, Hashable {
     let titleId: String
     let title: String
@@ -23,6 +31,42 @@ struct GameApp: Codable, Identifiable, Hashable {
 
     var id: String { titleId }
     var isSwitch: Bool { category == "switch" }
+
+    var librarySystem: LibrarySystem { isSwitch ? .nintendoSwitch : (is3DS ? .threeDS : .vita) }
+
+    static func browse(_ apps: [GameApp], query: String, system: LibrarySystem, shelf: GameShelf,
+                       favorites: Set<String>, pinFavorites: Bool = false) -> [GameApp] {
+        let terms = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var matches = apps.filter { app in
+            if system != .all && app.librarySystem != system { return false }
+            switch shelf {
+            case .recent: if !pinFavorites && app.lastPlayed <= 0 { return false }
+            case .unplayed: if app.lastPlayed > 0 || app.playTime > 0 { return false }
+            case .favorites: if !favorites.contains(app.titleId) { return false }
+            case .most: if !pinFavorites && app.playTime <= 0 { return false }
+            default: break
+            }
+            return terms.allSatisfy { term in
+                app.title.localizedStandardContains(term) || app.titleId.localizedStandardContains(term) ||
+                    app.librarySystem.rawValue.localizedStandardContains(term)
+            }
+        }
+        // The classic grid receives the library in title order already.
+        if pinFavorites && shelf == .all {
+            if favorites.isEmpty { return matches }
+            return matches.filter { favorites.contains($0.titleId) } + matches.filter { !favorites.contains($0.titleId) }
+        }
+        matches.sort { a,b in
+            if pinFavorites && favorites.contains(a.titleId) != favorites.contains(b.titleId) {
+                return favorites.contains(a.titleId)
+            }
+            if shelf == .recent && a.lastPlayed != b.lastPlayed { return a.lastPlayed > b.lastPlayed }
+            if shelf == .most && a.playTime != b.playTime { return a.playTime > b.playTime }
+            let order = a.title.localizedStandardCompare(b.title)
+            return order == .orderedSame ? a.titleId < b.titleId : order == .orderedAscending
+        }
+        return matches
+    }
 
     var compatibility: Compatibility? { Compatibility(rawValue: compat) }
 
@@ -304,12 +348,15 @@ final class LibraryModel: ObservableObject {
                           let match = try await N3DSArt.steamGridGames(game.title).first(where: { N3DSArt.normalized($0.name) == wanted }),
                           let icon = try await N3DSArt.switchIcons(game: match.id).first,
                           let png = try await N3DSArt.switchPNG(icon.full),
-                          apps.contains(game),
+                          apps.contains(where: { $0.id == game.id && $0.title == game.title && $0.iconPath == game.iconPath }),
                           !FileManager.default.fileExists(atPath: game.iconPath) else { continue }
                     try SwitchCatalog.storeIcon(png, for: game)
                     reload()
                 } catch let error as NSError {
-                    if error.code == 401 || error.code == 429 { break }
+                    if error.code == 401 || error.code == 429 || error.domain == NSURLErrorDomain {
+                        attemptedIcons.remove(game.id + "|" + game.title)
+                        break
+                    }
                 }
             }
         }
@@ -378,13 +425,7 @@ final class LibraryModel: ObservableObject {
 
     /// safe: nil asks first when the game crashed last time (Crash Guard), true starts it safely
     func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false, safe: Bool? = nil, storageChecked: Bool = false) {
-        if app.isSwitch {
-            guard switchLaunch == nil else { return }
-            MenuMusic.shared.switchPlayback(true)
-            switchLaunch = app
-            return
-        }
-        if safe == nil, !app.is3DS, let crash = CrashGuard.pending(app.titleId) {
+        if safe == nil, !app.is3DS, !app.isSwitch, let crash = CrashGuard.pending(app.titleId) {
             crashGuardPrompt = CrashGuard.Prompt(app: app, stateSlot: stateSlot, skipMods: skipMods, crash: crash)
             return
         }
@@ -394,6 +435,12 @@ final class LibraryModel: ObservableObject {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "hinoki.lowStorageAsked")
             v3k_log_ui("Low storage before a game: \(free) MB free")
             lowStorageApp = (app, stateSlot, skipMods, safe, free)
+            return
+        }
+        if app.isSwitch {
+            guard switchLaunch == nil else { return }
+            MenuMusic.shared.switchPlayback(true)
+            switchLaunch = app
             return
         }
         let safeStart = safe == true
@@ -825,9 +872,12 @@ enum SwitchCatalog {
             let legacy = icons.appendingPathComponent(filename + ".png")
             let icon = [custom, legacy, icons.appendingPathComponent(url.lastPathComponent + ".jpg")]
                 .first { fm.fileExists(atPath: $0.path) } ?? icons.appendingPathComponent(url.lastPathComponent + ".jpg")
-            let played = Int64(UserDefaults.standard.double(forKey: "eden.last." + url.lastPathComponent))
+            let prefs = UserDefaults.standard
+            let played = Int64(prefs.object(forKey: "eden.recent." + id) as? Double ??
+                               prefs.double(forKey: "eden.last." + url.lastPathComponent))
+            let duration = Int64(prefs.double(forKey: "eden.seconds." + id))
             return GameApp(titleId: id, title: title, version: url.pathExtension.uppercased(), category: "switch",
-                           iconPath: icon.path, path: url.path, lastPlayed: played, playTime: 0,
+                           iconPath: icon.path, path: url.path, lastPlayed: played, playTime: duration,
                            customConfig: false, compat: -1, compatIssue: 0)
         }
     }

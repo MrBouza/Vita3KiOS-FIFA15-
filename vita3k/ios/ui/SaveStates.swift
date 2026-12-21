@@ -96,7 +96,7 @@ enum SaveStates {
     }
 
     static func checkpoints(for app: GameApp) -> [Slot] {
-        guard !app.is3DS else { return [] }
+        guard !app.is3DS, !app.isSwitch else { return [] }
         return checkpointOrder(titleId: app.titleId).compactMap { checkpoint in
             guard let info = checkpoint.info, info.titleId == app.titleId, info.appVersion == app.version else { return nil }
             let file = path(app.titleId, slot: checkpoint.index)

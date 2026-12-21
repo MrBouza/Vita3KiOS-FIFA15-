@@ -398,12 +398,14 @@ final class GameInputHUD: UILabel {
         (256, "L"), (512, "R"), (1024, "Start"), (2048, "Select"), (4096, "ZL"), (8192, "ZR"),
     ]
     private var lastActivity = 0.0
+    private var idleVisible = true
     private var lastInputs: (UInt32, CGPoint, CGPoint, CGPoint?)?
     var touch: CGPoint?
     var active = false {
         didSet {
             isHidden = !active
             lastInputs = nil
+            idleVisible = true
             text = active ? L("Inputs") : nil
             touch = nil
         }
@@ -437,6 +439,16 @@ final class GameInputHUD: UILabel {
             lastActivity = now
             return
         }
+        // Neutral controllers are the common case. Let the last chord linger
+        // without rebuilding labels, formatting text or allocating arrays.
+        if buttons == 0 && touch == nil && hypot(left.x, left.y) <= 0.15 && hypot(right.x, right.y) <= 0.15 {
+            lastInputs = nil
+            if !idleVisible && now - lastActivity > 0.65 {
+                text = L("Inputs")
+                idleVisible = true
+            }
+            return
+        }
         var values = names.compactMap { buttons & $0.0 == 0 ? nil : $0.1 }
         for (name, point) in [("L", left), ("R", right)] where hypot(point.x, point.y) > 0.15 {
             values.append("\(name) \(Int(point.x * 100)),\(Int(point.y * 100))")
@@ -444,6 +456,7 @@ final class GameInputHUD: UILabel {
         if let touch { values.append("Touch \(Int(touch.x)),\(Int(touch.y))") }
         lastInputs = values.isEmpty ? nil : state
         if !values.isEmpty {
+            idleVisible = false
             lastActivity = now
             let next = values.joined(separator: "  ·  ")
             if text != next { text = next }

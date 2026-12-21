@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import <UIKit/UIKit.h>
+#import <stdatomic.h>
 #import <Metal/Metal.h>
 #import <MetalFX/MetalFX.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -30,6 +31,19 @@
 
 // Installed on the main thread before pthread_create. Released after join.
 static HKEdenDisplay *display;
+
+// Only bypass new readbacks after a completed frame was already refused.
+// The capacity semaphore stays authoritative. Never reserve a slot here.
+static atomic_bool congested;
+bool HKDisplayBusy(void) {
+    if (!atomic_load_explicit(&congested, memory_order_relaxed)) return false;
+    HKEdenDisplay *d = display;
+    if (!d) return false;
+    if (dispatch_semaphore_wait(d.capacity, DISPATCH_TIME_NOW)) return true;
+    dispatch_semaphore_signal(d.capacity);
+    atomic_store_explicit(&congested, false, memory_order_relaxed);
+    return false;
+}
 
 void HKLayout(CAMetalLayer *base) {
     if (display) display.layer.frame = AVMakeRectWithAspectRatioInsideRect(CGSizeMake(16,9), base.bounds);
@@ -119,6 +133,7 @@ void HKPrepare(void *ptr) {
     d.layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
     d.layer.framebufferOnly = NO;
     d.layer.drawableSize = d.scaler ? CGSizeMake(1600,900) : CGSizeMake(960,540);
+    atomic_store(&congested, false);
     display = d;
     HKLayout(base);
     [base addSublayer:d.layer];
@@ -175,7 +190,12 @@ static BOOL Present(HKEdenDisplay *d, id<MTLCommandBuffer> cb, id<MTLTexture> sr
 void HKSubmit(const void *pixels) {
     @autoreleasepool {
         HKEdenDisplay *d = display;
-        if (!d || dispatch_semaphore_wait(d.capacity, DISPATCH_TIME_NOW)) return;
+        if (!d || d.retired || !HKCanPresent()) return;
+        if (dispatch_semaphore_wait(d.capacity, DISPATCH_TIME_NOW)) {
+            atomic_store_explicit(&congested, true, memory_order_relaxed);
+            return;
+        }
+        atomic_store_explicit(&congested, false, memory_order_relaxed);
         id<MTLTexture> next = d.uploads[d.nextUpload];
         id<MTLCommandBuffer> first = [d.queue commandBuffer];
         if (!next || !first) { dispatch_semaphore_signal(d.capacity); return; }

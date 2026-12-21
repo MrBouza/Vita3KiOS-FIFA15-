@@ -100,15 +100,12 @@ struct LibraryView: View {
     @State private var showingBuiltInPicker = false
     @AppStorage("v3k.builtInPicker") private var preferBuiltInPicker = false
 
+    @State private var systemFilter = LibrarySystem.all
+
     private var filteredApps: [GameApp] {
-        let apps = search.isEmpty ? model.apps : model.apps.filter {
-            $0.title.localizedCaseInsensitiveContains(search) || $0.titleId.localizedCaseInsensitiveContains(search)
-        }
-        let sorted = sortMode == "recent" ? apps.sorted { ($0.lastPlayed, $1.title) > ($1.lastPlayed, $0.title) } : apps
-        let starred = favorites
-        guard !starred.isEmpty else { return sorted }
-        // starred games first, each group in the chosen order
-        return sorted.filter { starred.contains($0.titleId) } + sorted.filter { !starred.contains($0.titleId) }
+        let shelf: GameShelf = sortMode == "recent" ? .recent : (sortMode == "most" ? .most : .all)
+        return GameApp.browse(model.apps, query: search, system: systemFilter, shelf: shelf,
+                              favorites: favorites, pinFavorites: true)
     }
 
     /// Starred games first, the rest in their order (the PS Vita home screen's bubbles)
@@ -149,7 +146,8 @@ struct LibraryView: View {
                             NowPlayingChip(title: music.nowPlaying, style: music.styleName) { music.skip() }
                         }
 
-                        if search.isEmpty, let last = model.apps.filter({ $0.lastPlayed > 0 }).max(by: { $0.lastPlayed < $1.lastPlayed }) {
+                        let visibleGames = filteredApps
+                        if search.isEmpty, let last = visibleGames.lazy.filter({ $0.lastPlayed > 0 }).max(by: { $0.lastPlayed < $1.lastPlayed }) {
                             let checkpoints = SaveStates.checkpoints(for: last)
                             ContinuePlayingCard(app: last, checkpoint: checkpoints.first) {
                                 requestLaunch(last, stateSlot: checkpoints.first?.index)
@@ -158,7 +156,7 @@ struct LibraryView: View {
                         }
 
                         if !model.apps.isEmpty {
-                            Text(model.apps.count == 1 ? "1 game" : "\(model.apps.count) games")
+                            Text(visibleGames.count == 1 ? "1 game" : "\(visibleGames.count) games")
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(.white.opacity(0.5))
                         }
@@ -166,8 +164,17 @@ struct LibraryView: View {
                         if model.apps.isEmpty {
                             EmptyLibrary(importFiles: { openImporter([.item]) }, importFolder: { openImporter([.folder]) })
                         } else {
+                            if systemFilter != .all || visibleGames.isEmpty {
+                                Button {
+                                    systemFilter = .all
+                                    if visibleGames.isEmpty { search = "" }
+                                } label: {
+                                    Label(visibleGames.isEmpty ? "No matches · Clear filters" : systemFilter.rawValue,
+                                          systemImage: "xmark.circle.fill")
+                                }
+                            }
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 18)], spacing: 22) {
-                                ForEach(filteredApps) { app in
+                                ForEach(visibleGames) { app in
                                     GameCard(app: app, favorite: favorites.contains(app.titleId))
                                         .onTapGesture { requestLaunch(app) }
                                         .contextMenu {
@@ -265,6 +272,12 @@ struct LibraryView: View {
                         Picker("Sort", selection: $sortMode) {
                             Label("Title", systemImage: "textformat").tag("title")
                             Label("Recently played", systemImage: "clock").tag("recent")
+                            Label("Most played", systemImage: "hourglass").tag("most")
+                        }
+                        Picker("System", selection: $systemFilter) {
+                            ForEach(LibrarySystem.allCases, id: \.self) { platform in
+                                Text(platform.rawValue).tag(platform)
+                            }
                         }
                         Button { showingTrophies = true } label: { Label("Trophies", systemImage: "trophy.fill") }
                     } label: {

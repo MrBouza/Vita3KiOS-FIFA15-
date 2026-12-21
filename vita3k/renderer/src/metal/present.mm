@@ -218,16 +218,23 @@ static id<MTLTexture> upscale(MetalStateImpl &impl, id<MTLCommandBuffer> command
     uint32_t offset_y, uint32_t width, uint32_t height, uint32_t out_w, uint32_t out_h, bool generated) {
     Presenter &presenter = impl.presenter;
     SpatialScaler &entry = presenter.scalers[generated ? 1 : 0];
-    if (presenter.metalfx_failed || out_w <= width || out_h <= height || out_w > 16384 || out_h > 16384)
+    if (!source || !width || !height || presenter.metalfx_failed || out_w <= width || out_h <= height || out_w > 16384 || out_h > 16384)
         return nil;
     if (@available(iOS 16.0, macOS 13.0, *)) {
-        if (![MTLFXSpatialScalerDescriptor supportsDevice:impl.device]) {
-            presenter.metalfx_failed = true;
-            LOG_INFO("Metal: MetalFX is not available on this GPU");
+        const bool resized = entry.scaler_in_w != width || entry.scaler_in_h != height
+            || entry.scaler_out_w != out_w || entry.scaler_out_h != out_h;
+        if (resized)
+            entry.allocation_backoff = 0;
+        if (entry.allocation_backoff) {
+            --entry.allocation_backoff;
             return nil;
         }
-        if (entry.scaler_in_w != width || entry.scaler_in_h != height
-            || entry.scaler_out_w != out_w || entry.scaler_out_h != out_h) {
+        if (resized || !entry.scaler) {
+            if (![MTLFXSpatialScalerDescriptor supportsDevice:impl.device]) {
+                presenter.metalfx_failed = true;
+                LOG_INFO("Metal: MetalFX is not available on this GPU");
+                return nil;
+            }
             MTLFXSpatialScalerDescriptor *descriptor = [MTLFXSpatialScalerDescriptor new];
             descriptor.inputWidth = width;
             descriptor.inputHeight = height;
@@ -244,6 +251,7 @@ static id<MTLTexture> upscale(MetalStateImpl &impl, id<MTLCommandBuffer> command
             entry.scaler_output = nil;
             entry.scaler = [descriptor newSpatialScalerWithDevice:impl.device];
             if (!entry.scaler) {
+                entry.allocation_backoff = 300;
                 LOG_WARN("Metal: MetalFX refused a {}x{} to {}x{} scaler", width, height, out_w, out_h);
                 return nil;
             }
@@ -253,6 +261,7 @@ static id<MTLTexture> upscale(MetalStateImpl &impl, id<MTLCommandBuffer> command
             entry.scaler_output = [impl.device newTextureWithDescriptor:output];
             if (!entry.scaler_output) {
                 entry.scaler = nil;
+                entry.allocation_backoff = 120;
                 return nil;
             }
             LOG_INFO("Metal: MetalFX upscaling {}x{} to {}x{}", width, height, out_w, out_h);
@@ -273,8 +282,10 @@ static id<MTLTexture> upscale(MetalStateImpl &impl, id<MTLCommandBuffer> command
                 descriptor.usage = required | MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
                 descriptor.storageMode = MTLStorageModePrivate;
                 entry.scaler_input = [impl.device newTextureWithDescriptor:descriptor];
-                if (!entry.scaler_input)
+                if (!entry.scaler_input) {
+                    entry.allocation_backoff = 120;
                     return nil;
+                }
             }
 
             // Crop or normalize the format and swizzle only when MetalFX requires it.
@@ -283,6 +294,8 @@ static id<MTLTexture> upscale(MetalStateImpl &impl, id<MTLCommandBuffer> command
             pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
             pass.colorAttachments[0].storeAction = MTLStoreActionStore;
             id<MTLRenderCommandEncoder> encoder = [command_buffer renderCommandEncoderWithDescriptor:pass];
+            if (!encoder)
+                return nil;
             const float tw = static_cast<float>(source.width), th = static_cast<float>(source.height);
             draw_picture(encoder, presenter.pipeline_rgba, source, presenter.nearest, 0.0f, offset_y / th, width / tw, (offset_y + height) / th);
             [encoder endEncoding];

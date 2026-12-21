@@ -669,11 +669,17 @@ final class ControlsOverlayView: UIView {
         })
 
         shortcutTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            self?.checkControllerShortcut()
-            self?.checkStateShortcut()
-            self?.checkPSTVMode()
-            self?.checkFrameGenerationHint()
+            guard let self, self.window != nil, UIApplication.shared.applicationState == .active else {
+                self?.stateShortcut = nil
+                self?.shortcutHeldSince = nil
+                return
+            }
+            self.checkControllerShortcut()
+            self.checkStateShortcut()
+            self.checkPSTVMode()
+            self.checkFrameGenerationHint()
         }
+        shortcutTimer?.tolerance = 0.015
         updateCursorLink()
     }
 
@@ -895,7 +901,8 @@ final class ControlsOverlayView: UIView {
     }
 
     private func checkStateShortcut() {
-        guard controllerConnected, UserDefaults.standard.bool(forKey: "v3k.quickStateShortcuts"),
+        guard controllerConnected, activePads.contains(where: { $0.buttonOptions?.isPressed == true }),
+              UserDefaults.standard.bool(forKey: "v3k.quickStateShortcuts"),
               editor == nil, quickMenu == nil, window?.rootViewController?.presentedViewController == nil else {
             stateShortcut = nil
             return

@@ -1628,3 +1628,57 @@ edit(buf, '    if (!runtime.CanReportMemoryUsage()) {','''    if (HKCompact()) {
     if (!runtime.CanReportMemoryUsage()) {''')
 for cache in [tex,buf]:
     cache.write_text(cache.read_text().replace('lru_cache.ForEachItemBelow(frame_tick - ticks_to_destroy,', 'if (frame_tick >= ticks_to_destroy) lru_cache.ForEachItemBelow(frame_tick - ticks_to_destroy,'))
+
+# Use the existing session poll. Do not attribute time to the boot screen,
+# background, quick menu or an applet. Flush on stop, failure and every 30s.
+edit(session, '    private func endPolling() {', '''    private var playKey: String?
+    private var playTick: TimeInterval?
+    private var pendingSeconds: TimeInterval = 0
+
+    private func savePlayTime() {
+        guard let key = playKey, pendingSeconds > 0 else { return }
+        let prefs = UserDefaults.standard
+        prefs.set(prefs.double(forKey: key) + pendingSeconds, forKey: key)
+        pendingSeconds = 0
+    }
+
+    private func samplePlayTime() {
+        guard playKey != nil, UIApplication.shared.applicationState == .active,
+              !HKMenuOpen(), HKPromptID() == 0 else {
+            if playTick != nil { savePlayTime() }
+            playTick = nil
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = playTick, now >= last, now - last < 2 {
+            pendingSeconds += now - last
+            if pendingSeconds >= 30 { savePlayTime() }
+        }
+        playTick = now
+    }
+
+    private func endPolling() {
+        savePlayTime()
+        playKey = nil
+        playTick = nil''')
+edit(session, '''            if phase != .running, let file = currentGame?.url.lastPathComponent {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "eden.last." + file)
+            }''','''            if phase != .running, let game = currentGame {
+                let id = game.profileID
+                if id != "home" {
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "eden.recent." + id)
+                    playKey = "eden.seconds." + id
+                }
+            }
+            samplePlayTime()''')
+# Avoid encoding a full readback during sustained downstream congestion.
+# Screenshots, guest capture and guest frame housekeeping still run.
+edit(renderer, 'extern "C" bool HKFullCapture();','''extern "C" bool HKFullCapture();
+extern "C" bool HKDisplayBusy();''')
+edit(renderer, '        // Bounded readback.', '''        if (HKDisplayBusy()) {
+            scheduler.Flush();
+            gpu.RendererFrameEndNotify();
+            rasterizer.TickFrame();
+            return;
+        }
+        // Bounded readback.''')

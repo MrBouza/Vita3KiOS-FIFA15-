@@ -223,7 +223,7 @@ enum TouchTuning {
 
     /// A touch stick push with the dead zone, then the dead-zone skip applied (direction kept, at most a
     /// full push). The settings are read once and kept (this runs on every finger movement).
-    static func shaped(_ x: CGFloat, _ y: CGFloat, skip: CGFloat? = nil, dead: CGFloat? = nil) -> (CGFloat, CGFloat) {
+    @MainActor static func shaped(_ x: CGFloat, _ y: CGFloat, skip: CGFloat? = nil, dead: CGFloat? = nil) -> (CGFloat, CGFloat) {
         let tuned = StickZones.current
         let skip = skip ?? tuned.touchSkip
         let dead = dead ?? tuned.touchDead
@@ -253,16 +253,16 @@ struct StickZones {
     static let leftKey = "v3k.padDeadZoneLeft", rightKey = "v3k.padDeadZoneRight", fullKey = "v3k.padFullPush"
     static let touchKey = "v3k.touchStickDeadZone"
 
-    nonisolated(unsafe) private static var cached: StickZones?
-    nonisolated(unsafe) private static var observer: NSObjectProtocol?
+    @MainActor private static var cached: StickZones?
+    @MainActor private static var observer: NSObjectProtocol?
 
-    static var current: StickZones {
+    @MainActor static var current: StickZones {
         if let cached { return cached }
         let fresh = read()
         cached = fresh
         if observer == nil {
             observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in
-                cached = nil
+                DispatchQueue.main.async { cached = nil }
             }
         }
         return fresh

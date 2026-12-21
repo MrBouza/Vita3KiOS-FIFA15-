@@ -289,6 +289,12 @@ final class N3DSMetalView: UIView {
     var onTouch: ((Int32, CGPoint) -> Void)?
     private var tracked: UITouch?
 
+    func cancelStylus() {
+        guard let touch = tracked else { return }
+        tracked = nil
+        onTouch?(2, touch.location(in: self))
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard tracked == nil, let touch = touches.first else { return }
         tracked = touch
@@ -877,6 +883,8 @@ final class N3DSGameViewController: UIViewController {
         let suspended = menuOpen || interrupted || finished
         displayLink?.isPaused = suspended
         if suspended {
+            gameView.cancelStylus()
+            shortcutHeld = nil
             lastTickTime = 0
             resetResolutionSamples()
         }
@@ -2065,6 +2073,7 @@ final class N3DSGameViewController: UIViewController {
     private var gamepad: GCExtendedGamepad? {
         didSet {
             menuButtonDown = false
+            shortcutHeld = nil
             rightStickClickWasDown = false
             rebuildControllerInputs()
         }
@@ -2079,7 +2088,14 @@ final class N3DSGameViewController: UIViewController {
     private lazy var controllerMapping = N3DSControllerMapping.read(app.titleId)
     private lazy var gameTouchLayout = UserDefaults.standard.bool(forKey: N3DSControllerMapping.touchKey(app.titleId))
 
+    private var swapPadSticks = false
+    private var circleSign: CGFloat = 1
+    private var cStickSign: CGFloat = 1
+
     private func rebuildControllerInputs() {
+        swapPadSticks = controllerMapping["swapSticks"] == "1"
+        circleSign = controllerMapping["invertCircle"] == "1" ? -1 : 1
+        cStickSign = controllerMapping["invertCStick"] == "1" ? -1 : 1
         mappedInputs.removeAll(keepingCapacity: true)
         guard let pad = gamepad else { return }
         let inputs: [(GCControllerButtonInput?, N3DSControllerMapping.Input, N3DSKey)] = [
@@ -2121,9 +2137,9 @@ final class N3DSGameViewController: UIViewController {
                                         dead: zones.leftDead, full: zones.fullPush)
         let (rx, ry) = StickZones.apply(CGFloat(pad.rightThumbstick.xAxis.value), CGFloat(pad.rightThumbstick.yAxis.value),
                                         dead: zones.rightDead, full: zones.fullPush)
-        let swapped = controllerMapping["swapSticks"] == "1"
-        let circle = CGPoint(x: swapped ? rx : lx, y: (swapped ? ry : ly) * (controllerMapping["invertCircle"] == "1" ? -1 : 1))
-        let cStick = CGPoint(x: swapped ? lx : rx, y: (swapped ? ly : ry) * (controllerMapping["invertCStick"] == "1" ? -1 : 1))
+        let swapped = swapPadSticks
+        let circle = CGPoint(x: swapped ? rx : lx, y: (swapped ? ry : ly) * circleSign)
+        let cStick = CGPoint(x: swapped ? lx : rx, y: (swapped ? ly : ry) * cStickSign)
         return (mask, circle, cStick)
     }
 
@@ -2148,7 +2164,7 @@ final class N3DSGameViewController: UIViewController {
         guard let action, now - shortcutSince >= [1.2, 0.4, 1.2][action - 1] else { return }
         shortcutSince = .infinity
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.running, !self.finished, !self.interrupted, !self.menuOpen, self.shortcutHeld == action else { return }
             switch action {
             case 1:
                 self.showMenu()
@@ -2232,7 +2248,7 @@ final class N3DSGameViewController: UIViewController {
     }
 
     private func touch(_ phase: Int32, _ point: CGPoint) {
-        guard running else { return }
+        guard running, !finished, phase == 2 || (!menuOpen && !interrupted) else { return }
         if inputHUD.active {
             inputHUD.touch = phase < 2 ? CGPoint(x: min(100, max(0, point.x * 100 / max(1, gameView.bounds.width))),
                                                  y: min(100, max(0, point.y * 100 / max(1, gameView.bounds.height)))) : nil

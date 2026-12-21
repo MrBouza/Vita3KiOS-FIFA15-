@@ -384,6 +384,7 @@ private:
 // ---------------------------------------------------------------- presentation (present.mm)
 
 struct SpatialScaler {
+    unsigned allocation_backoff = 0;
     id<MTLFXSpatialScaler> scaler = nil;
     id<MTLTexture> scaler_input = nil;
     id<MTLTexture> scaler_output = nil;

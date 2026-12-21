@@ -27,7 +27,7 @@ struct EmulationView: View {
     @State private var drain = ""
     @State private var clock = Date()
     @State private var prompt: UInt32 = 0
-    @State private var seconds = 0
+    @State private var nextSample: TimeInterval = 0
     private let pulse = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
     private func resetDrain() {
@@ -165,8 +165,13 @@ struct EmulationView: View {
                 HardwareControllerInput.shared.updateMotion()
                 prompt = next
             }
-            seconds &+= 1
-            if showRate && seconds % 4 == 0 { sample() }
+            if showRate {
+                let now = ProcessInfo.processInfo.systemUptime
+                if now >= nextSample {
+                    nextSample = now + 1
+                    sample()
+                }
+            }
         }
         .onChange(of: menu) { visible in
             if !visible {

@@ -554,11 +554,12 @@ struct VitaWallpaper: View {
         ZStack {
             if let id = theme.style {
                 if id == "shapes" {
-                    VitaDefaultBackground()
+                    VitaDefaultBackground(animated: animated)
                 } else if let style = VitaBackgroundStyle.all.first(where: { $0.id == id }) {
                     VitaStyledBackground(style: style, animated: animated)
                 }
-            } else if let image = VitaFirmware.image(atPath: theme.wallpapers[min(page, theme.wallpapers.count - 1)]) {
+            } else if !theme.wallpapers.isEmpty,
+                      let image = VitaFirmware.image(atPath: theme.wallpapers[max(0, min(page, theme.wallpapers.count - 1))]) {
                 // A theme's picture fills the screen without changing the layout's size: drawn as an
                 // overlay of an empty view, cropped to it. As a plain scaledToFill image, a picture less
                 // wide than the screen made the whole screen's layout taller than the screen, centred,
@@ -568,6 +569,8 @@ struct VitaWallpaper: View {
                     .clipped()
                     .id(page)
                     .transition(.opacity)
+            } else {
+                VitaDefaultBackground(animated: animated)
             }
         }
         .animation(.easeInOut(duration: 0.4), value: page)
@@ -1400,6 +1403,7 @@ struct VitaStyledBackground: View {
 
 /// The default Vita home background: deep blue light with the four PlayStation shapes floating slowly
 struct VitaDefaultBackground: View {
+    var animated = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Floater {
@@ -1425,7 +1429,7 @@ struct VitaDefaultBackground: View {
     @ObservedObject private var libraryShown = BackgroundMotion.shared
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !libraryShown.active)) { timeline in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !animated || reduceMotion || !libraryShown.active)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 // Light from the top left fading to the Vita's deep blue
@@ -2537,17 +2541,40 @@ struct VitaSearch: View {
     @State private var query = ""
     @FocusState private var focused: Bool
 
-    private var results: [GameApp] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return [] }
-        return apps.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.titleId.localizedCaseInsensitiveContains(q) }
-            .sorted { $0.title < $1.title }
+    @AppStorage("v3k.favorites") private var starred = ""
+    @State private var shelf = GameShelf.all
+    @State private var platform = LibrarySystem.all
+
+    private var filters: some View {
+        HStack(spacing: space.len(12)) {
+            Menu {
+                Picker("System", selection: $platform) {
+                    ForEach(LibrarySystem.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
+                }
+            } label: { Label(platform.rawValue, systemImage: "gamecontroller") }
+            Menu {
+                Picker("Collection", selection: $shelf) {
+                    ForEach(GameShelf.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
+                }
+            } label: { Label(shelf.rawValue, systemImage: "line.3.horizontal.decrease.circle") }
+            if shelf != .all || platform != .all {
+                Button("Reset") { shelf = .all; platform = .all }
+            }
+        }
+        .font(.system(size: max(13, space.len(17)), weight: .semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.black.opacity(0.55), in: Capsule())
+        .onValueChange(of: shelf) { _, _ in focused = false }
+        .onValueChange(of: platform) { _, _ in focused = false }
     }
 
     var body: some View {
+        let favorites = Set(starred.split(separator: ",").map(String.init))
+        let results = GameApp.browse(apps, query: query, system: platform, shelf: shelf, favorites: favorites)
         ZStack(alignment: .top) {
             Color.black.opacity(0.6).ignoresSafeArea().onTapGesture(perform: close)
-            VStack(spacing: space.len(18)) {
+            VStack(spacing: space.len(10)) {
                 HStack(spacing: space.len(12)) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search games", text: $query)
@@ -2555,6 +2582,14 @@ struct VitaSearch: View {
                         .focused($focused)
                         .submitLabel(.search)
                         .autocorrectionDisabled()
+                        .onSubmit {
+                            focused = false
+                            if results.count == 1, let match = results.first { open(match) }
+                        }
+                    if !query.isEmpty {
+                        Button { query = ""; focused = true } label: { Image(systemName: "delete.left") }
+                            .accessibilityLabel("Clear search")
+                    }
                     Button(action: close) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                 }
                 .padding(.horizontal, space.len(18))
@@ -2563,19 +2598,34 @@ struct VitaSearch: View {
                 .foregroundStyle(.black)
                 .frame(maxWidth: space.len(620))
 
+                filters
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: space.len(22)) {
+                    LazyHStack(spacing: space.len(22)) {
                         ForEach(results) { app in
                             Button { open(app) } label: { VitaBubbleView(item: .game(app), space: space) }.buttonStyle(VitaBubbleButtonStyle())
+                                .accessibilityLabel(app.title + ", " + app.librarySystem.rawValue)
+                                .contextMenu {
+                                    Button { open(app) } label: { Label("Open LiveArea", systemImage: "gamecontroller") }
+                                    Button {
+                                        var next = favorites
+                                        if !next.insert(app.titleId).inserted { next.remove(app.titleId) }
+                                        starred = next.sorted().joined(separator: ",")
+                                    } label: {
+                                        Label(favorites.contains(app.titleId) ? "Remove from favorites" : "Add to favorites", systemImage: "star")
+                                    }
+                                    Button { UIPasteboard.general.string = app.titleId } label: {
+                                        Label(app.isSwitch ? "Copy library ID" : "Copy title ID", systemImage: "doc.on.doc")
+                                    }
+                                }
                         }
                     }
                     .padding(.horizontal, space.len(40))
                 }
-                if !query.isEmpty && results.isEmpty {
+                if results.isEmpty {
                     Text("No games found").font(VitaFont.font(space.len(18))).foregroundStyle(.white.opacity(0.8))
                 }
             }
-            .padding(.top, space.len(44))
+            .padding(.top, space.len(26))
         }
         .onAppear { focused = true }
     }
