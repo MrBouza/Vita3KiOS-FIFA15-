@@ -113,6 +113,7 @@ void SetFrameGeneratorHooks(FrameGeneratorHooks hooks);
 
 /// Fragment shader math and texture sampling options. They apply to games started afterwards.
 struct QualityOptions {
+    bool home_lcd = false; // HOME reuses the same tiled render target for both LCDs.
     /// Compile fragment shaders with fast math (assumes no NaN/Inf, allows reassociation). Faster,
     /// but can change the result of a shader that relies on exact floating point behaviour.
     bool fast_math = false;

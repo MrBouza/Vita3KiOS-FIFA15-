@@ -226,6 +226,8 @@ public:
     /// Submits and waits for current GPU work.
     void Finish();
 
+    void UploadLCD(id<MTLTexture> target, const u8* pixels, u32 stride);
+
     /// Maps an internal staging buffer of the provided size for pixel uploads/downloads
     VideoCore::StagingData FindStaging(u32 size, bool upload);
 

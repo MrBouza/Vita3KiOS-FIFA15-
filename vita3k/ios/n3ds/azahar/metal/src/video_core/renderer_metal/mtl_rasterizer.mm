@@ -1111,6 +1111,16 @@ void RasterizerMetal::ClearAll(bool flush) {
 }
 
 bool RasterizerMetal::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
+    // HOME uses overlapping 240x400 and 240x320 source rectangles. Resolve
+    // the tiled target before it gets reused. Returning false invokes PICA's
+    // reference transfer (flush source, invalidate output, detile and pack).
+    // Leave texture copies, scaling and non-LCD transfers on the GPU.
+    if (GetQualityOptions().home_lcd && config.output_format == Pica::PixelFormat::RGB8 &&
+        config.input_width == 240 && config.output_width == 240 &&
+        (config.output_height == 400 || config.output_height == 320) &&
+        config.scaling == config.NoScale && !config.input_linear && !config.dont_swizzle) {
+        return false;
+    }
     const bool accelerated = res_cache.AccelerateDisplayTransfer(config);
     // The first transfers show whether the game's display transfers run on the GPU at all.
     static u32 logged_transfers = 0;
@@ -1138,6 +1148,41 @@ bool RasterizerMetal::AccelerateDisplay(const Pica::FramebufferConfig& config,
                                         ScreenInfo& screen_info) {
     if (framebuffer_addr == 0) [[unlikely]] {
         return false;
+    }
+
+    // Read the active LCD, never a cached alias of a previous transfer.
+    if (GetQualityOptions().home_lcd && config.color_format == Pica::PixelFormat::RGB8 &&
+        config.width == 240 && (config.height == 400 || config.height == 320) &&
+        pixel_stride == 240 && memory.IsValidPhysicalAddress(framebuffer_addr)) {
+        const u32 w = config.width.Value(), h = config.height.Value();
+        const u32 bytes = w * h * 3;
+        const MemoryRef source = memory.GetPhysicalRef(framebuffer_addr);
+        if (source.GetSize() >= bytes && source.GetPtr()) {
+            if (!screen_info.lcd || screen_info.lcd.height != h) {
+                auto* desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                    width:w height:h mipmapped:NO];
+                desc.storageMode = MTLStorageModePrivate;
+                desc.usage = MTLTextureUsageShaderRead;
+                screen_info.lcd = [runtime.GetInstance().GetDevice() newTextureWithDescriptor:desc];
+            }
+            if (screen_info.lcd) {
+                FlushRegion(framebuffer_addr, bytes);
+                const auto* pixels = source.GetPtr();
+                runtime.UploadLCD(screen_info.lcd, pixels, w * 3);
+                screen_info.texture = screen_info.lcd;
+                screen_info.texcoords = Common::Rectangle<f32>(0.f, 0.f, 1.f, 1.f);
+                screen_info.width = w;
+                screen_info.height = h;
+                if (++screen_info.lcd_updates == 1 || screen_info.lcd_updates % 180 == 0) {
+                    u32 lit = 0;
+                    for (u32 pos = 0; pos < bytes; pos += 3 * 97)
+                        lit += (pixels[pos] | pixels[pos+1] | pixels[pos+2]) != 0;
+                    LOG_INFO(Render, "HOME Metal LCD {}x{} frame {}: {} nonblack samples", w, h,
+                             screen_info.lcd_updates, lit);
+                }
+                return true;
+            }
+        }
     }
 
     VideoCore::SurfaceParams src_params;

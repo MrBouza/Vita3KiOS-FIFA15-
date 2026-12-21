@@ -878,24 +878,51 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     auto& config = Settings::values;
     const bool home = Hinoki::IsHomeMenu(boot_id);
     const auto saved_api = config.graphics_api.GetValue();
+#ifdef ENABLE_METAL
+    const auto saved_quality = Metal::GetQualityOptions();
+    const auto saved_snap = Hinoki::snap_deadline;
+#endif
+    const auto saved_eye = config.disable_right_eye_render.GetValue();
     const auto saved_scale = config.resolution_factor.GetValue();
     const auto saved_mul = config.shaders_accurate_mul.GetValue();
     const auto saved_hw = config.use_hw_shader.GetValue();
     const auto saved_async = config.async_shader_compilation.GetValue();
     const auto saved_skip = config.use_skip_duplicate_frames.GetValue();
     if (home) {
-        config.graphics_api = Settings::GraphicsAPI::Vulkan;
+#ifdef ENABLE_METAL
+        config.graphics_api = Settings::GraphicsAPI::Metal;
+        config.disable_right_eye_render = false;
+        auto quality = saved_quality;
+        quality.home_lcd = true;
+        quality.frame_generation = 0;
+        quality.display_sync = quality.steady_thirty = quality.present_every_refresh = false;
+        quality.hold_frames_for_shaders = false;
+        quality.vertex_depth = quality.conservative_w_depth = quality.draw_optimizations = false;
+        quality.vertex_reuse = quality.async_depth_readback = quality.untracked_buffers = false;
+        quality.fast_math = quality.fast_functions = quality.fast_color = false;
+        quality.fast_lighting = quality.half_interpolants = quality.lut_textures = false;
+        quality.vertex_fast_math = quality.vertex_fast_functions = false;
+        Metal::SetQualityOptions(quality);
+        Metal::SetUpscalerMode(Metal::UpscalerMode::Off);
+        Hinoki::snap_deadline = nullptr;
+#endif
         config.resolution_factor = 1;
         config.shaders_accurate_mul = true;
         config.use_hw_shader = true;
         config.async_shader_compilation = false;
         config.use_skip_duplicate_frames = false;
-        LOG_INFO(Frontend, "HOME Menu {:016X}: Vulkan (MoltenVK), 1x, GPU vertices, synchronous shaders, no duplicate skipping", boot_id);
+        LOG_INFO(Frontend, "HOME Menu {:016X}: native Metal, GPU vertices, direct LCD presentation at 1x", boot_id);
     }
     const auto restore_home = [&] {
         if (!home)
             return;
         config.graphics_api = saved_api;
+        config.disable_right_eye_render = saved_eye;
+#ifdef ENABLE_METAL
+        Metal::SetQualityOptions(saved_quality);
+        Metal::SetUpscalerMode(g_spatial_upscale ? Metal::UpscalerMode::Spatial : Metal::UpscalerMode::Off);
+        Hinoki::snap_deadline = saved_snap;
+#endif
         config.resolution_factor = saved_scale;
         config.shaders_accurate_mul = saved_mul;
         config.use_hw_shader = saved_hw;

@@ -561,6 +561,34 @@ VideoCore::StagingData TextureRuntime::FindStaging(u32 size, bool upload) {
     };
 }
 
+// PICA RGB8 stores B,G,R. Preserve the linear row order: the presenter
+// already rotates the LCD. The upload ring keeps in-flight frames intact.
+void TextureRuntime::UploadLCD(id<MTLTexture> target, const u8* pixels, u32 stride) {
+    const u32 w = static_cast<u32>(target.width);
+    const u32 h = static_cast<u32>(target.height);
+    auto data = FindStaging(w * h * 4, true);
+    auto* out = data.mapped.data();
+    for (u32 y = 0; y < h; ++y) {
+        const auto* row = pixels + y * stride;
+        for (u32 x = 0; x < w; ++x) {
+            *out++ = row[3*x + 2];
+            *out++ = row[3*x + 1];
+            *out++ = row[3*x];
+            *out++ = 255;
+        }
+    }
+    [scheduler.BlitEncoder() copyFromBuffer:upload_buffer.Handle()
+                               sourceOffset:data.offset
+                          sourceBytesPerRow:w * 4
+                        sourceBytesPerImage:data.size
+                                 sourceSize:MTLSizeMake(w, h, 1)
+                                  toTexture:target
+                           destinationSlice:0
+                           destinationLevel:0
+                          destinationOrigin:MTLOriginMake(0, 0, 0)];
+    upload_buffer.Commit(data.size);
+}
+
 u64 TextureRuntime::GetResourceTick() {
     return scheduler.CurrentTick();
 }
