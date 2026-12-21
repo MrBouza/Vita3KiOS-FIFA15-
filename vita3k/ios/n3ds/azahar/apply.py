@@ -1346,7 +1346,7 @@ edit(ncch_src, read_path, read_path + """
                                     lang.long_title.begin());
                     }
                 }
-                data.flags.visible = 1;
+                data.flags.raw = static_cast<u32>(data.flags.raw) | 1u;
                 if (Settings::values.apply_region_free_patch)
                     data.region_lockout = 0x7FFFFFFF;
                 bytes.resize(sizeof(data));
