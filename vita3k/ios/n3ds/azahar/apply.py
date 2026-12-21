@@ -1384,3 +1384,19 @@ edit(apt_src, start, """    if (app_start_parameters && app_start_parameters->ne
     }
 
 """ + start)
+
+# HINOKI: HOME draws wrong on every renderer. Record a few of its draws (hinoki/home_trace.h), at the
+# one place all of them pass, before a renderer takes over.
+edit(PC, """// HINOKI: parallel CPU vertex shading
+""", """// HINOKI: parallel CPU vertex shading
+#include "hinoki/home_trace.h"
+""")
+edit(PC, """    // Attempt to use hardware vertex shaders if possible.
+""", """    // HINOKI: the HOME Menu's draw record
+    if (::Hinoki::home_trace_armed.load(std::memory_order_relaxed)) [[unlikely]] {
+        ::Hinoki::home_trace.Draw(regs.internal, vs_setup, input_default_attributes, memory,
+                                  *shader_engine, is_indexed, accelerate_draw);
+    }
+
+    // Attempt to use hardware vertex shaders if possible.
+""")

@@ -65,6 +65,7 @@
 #include "frame_generator.h"
 #include "home_menu.h"
 #include "home_catalog.h"
+#include "home_trace.h"
 #ifdef ENABLE_METAL
 #include "video_core/renderer_metal/renderer_metal.h"
 #endif
@@ -912,10 +913,13 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         config.async_shader_compilation = false;
         config.use_skip_duplicate_frames = false;
         LOG_INFO(Frontend, "HOME Menu {:016X}: native Metal, GPU vertices, direct LCD presentation at 1x", boot_id);
+        Hinoki::home_trace.Begin();
+        Hinoki::home_trace_armed = true;
     }
     const auto restore_home = [&] {
         if (!home)
             return;
+        Hinoki::home_trace_armed = false;
         config.graphics_api = saved_api;
         config.disable_right_eye_render = saved_eye;
 #ifdef ENABLE_METAL
