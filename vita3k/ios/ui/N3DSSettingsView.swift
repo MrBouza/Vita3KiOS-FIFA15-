@@ -57,6 +57,7 @@ struct N3DSSettingsView: View {
             }
 
             keysSection
+            NANDImportSection()
 
             Section {
                 NavigationLink {
@@ -478,6 +479,59 @@ struct N3DSSettingsView: View {
         }
         message = lines.isEmpty ? "No keys were found there." : lines.joined(separator: "\n")
         reload()
+    }
+}
+
+private struct NANDImportSection: View {
+    @EnvironmentObject private var model: LibraryModel
+    @State private var picking = false
+    @State private var importing = false
+    @State private var message: String?
+
+    var body: some View {
+        Section {
+            Button { picking = true } label: {
+                Label("Choose NAND ZIP…", systemImage: "archivebox")
+            }
+            Button("Import 3DS/nand.zip") {
+                let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let archive = folder.appendingPathComponent("3DS/nand.zip")
+                if FileManager.default.isReadableFile(atPath: archive.path) { install(archive) }
+                else { message = "Put nand.zip in Hinoki’s 3DS folder in Files, or choose the archive above." }
+            }
+            if importing { ProgressView("Importing system titles…") }
+        } header: {
+            Text("System files and HOME Menu")
+        } footer: {
+            Text("Use a ZIP of your own decrypted, extracted NAND with title folders under nand/<ID>/title or title. Raw NAND images are unsupported. Existing titles and saves are kept. If included, HOME Menu appears in LiveArea. Boot support is experimental.")
+        }
+        .disabled(importing)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
+            switch result {
+            case .success(let url): install(url)
+            case .failure(let error): message = error.localizedDescription
+            }
+        }
+        .alert("3DS system files", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) { message = nil }
+        } message: { Text(message ?? "") }
+    }
+
+    private func install(_ url: URL) {
+        guard !importing else { return }
+        importing = true
+        Task {
+            let report = await Task.detached(priority: .userInitiated) {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let raw = v3k_n3ds_import_nand(url.path) else { return "No system files imported." }
+                defer { v3k_free_string(raw) }
+                return String(cString: raw)
+            }.value
+            importing = false
+            model.reload()
+            message = report
+        }
     }
 }
 

@@ -34,6 +34,7 @@ extern "C" {
 
 // The core is in the app and loaded (loads it on first call)
 bool v3k_n3ds_available(void);
+char *v3k_n3ds_import_nand(const char *path);
 // Why not, or the core's version. Free with v3k_free_string
 char *v3k_n3ds_status(void);
 

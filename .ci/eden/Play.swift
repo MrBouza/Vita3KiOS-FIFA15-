@@ -49,6 +49,8 @@ struct EmulationView: View {
         }
         lastLevel = level
         ram = String(format: "%.2f GB", Double(HKFootprint()) / 1e9)
+        if HKLoan() > 0 { ram += " · " + String(HKLoan() >> 20) + " MiB mapped" }
+        if HKCompact() { ram += " · Compact" }
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: thermal = "Nominal"
         case .fair: thermal = "Fair"

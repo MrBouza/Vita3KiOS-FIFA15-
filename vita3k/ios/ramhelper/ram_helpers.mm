@@ -857,7 +857,7 @@ uint64_t v3k_ram_helpers_back(void *host, uint64_t size, bool last) {
             end_helpers();
         RAM_LOG_INFO("this app: {} MiB footprint, {} MiB still available to it (the lent memory is not counted here)", v3k_memory_footprint() / MiB, v3k_memory_available() / MiB);
         if (total)
-            set_status(fmt::format("{} MiB of the PS Vita's memory lent by {} helper process{}", total / MiB, helpers, helpers == 1 ? "" : "es"));
+            set_status(fmt::format("{} MiB of guest memory lent by {} helper process{}", total / MiB, helpers, helpers == 1 ? "" : "es"));
         else if (!start_blocked())
             set_status("The helpers had no memory to lend", true);
     }

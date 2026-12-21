@@ -1531,3 +1531,86 @@ edit(session, '''        case EdenBridgeStateStopping:
             phase = .stopping''','''        case EdenBridgeStateStopping:
             stop()
             return''')
+
+# Preserve the Switch memory layout. Avoid faulting every blank 16 KiB
+# host page into RAM when an application reserves a large heap.
+header.write_text(header.read_text() + 'bool HKCompact(void);\nunsigned long long HKLoan(void);\n')
+memory = Path('src/common/host_memory.cpp')
+(memory.parent/'hinoki_sparse.h').write_bytes((base/'Sparse.h').read_bytes())
+edit(memory, '#define EDEN_IOS_NO_FASTMEM 1', '''#define EDEN_IOS_NO_FASTMEM 1
+#include "hinoki_sparse.h"
+#include <unistd.h>
+extern "C" bool HKStartLoan(void*, size_t);
+extern "C" void HKFinishLoan();
+extern "C" unsigned long long HKLoan();
+extern "C" bool HKFreshPages(void*, size_t);''')
+edit(memory, '        void* const backing = mmap(nullptr, backing_size, PROT_READ | PROT_WRITE,\n                                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);', '''        void* backing = mmap(nullptr, backing_size, PROT_READ | PROT_WRITE,
+                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (backing != MAP_FAILED && !HKStartLoan(backing, backing_size)) {
+            munmap(backing, backing_size);
+            HKFinishLoan();
+            backing = mmap(nullptr, backing_size, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        }''')
+edit(memory, '''    if (fallback_buffer) {
+        munmap(backing_base, backing_size);
+    }''','''    if (fallback_buffer) {
+        munmap(backing_base, backing_size);
+#ifdef EDEN_IOS_NO_FASTMEM
+        HKFinishLoan();
+#endif
+    }''')
+edit(memory,'    std::memset(backing_base + physical_offset, fill_value, length);','''#ifdef EDEN_IOS_NO_FASTMEM
+    static const size_t page = static_cast<size_t>(getpagesize());
+    Hinoki::Clear(backing_base, physical_offset, length, fill_value, 832ULL << 20, HKLoan(), page, HKFreshPages);
+#else
+    std::memset(backing_base + physical_offset, fill_value, length);
+#endif''')
+manager = Path('src/core/hle/kernel/k_memory_manager.cpp')
+code = manager.read_text()
+i = code.index('    // Process.\n    while (offset <= last)', code.index('bool KMemoryManager::Impl::ProcessOptimizedAllocation'))
+j = code.index('    // Return the number',i)
+code = code[:i]+'''    // Coalesce only consecutive NEW guest pages. Never touch a previously
+    // optimized page, even if it shares a host page with a new one.
+    const auto fresh = [&](size_t n) {
+        constexpr auto bits = Common::BitSize<u64>();
+        return !(optimize_map[n / bits] & (u64(1) << (n % bits)));
+    };
+    const auto start = offset;
+    while (offset <= last) {
+        if (!fresh(offset)) {
+            ++offset;
+            continue;
+        }
+        const auto first = offset++;
+        while (offset <= last && fresh(offset)) ++offset;
+        any_new = true;
+        device_memory.buffer.ClearBackingRegion(
+            GetInteger(block) - Core::DramMemoryMap::Base + (first - start) * PageSize,
+            (offset - first) * PageSize, fill_pattern);
+    }
+
+'''+code[j:]
+manager.write_text(code)
+stage = video/'renderer_vulkan/vk_staging_buffer_pool.cpp'
+edit(stage, 'size_t GetStreamBufferSize(const Device& device) {', '''extern "C" bool HKCompact();
+size_t GetStreamBufferSize(const Device& device) {
+    if (device.IsMoltenVK()) return HKCompact() ? 32_MiB : 64_MiB;''')
+tex = video/'texture_cache/texture_cache.h'
+buf = video/'buffer_cache/buffer_cache.h'
+for cache in [tex, buf]:
+    edit(cache, '#pragma once', '#pragma once\nextern "C" bool HKCompact();')
+edit(tex, '        minimum_memory = 0;\n    }', '''        minimum_memory = 0;\n    }\n    // Unified memory is also used by guest RAM, code, and the OS.
+    minimum_memory = (HKCompact() ? 128ULL : 256ULL) << 20;
+    expected_memory = (HKCompact() ? 384ULL : 640ULL) << 20;
+    critical_memory = (HKCompact() ? 704ULL : 1024ULL) << 20;
+
+''')
+edit(buf, '    if (!runtime.CanReportMemoryUsage()) {','''    if (HKCompact()) {
+        minimum_memory = 192ULL << 20;
+        critical_memory = 512ULL << 20;
+        return;
+    }
+    if (!runtime.CanReportMemoryUsage()) {''')
+for cache in [tex,buf]:
+    cache.write_text(cache.read_text().replace('lru_cache.ForEachItemBelow(frame_tick - ticks_to_destroy,', 'if (frame_tick >= ticks_to_destroy) lru_cache.ForEachItemBelow(frame_tick - ticks_to_destroy,'))

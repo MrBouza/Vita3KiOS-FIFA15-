@@ -2944,6 +2944,7 @@ void v3k_savestate_load_now(const char *title_id, const char *path) {
 }
 
 #include "../../../.ci/eden/HinokiHost.h"
+#include "../ramhelper/ram_helpers.h"
 
 // Extract only single, regular firmware records. Never use a ZIP directory
 // name on disk. The caller owns an empty, private staging directory.
@@ -2987,7 +2988,8 @@ void *v3k_eden_host(void) {
     static HinokiEdenHost host{
         v3k_is_jit_enabled,
         []() { return ios::jit_pool_available() >= 0; },
-        ios_jit_lend_size, ios_jit_lend_region, ios_jit_take_back_region, unpack_eden_firmware
+        ios_jit_lend_size, ios_jit_lend_region, ios_jit_take_back_region, unpack_eden_firmware,
+        v3k_ram_helpers_enabled, v3k_ram_helpers_back, v3k_ram_helpers_game_ended
     };
     return &host;
 }

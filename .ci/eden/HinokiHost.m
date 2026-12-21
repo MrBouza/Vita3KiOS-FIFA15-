@@ -3,6 +3,8 @@
 #import "HinokiHost.h"
 
 static const HinokiEdenHost *host;
+#import <stdatomic.h>
+static atomic_bool compact;
 static NSDictionary *profile;
 void HKLoadProfile(const char *gameID);
 void HKConfigure(void *value, const char *gameID) {
@@ -10,11 +12,23 @@ void HKConfigure(void *value, const char *gameID) {
     HKLoadProfile(gameID);
 }
 void HKLoadProfile(const char *gameID) {
+    NSProcessInfo *process = NSProcessInfo.processInfo;
+    NSInteger mode = [NSUserDefaults.standardUserDefaults integerForKey:@"switch.memory.mode"];
+    atomic_store(&compact, mode == 1 || (mode != 2 &&
+        (process.physicalMemory < (7ULL << 30) || process.lowPowerModeEnabled ||
+         process.thermalState >= NSProcessInfoThermalStateSerious)));
     profile = gameID ? [NSUserDefaults.standardUserDefaults dictionaryForKey:
         [@"eden.game." stringByAppendingString:[NSString stringWithUTF8String:gameID]]] : nil;
 }
 id HKOption(NSString *key) {
-    return profile[key] ?: [NSUserDefaults.standardUserDefaults objectForKey:key];
+    id value = profile[key] ?: [NSUserDefaults.standardUserDefaults objectForKey:key];
+    if (atomic_load(&compact)) {
+        if ([key isEqual:@"eden_output"] && (!value || [value integerValue] <= 0 || [value integerValue] > 720)) return @720;
+        if ([key isEqual:@"eden_resolution"] && ![value isEqual:@"0.25x"]) return @"0.5x";
+        if ([key isEqual:@"eden_fx"] || [key isEqual:@"eden_fg"] || [key isEqual:@"eden_use_docked"]) return @NO;
+        if ([key isEqual:@"eden_speed_limit"]) return @YES;
+    }
+    return value;
 }
 bool HKPoolMode(void) { return host && host->usesPool(); }
 bool HKReady(void) { return host && host->ready(); }
@@ -86,4 +100,38 @@ void HKVisitLibrary(void (*visit)(const char *)) {
             add(url);
         }
     }
+}
+
+// Eden owns a contiguous anonymous mapping. Lend only a bounded slice
+// before the first guest access, and release the lenders after unmapping.
+#import <mach/mach.h>
+#ifndef VM_FLAGS_OVERWRITE
+#define VM_FLAGS_OVERWRITE 0x4000
+#endif
+#import <sys/mman.h>
+#import <stdatomic.h>
+extern kern_return_t mach_vm_allocate(vm_map_t, mach_vm_address_t *, mach_vm_size_t, int);
+static atomic_ullong loan;
+
+bool HKCompact(void) { return atomic_load(&compact); }
+unsigned long long HKLoan(void) { return atomic_load(&loan); }
+void HKFinishLoan(void) {
+    if (atomic_exchange(&loan, 0) && host) host->endLoan();
+}
+bool HKStartLoan(void *base, size_t size) {
+    if (!host || size < (1ULL << 32) || !host->helpers() || HKLoan()) return true;
+    base = (unsigned char *)base + (832ULL << 20); // Within the 4 GiB model’s application pool.
+    const size_t offer = 512ULL << 20;
+    if (mprotect(base, offer, PROT_NONE)) return true;
+    uint64_t lent = host->back(base, offer, true);
+    atomic_store(&loan, lent);
+    return mprotect(base, offer, PROT_READ | PROT_WRITE) == 0;
+}
+
+// Only whole, private pages can be remapped. Fixed overwrite preserves
+// the address, and the VM supplies zero pages on demand after success.
+bool HKFreshPages(void *base, size_t bytes) {
+    mach_vm_address_t addr = (mach_vm_address_t)base;
+    return mach_vm_allocate(mach_task_self(), &addr, bytes,
+        VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE) == KERN_SUCCESS;
 }

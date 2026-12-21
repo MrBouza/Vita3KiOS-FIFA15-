@@ -19,7 +19,19 @@ struct SwitchOptions: View {
 
     @AppStorage("switch.audioBuffer") private var buffer = 60
     @AppStorage("eden_speed_limit") private var limiter = true
+    @AppStorage("switch.memory.mode") private var memoryMode = 0
+    @AppStorage("v3k.ramHelpers") private var helpers = false
     var body: some View {
+        Section("Memory and power") {
+            Picker("Memory profile", selection: $memoryMode) {
+                Text("Automatic").tag(0)
+                Text("Compact").tag(1)
+                Text("Standard").tag(2)
+            }
+            Toggle("Hinoki RAM helpers", isOn: $helpers)
+            Text("Shared with Vita. Helpers can back up to 512 MiB of Switch memory if available. The overlay shows the amount mapped.").font(.caption)
+            Text("Automatic uses Compact below 7 GB, in Low Power Mode or when hot. Compact limits games to handheld, 0.5× and 720p, keeps the frame limiter on and pauses MetalFX and interpolation. Applies on launch.").font(.caption)
+        }
         Section("Rendering") {
             Toggle("Frame limiter", isOn: $limiter)
             Toggle("Disk shader cache", isOn: $cache)
