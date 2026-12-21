@@ -64,6 +64,7 @@
 #include "camera_ios.h"
 #include "frame_generator.h"
 #include "home_menu.h"
+#include "home_catalog.h"
 #ifdef ENABLE_METAL
 #include "video_core/renderer_metal/renderer_metal.h"
 #endif
@@ -537,6 +538,7 @@ struct SurfaceChange {
 std::optional<SurfaceChange> g_surface_change;
 bool g_layout_update = false;
 std::atomic<bool> g_window_update_pending{false};
+std::filesystem::path g_library;
 std::atomic<bool> g_stop{false};
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_paused{false};
@@ -869,6 +871,8 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         loader->ReadProgramId(boot_id);
         system.RegisterAppLoaderEarly(loader);
     }
+    if (Hinoki::IsHomeMenu(boot_id) && !g_library.empty())
+        Hinoki::home_catalog.Begin(Hinoki::ReadHomeTitles(g_library));
 #ifdef ENABLE_METAL
     // HOME reuses overlapping 240x400 render targets for both LCDs. Use
     // native transfers and PICA's CPU vertex path. Metal still rasterizes.
@@ -935,6 +939,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         send(AZH_EVENT_ERROR, static_cast<int>(result), 0,
              StatusText(result, system.GetStatusDetails()));
         system.Shutdown();
+        Hinoki::home_catalog.End();
         EndGameWindow();
         restore_home();
         g_running = false;
@@ -1290,6 +1295,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                                                 ? "quit"
                                                 : fmt::format("status {}", static_cast<int>(exit_status)));
     system.Shutdown();
+    const auto next = Hinoki::home_catalog.End();
     EndGameWindow();
     restore_home();
     g_running = false;
@@ -1297,7 +1303,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     send(AZH_EVENT_STOPPED, exit_status == Core::System::ResultStatus::ShutdownRequested
                                 ? 0
                                 : static_cast<int>(exit_status),
-         0, nullptr);
+         0, !g_stop && !next.empty() ? next.c_str() : nullptr);
 }
 
 /// 32-bit BGRA pixels, top row first, into an uncompressed BMP (written to a temporary name first, so
@@ -1368,6 +1374,8 @@ bool azh_init(const char* user_dir, const azh_host* host) {
         return true;
     initialised = true;
 
+    if (user_dir && *user_dir)
+        g_library = std::filesystem::path(user_dir) / ".." / "library";
     FileUtil::SetUserPath(user_dir ? user_dir : "");
     Common::Log::Initialize();
     Common::Log::Start();

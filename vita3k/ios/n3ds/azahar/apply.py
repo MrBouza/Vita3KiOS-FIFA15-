@@ -1282,3 +1282,105 @@ edit("src/core/hle/service/service.cpp", home_attempt, home_attempt + """
         LOG_INFO(Service, "HINOKI: using the built-in ACT service for HOME Menu");
         return false;
     }""")
+
+# HINOKI: HOME can enumerate library games as SD applications. Only serve
+# icon/banner reads. Never remap AM content paths or SD writes to a ROM.
+am_src = "src/core/hle/service/am/am.cpp"
+ncch_src = "src/core/file_sys/archive_ncch.cpp"
+apt_src = "src/core/hle/service/apt/applet_manager.cpp"
+for source in (am_src, ncch_src, apt_src):
+    edit(source, '#include "core/core.h"',
+         '#include "core/core.h"\n#include "hinoki/home_catalog.h" // HINOKI')
+
+scan_end = '    LOG_DEBUG(Service_AM, "Finished title scan for media_type={}", static_cast<int>(media_type));'
+edit(am_src, scan_end, """    if (media_type == Service::FS::MediaType::SDMC) {
+        ::Hinoki::home_catalog.Append(am_title_list[static_cast<u32>(media_type)]);
+    }
+""" + scan_end)
+info_start = """    title_info_out.reserve(title_id_list.size());
+    for (u32 i = 0; i < title_id_list.size(); i++) {"""
+edit(am_src, info_start, info_start + """
+        if (media_type == Service::FS::MediaType::SDMC) {
+            if (auto item = ::Hinoki::home_catalog.Find(title_id_list[i]); item && !item->installed) {
+                TitleInfo info{};
+                info.tid = title_id_list[i];
+                info.type = 0x40;
+                title_info_out.push_back(info);
+                continue;
+            }
+        }""")
+
+read_path = "    std::memcpy(&openfile_path, binary.data(), sizeof(NCCHFilePath));"
+edit(ncch_src, read_path, read_path + """
+    if (media_type == Service::FS::MediaType::SDMC && openfile_path.content_index == 0 &&
+        (openfile_path.filepath_type == NCCHFilePathType::ExeFS ||
+         openfile_path.filepath_type == NCCHFilePathType::Code)) {
+        if (auto item = ::Hinoki::home_catalog.Find(title_id); item && !item->installed) {
+            const auto name = openfile_path.exefs_filepath.data();
+            const bool icon = std::memcmp(name, "icon", 4) == 0;
+            if (!icon && std::memcmp(name, "banner", 6) != 0)
+                return ResultNotFound;
+            std::vector<u8> bytes;
+            if (!item->file.empty()) {
+                if (auto loader = Loader::GetLoader(item->file)) {
+                    auto status = icon ? loader->ReadIcon(bytes, true) : loader->ReadBanner(bytes);
+                    if (status != Loader::ResultStatus::Success)
+                        bytes.clear();
+                }
+            }
+            if (icon) {
+                Loader::SMDH data{};
+                if (Loader::IsValidSMDH(bytes) && bytes.size() >= sizeof(data)) {
+                    std::memcpy(&data, bytes.data(), sizeof(data));
+                } else {
+                    // Homebrew and Artic Base may have no embedded icon.
+                    std::memcpy(&data.magic, "SMDH", 4);
+                    data.small_icon.fill(0x39);
+                    data.large_icon.fill(0x39);
+                    data.region_lockout = 0x7FFFFFFF;
+                    const auto label = Common::UTF8ToUTF16(item->name);
+                    for (auto& lang : data.titles) {
+                        std::copy_n(label.begin(), std::min(label.size(), lang.short_title.size()-1),
+                                    lang.short_title.begin());
+                        std::copy_n(label.begin(), std::min(label.size(), lang.long_title.size()-1),
+                                    lang.long_title.begin());
+                    }
+                }
+                data.flags.visible = 1;
+                if (Settings::values.apply_region_free_patch)
+                    data.region_lockout = 0x7FFFFFFF;
+                bytes.resize(sizeof(data));
+                std::memcpy(bytes.data(), &data, sizeof(data));
+            }
+            if (bytes.empty())
+                return ResultNotFound;
+            std::unique_ptr<FileBackend> art = std::make_unique<NCCHFile>(
+                std::move(bytes), std::make_unique<ExeFSDelayGenerator>());
+            return art;
+        }
+    }""")
+
+# Let Hinoki resolve the library ID and boot a fresh session with that
+# game's own settings, save location and model after HOME has exited.
+prepare = "    title_id = ConvertTitleID(system, title_id);"
+edit(apt_src, prepare, prepare + """
+    if (media_type == FS::MediaType::SDMC && ::Hinoki::home_catalog.Find(title_id)) {
+        next_app_mediatype = media_type;
+        app_start_parameters.emplace();
+        app_start_parameters->next_title_id = title_id;
+        app_start_parameters->next_media_type = media_type;
+        capture_info.reset();
+        app_jump_parameters.Invalidate();
+        return ResultSuccess;
+    }""")
+start = """    active_slot = AppletSlot::Application;
+
+    // Launch the title directly."""
+edit(apt_src, start, """    if (app_start_parameters && app_start_parameters->next_media_type == FS::MediaType::SDMC &&
+        ::Hinoki::home_catalog.Select(app_start_parameters->next_title_id)) {
+        app_start_parameters.reset();
+        system.RequestShutdown();
+        return ResultSuccess;
+    }
+
+""" + start)

@@ -265,7 +265,7 @@ enum N3DSLauncher {
             return
         }
         guard let presenter = topController() else { return }
-        let controller = N3DSGameViewController(app: app, jit: model.jitEnabled) {
+        let controller = N3DSGameViewController(app: app, jit: model.jitEnabled) { nextID in
             CloudSaves.shared.gameEnded()
             InstantReplay.shared.gameEnded()
             DualSenseExtras.shared.gameEnded()
@@ -275,7 +275,14 @@ enum N3DSLauncher {
             BackgroundMotion.shared.setActive(true)
             model.reload()
             LibraryHost.updateOrientation()
-            if let recap = SessionRecap.shared.finish(), SessionRecap.enabled {
+            let recap = SessionRecap.shared.finish()
+            if let nextID {
+                guard let game = model.apps.first(where: { $0.is3DS && $0.titleId == nextID && $0.titleId != app.titleId }) else {
+                    model.lastMessage = L("This game is no longer in the 3DS library.")
+                    return
+                }
+                DispatchQueue.main.async { model.launch(game) }
+            } else if let recap, SessionRecap.enabled {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.recap = recap }
             }
         }
@@ -853,7 +860,7 @@ final class N3DSOverlay: UIView {
 final class N3DSGameViewController: UIViewController {
     private let app: GameApp
     private let jit: Bool
-    private let onEnd: () -> Void
+    private let onEnd: (String?) -> Void
 
     private let gameView = N3DSMetalView()
     private let overlay = N3DSOverlay()
@@ -936,7 +943,7 @@ final class N3DSGameViewController: UIViewController {
     private var settleSamples = 6
     private var lastLayoutSent = ""
 
-    init(app: GameApp, jit: Bool, onEnd: @escaping () -> Void) {
+    init(app: GameApp, jit: Bool, onEnd: @escaping (String?) -> Void) {
         self.app = app
         self.jit = jit
         self.onEnd = onEnd
@@ -2578,7 +2585,7 @@ final class N3DSGameViewController: UIViewController {
                 if running { showToast(text) }
             }
         case 4:
-            finish(message: a == 0 ? nil : lastError)
+            finish(message: a == 0 ? nil : lastError, nextID: a == 0 ? text : nil)
         case 5:
             if let text {
                 showToast(L(text))
@@ -2710,7 +2717,7 @@ final class N3DSGameViewController: UIViewController {
         self?.showToast(onTV ? L("Top screen on the TV, touch screen on the phone") : L("Both screens back on the phone"))
     }
 
-    private func finish(message: String?) {
+    private func finish(message: String?, nextID: String? = nil) {
         guard !finished else { return }
         finished = true
         tv.stop()
@@ -2728,7 +2735,7 @@ final class N3DSGameViewController: UIViewController {
         let end = onEnd
         let title = app.title
         dismiss(animated: true) {
-            end()
+            end(nextID)
             if let message, let presenter = N3DSLauncher.topController() {
                 let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: L("OK"), style: .default))

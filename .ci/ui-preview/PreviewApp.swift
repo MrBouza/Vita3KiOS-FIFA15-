@@ -168,7 +168,7 @@ struct N3DSPreviewHost: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIViewController {
         // the window itself turns upright for the portrait scenario
-        N3DSGameViewController(app: app, jit: true, onEnd: {})
+        N3DSGameViewController(app: app, jit: true, onEnd: { _ in })
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
