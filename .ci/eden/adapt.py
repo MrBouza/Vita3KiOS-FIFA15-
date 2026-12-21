@@ -1561,6 +1561,10 @@ edit(memory, '''    if (fallback_buffer) {
 #endif
     }''')
 edit(memory,'    std::memset(backing_base + physical_offset, fill_value, length);','''#ifdef EDEN_IOS_NO_FASTMEM
+    if (!backing_base || physical_offset > backing_size || length > backing_size - physical_offset) {
+        LOG_ERROR(HW_Memory, "Ignoring invalid guest RAM clear");
+        return;
+    }
     static const size_t page = static_cast<size_t>(getpagesize());
     Hinoki::Clear(backing_base, physical_offset, length, fill_value, 832ULL << 20, HKLoan(), page, HKFreshPages);
 #else

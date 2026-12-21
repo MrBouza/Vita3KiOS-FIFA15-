@@ -828,9 +828,11 @@ char *v3k_n3ds_status(void) {
 }
 
 char *v3k_n3ds_import_nand(const char *path) {
-    if (!path || !load_core()) return dup_string("3DS core unavailable.");
+    if (!path || !load_core())
+        return dup_string("3DS core unavailable.");
     std::lock_guard lock(g_mutex);
-    if (v3k_n3ds_running()) return dup_string("Close the 3DS game before importing system files.");
+    if (v3k_n3ds_running())
+        return dup_string("Close the 3DS game before importing system files.");
     try {
         auto report = nand_import::install(path, azahar_dir());
         unsigned menus = 0;
@@ -839,15 +841,18 @@ char *v3k_n3ds_import_nand(const char *path) {
             const auto id = id_for(tid, fallback);
             const auto info = library_dir() / id / "info.txt";
             const auto current = read_fields(info);
-            if (!current.empty() && (!current.count("kind") || current.at("kind") != "nand")) continue;
+            if (!current.empty() && (!current.count("kind") || current.at("kind") != "nand"))
+                continue;
             fs::path app = take(g_core.azh_installed_title_path(tid));
             if (app.empty() || app.parent_path() != fallback.parent_path() || fs::is_symlink(app))
                 app = fallback;
             const auto details = take(g_core.azh_game_info_json(app.c_str()));
-            if (json_field(details, "ok") != "true") continue;
+            if (json_field(details, "ok") != "true" || json_field(details, "encrypted") == "true" || json_field(details, "executable") != "true")
+                continue;
             add_to_library(id, "nand", app, tid, details);
             auto fields = read_fields(info);
-            if (fields.empty()) continue;
+            if (fields.empty())
+                continue;
             fields["title"] = "HOME Menu (" + nand_import::regions.at(low) + ")";
             fields["file"] = app.lexically_relative(azahar_dir()).string();
             fields["art"] = "custom";
@@ -855,8 +860,7 @@ char *v3k_n3ds_import_nand(const char *path) {
             ++menus;
         }
         return dup_string(fmt::format("Added {} system titles. Kept {} existing titles. {}",
-            report.added, report.skipped, menus ? "Open HOME Menu from LiveArea." :
-            "No launchable HOME Menu was found."));
+            report.added, report.skipped, menus ? "Open HOME Menu from LiveArea." : "No launchable HOME Menu was found."));
     } catch (const std::exception &e) {
         return dup_string(std::string("NAND import failed. ") + e.what());
     }
@@ -898,10 +902,12 @@ char *v3k_n3ds_game_path(const char *id) {
         return nullptr;
     if (kind->second == "nand") {
         const auto file = fields.find("file");
-        if (file == fields.end()) return nullptr;
+        if (file == fields.end())
+            return nullptr;
         const auto launch = azahar_dir() / file->second;
         return inside(launch, nand_import::title_root(azahar_dir())) && fs::is_regular_file(launch)
-            ? dup_string(launch.string()) : nullptr;
+            ? dup_string(launch.string())
+            : nullptr;
     }
     if (kind->second == "artic") {
         // Artic Base: the game runs from a real 3DS on the same Wi-Fi (the core connects to it)
