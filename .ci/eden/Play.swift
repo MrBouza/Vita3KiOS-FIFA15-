@@ -132,6 +132,7 @@ struct EmulationView: View {
         .onAppear {
             monitorWasOn = UIDevice.current.isBatteryMonitoringEnabled
             UIDevice.current.isBatteryMonitoringEnabled = true
+            HardwareControllerInput.shared.setInterrupted(UIApplication.shared.applicationState != .active)
             HardwareControllerInput.shared.start()
             sample()
         }
@@ -141,7 +142,11 @@ struct EmulationView: View {
             UIDevice.current.isBatteryMonitoringEnabled = monitorWasOn
         }
         .onReceive(NotificationCenter.default.publisher(for: .hkQuick)) { _ in toggleMenu() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            HardwareControllerInput.shared.setInterrupted(false)
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            HardwareControllerInput.shared.setInterrupted(true)
             EdenInputMixer.shared.releaseAll()
             HardwareControllerInput.shared.clearExtra()
             controlsID &+= 1
@@ -152,11 +157,12 @@ struct EmulationView: View {
             if enabled { sample() }
         }
         .onReceive(pulse) { _ in
-            guard session.isRunning, !menu else { return }
+            guard session.isRunning, !menu, UIApplication.shared.applicationState == .active else { return }
             let next = HKPromptID()
             if next != prompt {
                 EdenInputMixer.shared.releaseAll()
                 HardwareControllerInput.shared.clearExtra()
+                HardwareControllerInput.shared.updateMotion()
                 prompt = next
             }
             seconds &+= 1
@@ -170,6 +176,7 @@ struct EmulationView: View {
                 HardwareControllerInput.shared.clearExtra()
                 if session.isRunning { HKMenuPause(false) }
             }
+            HardwareControllerInput.shared.updateMotion()
         }
         .sheet(item: $tool) { page in
             NavigationStack {

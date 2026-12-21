@@ -59,7 +59,7 @@ struct N3DSSettingsView: View {
             keysSection
             Section {
                 NavigationLink {
-                    NANDImportView()
+                    NANDImportView(keys: keys)
                 } label: {
                     Label("Import NAND ZIP and HOME Menu", systemImage: "archivebox")
                 }
@@ -417,7 +417,7 @@ struct N3DSSettingsView: View {
         } header: {
             Text("Keys")
         } footer: {
-            Text("Only needed for encrypted games and CIAs (dumps you didn't decrypt). Dump the keys from your own 3DS with GodMode9 (Scripts › \"GM9Megascript\" › Dump options, or [0:]/gm9/support/aes_keys.txt), and seeddb.bin for newer games. Encrypted games are decrypted once, when you import them.")
+            Text("Used for encrypted games, NAND system titles and CIAs (dumps you didn't decrypt). Dump the keys from your own 3DS with GodMode9 (Scripts › \"GM9Megascript\" › Dump options, or [0:]/gm9/support/aes_keys.txt), and seeddb.bin for newer games. Encrypted games are decrypted once, when you import them.")
         }
     }
 
@@ -489,6 +489,9 @@ struct N3DSSettingsView: View {
 }
 
 private struct NANDImportView: View {
+    let keys: N3DSKeysInfo
+    @State private var lastReport = ""
+    @State private var archiveName = ""
     @EnvironmentObject private var model: LibraryModel
     @State private var importing = false
     @State private var browsing = false
@@ -497,6 +500,9 @@ private struct NANDImportView: View {
     var body: some View {
         Form {
             Section {
+                Label(keys.ncch ? "3DS keys available" : (keys.aesKeys ? "Partial key set" : "No 3DS keys added"),
+                      systemImage: keys.ncch ? "checkmark.circle.fill" : "key.fill")
+                    .foregroundStyle(.secondary)
                 Button("Choose from Files…") {
                     // Some file providers advertise archives as generic data.
                     let opened = SystemDocumentPicker.present(types: [.item], multiple: false) { urls in
@@ -514,11 +520,16 @@ private struct NANDImportView: View {
                     else if let archive = found.first { install(archive) }
                     else { message = "Put nand.zip in Hinoki’s 3DS or Import folder in Files, or choose the ZIP above." }
                 }
-                if importing { ProgressView("Importing system titles…") }
+                if importing { ProgressView("Checking and installing \(archiveName)…") }
             } footer: {
-                Text("Choose a ZIP of your own decrypted 3DS system titles. Keep title/00040030/…/content intact for HOME Menu. Existing titles and saves are kept. Raw NAND images are unsupported. HOME Menu launch is experimental.")
+                Text("Choose your extracted 3DS NAND ZIP. For encrypted titles, add your console’s aes_keys.txt under 3DS settings first. Keep title/00040030/…/content intact for HOME Menu. Existing titles and saves are kept. Raw NAND images are unsupported. HOME Menu launch is experimental.")
             }
             .disabled(importing)
+            if !lastReport.isEmpty {
+                Section {
+                    Text(lastReport).textSelection(.enabled)
+                } header: { Text("Last import · \(archiveName)") }
+            }
         }
         .navigationTitle("3DS system files")
         .navigationBarBackButtonHidden(importing)
@@ -534,6 +545,8 @@ private struct NANDImportView: View {
 
     private func install(_ url: URL) {
         guard !importing else { return }
+        archiveName = url.lastPathComponent
+        lastReport = ""
         importing = true
         Task {
             let report = await Task.detached(priority: .userInitiated) {
@@ -550,6 +563,7 @@ private struct NANDImportView: View {
             }.value
             importing = false
             model.reload()
+            lastReport = report
             message = report
         }
     }

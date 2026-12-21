@@ -833,21 +833,57 @@ bool import_nand(const fs::path &path, std::string &message) {
             message = "Close the 3DS game before importing system files.";
             return false;
         }
-        auto report = nand_import::install(path.c_str(), azahar_dir());
+        LoadedKeys keys;
+        {
+            std::lock_guard lock(g_mutex);
+            keys = load_keys();
+        }
+        auto prepare = [&](const fs::path &file, bool compressed, uint64_t tid) -> std::string {
+            if (compressed) {
+                const auto info = take(g_core.azh_game_info_json(file.c_str()));
+                if (!json_field(info, "type").starts_with("NCCH") || json_field(info, "encrypted") != "false" || json_field(info, "titleId") != fmt::format("{:016X}", tid))
+                    return "The 3DS core could not read a matching compressed title.";
+                return {};
+            }
+            if (!keys.count)
+                return "Encrypted system title. Add your aes_keys.txt under Nintendo 3DS › Keys and retry the same ZIP.";
+            auto error = decrypt_in_place(file, keys.keys, keys.seeds, {});
+            if (!error.empty())
+                return error;
+            if ((tid >> 32) == 0x00040030 && nand_import::regions.count(fmt::format("{:08x}", static_cast<uint32_t>(tid)))) {
+                const auto details = take(g_core.azh_game_info_json(file.c_str()));
+                if (json_field(details, "encrypted") != "false" || json_field(details, "titleId") != fmt::format("{:016X}", tid))
+                    return "The core could not read the prepared HOME Menu. Check your 3DS keys.";
+            }
+            return {};
+        };
+        auto report = nand_import::install(path.c_str(), azahar_dir(), prepare);
         std::lock_guard lock(g_mutex);
         unsigned menus = 0;
-        for (const auto &[low, fallback] : report.homes) {
+        for (auto &[low, candidates] : report.homes) {
+            std::sort(candidates.rbegin(), candidates.rend());
+            const auto &fallback = candidates.front();
             const uint64_t tid = std::stoull("00040030" + low, nullptr, 16);
             const auto id = id_for(tid, fallback);
             const auto info = library_dir() / id / "info.txt";
             const auto current = read_fields(info);
             if (!current.empty() && (!current.count("kind") || current.at("kind") != "nand"))
                 continue;
-            fs::path app = take(g_core.azh_installed_title_path(tid));
-            if (app.empty() || app.parent_path() != fallback.parent_path() || fs::is_symlink(app))
-                app = fallback;
-            const auto details = take(g_core.azh_game_info_json(app.c_str()));
-            if (json_field(details, "ok") != "true" || json_field(details, "encrypted") == "true" || json_field(details, "executable") != "true")
+            const fs::path preferred = take(g_core.azh_installed_title_path(tid));
+            const auto found = std::find(candidates.begin(), candidates.end(), preferred);
+            if (found != candidates.end())
+                std::iter_swap(candidates.begin(), found);
+            // Manuals and other secondary content can sort after the executable.
+            fs::path app;
+            std::string details;
+            for (const auto &candidate : candidates) {
+                details = take(g_core.azh_game_info_json(candidate.c_str()));
+                if (json_field(details, "ok") == "true" && json_field(details, "encrypted") == "false" && json_field(details, "executable") == "true" && json_field(details, "titleId") == fmt::format("{:016X}", tid)) {
+                    app = candidate;
+                    break;
+                }
+            }
+            if (app.empty())
                 continue;
             add_to_library(id, "nand", app, tid, details);
             auto fields = read_fields(info);
@@ -861,6 +897,8 @@ bool import_nand(const fs::path &path, std::string &message) {
         }
         message = fmt::format("Added {} system titles. Kept {} existing titles. Skipped {} invalid or encrypted titles. {}",
             report.added, report.skipped, report.invalid, menus ? "Open HOME Menu from LiveArea." : "No launchable HOME Menu was found.");
+        if (!report.issue.empty())
+            message += "\n\n" + report.issue;
         return true;
     } catch (const std::exception &e) {
         message = std::string("NAND import failed. ") + e.what();

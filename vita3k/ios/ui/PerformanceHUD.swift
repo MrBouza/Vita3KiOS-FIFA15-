@@ -111,11 +111,14 @@ final class PerformanceHUDView: UIView {
         timer?.invalidate()
         timer = nil
         isHidden = !active
-        UIDevice.current.isBatteryMonitoringEnabled = HUDSettings.isOn("battery")
+        if active && HUDSettings.isOn("battery") { UIDevice.current.isBatteryMonitoringEnabled = true }
+        if !active || !HUDSettings.isOn("battery") { batteryStart = nil }
         update()
-        timer = Timer.scheduledTimer(withTimeInterval: active ? 0.5 : 1, repeats: true) { [weak self] _ in
+        let poll = Timer.scheduledTimer(withTimeInterval: active ? 0.5 : 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.update() }
         }
+        poll.tolerance = active ? 0.05 : 0.2
+        timer = poll
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -167,6 +170,10 @@ final class PerformanceHUDView: UIView {
     }
 
     private func update() {
+        guard UIApplication.shared.applicationState == .active else {
+            batteryStart = nil
+            return
+        }
         guard let json = takeString(v3k_perf_json()),
               let data = json.data(using: .utf8),
               let sample = try? JSONDecoder().decode(PerfSample.self, from: data) else { return }
@@ -175,17 +182,20 @@ final class PerformanceHUDView: UIView {
         let count = v3k_frame_generation_count()
         let presented = v3k_presented_frame_count()
         let uneven = v3k_uneven_frame_count()
-        let outputFPS = Int((Double(presented >= presentedCount ? presented - presentedCount : 0) / seconds).rounded())
-        let generatedFPS = Int((Double(count >= generatedCount ? count - generatedCount : 0) / seconds).rounded())
+        // A suspended session or a freshly re-enabled overlay has no meaningful rate yet.
+        let validWindow = seconds >= 0.1 && seconds < 2.5
+        if seconds >= 2.5 { batteryStart = nil }
+        let outputFPS = validWindow ? Int((Double(presented >= presentedCount ? presented - presentedCount : 0) / seconds).rounded()) : 0
+        let generatedFPS = validWindow ? Int((Double(count >= generatedCount ? count - generatedCount : 0) / seconds).rounded()) : 0
         let irregular = uneven >= unevenCount ? uneven - unevenCount : 0
         let peak = Double(v3k_take_longest_frame_gap_us()) / 1000
         presentedCount = presented
         generatedCount = count
         unevenCount = uneven
         generatedAt = now
-        SessionRecap.shared.sample(fps: Double(sample.fps), outputFPS: Double(outputFPS), peakGapMs: peak)
+        if validWindow { SessionRecap.shared.sample(fps: Double(sample.fps), outputFPS: Double(outputFPS), peakGapMs: peak) }
 
-        if sample.fps > 0 && now >= recordAfter {
+        if validWindow && sample.fps > 0 && now >= recordAfter {
             history.add(json)
             history.add("Output \(outputFPS) FPS, generated \(generatedFPS) FPS, uneven \(irregular), peak present gap \(peak.formatted()) ms")
             benchmark.sample(fps: Double(sample.fps), outputFPS: Double(outputFPS), gap: peak, memory: sample.memoryUsed)

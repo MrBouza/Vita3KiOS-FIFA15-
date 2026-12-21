@@ -187,7 +187,7 @@ struct SettingsPage: Identifiable {
         ]),
         Group(title: "Nintendo 3DS", pages: [
             page("3ds", "Nintendo 3DS", "Keys, screens, controls, graphics, fast forward", "rectangle.split.1x2.fill", Color(red: 0.85, green: 0.15, blue: 0.2),
-                 "3ds nintendo azahar keys aes seeddb encrypted cia screens layout swap controls circle pad resolution texture filter async presentation battery quality fast forward save states new 3ds region cpu clock jit volume stretching") {
+                 "3ds nintendo azahar nand.zip nand system files home menu keys aes seeddb encrypted cia screens layout swap controls circle pad resolution texture filter async presentation battery quality fast forward save states new 3ds region cpu clock jit volume stretching") {
                 AnyView(N3DSSettingsView())
             },
             page("3ds-online", "Online play", "3DS local wireless over the internet", "globe", .green,

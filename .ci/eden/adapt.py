@@ -1219,9 +1219,14 @@ edit(mixer,'eden_input_set_stick(UInt32(index),', 'eden_input_set_stick(UInt32(S
 hw = app / 'HardwareControllerInput.swift'
 edit(hw, '    private var started = false', '''    private var started = false
     private var menuHeld = false
+    private var interrupted = false
+    func setInterrupted(_ value: Bool) {
+        interrupted = value
+        updateMotion()
+    }
     func updateMotion() {
         if let motion = active?.motion {
-            HKMotion(Unmanaged.passUnretained(motion).toOpaque(), SwitchBindings.motion)
+            HKMotion(Unmanaged.passUnretained(motion).toOpaque(), SwitchBindings.motion && !interrupted && !HKMenuOpen() && HKPromptID() == 0)
         }
     }''')
 edit(hw, '        active = controller', '        active = controller\n        updateMotion()')
@@ -1231,8 +1236,8 @@ edit(hw, '        active = nil', '''        if let motion = active?.motion { HKM
 edit(hw, '        var mask: UInt32 = 0', '''        let chord = (pad.buttonMenu.isPressed && pad.buttonOptions?.isPressed == true) || pad.buttonHome?.isPressed == true
         let wasHeld = menuHeld
         menuHeld = chord
-        if chord && !wasHeld { NotificationCenter.default.post(name:.hkQuick, object:nil) }
-        if chord || HKMenuOpen() || HKPromptID() != 0 {
+        if !interrupted && chord && !wasHeld { NotificationCenter.default.post(name:.hkQuick, object:nil) }
+        if interrupted || chord || HKMenuOpen() || HKPromptID() != 0 {
             EdenInputMixer.shared.release(.hardware)
             return
         }

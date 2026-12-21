@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <miniz.h>
 #include <set>
@@ -29,25 +30,50 @@ inline fs::path title_root(const fs::path &user) {
 }
 struct Result {
     size_t added{}, skipped{}, invalid{};
-    std::map<std::string, fs::path> homes;
+    std::map<std::string, std::vector<fs::path>> homes;
+    std::string issue;
 };
 
-inline void verify(const fs::path &file, const std::string &low) {
+// The frontend can read compressed system content and prepare encrypted NCCH
+// with the same configured console keys as a normal import. Never modify an
+// existing installation. Only staged files may be prepared.
+using Prepare = std::function<std::string(const fs::path &, bool compressed, uint64_t title)>;
+
+inline void verify(const fs::path &file, const std::string &low, const Prepare &prepare, bool staged) {
     std::array<unsigned char, 512> h{};
     std::ifstream in(file, std::ios::binary);
-    if (!in.read(reinterpret_cast<char *>(h.data()), h.size()) || std::memcmp(h.data() + 0x100, "NCCH", 4) || !(h[0x18f] & 4))
-        throw std::runtime_error("Use extracted, decrypted 3DS system titles. An .app is encrypted or invalid.");
-    if (file.parent_path().parent_path().parent_path().filename() == "00040030" && regions.count(low)) {
+    if (!in.read(reinterpret_cast<char *>(h.data()), h.size()))
+        throw std::runtime_error("Incomplete .app header.");
+    in.close();
+    const auto high = file.parent_path().parent_path().parent_path().filename().string();
+    const uint64_t tid = std::stoull(high + low, nullptr, 16);
+    if (std::memcmp(h.data(), "Z3DS", 4) == 0 && prepare) {
+        const auto error = prepare(file, true, tid);
+        if (!error.empty())
+            throw std::runtime_error(error);
+        return;
+    }
+    if (std::memcmp(h.data() + 0x100, "NCCH", 4))
+        throw std::runtime_error("Unrecognized .app format. Expected an extracted 3DS system title.");
+    if (high == "00040030" && regions.count(low)) {
         uint64_t program = 0;
         std::memcpy(&program, h.data() + 0x118, sizeof(program));
-        if (program != std::stoull("00040030" + low, nullptr, 16))
+        if (program != tid)
             throw std::runtime_error("HOME Menu region does not match the title folder.");
+    }
+    if (!(h[0x18f] & 4)) {
+        if (!staged || !prepare)
+            throw std::runtime_error("Encrypted .app requires your 3DS keys.");
+        const auto error = prepare(file, false, tid);
+        if (!error.empty())
+            throw std::runtime_error(error);
+        verify(file, low, {}, false);
     }
 }
 
 // Import immutable system content only. Never unpack arbitrary paths, save
 // data, console identifiers, account files, tickets, or the SD card.
-inline Result install(const char *path, const fs::path &user) {
+inline Result install(const char *path, const fs::path &user, const Prepare &prepare = {}) {
     mz_zip_archive zip{};
     if (!mz_zip_reader_init_file(&zip, path, 0))
         throw std::runtime_error("Could not open the NAND ZIP. Check that it is downloaded and readable.");
@@ -115,9 +141,15 @@ inline Result install(const char *path, const fs::path &user) {
         const auto rel = title / "content" / leaf;
         if (!files.insert(rel).second || info.m_uncomp_size > (512ULL << 20) || (total += info.m_uncomp_size) > (2ULL << 30) || files.size() > 8192)
             throw std::runtime_error("Duplicate or oversized NAND content.");
+        auto reject = [&](const std::string &reason) {
+            invalid.insert(title);
+            const bool home = hi == "00040030" && regions.count(lo);
+            if (home || result.issue.empty())
+                result.issue = (home ? "HOME Menu (" + regions.at(lo) + ")" : hi + lo) + " / " + leaf + " — " + reason;
+        };
         if (info.m_uncomp_size < 512) {
             if (leaf.ends_with(".app"))
-                invalid.insert(title);
+                reject("Incomplete .app header.");
             continue;
         }
         const auto output = stage.root / rel;
@@ -126,10 +158,10 @@ inline Result install(const char *path, const fs::path &user) {
             throw std::runtime_error("Could not extract NAND content. Check the ZIP and free storage.");
         if (output.extension() == ".app") {
             try {
-                verify(output, lo);
-            } catch (const std::runtime_error &) {
+                verify(output, lo, prepare, true);
+            } catch (const std::runtime_error &error) {
                 // Never install a partial title with a dangling content reference.
-                invalid.insert(title);
+                reject(error.what());
                 continue;
             }
             titles.insert(title);
@@ -139,7 +171,7 @@ inline Result install(const char *path, const fs::path &user) {
         titles.erase(title);
     result.invalid = invalid.size();
     if (titles.empty() && result.invalid)
-        throw std::runtime_error("No valid titles. Use decrypted .app files with matching title IDs in their original content folders.");
+        throw std::runtime_error(result.issue);
     if (titles.empty())
         throw std::runtime_error("No system titles found. Use an extracted nand/title or nand/<ID>/title folder, not a raw NAND image.");
     const auto root = title_root(user);
@@ -157,15 +189,12 @@ inline Result install(const char *path, const fs::path &user) {
             if (fs::exists(content) && !fs::is_empty(content)) {
                 ++result.skipped;
             } else {
-                fs::create_directories(content);
-                for (auto it = files.lower_bound(title); it != files.end() && it->parent_path().parent_path() == title; ++it) {
-                    const auto input = stage.root / *it;
-                    if (!fs::exists(input))
-                        continue;
-                    auto target = content / input.filename();
-                    fs::rename(input, target);
-                    moved.push_back(std::move(target));
-                }
+                // Publish the entire content directory in one same-volume rename.
+                // A killed import cannot leave half a title blocking the next attempt.
+                fs::create_directories(dst);
+                auto target = content;
+                fs::rename(stage.root / title / "content", target);
+                moved.push_back(std::move(target));
                 ++result.added;
             }
             auto low = title.filename().string();
@@ -174,19 +203,18 @@ inline Result install(const char *path, const fs::path &user) {
                     if (e.is_symlink() || !e.is_regular_file() || e.path().extension() != ".app")
                         continue;
                     try {
-                        verify(e.path(), low);
+                        verify(e.path(), low, prepare, false);
                     } catch (const std::runtime_error &) {
                         continue;
                     }
-                    if (!result.homes.count(low) || result.homes.at(low) < e.path())
-                        result.homes[low] = e.path();
+                    result.homes[low].push_back(e.path());
                 }
             }
         }
     } catch (...) {
         for (const auto &dst : moved) {
             std::error_code ec;
-            fs::remove(dst, ec);
+            fs::remove_all(dst, ec);
         }
         throw;
     }

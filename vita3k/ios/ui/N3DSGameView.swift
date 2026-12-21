@@ -871,10 +871,24 @@ final class N3DSGameViewController: UIViewController {
     private var running = false
     /// The game is paused under a menu or the layout editor: the input tick sleeps too (no wakeups
     /// 60 times a second for nothing, a little less heat while a menu sits open)
+    private var motionRequested = false
+    private var interrupted = false
+    private func syncActivity() {
+        let suspended = menuOpen || interrupted || finished
+        displayLink?.isPaused = suspended
+        if suspended {
+            lastTickTime = 0
+            resetResolutionSamples()
+        }
+        if !suspended && motionRequested && running && N3DSSettings.motionControls {
+            startMotion()
+        } else if motion.isDeviceMotionActive {
+            motion.stopDeviceMotionUpdates()
+        }
+    }
     private var menuOpen = false {
         didSet {
-            displayLink?.isPaused = menuOpen
-            if menuOpen { resetResolutionSamples() }
+            syncActivity()
         }
     }
     private var startedAt = Date()
@@ -2231,7 +2245,7 @@ final class N3DSGameViewController: UIViewController {
         guard N3DSSettings.motionControls, motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
         motion.deviceMotionUpdateInterval = 1.0 / 60
         motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
-            guard let self, let data else { return }
+            guard let self, let data, !self.interrupted, !self.menuOpen, !self.finished, self.motionRequested else { return }
             // 3DS axes: x to the left of the d-pad, y out of the screen, z up the d-pad
             let g = data.gravity, a = data.userAcceleration, r = data.rotationRate
             let ax = g.x + a.x, ay = g.y + a.y, az = g.z + a.z
@@ -2494,6 +2508,7 @@ final class N3DSGameViewController: UIViewController {
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         displayLink = link
+        syncActivity()
         // the motion sensors start when the game reads them (event 7): most games never do, and the
         // sensors running at 60 Hz cost battery for nothing
     }
@@ -2502,10 +2517,12 @@ final class N3DSGameViewController: UIViewController {
         switch kind {
         case 1:
             let stages = ["Preparing", "Loading shaders", "Loading shaders", "Building shaders", "Starting"]
-            let stage = Int(a) < stages.count ? stages[Int(a)] : "Loading"
+            let stage = stages.indices.contains(Int(a)) ? stages[Int(a)] : "Loading"
             loadingLabel.text = b > 0 && b < 100 ? "\(stage)… \(b)%" : "\(stage)…"
         case 2:
             running = true
+            syncActivity()
+            if interrupted || menuOpen { v3k_n3ds_set_paused(true) }
             // the C-stick and ZL/ZR follow what the session really is (a New 3DS-only game runs as one
             // even in Old 3DS mode)
             N3DSSettings.sessionIsNew3DS = a == 1
@@ -2553,11 +2570,8 @@ final class N3DSGameViewController: UIViewController {
             if let text { showKeyboard(text) }
         case 7:
             // the game switched its accelerometer or gyroscope on (1) or off (0)
-            if a == 1 {
-                startMotion()
-            } else {
-                motion.stopDeviceMotionUpdates()
-            }
+            motionRequested = a == 1
+            syncActivity()
         default:
             break
         }
@@ -2708,12 +2722,17 @@ final class N3DSGameViewController: UIViewController {
     }
 
     @objc private func appInactive() {
-        resetResolutionSamples()
+        guard !finished else { return }
+        interrupted = true
+        syncActivity()
         if running { v3k_n3ds_set_paused(true) }
         releaseTouchControls()
     }
 
     @objc private func appActive() {
+        guard !finished, interrupted else { return }
+        interrupted = false
+        syncActivity()
         if running && !menuOpen { v3k_n3ds_set_paused(false) }
     }
 
@@ -3060,7 +3079,7 @@ final class N3DSGameViewController: UIViewController {
 
     private func closeMenu() {
         menuOpen = false
-        if running { v3k_n3ds_set_paused(false) }
+        if running && !interrupted && !finished { v3k_n3ds_set_paused(false) }
     }
 }
 
