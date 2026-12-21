@@ -30,6 +30,12 @@ struct EmulationView: View {
     @State private var seconds = 0
     private let pulse = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
+    private func resetDrain() {
+        initialLevel = nil
+        lastLevel = nil
+        drain = ""
+    }
+
     private func sample() {
         let device = UIDevice.current
         let level = device.batteryLevel
@@ -135,6 +141,16 @@ struct EmulationView: View {
             UIDevice.current.isBatteryMonitoringEnabled = monitorWasOn
         }
         .onReceive(NotificationCenter.default.publisher(for: .hkQuick)) { _ in toggleMenu() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            EdenInputMixer.shared.releaseAll()
+            HardwareControllerInput.shared.clearExtra()
+            controlsID &+= 1
+            resetDrain()
+        }
+        .onChange(of: showRate) { enabled in
+            resetDrain()
+            if enabled { sample() }
+        }
         .onReceive(pulse) { _ in
             guard session.isRunning, !menu else { return }
             let next = HKPromptID()
@@ -148,6 +164,7 @@ struct EmulationView: View {
         }
         .onChange(of: menu) { visible in
             if !visible {
+                resetDrain()
                 controlsID &+= 1
                 EdenInputMixer.shared.releaseAll()
                 HardwareControllerInput.shared.clearExtra()

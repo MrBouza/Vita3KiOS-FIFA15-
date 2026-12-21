@@ -57,7 +57,13 @@ struct N3DSSettingsView: View {
             }
 
             keysSection
-            NANDImportSection()
+            Section {
+                NavigationLink {
+                    NANDImportView()
+                } label: {
+                    Label("Import NAND ZIP and HOME Menu", systemImage: "archivebox")
+                }
+            }
 
             Section {
                 NavigationLink {
@@ -482,34 +488,43 @@ struct N3DSSettingsView: View {
     }
 }
 
-private struct NANDImportSection: View {
+private struct NANDImportView: View {
     @EnvironmentObject private var model: LibraryModel
-    @State private var picking = false
     @State private var importing = false
+    @State private var browsing = false
     @State private var message: String?
 
     var body: some View {
-        Section {
-            Button { picking = true } label: {
-                Label("Choose NAND ZIP…", systemImage: "archivebox")
+        Form {
+            Section {
+                Button("Choose from Files…") {
+                    // Some file providers advertise archives as generic data.
+                    let opened = SystemDocumentPicker.present(types: [.item], multiple: false) { urls in
+                        if let url = urls.first { install(url) }
+                    }
+                    if !opened { browsing = true }
+                }
+                Button("Browse Hinoki folders…") { browsing = true }
+                Button("Import nand.zip from Hinoki") {
+                    let root = HinokiFilePicker.root
+                    let paths = ["3DS/nand.zip", "Import/nand.zip", "nand.zip", "3DS/azahar/nand.zip"]
+                    let found = paths.map { root.appendingPathComponent($0) }
+                        .filter { FileManager.default.isReadableFile(atPath: $0.path) }
+                    if found.count > 1 { browsing = true }
+                    else if let archive = found.first { install(archive) }
+                    else { message = "Put nand.zip in Hinoki’s 3DS or Import folder in Files, or choose the ZIP above." }
+                }
+                if importing { ProgressView("Importing system titles…") }
+            } footer: {
+                Text("Choose a ZIP of your own decrypted 3DS system titles. Keep title/00040030/…/content intact for HOME Menu. Existing titles and saves are kept. Raw NAND images are unsupported. HOME Menu launch is experimental.")
             }
-            Button("Import 3DS/nand.zip") {
-                let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                let archive = folder.appendingPathComponent("3DS/nand.zip")
-                if FileManager.default.isReadableFile(atPath: archive.path) { install(archive) }
-                else { message = "Put nand.zip in Hinoki’s 3DS folder in Files, or choose the archive above." }
-            }
-            if importing { ProgressView("Importing system titles…") }
-        } header: {
-            Text("System files and HOME Menu")
-        } footer: {
-            Text("Use a ZIP of your own decrypted, extracted NAND with title folders under nand/<ID>/title or title. Raw NAND images are unsupported. Existing titles and saves are kept. If included, HOME Menu appears in LiveArea. Boot support is experimental.")
+            .disabled(importing)
         }
-        .disabled(importing)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
-            switch result {
-            case .success(let url): install(url)
-            case .failure(let error): message = error.localizedDescription
+        .navigationTitle("3DS system files")
+        .navigationBarBackButtonHidden(importing)
+        .sheet(isPresented: $browsing) {
+            HinokiFilePicker(purpose: .nand) { urls in
+                if let url = urls.first { install(url) }
             }
         }
         .alert("3DS system files", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -524,9 +539,14 @@ private struct NANDImportSection: View {
             let report = await Task.detached(priority: .userInitiated) {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard let raw = v3k_n3ds_import_nand(url.path) else { return "No system files imported." }
-                defer { v3k_free_string(raw) }
-                return String(cString: raw)
+                var error: NSError?
+                var response = "No system files imported."
+                NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &error) { local in
+                    guard let raw = v3k_n3ds_import_nand(local.path) else { return }
+                    defer { v3k_free_string(raw) }
+                    response = String(cString: raw)
+                }
+                return error?.localizedDescription ?? response
             }.value
             importing = false
             model.reload()

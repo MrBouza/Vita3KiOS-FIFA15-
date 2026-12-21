@@ -150,6 +150,7 @@ void v3k_n3ds_add_play_time(const char *id, double seconds);
 #include <string>
 
 namespace n3ds {
+bool import_nand(const std::filesystem::path &path, std::string &message);
 // .3ds .cci .cxi .cia .3dsx .elf .app and Azahar's compressed .zcci .zcxi .zcia .z3dsx
 bool is_3ds_file(const std::filesystem::path &path);
 // Imports a game, update, DLC or homebrew: decrypts it with the player's keys when needed, installs

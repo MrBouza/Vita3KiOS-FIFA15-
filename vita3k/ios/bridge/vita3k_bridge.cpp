@@ -555,6 +555,14 @@ bool install_file(EmuEnvState &emuenv, const fs::path &file, const std::string &
         return true;
     }
     case 2: {
+        const auto name = string_utils::tolower(file.filename().string());
+        if (name == "nand.zip" || name == "ctrnand.zip") {
+            std::string message;
+            const bool ok = n3ds::import_nand(file, message);
+            (ok ? outcome.notes : outcome.errors).push_back(message);
+            report(100);
+            return ok;
+        }
         // 3DS games in a zip go to the 3DS core
         if (const int n3ds_results = install_3ds_in_zip(emuenv, file, progress, context, outcome); n3ds_results >= 0) {
             if (n3ds_results > 1)

@@ -1413,9 +1413,14 @@ hw.write_text(source[:source.index('    private func handleConnect')] + '''    p
     }
     private func handleDisconnect(_ controller: GCController?) {
         guard let controller else { return }
-        if controller === active { detach() }
+        let lostPrimary = controller === active
+        if lostPrimary { detach() }
         if let p = extra.first(where: { $0.value === controller })?.key { removeExtra(p) }
         for c in GCController.controllers() where c !== controller { handleConnect(c) }
+        // Leave multiplayer port assignments intact. Touch remains available to P1.
+        if lostPrimary && active == nil && !HKMenuOpen() {
+            NotificationCenter.default.post(name: .hkQuick, object: nil)
+        }
     }
     private func adoptFirstAvailable() {
         for c in GCController.controllers() { handleConnect(c) }

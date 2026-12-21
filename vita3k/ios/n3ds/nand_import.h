@@ -28,7 +28,7 @@ inline fs::path title_root(const fs::path &user) {
     return user / "nand" / std::string(32, '0') / "title";
 }
 struct Result {
-    size_t added{}, skipped{};
+    size_t added{}, skipped{}, invalid{};
     std::map<std::string, fs::path> homes;
 };
 
@@ -72,6 +72,8 @@ inline Result install(const char *path, const fs::path &user) {
     } stage{ pattern };
     const std::set<std::string> allowed{ "00040010", "0004001b", "00040030", "0004009b", "000400db", "00040130", "00040138" };
     std::set<fs::path> files, titles;
+    Result result;
+    std::set<fs::path> invalid;
     std::string source;
     uint64_t total = 0;
     for (mz_uint i = 0; i < count; ++i) {
@@ -81,62 +83,89 @@ inline Result install(const char *path, const fs::path &user) {
         if (info.m_is_directory)
             continue;
         std::string name(info.m_filename);
-        if (name.empty() || name.size() + 1 != mz_zip_reader_get_filename(&zip, i, nullptr, 0) || name.front() == '/' || name.find('\\') != std::string::npos || name.find("..") != std::string::npos)
+        std::replace(name.begin(), name.end(), '\\', '/');
+        if (name.empty() || name.size() + 1 != mz_zip_reader_get_filename(&zip, i, nullptr, 0) || name.front() == '/' || (name.size() > 1 && name[1] == ':'))
             throw std::runtime_error("Unexpected path in NAND archive.");
         for (auto &c : name)
             if (c >= 'A' && c <= 'Z')
                 c += 'a' - 'A';
         std::vector<std::string> parts;
-        for (const auto &part : fs::path(name))
-            parts.push_back(part.string());
-        if (parts.size() < 5)
+        for (const auto &part : fs::path(name)) {
+            if (part == "..")
+                throw std::runtime_error("Unexpected path in NAND archive.");
+            if (part != ".")
+                parts.push_back(part.string());
+        }
+        if (parts.size() < 4 || std::find(parts.begin(), parts.end(), "__macosx") != parts.end())
             continue;
-        auto t = parts.size() - 5;
-        const auto &hi = parts[t + 1];
-        const auto &lo = parts[t + 2];
+        const auto t = parts.size() - 4;
+        const auto &hi = parts[t];
+        const auto &lo = parts[t + 1];
         const auto &leaf = parts.back();
-        if (parts[t] != "title" || parts[t + 3] != "content" || !allowed.count(hi) || !hex(lo, 8) || leaf.size() != 12 || !hex(leaf.substr(0, 8), 8) || (leaf.substr(8) != ".app" && leaf.substr(8) != ".tmd"))
+        if ((t && parts[t - 1] != "title") || parts[t + 2] != "content" || !allowed.count(hi) || !hex(lo, 8) || leaf.size() != 12 || !hex(leaf.substr(0, 8), 8) || (leaf.substr(8) != ".app" && leaf.substr(8) != ".tmd"))
             continue;
-        if (t && hex(parts[t - 1], 32))
-            --t;
-        if (t && parts[t - 1] != "nand" && parts[t - 1] != "ctrnand")
-            continue;
-        const auto prefix = name.substr(0, name.rfind("title/"));
+        std::string prefix;
+        for (size_t j = 0; j < t; ++j)
+            prefix += parts[j] + "/";
         if (files.empty())
             source = prefix;
         else if (prefix != source)
             throw std::runtime_error("Import one NAND at a time.");
         const fs::path title = fs::path(hi) / lo;
         const auto rel = title / "content" / leaf;
-        if (!files.insert(rel).second || info.m_uncomp_size < 512 || info.m_uncomp_size > (512ULL << 20) || (total += info.m_uncomp_size) > (2ULL << 30) || files.size() > 8192)
+        if (!files.insert(rel).second || info.m_uncomp_size > (512ULL << 20) || (total += info.m_uncomp_size) > (2ULL << 30) || files.size() > 8192)
             throw std::runtime_error("Duplicate or oversized NAND content.");
+        if (info.m_uncomp_size < 512) {
+            if (leaf.ends_with(".app"))
+                invalid.insert(title);
+            continue;
+        }
         const auto output = stage.root / rel;
         fs::create_directories(output.parent_path());
         if (!mz_zip_reader_extract_to_file(&zip, i, output.c_str(), 0))
             throw std::runtime_error("Could not extract NAND content. Check the ZIP and free storage.");
         if (output.extension() == ".app") {
-            verify(output, lo);
+            try {
+                verify(output, lo);
+            } catch (const std::runtime_error &) {
+                // Never install a partial title with a dangling content reference.
+                invalid.insert(title);
+                continue;
+            }
             titles.insert(title);
         }
     }
+    for (const auto &title : invalid)
+        titles.erase(title);
+    result.invalid = invalid.size();
+    if (titles.empty() && result.invalid)
+        throw std::runtime_error("No valid titles. Use decrypted .app files with matching title IDs in their original content folders.");
     if (titles.empty())
         throw std::runtime_error("No system titles found. Use an extracted nand/title or nand/<ID>/title folder, not a raw NAND image.");
     const auto root = title_root(user);
-    Result result;
     std::vector<fs::path> moved;
-    moved.reserve(titles.size());
+    moved.reserve(files.size());
     try {
         for (const auto &title : titles) {
-            auto dst = root / title;
-            for (auto dir = dst; dir != user; dir = dir.parent_path())
+            const auto dst = root / title;
+            const auto content = dst / "content";
+            for (auto dir = content; dir != user; dir = dir.parent_path())
                 if (fs::is_symlink(dir))
                     throw std::runtime_error("Unexpected link in NAND folder.");
-            if (fs::exists(dst)) {
+            // The emulator can create data/ or an empty content/ before installation.
+            // Only add files to empty content directories. Never replace a title or save.
+            if (fs::exists(content) && !fs::is_empty(content)) {
                 ++result.skipped;
             } else {
-                fs::create_directories(dst.parent_path());
-                fs::rename(stage.root / title, dst);
-                moved.push_back(dst);
+                fs::create_directories(content);
+                for (auto it = files.lower_bound(title); it != files.end() && it->parent_path().parent_path() == title; ++it) {
+                    const auto input = stage.root / *it;
+                    if (!fs::exists(input))
+                        continue;
+                    auto target = content / input.filename();
+                    fs::rename(input, target);
+                    moved.push_back(std::move(target));
+                }
                 ++result.added;
             }
             auto low = title.filename().string();
@@ -144,7 +173,11 @@ inline Result install(const char *path, const fs::path &user) {
                 for (const auto &e : fs::directory_iterator(dst / "content")) {
                     if (e.is_symlink() || !e.is_regular_file() || e.path().extension() != ".app")
                         continue;
-                    verify(e.path(), low);
+                    try {
+                        verify(e.path(), low);
+                    } catch (const std::runtime_error &) {
+                        continue;
+                    }
                     if (!result.homes.count(low) || result.homes.at(low) < e.path())
                         result.homes[low] = e.path();
                 }
@@ -153,7 +186,7 @@ inline Result install(const char *path, const fs::path &user) {
     } catch (...) {
         for (const auto &dst : moved) {
             std::error_code ec;
-            fs::remove_all(dst, ec);
+            fs::remove(dst, ec);
         }
         throw;
     }

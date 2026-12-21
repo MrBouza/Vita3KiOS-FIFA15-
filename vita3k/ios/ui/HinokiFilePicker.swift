@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 struct HinokiFilePicker: View {
     /// What the picked files are for: shapes the hint and which files are marked as usable
     /// (mod and save also take folders: tick one, or open it and tap "Use this folder")
-    enum Purpose { case install, plugin, keys, mod, save, cheat, patch, xdelta, xdeltaSource }
+    enum Purpose { case install, plugin, keys, nand, mod, save, cheat, patch, xdelta, xdeltaSource }
 
     var purpose: Purpose = .install
     let onPick: ([URL]) -> Void
@@ -109,6 +109,7 @@ struct HinokiFilePicker: View {
     private var title: String {
         switch purpose {
         case .plugin: return L("Pick plugins")
+        case .nand: return "Choose NAND ZIP"
         case .keys: return L("Pick keys")
         case .mod: return L("Pick a mod")
         case .save: return L("Pick a save")
@@ -144,6 +145,7 @@ struct HinokiFilePicker: View {
             return "Put games (.vpk, .zip, .pkg, 3DS .3ds/.cci/.cia/.3dsx, Switch .nsp/.xci), firmware (.PUP), licenses (work.bin, .rif, .zrif), plugins or game folders in Hinoki's folder (Files app › On My iPhone › Hinoki, the Import folder is a good spot), then pick them here. Tap a folder to open it; tick it to install everything in it."
         case .plugin:
             return "Put .suprx / .skprx plugins (and libshacccg.suprx for ports) in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick them here."
+        case .nand: return "Choose a 3DS NAND ZIP from Hinoki’s folders."
         case .keys:
             return "Put aes_keys.txt and seeddb.bin from your 3DS in Hinoki's folder (Files app › On My iPhone › Hinoki › Import), then pick them here."
         }
@@ -159,7 +161,7 @@ struct HinokiFilePicker: View {
         let picked = selection.contains(entry.url)
         HStack(spacing: 12) {
             Button {
-                if picked { selection.remove(entry.url) } else { selection.insert(entry.url) }
+                if purpose == .nand { finish([entry.url]) } else if picked { selection.remove(entry.url) } else { selection.insert(entry.url) }
             } label: {
                 Image(systemName: picked ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
@@ -172,7 +174,7 @@ struct HinokiFilePicker: View {
                 if entry.isFolder && !entry.isGameFolder {
                     open(entry.url)
                 } else if entry.usable {
-                    if picked { selection.remove(entry.url) } else { selection.insert(entry.url) }
+                    if purpose == .nand { finish([entry.url]) } else if picked { selection.remove(entry.url) } else { selection.insert(entry.url) }
                 }
             } label: {
                 HStack(spacing: 10) {
@@ -238,7 +240,8 @@ struct HinokiFilePicker: View {
         let urls = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
         var list: [Entry] = []
         for url in urls {
-            if atRoot && Self.isInternal(url.lastPathComponent) { continue }
+            if atRoot && Self.isInternal(url.lastPathComponent) &&
+                !(purpose == .nand && url.lastPathComponent.lowercased() == "3ds") { continue }
             let values = try? url.resourceValues(forKeys: Set(keys))
             let isFolder = values?.isDirectory ?? false
             let isGame = isFolder && fm.fileExists(atPath: url.appendingPathComponent("sce_sys/param.sfo").path)
@@ -247,6 +250,7 @@ struct HinokiFilePicker: View {
             switch purpose {
             case .install: usable = kind != 0 || SwitchCatalog.isGame(url)
             case .plugin: usable = kind == 6
+            case .nand: usable = !isFolder && url.pathExtension.lowercased() == "zip"
             case .keys:
                 let name = url.lastPathComponent.lowercased()
                 usable = name == "seeddb.bin" || name.hasSuffix(".txt")

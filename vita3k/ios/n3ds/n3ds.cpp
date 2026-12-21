@@ -102,6 +102,7 @@ struct Core {
 #undef AZH_FN
 };
 
+std::mutex g_system_install;
 std::mutex g_mutex; // library, settings and keys files
 std::once_flag g_load_once;
 Core g_core;
@@ -676,6 +677,12 @@ bool is_3ds_file(const fs::path &path) {
 }
 
 bool import_file(const fs::path &path, const std::function<void(float)> &progress, std::string &result) {
+    std::unique_lock install_lock(g_system_install, std::try_to_lock);
+    if (!install_lock) {
+        result = "Wait for the current 3DS installation to finish.";
+        return false;
+    }
+
     if (!load_core()) {
         result = g_core.error;
         return false;
@@ -811,30 +818,23 @@ bool import_file(const fs::path &path, const std::function<void(float)> &progres
     return true;
 }
 
-} // namespace n3ds
-
-using namespace n3ds;
-
-extern "C" {
-
-bool v3k_n3ds_available(void) {
-    return load_core();
-}
-
-char *v3k_n3ds_status(void) {
-    if (!load_core())
-        return dup_string(g_core.error);
-    return dup_string(fmt::format("Azahar {}", g_core.azh_version()));
-}
-
-char *v3k_n3ds_import_nand(const char *path) {
-    if (!path || !load_core())
-        return dup_string("3DS core unavailable.");
-    std::lock_guard lock(g_mutex);
-    if (v3k_n3ds_running())
-        return dup_string("Close the 3DS game before importing system files.");
+bool import_nand(const fs::path &path, std::string &message) {
+    std::unique_lock install_lock(g_system_install, std::try_to_lock);
+    if (!install_lock) {
+        message = "Close the 3DS game or wait for the current installation to finish.";
+        return false;
+    }
+    if (!load_core()) {
+        message = "3DS core unavailable. " + g_core.error;
+        return false;
+    }
     try {
-        auto report = nand_import::install(path, azahar_dir());
+        if (v3k_n3ds_running()) {
+            message = "Close the 3DS game before importing system files.";
+            return false;
+        }
+        auto report = nand_import::install(path.c_str(), azahar_dir());
+        std::lock_guard lock(g_mutex);
         unsigned menus = 0;
         for (const auto &[low, fallback] : report.homes) {
             const uint64_t tid = std::stoull("00040030" + low, nullptr, 16);
@@ -859,11 +859,36 @@ char *v3k_n3ds_import_nand(const char *path) {
             write_fields(info, fields);
             ++menus;
         }
-        return dup_string(fmt::format("Added {} system titles. Kept {} existing titles. {}",
-            report.added, report.skipped, menus ? "Open HOME Menu from LiveArea." : "No launchable HOME Menu was found."));
+        message = fmt::format("Added {} system titles. Kept {} existing titles. Skipped {} invalid or encrypted titles. {}",
+            report.added, report.skipped, report.invalid, menus ? "Open HOME Menu from LiveArea." : "No launchable HOME Menu was found.");
+        return true;
     } catch (const std::exception &e) {
-        return dup_string(std::string("NAND import failed. ") + e.what());
+        message = std::string("NAND import failed. ") + e.what();
+        return false;
     }
+}
+
+} // namespace n3ds
+
+using namespace n3ds;
+
+extern "C" {
+
+bool v3k_n3ds_available(void) {
+    return load_core();
+}
+
+char *v3k_n3ds_status(void) {
+    if (!load_core())
+        return dup_string(g_core.error);
+    return dup_string(fmt::format("Azahar {}", g_core.azh_version()));
+}
+
+char *v3k_n3ds_import_nand(const char *path) {
+    std::string message = "Choose a NAND archive.";
+    if (path)
+        n3ds::import_nand(path, message);
+    return dup_string(message);
 }
 
 char *v3k_n3ds_apps_json(void) {
@@ -1343,6 +1368,11 @@ void net_set_game(const std::string &name, uint64_t id);
 } // namespace
 
 bool v3k_n3ds_boot(const char *id, void *metal_layer, int width, int height, float scale, bool portrait, v3k_n3ds_event_fn events, void *context) {
+    std::unique_lock install_lock(g_system_install, std::try_to_lock);
+    if (!install_lock) {
+        return false;
+    }
+
     if (!load_core())
         return false;
     char *path = v3k_n3ds_game_path(id);
