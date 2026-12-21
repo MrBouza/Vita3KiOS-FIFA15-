@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -58,8 +59,9 @@ inline Result install(const char *path, const fs::path &user) {
     if (!count || count > 65536)
         throw std::runtime_error("Invalid NAND archive size.");
     fs::create_directories(user);
-    auto pattern = (user / ".nand-import-XXXXXX").string();
-    if (!mkdtemp(pattern.data()))
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto pattern = user / (".nand-import-" + std::to_string(stamp));
+    if (!fs::create_directory(pattern))
         throw std::runtime_error("Could not create the import folder.");
     struct Cleanup {
         fs::path root;
