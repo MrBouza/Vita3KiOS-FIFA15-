@@ -80,6 +80,14 @@ enum N3DSSettings {
         }
     }
     private static var gameOverrides: [String: String] = [:]
+    private static let homeMenus: Set<String> = [
+        "0004003000008202", "0004003000008F02", "0004003000009802",
+        "000400300000A102", "000400300000A902", "000400300000B102"
+    ]
+    static var homeMetal: Bool {
+        guard let id = currentGame, homeMenus.contains(id.uppercased()) else { return false }
+        return (gameOverrides["graphics_api"] ?? value("graphics_api")) == "3"
+    }
 
     /// Settings a game can have of its own (applied by the core at that game's boot)
     static let perGameKeys = ["graphics_api", "resolution_factor", "texture_filter", "async_shader_compilation", "shaders_accurate_mul",
@@ -92,6 +100,7 @@ enum N3DSSettings {
     /// The performance profile (or Travel mode / Low Power Mode) that decides this setting for the game being
     /// played, nil when the setting is the player's own (the core puts the profile's value over theirs at boot)
     static func profileDeciding(_ key: String) -> String? {
+        if key == "resolution_factor" && homeMetal { return "HOME Menu" }
         let profile = ProcessInfo.processInfo.environment["HINOKI_3DS_PROFILE"] ?? "custom"
         if key == "resolution_factor", profile != "custom" { return profile }
         if key == "texture_filter", profile == "battery" { return profile }
@@ -100,6 +109,7 @@ enum N3DSSettings {
 
     /// The value in effect for the game being played
     static func effective(_ key: String) -> String {
+        if key == "resolution_factor" && homeMetal { return "1" }
         let profile = ProcessInfo.processInfo.environment["HINOKI_3DS_PROFILE"] ?? "custom"
         if key == "resolution_factor", profile != "custom" { return profile == "sharp" ? "2" : "1" }
         if key == "texture_filter", profile == "battery" { return "0" }
@@ -2903,7 +2913,8 @@ final class N3DSGameViewController: UIViewController {
         let frameGen = Int(N3DSSettings.value("frame_generation")) ?? 0
         let frameGenNames = [L("Off"), L("Games below 40 FPS"),
                              UIScreen.main.maximumFramesPerSecond >= 100 ? L("Every game") : L("Every game below 60 FPS")]
-        let canFrameGen = metal && N3DSFeatures.frameGeneration
+        let home = N3DSSettings.homeMetal
+        let canFrameGen = metal && !home && N3DSFeatures.frameGeneration
         let metalFX = N3DSSettings.value("metalfx_upscale") == "1"
         let resolution = Int(N3DSSettings.effective("resolution_factor")) ?? 2
         let resolutions = Array(1...10)
@@ -2913,7 +2924,7 @@ final class N3DSGameViewController: UIViewController {
         // Set by the game's performance profile (or Travel mode): a choice here would be shown, then undone
         // at the next start, so the item says what decides it instead
         let byProfile = { (key: String) in N3DSSettings.profileDeciding(key).map { L($0.capitalized) } }
-        let resolutionProfile = byProfile("resolution_factor")
+        let resolutionProfile = home ? "HOME Menu" : byProfile("resolution_factor")
         let filterProfile = byProfile("texture_filter")
         return [
             .init(symbol: "gauge.with.dots.needle.67percent", title: L("Performance"), active: showsPerf, section: .performance,
@@ -2924,11 +2935,11 @@ final class N3DSGameViewController: UIViewController {
             },
             .init(symbol: "square.stack.3d.forward.dottedline.fill", title: L("Frame generation"), active: canFrameGen && frameGen != 0,
                   enabled: canFrameGen, section: .performance,
-                  value: canFrameGen ? frameGenNames[min(max(frameGen, 0), 2)] : (metal ? L("Needs iOS 26") : metalOnly),
+                  value: canFrameGen ? frameGenNames[min(max(frameGen, 0), 2)] : (home ? "Off · HOME Menu" : (metal ? L("Needs iOS 26") : metalOnly)),
                   choices: canFrameGen ? frameGenNames : [], selectedChoice: frameGen,
                   choose: { index in N3DSSettings.set("frame_generation", String(index)) }) {},
-            .init(symbol: "sparkles.rectangle.stack.fill", title: L("MetalFX upscaling"), active: metal && metalFX, enabled: metal,
-                  section: .performance, value: metal ? (metalFX ? L("On") : L("Off")) : metalOnly, keepsOpen: true) {
+            .init(symbol: "sparkles.rectangle.stack.fill", title: L("MetalFX upscaling"), active: metal && !home && metalFX, enabled: metal && !home,
+                  section: .performance, value: home ? "Off · HOME Menu" : (metal ? (metalFX ? L("On") : L("Off")) : metalOnly), keepsOpen: true) {
                 N3DSSettings.set("metalfx_upscale", metalFX ? "0" : "1")
             },
             .init(symbol: "square.resize.up", title: L("Internal resolution"), active: resolution != 2, enabled: resolutionProfile == nil,

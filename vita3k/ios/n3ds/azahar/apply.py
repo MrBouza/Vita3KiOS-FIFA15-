@@ -1270,3 +1270,15 @@ edit(PC, """    geometry_pipeline.Reconfigure();
         return;
     }
 """)
+
+# HINOKI: extracted system titles do not include the console's account data.
+# The ACT firmware process can throw F8A14D5F at startup in this environment.
+# Let Service::Init install Azahar's ACT implementation instead for HOME only.
+edit("src/core/hle/service/service.cpp", '#include "common/hacks/hack_manager.h"',
+     '#include "common/hacks/hack_manager.h"\n#include "hinoki/home_menu.h" // HINOKI')
+home_attempt = "static bool AttemptLLE(const ServiceModuleInfo& service_module, u64 loading_titleid) {"
+edit("src/core/hle/service/service.cpp", home_attempt, home_attempt + """
+    if (::Hinoki::UseHomeAccountService(loading_titleid, service_module.title_id)) {
+        LOG_INFO(Service, "HINOKI: using the built-in ACT service for HOME Menu");
+        return false;
+    }""")

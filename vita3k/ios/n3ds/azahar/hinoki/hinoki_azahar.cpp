@@ -63,6 +63,7 @@
 #include "video_core/rasterizer_interface.h"
 #include "camera_ios.h"
 #include "frame_generator.h"
+#include "home_menu.h"
 #ifdef ENABLE_METAL
 #include "video_core/renderer_metal/renderer_metal.h"
 #endif
@@ -91,6 +92,7 @@ namespace {
 // in step with the display, a steady 30 for games that run at 30). "metal_fast" off keeps the exact
 // shader math for a game that draws wrong with it.
 bool g_metal_fast = true;
+bool g_spatial_upscale = false;
 bool g_display_sync = true;
 
 void ApplyMetalQuality() {
@@ -862,11 +864,53 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     };
 
     FileUtil::SetCurrentRomPath(path);
+    u64 boot_id = 0;
     if (auto loader = Loader::GetLoader(path)) {
-        u64 program_id = 0;
-        loader->ReadProgramId(program_id);
+        loader->ReadProgramId(boot_id);
         system.RegisterAppLoaderEarly(loader);
     }
+#ifdef ENABLE_METAL
+    // HOME reuses overlapping 240x400 render targets for both LCDs. Use
+    // native transfers and PICA's CPU vertex path. Metal still rasterizes.
+    auto& config = Settings::values;
+    const bool home_metal = Hinoki::IsHomeMenu(boot_id) &&
+                            config.graphics_api.GetValue() == Settings::GraphicsAPI::Metal;
+    const auto saved_quality = Metal::GetQualityOptions();
+    const auto saved_scale = config.resolution_factor.GetValue();
+    const auto saved_mul = config.shaders_accurate_mul.GetValue();
+    const auto saved_hw = config.use_hw_shader.GetValue();
+    const auto saved_async = config.async_shader_compilation.GetValue();
+    if (home_metal) {
+        config.resolution_factor = 1;
+        config.shaders_accurate_mul = true;
+        config.use_hw_shader = false;
+        config.async_shader_compilation = false;
+        auto quality = saved_quality;
+        quality.fast_math = quality.fast_lighting = quality.fast_color = false;
+        quality.fast_functions = quality.half_interpolants = quality.lut_textures = false;
+        quality.vertex_fast_functions = quality.vertex_fast_math = false;
+        quality.vertex_depth = quality.conservative_w_depth = false;
+        quality.vertex_reuse = quality.draw_optimizations = false;
+        quality.untracked_buffers = quality.async_depth_readback = false;
+        quality.frame_generation = 0;
+        Metal::SetQualityOptions(quality);
+        Metal::SetUpscalerMode(Metal::UpscalerMode::Off);
+        LOG_INFO(Frontend, "HOME Menu {:016X}: native Metal, 1x, CPU vertices, precise math, synchronous shaders", boot_id);
+    }
+#endif
+    // Restore before publishing the stopped event, even after a failed boot.
+    const auto restore_home = [&] {
+#ifdef ENABLE_METAL
+        if (home_metal) {
+            config.resolution_factor = saved_scale;
+            config.shaders_accurate_mul = saved_mul;
+            config.use_hw_shader = saved_hw;
+            config.async_shader_compilation = saved_async;
+            Metal::SetQualityOptions(saved_quality);
+            Metal::SetUpscalerMode(g_spatial_upscale ? Metal::UpscalerMode::Spatial : Metal::UpscalerMode::Off);
+        }
+#endif
+    };
     system.ApplySettings();
     Settings::LogSettings();
 
@@ -892,6 +936,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
              StatusText(result, system.GetStatusDetails()));
         system.Shutdown();
         EndGameWindow();
+        restore_home();
         g_running = false;
         ReleaseKeyboard();
         send(AZH_EVENT_STOPPED, static_cast<int>(result), 0, nullptr);
@@ -1246,6 +1291,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                                                 : fmt::format("status {}", static_cast<int>(exit_status)));
     system.Shutdown();
     EndGameWindow();
+    restore_home();
     g_running = false;
     ReleaseKeyboard();
     send(AZH_EVENT_STOPPED, exit_status == Core::System::ResultStatus::ShutdownRequested
@@ -1902,7 +1948,8 @@ void azh_set_setting(const char* key_c, const char* value_c) {
 #ifdef ENABLE_METAL
     } else if (key == "metalfx_upscale") {
         // Native Metal renderer: MetalFX spatial upscaling of each screen to its size on the display
-        Metal::SetUpscalerMode(ToBool(value) ? Metal::UpscalerMode::Spatial : Metal::UpscalerMode::Off);
+        g_spatial_upscale = ToBool(value);
+        Metal::SetUpscalerMode(g_spatial_upscale ? Metal::UpscalerMode::Spatial : Metal::UpscalerMode::Off);
         Metal::SetUpscaleFactor(0.0f);
         return;
     } else if (key == "metal_fast" || key == "display_sync") {
