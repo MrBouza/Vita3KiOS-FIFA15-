@@ -1360,3 +1360,4 @@
 "When a session clearly shows what would help, like async shaders, a lower resolution or the renderer that ran the game faster, the recap offers it for that game." = "当一次游玩明确显示怎样会更好时（如异步着色器、更低的分辨率，或让游戏跑得更快的渲染器），回顾卡片会为该游戏提供这一调整。";
 "A warmer welcome" = "更友好的上手体验";
 "A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "空游戏库会显示准备清单，第一个游戏会提示游戏菜单的位置，手机空间快满时会在游玩前提醒你。";
+"Cooled down: resolution back to %@×" = "已降温：分辨率恢复为 %@×";

@@ -1385,18 +1385,104 @@ edit(apt_src, start, """    if (app_start_parameters && app_start_parameters->ne
 
 """ + start)
 
-# HINOKI: HOME draws wrong on every renderer. Record a few of its draws (hinoki/home_trace.h), at the
+# HINOKI: HOME drew old images in the place of new ones. Check its textures' memory
+# (hinoki/home_textures.h), and record a few of its draws (hinoki/home_trace.h), at the
 # one place all of them pass, before a renderer takes over.
 edit(PC, """// HINOKI: parallel CPU vertex shading
 """, """// HINOKI: parallel CPU vertex shading
+#include "hinoki/home_textures.h"
 #include "hinoki/home_trace.h"
 """)
 edit(PC, """    // Attempt to use hardware vertex shaders if possible.
-""", """    // HINOKI: the HOME Menu's draw record
+""", """    // HINOKI: the HOME Menu's textures are checked, and some of its draws recorded
     if (::Hinoki::home_trace_armed.load(std::memory_order_relaxed)) [[unlikely]] {
+        ::Hinoki::home_textures.Check(regs.internal, memory, *rasterizer);
         ::Hinoki::home_trace.Draw(regs.internal, vs_setup, input_default_attributes, memory,
                                   *shader_engine, is_indexed, accelerate_draw);
     }
 
     // Attempt to use hardware vertex shaders if possible.
+""")
+
+# ---- 2q. from Azahar after the pinned 2127.1 ----
+# The last physical region looked up was kept in a plain struct that several threads read and wrote
+# at once (Hinoki shades vertices on worker threads): a torn copy pairs one region's memory with
+# another's range. (Azahar 1aa7f85, #2802)
+MEM = "src/core/memory.cpp"
+MEMH = "src/core/memory.h"
+edit(MEMH, "    PhysMemRegionInfo phys_mem_region_info_cache{};\n",
+     "    std::atomic<PhysMemRegionInfo> phys_mem_region_info_cache{}; // HINOKI\n")
+edit(MEMH, "#include <array>\n", "#include <array>\n#include <atomic> // HINOKI\n")
+edit(MEM, """    if (address >= phys_mem_region_info_cache.region_start &&
+        address < phys_mem_region_info_cache.region_end) {
+        return phys_mem_region_info_cache;
+    }
+""", """    // HINOKI: one copy, taken and stored whole
+    PhysMemRegionInfo region_info = phys_mem_region_info_cache.load(std::memory_order_relaxed);
+    if (address >= region_info.region_start && address < region_info.region_end) {
+        return region_info;
+    }
+""")
+edit(MEM, """        phys_mem_region_info_cache = PhysMemRegionInfo();
+        return phys_mem_region_info_cache;
+""", """        region_info = PhysMemRegionInfo(); // HINOKI
+        phys_mem_region_info_cache.store(region_info, std::memory_order_relaxed);
+        return region_info;
+""")
+for region in ("vram_mem", "dsp_mem", "fcram_mem", "n3ds_extra_ram_mem"):
+    edit(MEM, f"        phys_mem_region_info_cache = {{&impl->{region}, area->first, area->second}};",
+         f"        region_info = {{&impl->{region}, area->first, area->second}}; // HINOKI")
+edit(MEM, """    return phys_mem_region_info_cache;
+}
+""", """    phys_mem_region_info_cache.store(region_info, std::memory_order_relaxed); // HINOKI
+    return region_info;
+}
+""")
+
+# Every slice of every core set its process and page table again, copying shared pointers and saving
+# and loading the whole CPU context into the same JIT. (Azahar 27a51b7, #3013)
+KER = "src/core/hle/kernel/kernel.cpp"
+KERH = "src/core/hle/kernel/kernel.h"
+edit(ARM, "    current_page_table = page_table;\n    ThreadContext ctx{};\n", """    // HINOKI: nothing to do for the page table that is active already
+    if (jit && page_table == current_page_table) {
+        return;
+    }
+    current_page_table = page_table;
+    ThreadContext ctx{};
+""")
+for path in (KER, KERH):
+    scope = "KernelSystem::" if path == KER else ""
+    end = " {" if path == KER else ";"
+    for name, args, old, new in (
+            ("SetCurrentProcess", "process)", "std::shared_ptr<Process>", "const std::shared_ptr<Process>&"),
+            ("SetCurrentProcessForCPU", "process, u32 core_id)", "std::shared_ptr<Process>", "const std::shared_ptr<Process>&"),
+            ("SetCurrentMemoryPageTable", "page_table)", "std::shared_ptr<Memory::PageTable>",
+             "const std::shared_ptr<Memory::PageTable>&")):
+        edit(path, f"void {scope}{name}({old} {args}{end}", f"void {scope}{name}({new} {args}{end}")
+edit(KER, "    current_process = process;\n    SetCurrentMemoryPageTable(process->vm_manager.page_table);\n}\n\nvoid KernelSystem::SetCurrentProcessForCPU",
+     "    if (current_process != process) { // HINOKI\n        current_process = process;\n    }\n    SetCurrentMemoryPageTable(process->vm_manager.page_table);\n}\n\nvoid KernelSystem::SetCurrentProcessForCPU")
+edit(KER, """    if (current_process) {
+        stored_processes[current_cpu->GetID()] = current_process;
+    }
+""", """    if (current_process && stored_processes[current_cpu->GetID()] != current_process) { // HINOKI
+        stored_processes[current_cpu->GetID()] = current_process;
+    }
+""")
+edit(KER, """    if (stored_processes[current_cpu->GetID()]) {
+        SetCurrentProcess(stored_processes[current_cpu->GetID()]);
+    }
+""", """    if (const auto& process = stored_processes[current_cpu->GetID()]) { // HINOKI
+        SetCurrentProcess(process);
+    }
+""")
+edit(MEMH, "    void SetCurrentPageTable(std::shared_ptr<PageTable> page_table);",
+     "    void SetCurrentPageTable(const std::shared_ptr<PageTable>& page_table);")
+edit(MEM, """void MemorySystem::SetCurrentPageTable(std::shared_ptr<PageTable> page_table) {
+    impl->current_page_table = page_table;
+}
+""", """void MemorySystem::SetCurrentPageTable(const std::shared_ptr<PageTable>& page_table) {
+    if (impl->current_page_table != page_table) { // HINOKI
+        impl->current_page_table = page_table;
+    }
+}
 """)

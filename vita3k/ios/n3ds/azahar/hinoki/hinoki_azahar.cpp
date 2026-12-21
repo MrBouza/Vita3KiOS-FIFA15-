@@ -65,6 +65,7 @@
 #include "frame_generator.h"
 #include "home_menu.h"
 #include "home_catalog.h"
+#include "home_textures.h"
 #include "home_trace.h"
 #ifdef ENABLE_METAL
 #include "video_core/renderer_metal/renderer_metal.h"
@@ -878,7 +879,6 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     // addresses repeat. Keep this workaround out of the selected game's session.
     auto& config = Settings::values;
     const bool home = Hinoki::IsHomeMenu(boot_id);
-    const auto saved_api = config.graphics_api.GetValue();
 #ifdef ENABLE_METAL
     const auto saved_quality = Metal::GetQualityOptions();
     const auto saved_snap = Hinoki::snap_deadline;
@@ -890,16 +890,16 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     const auto saved_async = config.async_shader_compilation.GetValue();
     const auto saved_skip = config.use_skip_duplicate_frames.GetValue();
     if (home) {
-#ifdef ENABLE_METAL
-        config.graphics_api = Settings::GraphicsAPI::Metal;
+        // Every command list matters to HOME, also those the right eye hack would leave out
         config.disable_right_eye_render = false;
+#ifdef ENABLE_METAL
+        // The same draw path as the games (native draws, tested on every one of them), with exact
+        // shader math and no frame pacing tricks: HOME draws in bursts, with long pauses between.
         auto quality = saved_quality;
         quality.home_lcd = true;
         quality.frame_generation = 0;
         quality.display_sync = quality.steady_thirty = quality.present_every_refresh = false;
         quality.hold_frames_for_shaders = false;
-        quality.vertex_depth = quality.conservative_w_depth = quality.draw_optimizations = false;
-        quality.vertex_reuse = quality.async_depth_readback = quality.untracked_buffers = false;
         quality.fast_math = quality.fast_functions = quality.fast_color = false;
         quality.fast_lighting = quality.half_interpolants = quality.lut_textures = false;
         quality.vertex_fast_math = quality.vertex_fast_functions = false;
@@ -912,7 +912,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         config.use_hw_shader = true;
         config.async_shader_compilation = false;
         config.use_skip_duplicate_frames = false;
-        LOG_INFO(Frontend, "HOME Menu {:016X}: native Metal, GPU vertices, direct LCD presentation at 1x", boot_id);
+        LOG_INFO(Frontend, "HOME Menu {:016X}: {}, GPU vertices, exact math, 1x", boot_id,
+            config.graphics_api.GetValue() == Settings::GraphicsAPI::Vulkan ? "Vulkan" : "native Metal");
+        Hinoki::home_textures.Begin();
         Hinoki::home_trace.Begin();
         Hinoki::home_trace_armed = true;
     }
@@ -920,7 +922,6 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         if (!home)
             return;
         Hinoki::home_trace_armed = false;
-        config.graphics_api = saved_api;
         config.disable_right_eye_render = saved_eye;
 #ifdef ENABLE_METAL
         Metal::SetQualityOptions(saved_quality);

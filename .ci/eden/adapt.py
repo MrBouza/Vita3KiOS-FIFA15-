@@ -159,6 +159,20 @@ edit(content, '                    Toggle("Docked mode"', '''                   
                     }
                     Toggle("Docked mode"''')
 
+# Frame dupe: Eden presents straight to the CAMetalLayer through MoltenVK, so the frontend never needs the
+# pixels. Without this answer the core assumes it cannot dupe and copies EVERY frame back from the GPU
+# (retro_video.cpp ReadbackWanted: a scheduler Finish, a ~4 MB swizzle and unswizzle), then the bridge
+# throws the copy away. That stall was most of the lag in light games.
+edit(bridge, "    case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: {", """    case RETRO_ENVIRONMENT_GET_CAN_DUPE: {
+        bool *dupe = (bool *)data;
+        if (dupe != NULL) {
+            *dupe = true;
+        }
+        return true;
+    }
+
+    case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: {""")
+
 # Optional presentation bridge. Leave direct MoltenVK untouched by default.
 layer = bridge.parent / "EdenMetalLayerView.m"
 (bridge.parent / "Presenter.m").write_text((Path(__file__).parent / "Presenter.m").read_text())
@@ -311,13 +325,16 @@ edit(core, '    Settings::values.resolution_setup.SetValue(resolution);', '''   
     Settings::values.use_disk_shader_cache.SetValue(ReadBoolOption("eden_cache", true));
     Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", false));
     Settings::values.async_presentation.SetValue(ReadBoolOption("eden_present", true));
-    Settings::values.gpu_accuracy.SetValue(ReadBoolOption("eden_accurate", true)
-        ? Settings::GpuAccuracy::High : Settings::GpuAccuracy::Low);''')
+    // Phones get Eden's Android defaults (low GPU accuracy, no reactive flushing): the desktop ones it
+    // falls back to on iOS cost a GPU sync per guest flush. High accuracy brings both back.
+    const bool accurate_gpu = ReadBoolOption("eden_accurate", false);
+    Settings::values.gpu_accuracy.SetValue(accurate_gpu ? Settings::GpuAccuracy::High : Settings::GpuAccuracy::Low);
+    Settings::values.use_reactive_flushing.SetValue(accurate_gpu);''')
 edit(bridge, '        if (!strcmp(key, "eden_use_docked")', '''        if (!strcmp(key, "eden_cache") || !strcmp(key, "eden_async_shaders") ||
             !strcmp(key, "eden_present") || !strcmp(key, "eden_accurate")) {
             NSNumber *v = [prefs objectForKey:[NSString stringWithUTF8String:key]];
             if (v) return v.boolValue ? "Enabled" : "Disabled";
-            return !strcmp(key, "eden_async_shaders") ? "Disabled" : "Enabled";
+            return (!strcmp(key, "eden_async_shaders") || !strcmp(key, "eden_accurate")) ? "Disabled" : "Enabled";
         }
         if (!strcmp(key, "eden_use_docked")''')
 for name in ['SwitchOptions.swift', 'Firmware.swift']:
@@ -395,7 +412,7 @@ edit(content, '                    Toggle("MetalFX Spatial"', '''               
                         prefs.set(true, forKey: "eden_cache")
                         prefs.set(true, forKey: "eden_present")
                         prefs.set(false, forKey: "eden_async_shaders")
-                        prefs.set(true, forKey: "eden_accurate")
+                        prefs.set(false, forKey: "eden_accurate")
                     }
                     Toggle("MetalFX Spatial"''')
 play.write_text(play.read_text().split('// MARK: - on-screen controls')[0])

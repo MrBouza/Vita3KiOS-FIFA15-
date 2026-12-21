@@ -402,6 +402,25 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
 - What's New "3.0" leads with native Metal for Vita. Release notes draft: section 2.14 in this file's history
   / the 3.0 test builds' commit messages; no game names.
 
+### 2.15 Nintendo Switch through Eden (branch `hinoki-switch`, on GPT's `codex/hinoki-eden-dec18`; 18-19 Dec)
+
+- **What it is**: `.ci/build-eden.sh` fetches kiddreads/eden-ios at a pinned revision, patches it with
+  `.ci/eden/adapt.py` (every edit asserts its anchor occurs exactly once: source drift fails the build) and
+  links Eden's libretro core + its SwiftUI frontend into `Frameworks/libHinokiEden.dylib` (one exported symbol,
+  `hinoki_eden_controller`). Hinoki shows that controller for Switch games (`LibraryModel.switchLaunch`).
+  Products are cached by `.ci/eden/cache.py`, keyed on build-eden.sh + every file in `.ci/eden/`: any change
+  there means a full Eden compile on the next CI run.
+- **Licence**: Eden is GPL-3.0-or-later; Vita3K and Azahar are GPL-2.0-or-later, so the shipped app as a
+  whole is GPLv3. `Eden-License.txt` is copied into the app.
+- **Library**: Switch games are security-scoped bookmarks (`SwitchCatalog`, key
+  `dev.edenios.Eden.romBookmarks`), not copies. Titles/icons in UserDefaults and `Documents/Eden/icons`.
+  Per-game overrides: `eden.game.<id>` ("1"/"0"/value), read by the bridge at launch.
+- **Speed**: the bridge must answer `RETRO_ENVIRONMENT_GET_CAN_DUPE` (else the core reads every frame back:
+  GPU stall + 4 MB swizzle). GPU accuracy defaults to Low with reactive flushing off (Eden's Android
+  defaults; iOS otherwise gets the desktop ones). No fastmem on iOS (16 KiB host pages): page-table MMU.
+- **Optional MetalFX / "2x frame generation"** (`.ci/eden/Presenter.m`, off by default): reads each frame
+  back at 960x540 (scheduler Finish) and presents through its own layer, so it always costs speed.
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go

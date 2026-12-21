@@ -88,6 +88,11 @@ xcrun clang++ -dynamiclib -target "$target" -isysroot "$sdk" -ObjC ./*.o @link-f
     -L"$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos" -L"$sdk/usr/lib/swift" \
     -Wl,-dead_strip,-install_name,@rpath/libHinokiEden.dylib,-exported_symbol,_hinoki_eden_controller \
     "${frameworks[@]}" -o "$out"
+# The unstripped library goes to a separate CI artifact (never into the app): crash backtraces give
+# offsets from hinoki_eden_controller, and its symbol table turns those into Eden's function names.
+symbols="${EDEN_SYMBOLS_DIR:-${RUNNER_TEMP:-/tmp}/eden-symbols}"
+mkdir -p "$symbols"
+cp "$out" "$symbols/libHinokiEden-unstripped.dylib" || echo "Could not keep Eden symbols."
 xcrun strip -x "$out"
 nm -gU "$out" | grep _hinoki_eden_controller
 cp LICENSE.txt "$app/Eden-License.txt"

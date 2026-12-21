@@ -1358,3 +1358,4 @@
 "When a session clearly shows what would help, like async shaders, a lower resolution or the renderer that ran the game faster, the recap offers it for that game." = "Quando una sessione mostra chiaramente cosa aiuterebbe, come gli shader asincroni, una risoluzione più bassa o il renderer con cui il gioco andava più veloce, il riepilogo lo propone per quel gioco.";
 "A warmer welcome" = "Un'accoglienza più calorosa";
 "A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "Una checklist nella libreria vuota, un suggerimento sul menu di gioco nel tuo primo gioco e un avviso prima di giocare quando il telefono è quasi pieno.";
+"Cooled down: resolution back to %@×" = "Raffreddato: risoluzione di nuovo a %@×";

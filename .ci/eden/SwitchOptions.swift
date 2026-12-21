@@ -5,7 +5,7 @@ struct SwitchOptions: View {
     @AppStorage("eden_cache") private var cache = true
     @AppStorage("eden_present") private var asyncPresent = true
     @AppStorage("eden_async_shaders") private var asyncShaders = false
-    @AppStorage("eden_accurate") private var accurate = true
+    @AppStorage("eden_accurate") private var accurate = false
     @AppStorage("eden.touchControls.scale") private var size = 0.75
     @AppStorage("eden.touchControls.opacity") private var opacity = 0.55
     @AppStorage("eden.touchControls.haptics") private var haptic = true
@@ -38,7 +38,7 @@ struct SwitchOptions: View {
             Toggle("Asynchronous presentation", isOn: $asyncPresent)
             Toggle("Asynchronous shaders", isOn: $asyncShaders)
             Toggle("High GPU accuracy", isOn: $accurate)
-            Text("Asynchronous shaders can hide objects while shaders compile. Higher accuracy can help with rendering glitches.").font(.caption)
+            Text("Asynchronous shaders can hide objects while shaders compile. High GPU accuracy fixes some rendering glitches but is much slower; leave it off unless a game needs it.").font(.caption)
         }
         Section("Switch controls") {
             Toggle("Show touch controls", isOn: $touch)
