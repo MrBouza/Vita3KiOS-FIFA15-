@@ -109,24 +109,98 @@ void HKVisitLibrary(void (*visit)(const char *)) {
 #define VM_FLAGS_OVERWRITE 0x4000
 #endif
 #import <sys/mman.h>
+#import <os/proc.h>
+#import <time.h>
 #import <stdatomic.h>
 extern kern_return_t mach_vm_allocate(vm_map_t, mach_vm_address_t *, mach_vm_size_t, int);
 static atomic_ullong loan;
+static atomic_bool knowsUntouched;
 
 bool HKCompact(void) { return atomic_load(&compact); }
+
+// Asynchronous shaders used to leave holes in the picture, so the presets of earlier builds stored
+// "off". They wait for short builds now and are the default: that stored choice is dropped, once.
+__attribute__((constructor)) static void HKForgetOldShaderChoice(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if ([defaults boolForKey:@"eden_async_shaders_v2"]) return;
+    [defaults removeObjectForKey:@"eden_async_shaders"];
+    [defaults setBool:YES forKey:@"eden_async_shaders_v2"];
+}
 unsigned long long HKLoan(void) { return atomic_load(&loan); }
 void HKFinishLoan(void) {
     if (atomic_exchange(&loan, 0) && host) host->endLoan();
 }
 bool HKStartLoan(void *base, size_t size) {
     if (!host || size < (1ULL << 32) || !host->helpers() || HKLoan()) return true;
-    base = (unsigned char *)base + (832ULL << 20); // Within the 4 GiB model’s application pool.
-    const size_t offer = 512ULL << 20;
+    // The application pool of the 4 GiB model, which games fill from its start: all of it is
+    // offered, and the helpers back as much from the front as they can hold.
+    const size_t start = 832ULL << 20;
+    base = (unsigned char *)base + start;
+    const size_t offer = ((size_t)4 << 30) - start;
     if (mprotect(base, offer, PROT_NONE)) return true;
     uint64_t lent = host->back(base, offer, true);
     atomic_store(&loan, lent);
-    return mprotect(base, offer, PROT_READ | PROT_WRITE) == 0;
+    if (mprotect(base, offer, PROT_READ | PROT_WRITE)) return false;
+    // Can the system tell a page nobody has used from one in use? Tried on the lent memory itself:
+    // one page is used, its neighbour is not (the helper's own check uses the first page only).
+    atomic_store(&knowsUntouched, false);
+    if (lent) {
+        const size_t page = (size_t)getpagesize();
+        volatile unsigned char *used = (volatile unsigned char *)base + 8 * page;
+        char state[2] = {0, 0};
+        *used = 1;
+        const bool told = mincore((void *)used, 2 * page, state) == 0 &&
+            (state[0] & (MINCORE_INCORE | MINCORE_PAGED_OUT)) &&
+            !(state[1] & (MINCORE_INCORE | MINCORE_PAGED_OUT));
+        *used = 0;
+        atomic_store(&knowsUntouched, told);
+    }
+    return true;
 }
+
+// Zeroes lent memory. A page nobody has used yet is zero already: writing zeros to it would only
+// make it real, and a game clears its whole heap (3 GB) before it uses a fraction of it.
+void HKClearLent(void *start, size_t bytes) {
+    unsigned char *at = start, *end = at + bytes;
+    const size_t page = (size_t)getpagesize();
+    enum { Batch = 1024 };
+    while (at < end) {
+        unsigned char *aligned = (unsigned char *)(((uintptr_t)at + page - 1) / page * page);
+        if (aligned != at || (size_t)(end - at) < page || !atomic_load(&knowsUntouched)) {
+            size_t n = aligned != at ? (size_t)(aligned - at) : (size_t)(end - at);
+            if (n > (size_t)(end - at)) n = (size_t)(end - at);
+            memset(at, 0, n);
+            at += n;
+            continue;
+        }
+        size_t pages = (size_t)(end - at) / page;
+        if (pages > Batch) pages = Batch;
+        char state[Batch];
+        if (mincore(at, pages * page, state)) {
+            memset(at, 0, pages * page);
+        } else {
+            for (size_t i = 0; i < pages; ++i)
+                if (state[i] & (MINCORE_INCORE | MINCORE_PAGED_OUT)) memset(at + i * page, 0, page);
+        }
+        at += pages * page;
+    }
+}
+
+// How close iOS is to closing the app: 0 fine, 1 getting low, 2 nearly there. The renderer asks every
+// frame and keeps smaller caches then. Read four times a second at most.
+int HKPressure(void) {
+    static atomic_ullong checked;
+    static atomic_int level;
+    const unsigned long long now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (now - atomic_load(&checked) > 250000000ULL) {
+        atomic_store(&checked, now);
+        const size_t left = os_proc_available_memory();
+        // 0 means that there is no limit to know
+        atomic_store(&level, left == 0 || left > (900ULL << 20) ? 0 : left > (450ULL << 20) ? 1 : 2);
+    }
+    return atomic_load(&level);
+}
+unsigned long long HKLeft(void) { return os_proc_available_memory(); }
 
 // Only whole, private pages can be remapped. Fixed overwrite preserves
 // the address, and the VM supplies zero pages on demand after success.

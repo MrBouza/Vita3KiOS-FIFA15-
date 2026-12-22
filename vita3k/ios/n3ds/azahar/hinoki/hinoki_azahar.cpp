@@ -31,6 +31,7 @@
 #include "common/common_paths.h"
 #include "common/file_derived.h"
 #include "common/file_util.h"
+#include "common/frame_cost.h"
 #include "common/logging/backend.h"
 #include "common/logging/filter.h"
 #include "common/logging/log.h"
@@ -78,12 +79,14 @@ std::chrono::steady_clock::time_point (*snap_deadline)(std::chrono::steady_clock
 
 extern "C" int hinoki_thermal_state(void); // camera_ios.mm
 
+extern std::atomic<unsigned long long> hinoki_jit_ns; // dynarmic (apply.py 2p)
 
 namespace Pica { // counted by the CPU vertex path (apply.py 2p)
 extern std::atomic<uint64_t> hinoki_cpu_draws;
 extern std::atomic<bool> hinoki_drawn;
 extern std::atomic<uint64_t> hinoki_cpu_vertices;
 extern std::atomic<uint64_t> hinoki_cpu_ns;
+extern std::atomic<uint64_t> hinoki_cpu_shade_ns;
 extern std::atomic<uint64_t> hinoki_cpu_gs_draws;
 extern std::atomic<uint64_t> hinoki_cpu_parallel_draws;
 } // namespace Pica
@@ -1059,6 +1062,10 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     // The app's launch screen stays until the game draws (a moment later, so the picture is there)
     Pica::hinoki_drawn = false;
     bool picture_sent = false;
+    Common::FrameCost::MarkEmulationThread();
+    u64 jit_before = hinoki_jit_ns.load(std::memory_order_relaxed);
+    const auto session_start = std::chrono::steady_clock::now();
+    bool home_again = false;
     std::chrono::steady_clock::time_point drawn_at{};
     while (!g_stop) {
         UpdateGameWindow(system);
@@ -1135,14 +1142,31 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         // a pool grown...): counted in the Perf line, and the long ones get a line of their own
         const double step_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - step_start).count();
+        const auto costs = Common::FrameCost::TakeStepMs();
+        const u64 jit_now = hinoki_jit_ns.load(std::memory_order_relaxed);
+        const double jit_ms = static_cast<double>(jit_now - jit_before) / 1e6;
+        jit_before = jit_now;
         if (step_ms >= 50.0) {
             window.hitches++;
             window.worst_ms = std::max(window.worst_ms, step_ms);
-            if (step_ms >= 150.0)
-                LOG_INFO(Frontend, "Hitch: one step of the game took {:.0f} ms", step_ms);
+            if (step_ms >= 80.0)
+                LOG_INFO(Frontend,
+                         "Hitch: one step of the game took {:.0f} ms (textures {:.0f}, shaders "
+                         "{:.0f}, game files {:.0f}, waiting for the GPU {:.0f}, new game code "
+                         "{:.0f})",
+                         step_ms, costs[0], costs[1], costs[2], costs[3], jit_ms);
         }
         if (status == Core::System::ResultStatus::ShutdownRequested) {
             exit_status = status;
+            break;
+        }
+        // A system app opened from HOME gave up (its fatal error screen has nothing behind it here,
+        // the picture just stood still): back to a fresh HOME. Not when HOME itself fails at its start.
+        if (home && status == Core::System::ResultStatus::ErrorUnknown &&
+            std::chrono::steady_clock::now() - session_start > std::chrono::seconds(15)) {
+            LOG_WARNING(Frontend, "A system app stopped with an error, starting HOME again");
+            home_again = true;
+            exit_status = Core::System::ResultStatus::ShutdownRequested;
             break;
         }
         if (status != Core::System::ResultStatus::Success) {
@@ -1313,9 +1337,10 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
                         LOG_INFO(Frontend,
                                  "Perf: vertices shaded on the CPU: {:.1f} draws and {:.0f} vertices "
                                  "per frame ({:.0f}% with a geometry shader, {:.0f}% on several "
-                                 "cores), {:.2f} ms per frame",
+                                 "cores), {:.2f} ms per frame, {:.2f} of it in their programs",
                                  draws / frames, vertices / frames, 100.0 * gs / draws,
-                                 100.0 * parallel / draws, ns / 1e6 / frames);
+                                 100.0 * parallel / draws, ns / 1e6 / frames,
+                                 Pica::hinoki_cpu_shade_ns.exchange(0) / 1e6 / frames);
                     }
                 }
                 window = PerfWindow{};
@@ -1331,7 +1356,9 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     LOG_INFO(Frontend, "Game stopped ({})", exit_status == Core::System::ResultStatus::ShutdownRequested
                                                 ? "quit"
                                                 : fmt::format("status {}", static_cast<int>(exit_status)));
-    const auto next = Hinoki::home_catalog.End();
+    auto next = Hinoki::home_catalog.End();
+    if (home_again && next.empty())
+        next = fmt::format("{:016X}", boot_id);
     // The app covers the change before the picture goes away
     if (!g_stop && !next.empty())
         send(AZH_EVENT_LAUNCHING, 0, 0, next.c_str());

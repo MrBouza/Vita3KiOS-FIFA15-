@@ -463,6 +463,35 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   it runs dry instead of clicking (`audio.inc`).
 - **Not tested on a device when written**: whether HOME's splash is visible in those 1.8 s, and all of the timing.
 
+### 2.18 Switch memory and stutter, HOME's 3D icons, shader caches that survive updates (22 Dec)
+
+- **Switch RAM**: the helpers are offered the whole application pool (832 MiB to 4 GB; it was 512 MiB), up to 4 helpers
+  (`v3k_ram_helpers_*_switch`), on for Switch unless the player turned the setting off. Games clear their heap (3 GB)
+  at boot: `HKClearLent` asks `mincore` which lent pages were ever used and only zeroes those (self-test in
+  `HKStartLoan`, plain memset when it fails). The helpers' memory is still the phone's RAM: only the per-app limit is
+  avoided.
+- **Switch caches**: MoltenVK reports everything Metal holds as "device memory in use", and Eden compared that with a
+  budget for textures alone, so a big game evicted textures (10-25 frames old) every frame, with a full GPU wait per
+  render target saved. `HKTuneBudget`: each cache counts its own, with smaller budgets under `HKPressure()`.
+- **Switch threads**: Eden's raw priorities took threads out of QoS and ran the pipeline builders in the background
+  while the picture waited. `SetCurrentThreadPriority` maps to QoS classes on Apple.
+- **Asynchronous shaders** on by default, with a wait of up to 24 ms per 100 ms before a draw is left out. A stored
+  "off" from an earlier build is dropped once (`eden_async_shaders_v2`).
+- MoltenVK (Eden's own copy) keeps shader sources compressed; the variables are unset after it has read them.
+- The Switch log has a "Hinoki memory:" line every 1800 frames.
+- **HOME's 3D icons**: log 1ac13b70, 0.65-0.77 us per vertex whatever the number of draws. The draws have about 100
+  vertices, under the old limit (192) for several cores. `HinokiVertexPool` workers now stay awake 80 us after a draw and
+  the caller only waits for those that took a share, so draws from 24 vertices go parallel. Textures are hashed once
+  per command list, not per draw.
+- **3DS shader cache**: its key hashed `mtl_pipeline_cache.mm`, so any edit there discarded every game's cache. Now the
+  generators only (plus `CACHE_LAYOUT`), and the key of 6ee6e775e is kept for the same generators.
+- `MarkEmulationThread` was never called: every timer in "Slow frame" read 0. The "Hitch" line (from 80 ms) now says
+  textures / shaders / game files / GPU wait / new game code.
+- A system app opened from HOME that throws a fatal error (0xC8804471) goes back to a fresh HOME instead of a frozen
+  picture (not within the first 15 s).
+- **Not tested on a device when written**: all of it. Checked on Linux: HOME drawing identical to the reference (replay
+  and 1500 random scenes), the pool under the thread sanitizer, `HKClearLent` against memset with a mock `mincore`.
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go

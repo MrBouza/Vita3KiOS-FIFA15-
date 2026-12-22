@@ -3267,7 +3267,7 @@ void RendererMetal::SwapBuffers() {
     if (StatisticsEnabled()) {
         thread_local u64 last_cpu_ns = 0;
         const u64 now_ns = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
-        if (last_cpu_ns != 0 && now_ns > last_cpu_ns && now_ns - last_cpu_ns < 200'000'000) {
+        if (last_cpu_ns != 0 && now_ns > last_cpu_ns && now_ns - last_cpu_ns < 2'000'000'000) {
             const u64 used = now_ns - last_cpu_ns;
             GpuStats& stats = Stats();
             stats.cpu_ns.fetch_add(used, std::memory_order_relaxed);

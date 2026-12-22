@@ -35,7 +35,11 @@ inline void MarkEmulationThread() {
     t_emulation_thread = true;
 }
 
+/// The same since the last TakeStep(), for the run loop's line about a hitch.
+inline std::array<std::atomic<u64>, static_cast<std::size_t>(Kind::Count)> g_step{};
+
 inline void Add(Kind kind, u64 nanoseconds) {
+    g_step[static_cast<std::size_t>(kind)].fetch_add(nanoseconds, std::memory_order_relaxed);
     g_totals[static_cast<std::size_t>(kind)].fetch_add(nanoseconds, std::memory_order_relaxed);
 }
 
@@ -44,6 +48,14 @@ inline std::array<u64, static_cast<std::size_t>(Kind::Count)> Take() {
     std::array<u64, static_cast<std::size_t>(Kind::Count)> result{};
     for (std::size_t i = 0; i < result.size(); i++) {
         result[i] = g_totals[i].exchange(0, std::memory_order_relaxed);
+    }
+    return result;
+}
+
+inline std::array<double, static_cast<std::size_t>(Kind::Count)> TakeStepMs() {
+    std::array<double, static_cast<std::size_t>(Kind::Count)> result{};
+    for (std::size_t i = 0; i < result.size(); i++) {
+        result[i] = static_cast<double>(g_step[i].exchange(0, std::memory_order_relaxed)) / 1e6;
     }
     return result;
 }

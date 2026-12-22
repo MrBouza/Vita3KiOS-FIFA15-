@@ -131,6 +131,7 @@ std::vector<std::shared_ptr<Helper>> g_helpers;
 std::vector<Backed> g_backed;
 std::vector<Backed> g_unbacked; // the parts of this boot's guest ranges still in this app's own memory
 bool g_pressure = false; // memory ran low this game: up to 4 helpers, whatever the setting
+std::atomic<bool> g_switch_session{ false }; // a Switch game: 4 helpers, and on unless the player turned them off
 NSMutableArray *g_shmems = nil; // keeps the shared memory objects of this boot
 std::string g_status = "Not used yet";
 // Only a missing extension (or no NSExtension at all) stops the helpers for good. Everything else
@@ -414,7 +415,7 @@ xpc_object_t send(xpc_connection_t connection, const char *op, uint64_t size, do
 }
 
 int wanted_helpers() {
-    if (g_pressure)
+    if (g_pressure || g_switch_session)
         return 4;
     NSInteger count = [NSUserDefaults.standardUserDefaults integerForKey:@"v3k.ramHelpers.count"];
     if (count <= 0)
@@ -557,6 +558,8 @@ uint64_t touched_bytes(mach_vm_address_t start, uint64_t length) {
 extern "C" {
 
 bool v3k_ram_helpers_enabled(void) {
+    if (g_switch_session && ![NSUserDefaults.standardUserDefaults objectForKey:@"v3k.ramHelpers"])
+        return v3k_ram_helpers_bundled();
     return [NSUserDefaults.standardUserDefaults boolForKey:@"v3k.ramHelpers"];
 }
 
@@ -862,6 +865,26 @@ uint64_t v3k_ram_helpers_back(void *host, uint64_t size, bool last) {
             set_status("The helpers had no memory to lend", true);
     }
     return offset;
+}
+
+bool v3k_ram_helpers_enabled_switch(void) {
+    g_switch_session = true;
+    const bool enabled = v3k_ram_helpers_enabled();
+    if (!enabled)
+        g_switch_session = false;
+    return enabled;
+}
+
+// The Switch has 4 GB, so all four helpers are asked, for as much of it as they can take. The core
+// offers one range, in the order games fill it.
+uint64_t v3k_ram_helpers_back_switch(void *host, uint64_t size, bool last) {
+    g_switch_session = true;
+    return v3k_ram_helpers_back(host, size, last);
+}
+
+void v3k_ram_helpers_game_ended_switch(void) {
+    g_switch_session = false; // first: what is started ahead for the next game follows the setting again
+    v3k_ram_helpers_game_ended();
 }
 
 void v3k_ram_helpers_game_ended(void) {

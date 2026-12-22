@@ -25,6 +25,12 @@ int main() {
             if (i%3==0) return false;
             std::memset(p,0,bytes);
             return true;
+        }, [&](auto* p, size_t bytes) {
+            // Only lent memory inside the range asked for
+            const auto start = static_cast<size_t>(p-a.data());
+            assert(shared && start >= loan && start+bytes <= loan+shared);
+            assert(start >= off && start+bytes <= off+n);
+            std::memset(p,0,bytes);
         });
         assert(a == b);
     }

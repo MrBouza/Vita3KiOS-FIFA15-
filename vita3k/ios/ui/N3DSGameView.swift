@@ -284,9 +284,9 @@ enum N3DSLauncher {
             DualSenseExtras.shared.gameEnded()
             HinokiHandoff.stopped()
             LiveTranslator.shared.stop()
-            // A game picked in the HOME Menu: straight on to it. The library stays asleep under the
+            // A game picked in the HOME Menu (or HOME itself, after a system app failed): straight on to it. The library stays asleep under the
             // launch screen (its music, its orientation), unless the game does not start after all
-            if let nextID, let game = model.apps.first(where: { $0.is3DS && $0.titleId == nextID && $0.titleId != app.titleId }) {
+            if let nextID, let game = model.apps.first(where: { $0.is3DS && $0.titleId == nextID }) {
                 _ = SessionRecap.shared.finish()
                 model.reload()
                 model.launch(game)

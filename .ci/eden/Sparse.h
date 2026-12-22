@@ -6,9 +6,10 @@
 namespace Hinoki {
 // Only replace complete anonymous host pages. Preserve the helper mapping,
 // nonzero fill patterns and both partial host pages byte for byte.
-template <typename Reset>
+template <typename Reset, typename Lent>
 void Clear(unsigned char* base, size_t offset, size_t size, unsigned value,
-           size_t loanStart, size_t shared, size_t page, Reset fresh) {
+           size_t loanStart, size_t shared, size_t page, Reset fresh,
+           Lent clearLent) {
     if (value || size < 65536 || !page) {
         std::memset(base + offset, value, size);
         return;
@@ -32,6 +33,6 @@ void Clear(unsigned char* base, size_t offset, size_t size, unsigned value,
     if (offset < loanStart) clearPrivate(offset, loanStart);
     if (end > loanEnd) clearPrivate(loanEnd, end);
     const auto first = offset > loanStart ? offset : loanStart;
-    std::memset(base + first, 0, (end < loanEnd ? end : loanEnd) - first);
+    clearLent(base + first, (end < loanEnd ? end : loanEnd) - first);
 }
 }

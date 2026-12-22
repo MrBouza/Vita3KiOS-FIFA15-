@@ -323,7 +323,7 @@ edit(core, '        if (std::strcmp(value, "0.25x") == 0) {', '''        if (std
         } else if (std::strcmp(value, "0.25x") == 0) {''')
 edit(core, '    Settings::values.resolution_setup.SetValue(resolution);', '''    Settings::values.resolution_setup.SetValue(resolution);
     Settings::values.use_disk_shader_cache.SetValue(ReadBoolOption("eden_cache", true));
-    Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", false));
+    Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", true));
     Settings::values.async_presentation.SetValue(ReadBoolOption("eden_present", true));
     // Phones get Eden's Android defaults (low GPU accuracy, no reactive flushing): the desktop ones it
     // falls back to on iOS cost a GPU sync per guest flush. High accuracy brings both back.
@@ -334,7 +334,7 @@ edit(bridge, '        if (!strcmp(key, "eden_use_docked")', '''        if (!strc
             !strcmp(key, "eden_present") || !strcmp(key, "eden_accurate")) {
             NSNumber *v = [prefs objectForKey:[NSString stringWithUTF8String:key]];
             if (v) return v.boolValue ? "Enabled" : "Disabled";
-            return (!strcmp(key, "eden_async_shaders") || !strcmp(key, "eden_accurate")) ? "Disabled" : "Enabled";
+            return !strcmp(key, "eden_accurate") ? "Disabled" : "Enabled";
         }
         if (!strcmp(key, "eden_use_docked")''')
 for name in ['SwitchOptions.swift', 'Firmware.swift']:
@@ -411,7 +411,7 @@ edit(content, '                    Toggle("MetalFX Spatial"', '''               
                         let prefs = UserDefaults.standard
                         prefs.set(true, forKey: "eden_cache")
                         prefs.set(true, forKey: "eden_present")
-                        prefs.set(false, forKey: "eden_async_shaders")
+                        prefs.set(true, forKey: "eden_async_shaders")
                         prefs.set(false, forKey: "eden_accurate")
                     }
                     Toggle("MetalFX Spatial"''')
@@ -959,7 +959,7 @@ edit(content, '                    Toggle("MetalFX Spatial", isOn: $fx)', '''   
                         let prefs = UserDefaults.standard
                         for key in ["eden_cache", "eden_present", "eden_speed_limit"] { prefs.set(true, forKey: key) }
                         prefs.set(false, forKey: "eden_accurate")
-                        prefs.set(false, forKey: "eden_async_shaders")
+                        prefs.set(true, forKey: "eden_async_shaders")
                     }
                     if !fx && !fg {
                         Picker("Output height", selection: $output) {
@@ -1055,7 +1055,7 @@ edit(core, '        target = nca->GetFullPath();', '''        // The core opens 
 # (system applets keep high accuracy, the games' choice is accurate_gpu)
 edit(core, '    const bool accurate_gpu = ReadBoolOption("eden_accurate", false);',
      '    const bool accurate_gpu = system_applet || ReadBoolOption("eden_accurate", false);')
-edit(core, '    Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", false));','    Settings::values.use_asynchronous_shaders.SetValue(!system_applet && ReadBoolOption("eden_async_shaders", false));')
+edit(core, '    Settings::values.use_asynchronous_shaders.SetValue(ReadBoolOption("eden_async_shaders", true));','    Settings::values.use_asynchronous_shaders.SetValue(!system_applet && ReadBoolOption("eden_async_shaders", true));')
 edit(core, '    Settings::values.log_flush_line.SetValue(false);', '''    if (home) LOG_WARNING(Frontend, "HOME loaded, starting GPU and guest");
     Settings::values.log_flush_line.SetValue(false);''')
 edit(session, '    @Published private(set) var iterationsPerSecond: Double = 0', '''    @Published private(set) var iterationsPerSecond: Double = 0
@@ -1085,7 +1085,7 @@ edit(content, '                    Button("Balanced handheld · FSR") {', '''   
                         let prefs = UserDefaults.standard
                         for key in ["eden_cache", "eden_present", "eden_speed_limit"] { prefs.set(true, forKey: key) }
                         prefs.set(false, forKey: "eden_accurate")
-                        prefs.set(false, forKey: "eden_async_shaders")
+                        prefs.set(true, forKey: "eden_async_shaders")
                     }
                     Button("Balanced handheld · FSR") {''')
 # Keep SwiftUI's sections short on older ViewBuilder implementations.
@@ -1573,7 +1573,8 @@ edit(memory, '#define EDEN_IOS_NO_FASTMEM 1', '''#define EDEN_IOS_NO_FASTMEM 1
 extern "C" bool HKStartLoan(void*, size_t);
 extern "C" void HKFinishLoan();
 extern "C" unsigned long long HKLoan();
-extern "C" bool HKFreshPages(void*, size_t);''')
+extern "C" bool HKFreshPages(void*, size_t);
+extern "C" void HKClearLent(void*, size_t);''')
 edit(memory, '        void* const backing = mmap(nullptr, backing_size, PROT_READ | PROT_WRITE,\n                                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);', '''        void* backing = mmap(nullptr, backing_size, PROT_READ | PROT_WRITE,
                              MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (backing != MAP_FAILED && !HKStartLoan(backing, backing_size)) {
@@ -1596,7 +1597,7 @@ edit(memory,'    std::memset(backing_base + physical_offset, fill_value, length)
         return;
     }
     static const size_t page = static_cast<size_t>(getpagesize());
-    Hinoki::Clear(backing_base, physical_offset, length, fill_value, 832ULL << 20, HKLoan(), page, HKFreshPages);
+    Hinoki::Clear(backing_base, physical_offset, length, fill_value, 832ULL << 20, HKLoan(), page, HKFreshPages, HKClearLent);
 #else
     std::memset(backing_base + physical_offset, fill_value, length);
 #endif''')
@@ -1702,3 +1703,149 @@ edit(renderer, '        // Bounded readback.', '''        if (HKDisplayBusy()) {
             return;
         }
         // Bounded readback.''')
+
+# ---- Speed: thread priorities ----
+# Upstream gives iOS threads a raw scheduler priority. That takes them out of the quality of service
+# classes, and the pipeline builders (priority Low) ended up with background work on the slow cores
+# while the game's picture waited for them. Every new effect was a long stall.
+thread = Path("src/common/thread.cpp")
+edit(thread, """#elif defined(__linux__)
+    const int nice_value = NiceValueForPriority(new_priority);
+    if (setpriority(PRIO_PROCESS, 0, nice_value) != 0) {""", """#elif defined(__APPLE__)
+    const qos_class_t wanted = new_priority == ThreadPriority::Low      ? QOS_CLASS_UTILITY
+                               : new_priority == ThreadPriority::Normal ? QOS_CLASS_USER_INITIATED
+                                                                        : QOS_CLASS_USER_INTERACTIVE;
+    pthread_set_qos_class_self_np(wanted, 0);
+#elif defined(__linux__)
+    const int nice_value = NiceValueForPriority(new_priority);
+    if (setpriority(PRIO_PROCESS, 0, nice_value) != 0) {""")
+edit(thread, "#include <mach/mach.h>", "#include <mach/mach.h>\n#include <pthread.h>\n#include <pthread/qos.h>")
+edit(Path("src/common/thread_worker.h"), """            if (placement != ThreadPlacement::Default) {
+                Common::SetCurrentThreadPriority(ThreadPriority::Low);
+            }""", """            if (thread_name == "VkPipelineBuilder") {
+                Common::SetCurrentThreadPriority(ThreadPriority::Normal); // the picture waits for it
+            } else if (placement != ThreadPlacement::Default) {
+                Common::SetCurrentThreadPriority(ThreadPriority::Low);
+            }""")
+
+# Asynchronous shaders, without the holes: a pipeline that is nearly ready is waited for, up to 24 ms
+# in any 100 ms. Only what takes longer is left out of the picture until it is built.
+pipes = Path("src/video_core/renderer_vulkan/vk_pipeline_cache.cpp")
+edit(pipes, """    if (draw_state.index_buffer.count <= 6 || draw_state.vertex_buffer.count <= 6) {
+        return pipeline;
+    }
+    return nullptr;""", """    if (draw_state.index_buffer.count <= 6 || draw_state.vertex_buffer.count <= 6) {
+        return pipeline;
+    }
+    using namespace std::chrono;
+    static thread_local steady_clock::time_point window{};
+    static thread_local steady_clock::duration spent{};
+    const auto start = steady_clock::now();
+    if (start - window > milliseconds(100)) {
+        window = start;
+        spent = {};
+    }
+    if (spent < milliseconds(24)) {
+        const bool built = pipeline->WaitUntilBuilt(milliseconds(24) - spent);
+        spent += steady_clock::now() - start;
+        if (built) {
+            return pipeline;
+        }
+    }
+    return nullptr;""")
+edit(Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.h"), """    [[nodiscard]] bool IsBuilt() const noexcept {""", """    // The scheduler's thread may wait for the same pipeline, so this one looks again by itself
+    template <typename Duration>
+    [[nodiscard]] bool WaitUntilBuilt(Duration limit) {
+        const auto end = std::chrono::steady_clock::now() + limit;
+        while (!IsBuilt()) {
+            if (std::chrono::steady_clock::now() >= end) {
+                return false;
+            }
+            std::this_thread::sleep_for(std::chrono::microseconds(250));
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool IsBuilt() const noexcept {""")
+edit(Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.h"), "#include <condition_variable>", "#include <chrono>\n#include <condition_variable>\n#include <thread>")
+# The desktop's automatic anisotropic filtering is not for a phone: what the game asks for is used
+edit(core, '    Settings::values.accelerate_astc.SetValue(', '    Settings::values.max_anisotropy.SetValue(Settings::AnisotropyMode::Default);\n    Settings::values.accelerate_astc.SetValue(')
+
+# ---- Memory: what the caches count ----
+# MoltenVK's answer to "how much memory is in use" is everything Metal has allocated: buffers, the
+# screen, shaders. Compared with a budget for textures alone, a big game was always over it: every
+# frame textures that had rested for 10 frames were thrown out (with a full wait for the GPU for each
+# one the game had drawn) and loaded again a moment later. Each cache counts its own now, and lets
+# go sooner when iOS is about to run out.
+for cache in [tex, buf]:
+    edit(cache, """    if (runtime.CanReportMemoryUsage()) {
+        total_used_memory = runtime.GetDeviceMemoryUsage();
+    }
+""", """    HKTuneBudget();
+""")
+    edit(cache, 'extern "C" bool HKCompact();', 'extern "C" bool HKCompact();\nextern "C" int HKPressure();')
+edit(tex, """template <class P>
+void TextureCache<P>::TickFrame() {""", """template <class P>
+void TextureCache<P>::HKTuneBudget() {
+    const int pressure = HKPressure();
+    const bool compact = HKCompact();
+    minimum_memory = (pressure ? 96ULL : compact ? 128ULL : 256ULL) << 20;
+    expected_memory = (pressure == 2 ? 160ULL : pressure ? 288ULL : compact ? 384ULL : 576ULL) << 20;
+    critical_memory = (pressure == 2 ? 288ULL : pressure ? 448ULL : compact ? 640ULL : 960ULL) << 20;
+    if (frame_tick % 1800 == 1799) {
+        LOG_WARNING(Render_Vulkan,
+                    "Hinoki memory: app {} MiB, {} MiB left, {} MiB lent by helpers; textures {} MiB, "
+                    "Metal in all {} MiB{}",
+                    HKFootprint() >> 20, HKLeft() >> 20, HKLoan() >> 20, total_used_memory >> 20,
+                    runtime.CanReportMemoryUsage() ? runtime.GetDeviceMemoryUsage() >> 20 : 0,
+                    pressure ? ", low" : "");
+    }
+}
+
+template <class P>
+void TextureCache<P>::TickFrame() {""")
+edit(tex, 'extern "C" int HKPressure();', 'extern "C" int HKPressure();\nextern "C" unsigned long long HKFootprint();\nextern "C" unsigned long long HKLeft();\nextern "C" unsigned long long HKLoan();')
+edit(tex, "        ticks_to_destroy = aggressive_mode ? 10ULL : high_priority_mode ? 25ULL : 50ULL;",
+     """        ticks_to_destroy = aggressive_mode      ? (HKPressure() == 2 ? 10ULL : 30ULL)
+                           : high_priority_mode ? 90ULL
+                                                : 240ULL;""")
+# Saving a picture the game drew means a full wait for the GPU: a few in one frame is a visible stall
+edit(tex, """        if (must_download) {
+            auto map = runtime.DownloadStagingBuffer(image.unswizzled_size_bytes);""", """        if (must_download && HKPressure() < 2 && ++hk_downloads > 1) {
+            return false;
+        }
+        if (must_download) {
+            auto map = runtime.DownloadStagingBuffer(image.unswizzled_size_bytes);""")
+edit(tex, "    const auto Cleanup = [this, &num_iterations, &high_priority_mode, &aggressive_mode](ImageId image_id) {",
+     "    int hk_downloads = 0;\n    const auto Cleanup = [this, &num_iterations, &high_priority_mode, &aggressive_mode, &hk_downloads](ImageId image_id) {")
+edit(Path("src/video_core/texture_cache/texture_cache_base.h"), "    void TickFrame();", "    void TickFrame();\n    void HKTuneBudget();")
+edit(buf, """template <class P>
+void BufferCache<P>::TickFrame() {""", """template <class P>
+void BufferCache<P>::HKTuneBudget() {
+    const int pressure = HKPressure();
+    const bool compact = HKCompact();
+    minimum_memory = (pressure ? 96ULL : compact ? 192ULL : 384ULL) << 20;
+    critical_memory = (pressure == 2 ? 192ULL : pressure ? 320ULL : compact ? 512ULL : 768ULL) << 20;
+}
+
+template <class P>
+void BufferCache<P>::TickFrame() {""")
+edit(Path("src/video_core/buffer_cache/buffer_cache_base.h"), "    void TickFrame();", "    void TickFrame();\n    void HKTuneBudget();")
+
+# ---- Memory: MoltenVK keeps the source text of every shader for the whole session ----
+# Compressed, and more than one shader at a time may be compiled. MoltenVK reads these once, when it
+# is first used; they are taken back afterwards, since the other systems' MoltenVK reads the same names.
+library = Path("src/video_core/vulkan_common/vulkan_library.cpp")
+edit(library, """    bool opened = false;
+    for (const auto& library_path : library_paths) {""", """    bool opened = false;
+    setenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM", "3", 0); // LZ4
+    setenv("MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION", "1", 0);
+    for (const auto& library_path : library_paths) {""")
+edit(library, "#include <string>", "#include <cstdlib>\n#include <string>")
+edit(Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp"), """    const vk::PhysicalDevice physical_device(devices[device_index], dld);
+""", """#if defined(__APPLE__)
+    unsetenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM");
+    unsetenv("MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION");
+#endif
+    const vk::PhysicalDevice physical_device(devices[device_index], dld);
+""")

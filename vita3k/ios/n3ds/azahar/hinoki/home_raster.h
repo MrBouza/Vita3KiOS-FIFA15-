@@ -127,6 +127,7 @@ class HomeRaster {
         Tex::TextureFormat format;
         u64 hash;
         u64 used;
+        u64 checked = 0; // the era its contents were last compared in
         std::vector<u32> texels;
     };
 
@@ -316,6 +317,7 @@ public:
         area = 0;
         draws.clear();
         prepared = false;
+        ++era;
     }
 
 private:
@@ -473,6 +475,16 @@ private:
             return nullptr;
         }
         const u8* source = ref.GetPtr();
+        // Checked since anything was last drawn: nothing can have changed it (the emulated CPU waits
+        // while a command list is worked off). Many draws share a texture.
+        for (auto& entry : textures) {
+            if (entry->checked == era && entry->addr == info.physical_address &&
+                entry->width == info.width && entry->height == info.height &&
+                entry->format == info.format) {
+                entry->used = ++clock;
+                return entry;
+            }
+        }
         const u64 hash = Common::ComputeHash64(source, size);
         ++clock;
         std::shared_ptr<Texture> texture;
@@ -481,6 +493,7 @@ private:
                 entry->height == info.height && entry->format == info.format) {
                 entry->used = clock;
                 if (entry->hash == hash) {
+                    entry->checked = era;
                     return entry;
                 }
                 if (entry.use_count() == 1) {
@@ -512,6 +525,7 @@ private:
         texture->height = info.height;
         texture->format = info.format;
         texture->hash = hash;
+        texture->checked = era;
         texture->used = clock;
         texture->texels.resize(std::size_t{info.width} * info.height);
         u32* out = texture->texels.data();
@@ -1277,6 +1291,7 @@ private:
     std::vector<std::shared_ptr<Texture>> textures;
     std::size_t texture_bytes = 0;
     u64 clock = 0;
+    u64 era = 1; // counts up whenever something was drawn or a command list ended
     HomeCrew crew;
 };
 

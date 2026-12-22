@@ -63,9 +63,11 @@ constexpr std::size_t SHADER_RECORD_PREFIX = sizeof(u64) + sizeof(u8);
 /// else is regenerated. METAL_SHADER_SOURCE_HASH (src/video_core/CMakeLists.txt) is a hash of the
 /// sources the generated code depends on, so a build that changes nothing there keeps the caches;
 /// without it, any other build starts over.
+/// Change this when RecordHeader's payloads or PipelineKey change (0: the first layout).
+constexpr u64 CACHE_LAYOUT = 0;
 u64 BuildHash() {
 #ifdef METAL_SHADER_SOURCE_HASH
-    return METAL_SHADER_SOURCE_HASH;
+    return METAL_SHADER_SOURCE_HASH ^ CACHE_LAYOUT;
 #else
     return Common::ComputeHash64(Common::g_scm_rev, std::strlen(Common::g_scm_rev));
 #endif

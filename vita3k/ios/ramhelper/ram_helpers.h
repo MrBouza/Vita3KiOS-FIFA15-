@@ -67,6 +67,11 @@ bool v3k_ram_helpers_lend_more(void *host, uint64_t size);
 // Starts helpers in the background so the next boot doesn't wait for them
 void v3k_ram_helpers_prepare(void);
 // After a game: ends the helpers that lent it memory (they stay alive while it runs) and prepares new ones
+// The same three for a Switch game (up to 4 helpers; on unless the player turned them off)
+bool v3k_ram_helpers_enabled_switch(void);
+uint64_t v3k_ram_helpers_back_switch(void *host, uint64_t size, bool last);
+void v3k_ram_helpers_game_ended_switch(void);
+
 void v3k_ram_helpers_game_ended(void);
 
 // RAM checker

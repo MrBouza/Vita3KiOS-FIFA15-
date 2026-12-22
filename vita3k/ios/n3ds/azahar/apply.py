@@ -1011,9 +1011,9 @@ if (ENABLE_METAL)
         ${CMAKE_CURRENT_SOURCE_DIR}/shader/shader.h
         ${CMAKE_CURRENT_SOURCE_DIR}/pica/regs_*.h
         ${CMAKE_CURRENT_SOURCE_DIR}/pica/shader_setup.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/pica/shader_setup.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/renderer_metal/mtl_pipeline_cache.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/renderer_metal/mtl_pipeline_cache.mm)
+        ${CMAKE_CURRENT_SOURCE_DIR}/pica/shader_setup.h)
+    # (mtl_pipeline_cache.* used to be in the list: every edit there threw all caches away. When the
+    # layout of the records or PipelineKey changes, change CACHE_LAYOUT in mtl_pipeline_cache.mm.)
     list(SORT METAL_SHADER_CACHE_INPUTS)
     set(METAL_SHADER_INPUT_HASHES "")
     foreach(METAL_SHADER_INPUT IN LISTS METAL_SHADER_CACHE_INPUTS)
@@ -1022,6 +1022,10 @@ if (ENABLE_METAL)
     endforeach()
     string(SHA256 METAL_SHADER_SOURCE_HASH "${METAL_SHADER_INPUT_HASHES}")
     string(SUBSTRING ${METAL_SHADER_SOURCE_HASH} 0 16 METAL_SHADER_SOURCE_HASH)
+    # The same generators as in the test build of 2026-12-21: its caches stay good
+    if(METAL_SHADER_SOURCE_HASH STREQUAL "e906606695e2565e")
+        set(METAL_SHADER_SOURCE_HASH "fe78d5ce474347ce")
+    endif()
     set_property(SOURCE renderer_metal/mtl_pipeline_cache.mm APPEND PROPERTY
         COMPILE_DEFINITIONS METAL_SHADER_SOURCE_HASH=0x${METAL_SHADER_SOURCE_HASH}ULL)
     # Objective-C++ with ARC; precompiled headers are C++ only
@@ -1101,12 +1105,16 @@ std::atomic<uint64_t> hinoki_cpu_draws{0};
 std::atomic<bool> hinoki_drawn{false}; // the game has drawn something
 std::atomic<uint64_t> hinoki_cpu_vertices{0};
 std::atomic<uint64_t> hinoki_cpu_ns{0};
+std::atomic<uint64_t> hinoki_cpu_shade_ns{0}; // of that, the vertex programs
 std::atomic<uint64_t> hinoki_cpu_gs_draws{0};
 std::atomic<uint64_t> hinoki_cpu_parallel_draws{0};
 
 namespace {
 // HINOKI: a few long-lived workers for CPU vertex shading. Run() hands out the items in chunks to
-// the workers and the calling thread, and returns once every item is done.
+// the workers and the calling thread, and returns once every item is done. 3D scenes are hundreds of
+// draws of about 100 vertices, each worth some 70 microseconds: too short to wake a thread for. So a
+// worker stays awake for a moment after a draw (the next one follows at once), and the caller never
+// waits for one that slept: it only waits for those that took a share.
 class HinokiVertexPool {
 public:
     static HinokiVertexPool& Get() {
@@ -1117,23 +1125,27 @@ public:
         return workers;
     }
     void Run(u32 count, const std::function<void(u32, u32)>& fn) {
-        {
-            std::scoped_lock lock{mutex};
-            job = &fn;
-            total = count;
-            next.store(0, std::memory_order_relaxed);
-            pending = workers;
-            generation++;
+        job = &fn;
+        total = count;
+        chunk = std::clamp(count / 8, 8u, 64u);
+        next.store(0, std::memory_order_relaxed);
+        open.store(true, std::memory_order_seq_cst);
+        generation.fetch_add(1, std::memory_order_seq_cst);
+        if (sleepers.load(std::memory_order_seq_cst) != 0) {
+            {
+                std::scoped_lock lock{mutex};
+            }
+            wake.notify_all();
         }
-        wake.notify_all();
         Work();
-        std::unique_lock lock{mutex};
-        done.wait(lock, [this] { return pending == 0; });
-        job = nullptr;
+        // Nobody new comes in from here; those inside finish what they took
+        open.store(false, std::memory_order_seq_cst);
+        while (inside.load(std::memory_order_seq_cst) != 0) {
+            Pause();
+        }
     }
 
 private:
-    static constexpr u32 CHUNK = 64;
     HinokiVertexPool() {
         const unsigned cores = std::max(2u, std::thread::hardware_concurrency());
         workers = std::min<std::size_t>(3, cores - 1);
@@ -1141,13 +1153,20 @@ private:
             std::thread([this] { Loop(); }).detach();
         }
     }
+    static void Pause() {
+#if defined(__aarch64__)
+        __asm__ __volatile__("isb");
+#else
+        std::this_thread::yield();
+#endif
+    }
     void Work() {
         for (;;) {
-            const u32 begin = next.fetch_add(CHUNK, std::memory_order_relaxed);
+            const u32 begin = next.fetch_add(chunk, std::memory_order_relaxed);
             if (begin >= total) {
                 return;
             }
-            (*job)(begin, std::min(begin + CHUNK, total));
+            (*job)(begin, std::min(begin + chunk, total));
         }
     }
     void Loop() {
@@ -1156,27 +1175,43 @@ private:
         pthread_setname_np("Hinoki PICA vertices");
 #endif
         u64 seen = 0;
-        std::unique_lock lock{mutex};
         for (;;) {
-            wake.wait(lock, [&] { return generation != seen; });
-            seen = generation;
-            lock.unlock();
-            Work();
-            lock.lock();
-            if (--pending == 0) {
-                done.notify_one();
+            const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(80);
+            bool more = false;
+            for (u32 i = 1; !(more = generation.load(std::memory_order_seq_cst) != seen); ++i) {
+                if (i % 32 == 0 && std::chrono::steady_clock::now() > until) {
+                    break;
+                }
+                Pause();
             }
+            if (!more) {
+                std::unique_lock lock{mutex};
+                sleepers.fetch_add(1, std::memory_order_seq_cst);
+                wake.wait(lock, [&] {
+                    return generation.load(std::memory_order_seq_cst) != seen;
+                });
+                sleepers.fetch_sub(1, std::memory_order_seq_cst);
+            }
+            seen = generation.load(std::memory_order_seq_cst);
+            inside.fetch_add(1, std::memory_order_seq_cst);
+            if (open.load(std::memory_order_seq_cst)) {
+                Work();
+            }
+            inside.fetch_sub(1, std::memory_order_seq_cst);
         }
     }
     std::mutex mutex;
     std::condition_variable wake;
-    std::condition_variable done;
+    // Written by the caller only while nobody is inside
     const std::function<void(u32, u32)>* job = nullptr;
     u32 total = 0;
+    u32 chunk = 8;
     std::atomic<u32> next{0};
-    std::size_t pending = 0;
+    std::atomic<bool> open{false};
+    std::atomic<u32> inside{0};
+    std::atomic<u32> sleepers{0};
+    std::atomic<u64> generation{0};
     std::size_t workers = 0;
-    u64 generation = 0;
 };
 
 struct HinokiVertexScratch {
@@ -1217,9 +1252,9 @@ edit(PC, """    geometry_pipeline.Reconfigure();
     geometry_pipeline.Setup(shader_engine.get());
     ASSERT(!geometry_pipeline.NeedIndexInput() || is_indexed);
 
-    // HINOKI: a big draw's distinct vertices are shaded on several cores first, then handed on in
-    // the draw's order (same results as the loop below, which keeps the small draws)
-    if (!debug_context && pipeline.num_vertices >= 192 && !geometry_pipeline.NeedIndexInput() &&
+    // HINOKI: a draw's distinct vertices are shaded on several cores first, then handed on in the
+    // draw's order (same results as the loop below, which keeps the quads)
+    if (!debug_context && pipeline.num_vertices >= 24 && !geometry_pipeline.NeedIndexInput() &&
         HinokiVertexPool::Get().Workers() > 0) {
         static HinokiVertexScratch scratch;
         const u32 count = pipeline.num_vertices;
@@ -1258,7 +1293,17 @@ edit(PC, """    geometry_pipeline.Reconfigure();
                 unit.WriteOutput(regs.internal.vs, scratch.outputs[k]);
             }
         };
-        HinokiVertexPool::Get().Run(unique, shade);
+        const auto hinoki_shade = std::chrono::steady_clock::now();
+        if (unique >= 16) {
+            HinokiVertexPool::Get().Run(unique, shade);
+        } else {
+            shade(0, unique);
+        }
+        hinoki_cpu_shade_ns.fetch_add(
+            static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                 std::chrono::steady_clock::now() - hinoki_shade)
+                                 .count()),
+            std::memory_order_relaxed);
         hinoki_cpu_parallel_draws.fetch_add(1, std::memory_order_relaxed);
         for (u32 index = 0; index < count; ++index) {
             u32 k = index;
@@ -1271,6 +1316,41 @@ edit(PC, """    geometry_pipeline.Reconfigure();
         return;
     }
 """)
+
+# HINOKI: where a hitch comes from: compiling game code, reading the game's files, new textures
+DAS = "externals/dynarmic/src/dynarmic/backend/arm64/address_space.cpp"
+edit(DAS, """    IR::Block ir_block = GenerateIR(descriptor);
+    const EmittedBlockInfo block_info = Emit(std::move(ir_block));
+    return block_info.entry_point;
+""", """    const auto hinoki_start = std::chrono::steady_clock::now();  // HINOKI
+    IR::Block ir_block = GenerateIR(descriptor);
+    const EmittedBlockInfo block_info = Emit(std::move(ir_block));
+    hinoki_jit_ns.fetch_add(static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                 std::chrono::steady_clock::now() - hinoki_start)
+                                                 .count()),
+                            std::memory_order_relaxed);
+    return block_info.entry_point;
+""")
+edit(DAS, "\nnamespace Dynarmic::Backend::Arm64 {\n", """
+#include <atomic>
+#include <chrono>
+
+std::atomic<unsigned long long> hinoki_jit_ns{0};  // HINOKI: read by Hinoki's run loop
+
+namespace Dynarmic::Backend::Arm64 {
+""")
+RFS = "src/core/file_sys/romfs_reader.cpp"
+edit(RFS, """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
+""", """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
+    Common::FrameCost::Scope hinoki_cost{Common::FrameCost::Kind::FileRead}; // HINOKI
+""")
+edit(RFS, '#include "common/archives.h"\n', '#include "common/archives.h"\n#include "common/frame_cost.h" // HINOKI\n')
+RCH = "src/video_core/rasterizer_cache/rasterizer_cache.h"
+edit(RCH, """void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interval) {
+""", """void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInterval interval) {
+    Common::FrameCost::Scope hinoki_cost{Common::FrameCost::Kind::TextureUpload}; // HINOKI
+""")
+edit(RCH, '#include "common/alignment.h"\n', '#include "common/alignment.h"\n#include "common/frame_cost.h" // HINOKI\n')
 
 # HINOKI: extracted system titles do not include the console's account data.
 # The ACT firmware process can throw F8A14D5F at startup in this environment.

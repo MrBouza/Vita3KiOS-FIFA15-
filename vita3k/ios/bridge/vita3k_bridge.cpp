@@ -2997,7 +2997,7 @@ void *v3k_eden_host(void) {
         v3k_is_jit_enabled,
         []() { return ios::jit_pool_available() >= 0; },
         ios_jit_lend_size, ios_jit_lend_region, ios_jit_take_back_region, unpack_eden_firmware,
-        v3k_ram_helpers_enabled, v3k_ram_helpers_back, v3k_ram_helpers_game_ended
+        v3k_ram_helpers_enabled_switch, v3k_ram_helpers_back_switch, v3k_ram_helpers_game_ended_switch
     };
     return &host;
 }
