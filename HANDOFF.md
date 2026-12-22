@@ -578,8 +578,42 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
 - The player leaves 0.45 s after "Stop game", when the dialog is gone. The Switch sound session mixes
   like the other two, so the menu music's engine is not torn down by a category change.
 
+### 2.23 Switch: the crash on leaving, a new display, safer everywhere (22 December 2026)
+
+- **The crash on leaving a Switch game.** `retro_deinit` shut Eden's input system down, and with it the
+  core's own static SDL3. `IOS_JoystickQuit` calls `UIKit_SetGameControllerInteraction(false)`, which
+  walks all windows of the app and removes interactions from their views: UIKit from the emulation
+  thread, while the player was being dismissed. Older builds hung before they got there (2.22). The core
+  is built without SDL on iOS now (`input_common` and `audio_core` CMake edits in `adapt.py`). Hinoki
+  reads the pads and plays the sound itself. Found by reading, not from a crash report; confirm on a phone.
+- **The Switch display** is `renderer/src/metal/switch_display.mm` in the app, called through the host table
+  (`HinokiHost.h`, `display*`). `RendererVulkan::CompositeForApp` draws into one of 4 images, exports its
+  `MTLTexture` (`VK_EXT_metal_objects`), waits for the GPU on a worker, hands it over. No copies through
+  the processor, no fixed 540p: with MetalFX the picture has the size the game drew, without it the
+  output size. The in-between frames are `MetalFrameGenerator` of the Vita renderer (always continuous).
+  Target: Automatic = the display's rate, up to 120. If a texture can't be exported the core presents by
+  itself (`HKGiveUp`). Old `Presenter.m` drawing code, `Pacing.h` and its test are gone.
+- The log line "Hinoki speed" has `display:` with pictures given / shown / made / skipped and the longest
+  gap. The memory map walk in it is gone: counting the pages of 4 GiB held up page faults.
+- **Errors**: exceptions on the GPU thread and the Vulkan worker set `Common::hk_failed`. `retro_run` then
+  ends the game, and the library shows why (`HinokiSwitchProblem`). GPU work waits while the app is in the
+  background (`HKHoldInBackground`): iOS refuses it, and MoltenVK gives the device up for good.
+- **Crash reports** know Switch games. After a crash the report is also appended to `Eden/log/eden_log.txt`
+  at the next start of the app, so the log the owner sends holds it.
+- **3DS**: with less than 320 MiB left the rasterizer cache and the texture pool are let go
+  (`hinoki/low_memory.h`); nothing ever shrank them before. **Menu music**: `v3k_guarded` catches
+  AVAudioEngine's exceptions.
+- **The Switch core runs on Linux** for tests: clang, `ENABLE_LIBRETRO=ON`, no SDL, headless Vulkan
+  surface, lavapipe, AddressSanitizer, a libretro loop with stubs for the `HK*` functions, nx-hbmenu as
+  the program. 20 rounds of open, pause, hide, fail and close: no memory error. It covers the C++ of the
+  core, not the Swift and Objective-C side. (`HostPageSize` must be a constant there: with a precompiled
+  header clang 18 left it at zero.)
+
 ## 3. New lessons (do not repeat)
 
+- **A second SDL in the process is not harmless.** It touches the app's views and controllers when it starts
+  and stops. Anything linked into the Switch core that has an iOS backend deserves a look.
+- **A diagnostic can cause the stutter it looks for**: no `vm_region` walks while a game runs.
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go
   through `v3k_set_game_setting_over_fix`, and any logic reading "what the game ran with" must read the running
   config, not the saved one.
