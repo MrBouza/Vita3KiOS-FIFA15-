@@ -492,6 +492,28 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
 - **Not tested on a device when written**: all of it. Checked on Linux: HOME drawing identical to the reference (replay
   and 1500 random scenes), the pool under the thread sanitizer, `HKClearLent` against memset with a mock `mincore`.
 
+### 2.19 Switch speed and long sessions, a new MetalFX / frame generation presenter (22 Dec)
+
+- Log 7d2cdd40 (MK8): 3264 MiB lent, no pressure, but the app itself still at 3.2 GB (Metal 0.88 GB of it) and about
+  30-44 FPS in races. What the other 2.3 GB are is not known: the new "Hinoki speed:" line (every 900 frames,
+  `HKReport`) says FPS, thermal state, CPU per thread, and memory by allocation tag. Read that first next time.
+- **Guest reads of GPU-tracked pages** left the compiled code, took `texture_cache.mutex` and could wait for a GPU flush.
+  With fastmem (Android) reads are not caught unless reactive flushing is on; the page table caught them always.
+  `page_table_marked_reads_direct` in the recompiler, and `Memory::Read` skips the check. Reactive flushing on (High
+  accuracy, NSMBU Deluxe): as before. Writes remember 32 pages per core instead of 1.
+- **Recompiler bug, Switch and 3DS**: a full code cache was emptied in the middle of a run while the return stack still
+  pointed into it (segfault reproduced under qemu with a 2 MB cache). `AddressSpace::Dispatch` resets it. Vita has had
+  this since patch 0007.
+- Indirect jumps are answered by a table in the dispatcher (1.7 times as fast in a Switch test under qemu, no
+  measurable gain in the 3DS one).
+- MoltenVK (Eden's copy): `SYNCHRONOUS_QUEUE_SUBMITS=0`, `RESUME_LOST_DEVICE=1` (what Ryujinx uses).
+- **Presenter.m rewritten**: a display link thread shows one picture per refresh; `Pacing.h` decides which (tested in
+  `.ci/tests/pacing.c`). Frames are made at any rate below the display's, not only near 30 FPS. The newest frame is
+  never dropped. Costs a little over one game frame of delay while frames are being made.
+- How to test the recompilers here: `aarch64-linux-gnu-g++` and `qemu-aarch64`, sources of `backend/arm64` built for
+  Linux, a generated guest program with calls through tables, compared before and after.
+- **Not tested on a device when written.**
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go

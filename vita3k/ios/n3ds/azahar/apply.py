@@ -1339,6 +1339,122 @@ std::atomic<unsigned long long> hinoki_jit_ns{0};  // HINOKI: read by Hinoki's r
 
 namespace Dynarmic::Backend::Arm64 {
 """)
+# HINOKI: when the code cache was full and was emptied in the middle of a run, the return stack still
+# held addresses in it: the next return jumped into whatever was compiled there since. And indirect
+# jumps left the compiled code for a hash lookup in C++: a table of recent targets answers most now.
+DARM = "externals/dynarmic/src/dynarmic/backend/arm64/"
+edit(DARM + "address_space.h", """    size_t GetRemainingSize();
+""", """public:
+    // HINOKI: recent targets of indirect jumps, looked up by the dispatcher's own code
+    struct FastEntry {
+        u64 location;
+        CodePtr entry_point;
+    };
+    static_assert(sizeof(FastEntry) == 16);
+    static constexpr size_t FastBits = 14;
+    static constexpr size_t FastIndex(u64 location) {
+        return ((location >> 2) ^ (location >> 16)) & ((size_t{1} << FastBits) - 1);
+    }
+
+protected:
+    /// For the dispatcher: the block at this location. When making it emptied the code cache, the
+    /// addresses in the return stack are gone too.
+    template<typename Stack>
+    CodePtr Dispatch(IR::LocationDescriptor descriptor, Stack& stack) {
+        const size_t before = clear_count;
+        const CodePtr entry_point = GetOrEmit(descriptor);
+        if (before != clear_count) {
+            for (auto& entry : stack.rsb) {
+                entry.code_ptr = mcl::bit_cast<u64>(prelude_info.return_to_dispatcher);
+            }
+        }
+        if (fast_table) {
+            fast_table[FastIndex(descriptor.Value())] = {descriptor.Value(), entry_point};
+        }
+        return entry_point;
+    }
+    std::unique_ptr<FastEntry[]> fast_table;
+    size_t clear_count = 0;
+
+    size_t GetRemainingSize();
+""")
+edit(DARM + "address_space.h", "#pragma once\n", "#pragma once\n\n#include <memory> // HINOKI\n\n#include <mcl/bit_cast.hpp>\n")
+edit(DARM + "address_space.cpp", """        block_entries.erase(iter);
+""", """        block_entries.erase(iter);
+        if (fast_table) {  // HINOKI
+            auto& fast = fast_table[FastIndex(descriptor.Value())];
+            if (fast.location == descriptor.Value()) {
+                fast = {~u64{0}, nullptr};
+            }
+        }
+""")
+edit(DARM + "address_space.cpp", """void AddressSpace::ClearCache() {
+""", """void AddressSpace::ClearCache() {
+    ++clear_count;  // HINOKI
+    if (fast_table) {
+        std::fill_n(fast_table.get(), size_t{1} << FastBits, FastEntry{~u64{0}, nullptr});
+    }
+""")
+edit(DARM + "address_space.cpp", "#include <cstdio>\n", "#include <algorithm> // HINOKI\n#include <cstdio>\n")
+edit(DARM + "a32_address_space.cpp", """        const auto fn = [](A32AddressSpace& self, A32JitState& context) -> CodePtr {
+            return self.GetOrEmit(context.GetLocationDescriptor());
+        };
+""", """        // HINOKI
+        const auto fn = [](A32AddressSpace& self, A32JitState& context, StackLayout& stack) -> CodePtr {
+            return self.Dispatch(context.GetLocationDescriptor(), stack);
+        };
+""")
+edit(DARM + "a32_address_space.cpp", """        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.LDR(Xscratch0, l_addr);
+        code.BLR(Xscratch0);
+        code.BR(X0);
+""", """        // HINOKI: the same value as A32JitState::GetLocationDescriptor, then FastIndex of it
+        oaknut::Label l_slow, l_table;
+        static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
+        code.LDUR(X0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
+        code.UBFX(X2, X0, 2, FastBits);
+        code.UBFX(X3, X0, 16, FastBits);
+        code.EOR(X2, X2, X3);
+        code.LDR(X3, l_table);
+        code.ADD(X2, X3, X2, LSL, 4);
+        code.LDP(X4, X5, X2);
+        code.CMP(X4, X0);
+        code.B(NE, l_slow);
+        code.BR(X5);
+        code.l(l_slow);
+        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.MOV(X2, SP);
+        code.LDR(Xscratch0, l_addr);
+        code.BLR(Xscratch0);
+        code.BR(X0);
+""")
+edit(DARM + "a32_address_space.cpp", """        code.l(l_addr);
+        code.dx(mcl::bit_cast<u64>(Common::FptrCast(fn)));
+    }
+
+    prelude_info.return_from_run_code""", """        code.l(l_addr);
+        code.dx(mcl::bit_cast<u64>(Common::FptrCast(fn)));
+        code.l(l_table);
+        code.dx(mcl::bit_cast<u64>(fast_table.get()));
+    }
+
+    prelude_info.return_from_run_code""")
+edit(DARM + "a32_address_space.cpp", """    using namespace oaknut::util;
+
+    UnprotectCodeMemory();
+
+    prelude_info.read_memory_8 =""", """    using namespace oaknut::util;
+
+    // HINOKI
+    fast_table = std::make_unique<FastEntry[]>(size_t{1} << FastBits);
+    std::fill_n(fast_table.get(), size_t{1} << FastBits, FastEntry{~u64{0}, nullptr});
+
+    UnprotectCodeMemory();
+
+    prelude_info.read_memory_8 =""")
+
 RFS = "src/core/file_sys/romfs_reader.cpp"
 edit(RFS, """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
 """, """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {

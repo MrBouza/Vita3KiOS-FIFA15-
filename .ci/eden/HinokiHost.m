@@ -111,10 +111,12 @@ void HKVisitLibrary(void (*visit)(const char *)) {
 #import <sys/mman.h>
 #import <os/proc.h>
 #import <time.h>
+#import <QuartzCore/CABase.h>
 #import <stdatomic.h>
 extern kern_return_t mach_vm_allocate(vm_map_t, mach_vm_address_t *, mach_vm_size_t, int);
 static atomic_ullong loan;
 static atomic_bool knowsUntouched;
+static atomic_ullong guestBase; // the console's memory, for the report
 
 bool HKCompact(void) { return atomic_load(&compact); }
 
@@ -131,6 +133,7 @@ void HKFinishLoan(void) {
     if (atomic_exchange(&loan, 0) && host) host->endLoan();
 }
 bool HKStartLoan(void *base, size_t size) {
+    atomic_store(&guestBase, (unsigned long long)base);
     if (!host || size < (1ULL << 32) || !host->helpers() || HKLoan()) return true;
     // The application pool of the 4 GiB model, which games fill from its start: all of it is
     // offered, and the helpers back as much from the front as they can hold.
@@ -199,6 +202,99 @@ int HKPressure(void) {
         atomic_store(&level, left == 0 || left > (900ULL << 20) ? 0 : left > (450ULL << 20) ? 1 : 2);
     }
     return atomic_load(&level);
+}
+// A line for the log every so many frames: the frame rate, how hot the phone is, which threads the
+// time went to and what the memory is. Put together in the background; what comes back is the last
+// one, so the frame that asks doesn't wait.
+static char report[1400] = "not measured yet";
+static void Measure(double fps) {
+    static NSMutableDictionary<NSNumber *, NSNumber *> *before;
+    static double measured;
+    const double now = CACurrentMediaTime();
+    NSMutableDictionary<NSNumber *, NSNumber *> *times = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSNumber *> *busy = [NSMutableDictionary dictionary];
+    thread_act_array_t threads = NULL;
+    mach_msg_type_number_t count = 0;
+    if (task_threads(mach_task_self(), &threads, &count) == KERN_SUCCESS) {
+        for (mach_msg_type_number_t i = 0; i < count; ++i) {
+            thread_extended_info_data_t info;
+            thread_identifier_info_data_t identity;
+            mach_msg_type_number_t n = THREAD_EXTENDED_INFO_COUNT, m = THREAD_IDENTIFIER_INFO_COUNT;
+            if (thread_info(threads[i], THREAD_EXTENDED_INFO, (thread_info_t)&info, &n) == KERN_SUCCESS &&
+                thread_info(threads[i], THREAD_IDENTIFIER_INFO, (thread_info_t)&identity, &m) == KERN_SUCCESS) {
+                NSNumber *key = @(identity.thread_id);
+                const double used = (info.pth_user_time + info.pth_system_time) / 1e9;
+                times[key] = @(used);
+                if (before[key]) {
+                    NSString *name = info.pth_name[0] ? [NSString stringWithFormat:@"%.32s", info.pth_name] : @"unnamed";
+                    busy[name] = @(busy[name].doubleValue + used - before[key].doubleValue);
+                }
+            }
+            mach_port_deallocate(mach_task_self(), threads[i]);
+        }
+        vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_act_t));
+    }
+    NSMutableString *line = [NSMutableString stringWithFormat:@"%.1f FPS, thermal state %ld of 3; CPU", fps,
+        (long)NSProcessInfo.processInfo.thermalState];
+    if (before && now > measured) {
+        double all = 0;
+        for (NSNumber *value in busy.allValues) all += value.doubleValue;
+        [line appendFormat:@" %.0f%% in all:", 100 * all / (now - measured)];
+        NSArray *names = [busy keysSortedByValueUsingComparator:^(NSNumber *a, NSNumber *b) { return [b compare:a]; }];
+        for (NSUInteger i = 0; i < names.count && i < 12; ++i)
+            [line appendFormat:@" %@ %.0f%%", names[i], 100 * busy[names[i]].doubleValue / (now - measured)];
+    }
+    before = times;
+    measured = now;
+
+    task_vm_info_data_t vm = {0};
+    mach_msg_type_number_t size = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vm, &size) == KERN_SUCCESS)
+        [line appendFormat:@"; memory: internal %llu MiB, compressed %llu, purgeable %lld, graphics %lld",
+            vm.internal >> 20, vm.compressed >> 20, (long long)vm.ledger_purgeable_nonvolatile >> 20,
+            (long long)vm.ledger_tag_graphics_footprint >> 20];
+    // By the tag of the allocation: 1 to 11 malloc, 100 to 103 Metal, 0 plain mappings (the game's
+    // memory and the tables)
+    unsigned long long tags[256] = {0}, lent = 0, guest = 0;
+    const vm_address_t base = atomic_load(&guestBase), lentStart = base + (832ULL << 20), lentEnd = lentStart + HKLoan();
+    vm_address_t at = 0;
+    natural_t depth = 0;
+    for (int regions = 0; regions < 60000; ++regions) {
+        vm_size_t length = 0;
+        vm_region_submap_info_data_64_t info;
+        mach_msg_type_number_t n = VM_REGION_SUBMAP_INFO_COUNT_64;
+        if (vm_region_recurse_64(mach_task_self(), &at, &length, &depth, (vm_region_recurse_info_t)&info, &n) != KERN_SUCCESS) break;
+        if (info.is_submap) { ++depth; continue; }
+        const unsigned long long bytes = (unsigned long long)(info.pages_dirtied + info.pages_swapped_out) * vm_page_size;
+        if (base && at >= lentStart && at < lentEnd) lent += bytes;
+        else if (base && at >= base && at < base + (4ULL << 30)) guest += bytes;
+        else tags[info.user_tag & 255] += bytes;
+        at += length;
+    }
+    [line appendFormat:@"; lent in use %llu, game in the app %llu; by tag", lent >> 20, guest >> 20];
+    for (int k = 0; k < 7; ++k) {
+        int most = 0;
+        for (int i = 1; i < 256; ++i) if (tags[i] > tags[most]) most = i;
+        if (tags[most] < (16ULL << 20)) break;
+        [line appendFormat:@" %d: %llu", most, tags[most] >> 20];
+        tags[most] = 0;
+    }
+    @synchronized(NSProcessInfo.class) { strlcpy(report, line.UTF8String, sizeof(report)); }
+}
+const char *HKReport(unsigned frames) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("hinoki.switch.report",
+            dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    });
+    static double asked;
+    const double now = CACurrentMediaTime(), fps = asked > 0 && now > asked ? frames / (now - asked) : 0;
+    asked = now;
+    static _Thread_local char copy[sizeof(report)];
+    @synchronized(NSProcessInfo.class) { memcpy(copy, report, sizeof(copy)); }
+    dispatch_async(queue, ^{ @autoreleasepool { Measure(fps); } });
+    return copy;
 }
 unsigned long long HKLeft(void) { return os_proc_available_memory(); }
 

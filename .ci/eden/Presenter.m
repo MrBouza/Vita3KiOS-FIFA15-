@@ -5,45 +5,38 @@
 #import <MetalFX/MetalFX.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <AVFoundation/AVFoundation.h>
+#import "Pacing.h"
 
 // The Vulkan bridge hands us completed BGRA frames. No aliases to a MoltenVK
 // drawable, borrowed VkImage or mapped buffer survive a presentation call.
-@interface HKEdenDisplay : NSObject
+// A thread of its own shows them, once per refresh of the display (Pacing.h
+// says which): never more than one drawable at a time, a late frame doesn't
+// push the next ones back, and the newest frame is never the one thrown away.
+enum { HKSlots = 8 };
+@interface HKEdenDisplay : NSObject {
+@public
+    HKHistory history;      // both under @synchronized(self)
+    int uses[HKSlots];      // command buffers that still read a slot, plus one while it is written
+}
 @property(nonatomic,strong) CAMetalLayer *layer;
 @property(nonatomic,strong) id<MTLCommandQueue> queue;
 @property(nonatomic,strong) id<MTLFXSpatialScaler> scaler;
 @property(nonatomic,strong) id<MTLComputePipelineState> motion;
-@property(nonatomic,strong) id<MTLTexture> previous, midpoint, scaled;
-@property(nonatomic) double last;
+@property(nonatomic,strong) id<MTLTexture> midpoint, scaled;
 @property(nonatomic,strong) NSArray<id<MTLTexture>> *uploads;
-@property(nonatomic) NSUInteger nextUpload;
-@property(nonatomic) double interval;
 @property(nonatomic) double windowStart, lastShown, displayRate;
 @property(nonatomic) unsigned frames;
 @property(nonatomic) int target;
-@property(nonatomic) BOOL second;
 @property(nonatomic,strong) dispatch_semaphore_t capacity;
-@property(nonatomic,strong) dispatch_queue_t presentation;
 @property(atomic) BOOL retired;
-@end
-@implementation HKEdenDisplay
+- (void)tick:(CADisplayLink *)link;
 @end
 
 // Installed on the main thread before pthread_create. Released after join.
 static HKEdenDisplay *display;
 
-// Only bypass new readbacks after a completed frame was already refused.
-// The capacity semaphore stays authoritative. Never reserve a slot here.
-static atomic_bool congested;
-bool HKDisplayBusy(void) {
-    if (!atomic_load_explicit(&congested, memory_order_relaxed)) return false;
-    HKEdenDisplay *d = display;
-    if (!d) return false;
-    if (dispatch_semaphore_wait(d.capacity, DISPATCH_TIME_NOW)) return true;
-    dispatch_semaphore_signal(d.capacity);
-    atomic_store_explicit(&congested, false, memory_order_relaxed);
-    return false;
-}
+// Every frame is taken: there is nothing for the core to skip.
+bool HKDisplayBusy(void) { return false; }
 
 void HKLayout(CAMetalLayer *base) {
     if (display) display.layer.frame = AVMakeRectWithAspectRatioInsideRect(CGSizeMake(16,9), base.bounds);
@@ -95,14 +88,15 @@ void HKPrepare(void *ptr) {
         "uint2 p [[thread_position_in_grid]], uint i [[thread_index_in_threadgroup]], uint2 g [[threadgroup_position_in_grid]]) {"
         "constexpr sampler s(coord::pixel, address::clamp_to_edge, filter::nearest);"
         "constexpr sampler l(coord::pixel, address::clamp_to_edge, filter::linear);"
-        "threadgroup float cost[25]; threadgroup float2 mv; threadgroup float score;"
-        "if(i<25){ float2 c=float2(g)*8.0f+4.5f; float2 v=(float2(i%5,i/5)-2.0f)*2.0f;"
+        "const float o[7]={-10.0f,-5.0f,-2.0f,0.0f,2.0f,5.0f,10.0f};"
+        "threadgroup float cost[49]; threadgroup float2 mv; threadgroup float score;"
+        "if(i<49){ float2 c=float2(g)*8.0f+4.5f; float2 v=float2(o[i%7],o[i/7]);"
         "float e=dot(v,v)*0.0004f;"
         "for(int j=-2;j<=2;j+=4)for(int k=-2;k<=2;k+=4){float2 q=c+float2(j,k);"
         "float3 z=a.sample(s,q-v).rgb-b.sample(s,q+v).rgb; e+=dot(z,z);}cost[i]=e;}"
         "threadgroup_barrier(mem_flags::mem_threadgroup);"
-        "if(i==0){score=cost[12];mv=float2(0);"
-        "for(uint n=0;n<25;n++)if(cost[n]<score){score=cost[n];mv=(float2(n%5,n/5)-2.0f)*4.0f;}}"
+        "if(i==0){score=cost[24];mv=float2(0);"
+        "for(uint n=0;n<49;n++)if(cost[n]<score){score=cost[n];mv=float2(o[n%7],o[n/7])*2.0f;}}"
         "threadgroup_barrier(mem_flags::mem_threadgroup);"
         "if(p.x>=dst.get_width()||p.y>=dst.get_height())return; float2 q=float2(p)+0.5f;"
         "if(score>0.35f){dst.write(phase<0.5f?a.read(p):b.read(p),p);return;}"
@@ -116,9 +110,9 @@ void HKPrepare(void *ptr) {
         if (!d.midpoint) d.motion = nil;
     }
     if (!d.motion && !d.scaler) return;
-    // Two in flight plus the previous frame retained for motion analysis.
+    // Three frames kept, two command buffers in flight that read up to two each, one being written.
     NSMutableArray *uploads = [NSMutableArray array];
-    for (NSUInteger i = 0; i < (d.motion ? 3 : 2); ++i) {
+    for (NSUInteger i = 0; i < HKSlots; ++i) {
         id<MTLTexture> t = MakeTexture(gpu,960,540,MTLTextureUsageShaderRead | d.scaler.colorTextureUsage,YES);
         if (!t) return;
         [uploads addObject:t];
@@ -126,17 +120,27 @@ void HKPrepare(void *ptr) {
     d.uploads = uploads;
     d.target = [HKOption(@"eden_target") integerValue] == 90 && UIScreen.mainScreen.maximumFramesPerSecond >= 90 ? 90 : 60;
     d.capacity = dispatch_semaphore_create(2);
-    d.presentation = dispatch_queue_create("org.vita3k.ios.switch.present",
-        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
+    HKHistoryReset(&d->history);
     d.layer = [CAMetalLayer layer];
     d.layer.device = gpu;
     d.layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
     d.layer.framebufferOnly = NO;
     d.layer.drawableSize = d.scaler ? CGSizeMake(1600,900) : CGSizeMake(960,540);
-    atomic_store(&congested, false);
     display = d;
     HKLayout(base);
     [base addSublayer:d.layer];
+    NSThread *thread = [[NSThread alloc] initWithBlock:^{
+        CADisplayLink *link = [CADisplayLink displayLinkWithTarget:d selector:@selector(tick:)];
+        link.preferredFrameRateRange = d.target > 60 ? CAFrameRateRangeMake(60, 120, d.target) : CAFrameRateRangeMake(40, 60, 60);
+        [link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSDefaultRunLoopMode];
+        while (!d.retired) @autoreleasepool {
+            [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.25]];
+        }
+        [link invalidate];
+    }];
+    thread.name = @"Hinoki Switch display";
+    thread.qualityOfService = NSQualityOfServiceUserInteractive;
+    [thread start];
 }
 
 bool HKEnabled(void) { return display != nil; }
@@ -149,7 +153,7 @@ double HKDisplayRate(void) {
     }
 }
 
-static BOOL Present(HKEdenDisplay *d, id<MTLCommandBuffer> cb, id<MTLTexture> src, double delay) {
+static BOOL Present(HKEdenDisplay *d, id<MTLCommandBuffer> cb, id<MTLTexture> src) {
     if (d.retired || !HKCanPresent()) return NO;
     id<CAMetalDrawable> drawable = [d.layer nextDrawable];
     if (!drawable) return NO;
@@ -182,87 +186,88 @@ static BOOL Present(HKEdenDisplay *d, id<MTLCommandBuffer> cb, id<MTLTexture> sr
             d.lastShown = t;
         }
     }];
-    if (delay > 0) [cb presentDrawable:drawable afterMinimumDuration:delay];
-    else [cb presentDrawable:drawable];
+    [cb presentDrawable:drawable];
     return YES;
+}
+
+static bool Kept(const HKHistory *h, int slot) {
+    for (int i = 0; i < h->count; ++i) if (h->slot[i] == slot) return true;
+    return false;
 }
 
 void HKSubmit(const void *pixels) {
     @autoreleasepool {
         HKEdenDisplay *d = display;
         if (!d || d.retired || !HKCanPresent()) return;
-        if (dispatch_semaphore_wait(d.capacity, DISPATCH_TIME_NOW)) {
-            atomic_store_explicit(&congested, true, memory_order_relaxed);
-            return;
-        }
-        atomic_store_explicit(&congested, false, memory_order_relaxed);
-        id<MTLTexture> next = d.uploads[d.nextUpload];
-        id<MTLCommandBuffer> first = [d.queue commandBuffer];
-        if (!next || !first) { dispatch_semaphore_signal(d.capacity); return; }
-        d.nextUpload = (d.nextUpload + 1) % d.uploads.count;
-        [next replaceRegion:MTLRegionMake2D(0,0,960,540) mipmapLevel:0 withBytes:pixels bytesPerRow:3840];
-        // The caller owns mapped Vulkan memory only until we return. Copy
-        // first, then release its readback slot before waiting on a drawable.
-        // Two outstanding submissions, plus one history texture when needed.
         const double now = CACurrentMediaTime();
-        dispatch_async(d.presentation, ^{
-            @autoreleasepool {
-                id<MTLCommandBuffer> cb = first;
-                if (d.retired || !HKCanPresent()) {
-                    d.previous = nil;
-                    d.last = d.interval = 0;
-                    d.second = NO;
-                    // Preserve FIFO completion order for the upload ring.
-                    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) { dispatch_semaphore_signal(d.capacity); }];
-                    [cb commit];
-                    return;
-                }
-                double dt = now - d.last;
-                BOOL valid = dt > 0.006 && dt < 0.050;
-                d.interval = valid ? (d.interval ? 0.85*d.interval + 0.15*dt : dt) : 0;
-                // Three equally spaced output samples per two 60 Hz input intervals:
-                // 2/3, 1+1/3, 2. Do not alternate a short interval with a long one.
-                BOOL high = d.target == 90 && d.interval >= 0.014 && d.interval <= 0.0195;
-                BOOL doubleRate = d.interval >= 0.027 && d.interval <= 0.040;
-                BOOL generate = d.motion && d.previous && valid && (high || doubleRate) &&
-                    NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateSerious &&
-                    !NSProcessInfo.processInfo.lowPowerModeEnabled;
-                BOOL omitEndpoint = NO;
-                double delay = 0;
-                if (generate) {
-                    id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
-                    if (enc) {
-                        omitEndpoint = high && !d.second;
-                        float phase = high ? (d.second ? 1.0f/3 : 2.0f/3) : 0.5f;
-                        delay = high ? 1.0/90 : 1.0/60;
-                        [enc setComputePipelineState:d.motion];
-                        [enc setBytes:&phase length:sizeof(phase) atIndex:0];
-                        [enc setTexture:d.previous atIndex:0];
-                        [enc setTexture:next atIndex:1];
-                        [enc setTexture:d.midpoint atIndex:2];
-                        [enc dispatchThreadgroups:MTLSizeMake(120,68,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
-                        [enc endEncoding];
-                        if (!Present(d,cb,d.midpoint,delay)) {
-                            omitEndpoint = NO;
-                            delay = 0;
-                        } else if (!omitEndpoint) {
-                            id<MTLCommandBuffer> endpoint = [d.queue commandBuffer];
-                            if (endpoint) {
-                                [cb commit];
-                                cb = endpoint;
-                            } else {
-                                omitEndpoint = YES;
-                            }
-                        }
-                    }
-                }
-                d.second = high && omitEndpoint;
-                if (!omitEndpoint) Present(d,cb,next,delay);
-                [cb addCompletedHandler:^(id<MTLCommandBuffer> done) { dispatch_semaphore_signal(d.capacity); }];
-                [cb commit];
-                if (d.motion) d.previous = next;
-                d.last = now;
-            }
-        });
+        int slot = -1;
+        @synchronized(d) {
+            for (int i = 0; i < HKSlots && slot < 0; ++i)
+                if (!d->uses[i] && !Kept(&d->history, i)) slot = i;
+            if (slot < 0) return; // the GPU is several frames behind
+            d->uses[slot] = 1;
+        }
+        // The caller owns mapped Vulkan memory only until we return.
+        [d.uploads[slot] replaceRegion:MTLRegionMake2D(0,0,960,540) mipmapLevel:0 withBytes:pixels bytesPerRow:3840];
+        @synchronized(d) {
+            d->uses[slot] = 0;
+            HKHistoryAdd(&d->history, now, slot);
+        }
     }
 }
+
+@implementation HKEdenDisplay
+- (void)tick:(CADisplayLink *)link {
+    if (self.retired || !HKCanPresent()) {
+        @synchronized(self) { HKHistoryReset(&history); }
+        return;
+    }
+    if (dispatch_semaphore_wait(self.capacity, DISPATCH_TIME_NOW)) return; // the GPU is behind
+    NSProcessInfo *process = NSProcessInfo.processInfo;
+    const bool canMix = self.motion && process.thermalState < NSProcessInfoThermalStateSerious && !process.lowPowerModeEnabled;
+    const double period = link.targetTimestamp - link.timestamp;
+    HKChoice choice;
+    @synchronized(self) {
+        choice = HKChoose(&history, link.timestamp, period > 0.004 ? period : 1.0 / 60, canMix);
+        if (choice.kind != HKNothing) {
+            uses[choice.a]++;
+            uses[choice.b]++;
+        }
+    }
+    id<MTLCommandBuffer> cb = choice.kind != HKNothing ? [self.queue commandBuffer] : nil;
+    if (!cb) {
+        @synchronized(self) {
+            if (choice.kind != HKNothing) {
+                uses[choice.a]--;
+                uses[choice.b]--;
+            }
+        }
+        dispatch_semaphore_signal(self.capacity);
+        return;
+    }
+    id<MTLTexture> picture = self.uploads[choice.a];
+    if (choice.kind == HKMade) {
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        if (enc) {
+            [enc setComputePipelineState:self.motion];
+            [enc setBytes:&choice.phase length:sizeof(choice.phase) atIndex:0];
+            [enc setTexture:self.uploads[choice.a] atIndex:0];
+            [enc setTexture:self.uploads[choice.b] atIndex:1];
+            [enc setTexture:self.midpoint atIndex:2];
+            [enc dispatchThreadgroups:MTLSizeMake(120,68,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+            [enc endEncoding];
+            picture = self.midpoint;
+        }
+    }
+    // Without a drawable this refresh keeps the last picture; the frame is offered again
+    if (!Present(self, cb, picture)) @synchronized(self) { history.shownSlot = -1; }
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
+        @synchronized(self) {
+            self->uses[choice.a]--;
+            self->uses[choice.b]--;
+        }
+        dispatch_semaphore_signal(self.capacity);
+    }];
+    [cb commit];
+}
+@end

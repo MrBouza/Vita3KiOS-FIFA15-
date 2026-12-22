@@ -175,7 +175,8 @@ edit(bridge, "    case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: {", """    case RE
 
 # Optional presentation bridge. Leave direct MoltenVK untouched by default.
 layer = bridge.parent / "EdenMetalLayerView.m"
-(bridge.parent / "Presenter.m").write_text((Path(__file__).parent / "Presenter.m").read_text())
+for name in ["Presenter.m", "Pacing.h"]:
+    (bridge.parent / name).write_text((Path(__file__).parent / name).read_text())
 edit(layer, '    const CGSize px = self.physicalPixelSize;', '''    extern void HKLayout(CAMetalLayer *);
     HKLayout(self.metalLayer);
     const CGSize px = self.physicalPixelSize;''')
@@ -1343,7 +1344,7 @@ edit(renderer, '''    RenderAppletCaptureLayer(framebuffers);
     }''','''    if (!render_window.IsShown() || !HKCanPresent()) return;
     // The guest's LastFrame preview is separate from the displayed picture.
     // Keep full cadence for system software, never throttle screenshots.
-    if (HKFullCapture() || capture_phase++ % 4 == 0)
+    if (HKFullCapture() || capture_phase++ % 16 == 0)
         RenderAppletCaptureLayer(framebuffers);''')
 edit(bridge,'bool HKMenuOpen(void) {', '''bool HKCanPresent(void) {
     return atomic_load(&g.visible) && atomic_load(&g.should_run) && !atomic_load(&menuPaused);
@@ -1356,7 +1357,7 @@ edit(bridge.parent/'Presenter.m', '    if (!drawable) return NO;', '    if (!dra
 edit(app/'SwitchOptions.swift', '    @AppStorage("eden_cache")','''    @AppStorage("switch.capture.full") private var capture = false
     @AppStorage("eden_cache")''')
 edit(app/'SwitchOptions.swift', '            Toggle("Disk shader cache"', '''            Toggle("Full-rate applet previews", isOn: $capture)
-            Text("Leave off to update system previews every fourth game frame. Enable if an in-game applet shows an outdated image.").font(.caption)
+            Text("Leave off to update system previews four times a second. Enable if an in-game applet shows an outdated image.").font(.caption)
             Toggle("Disk shader cache"''')
 
 # Port zero shares touch, motion and the quick menu. Other pads get isolated snapshots.
@@ -1792,19 +1793,20 @@ void TextureCache<P>::HKTuneBudget() {
     minimum_memory = (pressure ? 96ULL : compact ? 128ULL : 256ULL) << 20;
     expected_memory = (pressure == 2 ? 160ULL : pressure ? 288ULL : compact ? 384ULL : 576ULL) << 20;
     critical_memory = (pressure == 2 ? 288ULL : pressure ? 448ULL : compact ? 640ULL : 960ULL) << 20;
-    if (frame_tick % 1800 == 1799) {
+    if (frame_tick % 900 == 899) {
         LOG_WARNING(Render_Vulkan,
                     "Hinoki memory: app {} MiB, {} MiB left, {} MiB lent by helpers; textures {} MiB, "
                     "Metal in all {} MiB{}",
                     HKFootprint() >> 20, HKLeft() >> 20, HKLoan() >> 20, total_used_memory >> 20,
                     runtime.CanReportMemoryUsage() ? runtime.GetDeviceMemoryUsage() >> 20 : 0,
                     pressure ? ", low" : "");
+        LOG_WARNING(Render_Vulkan, "Hinoki speed: {}", HKReport(900));
     }
 }
 
 template <class P>
 void TextureCache<P>::TickFrame() {""")
-edit(tex, 'extern "C" int HKPressure();', 'extern "C" int HKPressure();\nextern "C" unsigned long long HKFootprint();\nextern "C" unsigned long long HKLeft();\nextern "C" unsigned long long HKLoan();')
+edit(tex, 'extern "C" int HKPressure();', 'extern "C" int HKPressure();\nextern "C" unsigned long long HKFootprint();\nextern "C" unsigned long long HKLeft();\nextern "C" unsigned long long HKLoan();\nextern "C" const char* HKReport(unsigned);')
 edit(tex, "        ticks_to_destroy = aggressive_mode ? 10ULL : high_priority_mode ? 25ULL : 50ULL;",
      """        ticks_to_destroy = aggressive_mode      ? (HKPressure() == 2 ? 10ULL : 30ULL)
                            : high_priority_mode ? 90ULL
@@ -1840,12 +1842,201 @@ edit(library, """    bool opened = false;
     for (const auto& library_path : library_paths) {""", """    bool opened = false;
     setenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM", "3", 0); // LZ4
     setenv("MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION", "1", 0);
+    // The Metal commands are made on MoltenVK's own thread, while the next ones are recorded, and a
+    // GPU error costs a frame, not the session
+    setenv("MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS", "0", 0);
+    setenv("MVK_CONFIG_RESUME_LOST_DEVICE", "1", 0);
     for (const auto& library_path : library_paths) {""")
 edit(library, "#include <string>", "#include <cstdlib>\n#include <string>")
 edit(Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp"), """    const vk::PhysicalDevice physical_device(devices[device_index], dld);
 """, """#if defined(__APPLE__)
     unsetenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM");
     unsetenv("MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION");
+    unsetenv("MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS");
+    unsetenv("MVK_CONFIG_RESUME_LOST_DEVICE");
 #endif
     const vk::PhysicalDevice physical_device(devices[device_index], dld);
 """)
+
+# ---- CPU: the ARM64 recompiler ----
+# 1. When the code cache was full and was emptied in the middle of a run, the return stack still held
+#    addresses in it: the next return jumped into whatever was compiled there since (a crash after a
+#    long session). 2. Every indirect jump (virtual calls, function pointers) left the compiled code
+#    for a hash lookup in C++; a table of recent targets answers most of them now. 3. Loads may read
+#    memory that the GPU cache watches directly when nobody wants to know about reads.
+arm = Path("src/dynarmic/src/dynarmic/backend/arm64")
+edit(arm/"address_space.h", """    std::size_t GetRemainingSize();
+""", """public:
+    // Hinoki: recent targets of indirect jumps, looked up by the dispatcher's own code
+    struct FastEntry {
+        u64 location;
+        CodePtr entry_point;
+    };
+    static_assert(sizeof(FastEntry) == 16);
+    static constexpr std::size_t FastBits = 14;
+    static constexpr std::size_t FastIndex(u64 location) {
+        return ((location >> 2) ^ (location >> 16)) & ((std::size_t{1} << FastBits) - 1);
+    }
+
+protected:
+    /// For the dispatcher: the block at this location. When making it emptied the code cache, the
+    /// addresses in the return stack are gone too.
+    template <typename Stack>
+    CodePtr Dispatch(IR::LocationDescriptor descriptor, Stack& stack) {
+        const std::size_t before = clear_count;
+        const CodePtr entry_point = GetOrEmit(descriptor);
+        if (before != clear_count) {
+            for (auto& entry : stack.rsb) {
+                entry.code_ptr = std::bit_cast<u64>(prelude_info.return_to_dispatcher);
+            }
+        }
+        if (fast_table) {
+            fast_table[FastIndex(descriptor.Value())] = {descriptor.Value(), entry_point};
+        }
+        return entry_point;
+    }
+    std::unique_ptr<FastEntry[]> fast_table;
+    std::size_t clear_count = 0;
+
+    std::size_t GetRemainingSize();
+""")
+edit(arm/"address_space.h", "#pragma once\n", "#pragma once\n\n#include <bit>\n#include <memory>\n")
+edit(arm/"address_space.cpp", """        block_entries.erase(iter);
+""", """        block_entries.erase(iter);
+        if (fast_table) {
+            auto& fast = fast_table[FastIndex(descriptor.Value())];
+            if (fast.location == descriptor.Value()) {
+                fast = {~u64{0}, nullptr};
+            }
+        }
+""")
+edit(arm/"address_space.cpp", """void AddressSpace::ClearCache() {
+""", """void AddressSpace::ClearCache() {
+    ++clear_count;
+    if (fast_table) {
+        std::fill_n(fast_table.get(), std::size_t{1} << FastBits, FastEntry{~u64{0}, nullptr});
+    }
+""")
+edit(arm/"address_space.cpp", "#include <bit>\n", "#include <algorithm>\n#include <bit>\n")
+# (the links of a block to the shared code are never needed again, and there are tens of thousands)
+edit(arm/"address_space.cpp", """    ASSERT(block_infos.insert({block_info.entry_point, block_info}).second);
+""", """    {
+        EmittedBlockInfo kept = block_info;
+        kept.relocations = {};
+        ASSERT(block_infos.insert({block_info.entry_point, std::move(kept)}).second);
+    }
+""")
+for bits in ["32", "64"]:
+    space = arm/f"a{bits}_address_space.cpp"
+    edit(space, f"""        const auto fn = [](A{bits}AddressSpace& self, A{bits}JitState& context) -> CodePtr {{
+            return self.GetOrEmit(context.GetLocationDescriptor());
+        }};""", f"""        const auto fn = [](A{bits}AddressSpace& self, A{bits}JitState& context, StackLayout& stack) -> CodePtr {{
+            return self.Dispatch(context.GetLocationDescriptor(), stack);
+        }};""")
+    edit(space, """        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.LDR(Xscratch0, l_addr);
+        code.BLR(Xscratch0);
+        code.BR(X0);
+""", """HK_FAST        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.MOV(X2, SP);
+        code.LDR(Xscratch0, l_addr);
+        code.BLR(Xscratch0);
+        code.BR(X0);
+""".replace("HK_FAST", """        // The same value as A64JitState::GetLocationDescriptor, then FastIndex of it
+        oaknut::Label l_slow, l_table;
+        code.LDR(W0, Xstate, offsetof(A64JitState, fpcr));
+        code.LDR(X1, Xstate, offsetof(A64JitState, pc));
+        code.MOV(W2, A64::LocationDescriptor::fpcr_mask);
+        code.AND(W0, W0, W2);
+        code.AND(X1, X1, A64::LocationDescriptor::pc_mask);
+        code.LSL(X0, X0, A64::LocationDescriptor::fpcr_shift);
+        code.ORR(X0, X0, X1);
+        code.UBFX(X2, X0, 2, FastBits);
+        code.UBFX(X3, X0, 16, FastBits);
+        code.EOR(X2, X2, X3);
+        code.LDR(X3, l_table);
+        code.ADD(X2, X3, X2, LSL, 4);
+        code.LDP(X4, X5, X2);
+        code.CMP(X4, X0);
+        code.B(NE, l_slow);
+        code.BR(X5);
+        code.l(l_slow);
+""" if bits == "64" else ""))
+edit(arm/"a64_address_space.cpp", """        code.l(l_addr);
+        code.dx(std::bit_cast<u64>(Common::FptrCast(fn)));
+""", """        code.l(l_addr);
+        code.dx(std::bit_cast<u64>(Common::FptrCast(fn)));
+        code.l(l_table);
+        code.dx(std::bit_cast<u64>(fast_table.get()));
+""")
+edit(arm/"a64_address_space.cpp", """    using namespace oaknut::util;
+
+    UnprotectCodeMemory();
+
+    prelude_info.read_memory_8 =""", """    using namespace oaknut::util;
+
+    fast_table = std::make_unique<FastEntry[]>(std::size_t{1} << FastBits);
+    std::fill_n(fast_table.get(), std::size_t{1} << FastBits, FastEntry{~u64{0}, nullptr});
+
+    UnprotectCodeMemory();
+
+    prelude_info.read_memory_8 =""")
+for bits in ["32", "64"]:
+    edit(Path(f"src/dynarmic/src/dynarmic/interface/A{bits}/config.h"),
+         "    std::optional<std::uint8_t> page_table_marked_bit = std::nullopt;\n",
+         "    std::optional<std::uint8_t> page_table_marked_bit = std::nullopt;\n\n"
+         "    /// Hinoki: only stores fall back on a marked page, loads read it like any other.\n"
+         "    bool page_table_marked_reads_direct = false;\n")
+    edit(arm/f"a{bits}_address_space.cpp",
+         "        .page_table_marked_bit = conf.page_table_marked_bit,\n",
+         "        .page_table_marked_bit = conf.page_table_marked_bit,\n"
+         "        .page_table_marked_reads_direct = conf.page_table_marked_reads_direct,\n")
+edit(arm/"emit_arm64.h", "    std::optional<std::uint8_t> page_table_marked_bit;\n",
+     "    std::optional<std::uint8_t> page_table_marked_bit;\n    bool page_table_marked_reads_direct;\n")
+mem64 = arm/"emit_arm64_memory.cpp"
+edit(mem64, "InlinePageTableEmitVAddrLookup(oaknut::CodeGenerator& code, EmitContext& ctx, oaknut::XReg Xaddr, const SharedLabel& fallback) {",
+     "InlinePageTableEmitVAddrLookup(oaknut::CodeGenerator& code, EmitContext& ctx, oaknut::XReg Xaddr, const SharedLabel& fallback, bool load) {")
+edit(mem64, "    if (ctx.conf.page_table_marked_bit) {", "    if (ctx.conf.page_table_marked_bit && !(load && ctx.conf.page_table_marked_reads_direct)) {")
+text = mem64.read_text()
+call = "InlinePageTableEmitVAddrLookup<bitsize>(code, ctx, Xaddr, fallback);\n    EmitMemory"
+assert text.count(call + "Ldr") == 1 and text.count(call + "Str") == 1
+text = text.replace(call + "Ldr", call.replace("fallback);", "fallback, true);") + "Ldr")
+text = text.replace(call + "Str", call.replace("fallback);", "fallback, false);") + "Str")
+mem64.write_text(text)
+
+# ---- CPU: reads of memory the GPU cache watches ----
+# With fastmem (Android) such a read goes straight to memory unless reactive flushing is on: only
+# writes are caught. iOS has no fastmem (16 KiB pages), and the page table caught both. Every load
+# from a page with a vertex buffer or texture in it left the compiled code, took the texture cache's
+# lock (the GPU thread holds it while it draws) and could wait for a whole GPU flush.
+for bits in ["32", "64"]:
+    edit(Path(f"src/core/arm/dynarmic/arm_dynarmic_{bits}.cpp"), "        config.page_table_marked_bit = 0;\n",
+         "        config.page_table_marked_bit = 0;\n"
+         "        config.page_table_marked_reads_direct =\n"
+         "            !Settings::values.use_reactive_flushing.GetValue() && !m_system.DebuggerEnabled();\n")
+memory = Path("src/core/memory.cpp")
+edit(memory, """        }, [&]() {
+            HandleRasterizerDownload(addr, sizeof(T));
+        }); ptr) [[likely]] {""", """        }, [&]() {
+            // (the loads the compiled code hands on, across the end of a page, are no different)
+            if (Settings::values.use_reactive_flushing.GetValue()) {
+                HandleRasterizerDownload(addr, sizeof(T));
+            }
+        }); ptr) [[likely]] {""")
+# Writes to such pages are remembered per page, so they don't take the locks every time. One page per
+# core was remembered; games write to several in turn. (What is remembered only says that the write
+# is collected and handed to the GPU thread, which every write is.)
+edit(memory, """            auto& current_area = rasterizer_write_areas[core];
+            PAddr subaddress = address >> YUZU_PAGEBITS;""", """            PAddr subaddress = address >> YUZU_PAGEBITS;
+            auto& current_area = rasterizer_write_areas[core][subaddress % HKWriteAreas];""")
+edit(memory, "    std::array<GPUDirtyState, Core::Hardware::NUM_CPU_CORES> rasterizer_write_areas{};",
+     """    static constexpr size_t HKWriteAreas = 32;
+    std::array<std::array<GPUDirtyState, HKWriteAreas>, Core::Hardware::NUM_CPU_CORES> rasterizer_write_areas{};""")
+# An empty texture descriptor (Mario Kart 8 has some) is no news: it was logged and flushed to disk
+# in the middle of a race
+edit(Path("src/video_core/texture_cache/format_lookup_table.cpp"), """    UNIMPLEMENTED_MSG("texture format={} srgb""", """    if (static_cast<int>(format) == 0) {
+        return PixelFormat::A8B8G8R8_UNORM;
+    }
+    UNIMPLEMENTED_MSG("texture format={} srgb""")
