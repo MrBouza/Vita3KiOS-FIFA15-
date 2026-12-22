@@ -483,7 +483,7 @@ extern "C" void v3k_audio_device_closed(void) {
 
 // The library is on screen with its music off (or the music was just turned off): nothing plays, so
 // the session goes back to iOS and other apps are told they can play again. Never while a game runs.
-extern "C" bool v3k_guarded(__attribute__((noescape)) void (^work)(void)) {
+extern "C" bool v3k_guarded(dispatch_block_t work) {
     @try {
         work();
         return true;
