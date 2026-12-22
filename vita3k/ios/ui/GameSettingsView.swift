@@ -170,6 +170,12 @@ struct ModInfo: Codable {
     var bytes: Double = 0
     var enabled = true
     var hasBackup = false
+
+    static func read(_ titleId: String) -> ModInfo {
+        guard let json = takeString(v3k_mod_info_json(titleId)), let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(ModInfo.self, from: data) else { return ModInfo() }
+        return decoded
+    }
 }
 
 /// What the shared zip picker is choosing a file for
@@ -808,9 +814,9 @@ struct GameSettingsView: View {
                 }
             }
             NavigationLink {
-                ModCatalogView(titleId: app.titleId).environmentObject(model)
+                ModCatalogView(titleId: app.titleId, game: app).environmentObject(model)
             } label: {
-                Label("Find mods in the catalog", systemImage: "sparkles")
+                Label("Find mods in the library", systemImage: "sparkles")
             }
             Button {
                 zipImport = .mod

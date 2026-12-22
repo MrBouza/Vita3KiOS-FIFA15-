@@ -143,8 +143,8 @@ struct SettingsPage: Identifiable {
                     ClearCacheSection()
                 }
             },
-            page("mods", "Mod catalog", "The best mods for your PS Vita and 3DS games, one tap to install", "sparkles", .mint,
-                 "mods mod catalog library download install translation english patch enhancement restoration rom hack layeredfs repatch luma") {
+            page("mods", "Mod library", "Mods for your PS Vita, 3DS and Switch games, one tap to install", "sparkles", .mint,
+                 "mods mod catalog library switch pchtxt romfs exefs 60 fps speed download install translation english patch enhancement restoration rom hack layeredfs repatch luma") {
                 AnyView(ModCatalogView())
             },
             page("recomp", "Recomp store", "Recompiled ports for iPhone; bring your own game files", "shippingbox.fill", .orange,
@@ -1788,6 +1788,11 @@ struct SwitchGameSettings: View {
                     option("Multicore CPU", "eden_multi_core")
                     option("Asynchronous GPU", "eden_async_gpu")
                     Button("Use global settings") { values = [:] }
+                }
+                Section {
+                    NavigationLink { SwitchModsView(game: game) } label: {
+                        Label("Mods", systemImage: "puzzlepiece.extension")
+                    }
                 }
                 Section {
                     Button { globalOptions = true } label: {

@@ -7,11 +7,13 @@ static const HinokiEdenHost *host;
 static atomic_bool compact;
 static NSDictionary *profile;
 void HKLoadProfile(const char *gameID);
+void HKNowPlaying(const char *gameID);
 void HKConfigure(void *value, const char *gameID) {
     host = value;
     HKLoadProfile(gameID);
 }
 void HKLoadProfile(const char *gameID) {
+    HKNowPlaying(gameID);
     NSProcessInfo *process = NSProcessInfo.processInfo;
     NSInteger mode = [NSUserDefaults.standardUserDefaults integerForKey:@"switch.memory.mode"];
     atomic_store(&compact, mode == 1 || (mode != 2 &&
@@ -316,4 +318,33 @@ bool HKFreshPages(void *base, size_t bytes) {
     mach_vm_address_t addr = (mach_vm_address_t)base;
     return mach_vm_allocate(mach_task_self(), &addr, bytes,
         VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE) == KERN_SUCCESS;
+}
+
+// The mods of the game being played: Eden/mods/<library id>/<mod>/ with romfs, exefs or cheats inside.
+// Hinoki's library knows a game by its file, long before the core has read its title ID.
+static char modFolder[1024];
+void HKUseMods(const char *gameID) {
+    modFolder[0] = 0;
+    const char *skip = getenv("HINOKI_SWITCH_SKIP_MODS");
+    if (!gameID || !*gameID || strchr(gameID, '/') || (skip && *skip == '1')) return;
+    NSURL *root = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask] firstObject];
+    NSString *path = [root.path stringByAppendingFormat:@"/Eden/mods/%s", gameID];
+    BOOL folder = NO;
+    if ([NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&folder] && folder)
+        strlcpy(modFolder, path.fileSystemRepresentation, sizeof modFolder);
+}
+const char *HKModFolder(void) { return modFolder[0] ? modFolder : NULL; }
+
+// What the core found out: the mod library matches games by it
+static NSString *playing;
+void HKRememberProgram(unsigned long long program) {
+    @autoreleasepool {
+        if (playing.length && program)
+            [NSUserDefaults.standardUserDefaults setObject:[NSString stringWithFormat:@"%016llX", program]
+                                                    forKey:[@"eden.program." stringByAppendingString:playing]];
+    }
+}
+void HKNowPlaying(const char *gameID) {
+    playing = gameID ? [NSString stringWithUTF8String:gameID] : nil;
+    HKUseMods(gameID);
 }

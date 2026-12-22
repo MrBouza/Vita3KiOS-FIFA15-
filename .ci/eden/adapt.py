@@ -2655,3 +2655,153 @@ edit(session, """                UIApplication.shared.isIdleTimerDisabled = fals
         }
     }
 """)
+
+# ---- The big one for the GPU: ordinary math in the games' shaders ----
+# Every add and multiply of a game's shader was marked "never combine". For Metal, SPIRV-Cross turns
+# each of those into a call of a function that may not be optimized ([[clang::optnone]] spvFAdd and
+# spvFMul), and every shader also asked for Metal's strictest math. The GPU did several times the work
+# for the same picture, with nothing to see in the processor's numbers. Now a pixel or compute shader
+# gets "relaxed" math (NaN and infinity still count, unlike with fast math), a vertex shader keeps the
+# strict one with an invariant position, so that passes over the same surface still meet exactly. High
+# GPU accuracy keeps everything as it was.
+quick = "ctx.profile.hk_quick_math"
+edit(Path("src/shader_recompiler/profile.h"), "struct Profile {\n", "struct Profile {\n    bool hk_quick_math{};  // Hinoki: see EmitSPIRV\n")
+pipelines = Path("src/video_core/renderer_vulkan/vk_pipeline_cache.cpp")
+edit(pipelines, """    profile = Shader::Profile{
+""", """    profile = Shader::Profile{
+        .hk_quick_math = driver_id == VK_DRIVER_ID_MOLTENVK &&
+                         (Settings::values.gpu_accuracy.GetValue() != Settings::GpuAccuracy::High ||
+                          HKHighRequired()),
+""")
+text = pipelines.read_text()
+first = text.index("\nnamespace Vulkan {")
+pipelines.write_text(text[:first] + '\nextern "C" bool HKHighRequired();\n' + text[first:])
+edit(Path("src/shader_recompiler/backend/spirv/emit_spirv_floating_point.cpp"), "    if (flags.no_contraction) {",
+     f"    if (flags.no_contraction && !{quick}) {{")
+emit = Path("src/shader_recompiler/backend/spirv/emit_spirv.cpp")
+edit(emit, """        SetupSignedNanCapabilities(profile, program, ctx, main);
+""", """        if (profile.hk_quick_math &&
+            (program.stage == Stage::Fragment || program.stage == Stage::Compute)) {
+            // NSZ, AllowRecip, AllowContract, AllowReassoc and AllowTransform, without NotNaN and
+            // NotInf: MoltenVK takes what the whole shader allows from this (MTLMathModeRelaxed)
+            ctx.Decorate(main, spv::Decoration::FPFastMathMode, 0x7000CU);
+        } else {
+            SetupSignedNanCapabilities(profile, program, ctx, main);
+        }
+""")
+edit(Path("src/shader_recompiler/backend/spirv/spirv_emit_context.cpp"),
+     "        output_position = DefineOutput(*this, F32[4], invocations, spv::BuiltIn::Position);\n",
+     """        output_position = DefineOutput(*this, F32[4], invocations, spv::BuiltIn::Position);
+        if (profile.hk_quick_math && stage != Stage::TessellationControl) {
+            Decorate(output_position, spv::Decoration::Invariant);
+        }
+""")
+# Shaders made by earlier builds are of no use to the new ones (the list of the game's shaders is kept)
+edit(pipelines, "LoadVulkanPipelineCache(vulkan_pipeline_cache_filename, CACHE_VERSION)",
+     "LoadVulkanPipelineCache(vulkan_pipeline_cache_filename, CACHE_VERSION + 100)")
+text = pipelines.read_text()
+text, changed = re.subn(r"(SerializeVulkanPipelineCache\(vulkan_pipeline_cache_filename, vulkan_pipeline_cache,\s*)CACHE_VERSION\)",
+                        r"\1CACHE_VERSION + 100)", text)
+assert changed >= 1, "driver cache version"
+pipelines.write_text(text)
+
+# ---- Memory: every thread of a game has two 2 MiB stacks here, and all of it was filled with zeros
+# at its start: 120 threads made 490 MiB of memory really in use, of which a few percent are needed.
+fiber = Path("src/common/fiber.cpp")
+edit(fiber, "    std::array<u8, DEFAULT_STACK_SIZE> stack{};", "    std::array<u8, DEFAULT_STACK_SIZE> stack;")
+edit(fiber, "    std::array<u8, DEFAULT_STACK_SIZE> rewind_stack{};", "    std::array<u8, DEFAULT_STACK_SIZE> rewind_stack;")
+
+# ---- Metal's commands are made when work is handed in, and that was once per frame: the game, that
+# and the GPU took turns. It is handed in along the way now, between two render targets.
+raster = Path("src/video_core/renderer_vulkan/vk_rasterizer.cpp")
+edit(raster, """    if ((++draw_counter & CHECK_MASK) != CHECK_MASK) {
+        return;
+    }
+""", """    ++draw_counter;
+    if (draw_counter >= 128 && maxwell3d && maxwell3d->dirty.flags[VideoCommon::Dirty::RenderTargets]) {
+        scheduler.Flush();
+        draw_counter = 0;
+        return;
+    }
+    if ((draw_counter & CHECK_MASK) != CHECK_MASK) {
+        return;
+    }
+""")
+
+# ---- The picture's way to MetalFX: a third place, so a picture on its way does not hold up the next.
+# (Not more: the GPU would fall behind without end.) How long that waits, and how long the GPU takes
+# for a picture, is in the log.
+edit(Path("src/common/hinoki_stats.h"), "#include <cstdint>\n", "#include <chrono>\n#include <cstdint>\n")
+edit(Path("src/common/hinoki_stats.h"), "hk_left_out{0};\n", """hk_left_out{0};
+// Microseconds since the last line in the log
+inline std::atomic<std::uint64_t> hk_present_wait{0}, hk_gpu_behind{0}, hk_early_submits{0};
+inline void HKAddTime(std::atomic<std::uint64_t>& total, std::chrono::steady_clock::time_point since) {
+    const auto spent = std::chrono::steady_clock::now() - since;
+    total += static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(spent).count());
+}
+""")
+edit(tex, """                    Common::hk_left_out.load());
+""", """                    Common::hk_left_out.load());
+        const double frames = static_cast<double>(frame_tick - hk_last_line);
+        hk_last_line = frame_tick;
+        LOG_WARNING(Render_Vulkan,
+                    "Hinoki waits, per picture: {:.1f} ms for a free place to draw, {:.1f} ms from handing it "
+                    "in until the GPU was done (MetalFX or motion interpolation only); {:.1f} early hand-ins",
+                    static_cast<double>(Common::hk_present_wait.exchange(0)) / 1000.0 / frames,
+                    static_cast<double>(Common::hk_gpu_behind.exchange(0)) / 1000.0 / frames,
+                    static_cast<double>(Common::hk_early_submits.exchange(0)) / frames);
+""")
+edit(Path("src/video_core/texture_cache/texture_cache_base.h"), "    void HKTuneBudget();", "    void HKTuneBudget();\n    u64 hk_last_line = 0;")
+edit(raster, "        scheduler.Flush();\n        draw_counter = 0;\n        return;\n    }\n    if ((draw_counter & CHECK_MASK)",
+     "        scheduler.Flush();\n        ++Common::hk_early_submits;\n        draw_counter = 0;\n        return;\n    }\n    if ((draw_counter & CHECK_MASK)")
+for user in [raster, Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")]:
+    text = user.read_text()
+    first = text.index('#include "common/')
+    user.write_text(text[:first] + '#include "common/hinoki_stats.h"\n' + text[first:])
+view = Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")
+edit(view.with_suffix(".h"), "    BridgeSlot bridge_slots[2];", "    BridgeSlot bridge_slots[3];")
+edit(view, "        bridge_index ^= 1;\n        slot->available.acquire();\n",
+     """        bridge_index = (bridge_index + 1) % 3;
+        {
+            const auto start = std::chrono::steady_clock::now();
+            slot->available.acquire();
+            Common::HKAddTime(Common::hk_present_wait, start);
+        }
+""")
+edit(view, "                                   2, swapchain.GetImageViewFormat());", "                                   3, swapchain.GetImageViewFormat());")
+edit(view, "        bridge_worker->QueueWork([this, slot, tick] {\n",
+     "        const auto sent = std::chrono::steady_clock::now();\n        bridge_worker->QueueWork([this, slot, tick, sent] {\n")
+edit(view, "                scheduler.Wait(tick);\n                if (!HKCanPresent()) return;",
+     "                scheduler.Wait(tick);\n                Common::HKAddTime(Common::hk_gpu_behind, sent);\n                if (!HKCanPresent()) return;")
+edit(view, "    Frame* frame = present_manager.GetRenderFrame();\n",
+     """    const auto frame_start = std::chrono::steady_clock::now();
+    Frame* frame = present_manager.GetRenderFrame();
+    Common::HKAddTime(Common::hk_present_wait, frame_start);
+""")
+
+# ---- Mods from Hinoki's library ----
+# They are kept by game file (Eden/mods/<library id>, see HinokiHost.m). Mods put into Eden's own load
+# folder by title ID still count.
+fsc = Path("src/core/hle/service/filesystem/filesystem.cpp")
+edit(fsc, """    return bis_factory->GetModificationLoadRoot(title_id);
+""", """    auto root = bis_factory->GetModificationLoadRoot(title_id);
+    // Not for system software: the HOME menu and applets have titles below this
+    if (const char* own = title_id >= 0x0100000000010000ULL ? HKModFolder() : nullptr) {
+        if (auto mods = system.GetFilesystem()->OpenDirectory(own, FileSys::OpenMode::Read)) {
+            std::vector<FileSys::VirtualDir> layers{std::move(mods)};
+            if (root != nullptr) {
+                layers.push_back(std::move(root));
+            }
+            return FileSys::LayeredVfsDirectory::MakeLayeredDirectory(std::move(layers));
+        }
+    }
+    return root;
+""")
+edit(fsc, '#include "core/file_sys/vfs/vfs.h"\n', '#include "core/file_sys/vfs/vfs.h"\n#include "core/file_sys/vfs/vfs_layered.h"\n')
+text = fsc.read_text()
+first = text.index("\nnamespace Service::FileSystem {")
+fsc.write_text(text[:first] + '\nextern "C" const char* HKModFolder();\n' + text[first:])
+edit(engine, "        Settings::SetCurrentProgramID(params.program_id);\n", "        Settings::SetCurrentProgramID(params.program_id);\n        HKRememberProgram(params.program_id);\n")
+text = engine.read_text()
+first = text.index("\nnamespace Core {")
+engine.write_text(text[:first] + '\nextern "C" void HKRememberProgram(unsigned long long program);\n' + text[first:])

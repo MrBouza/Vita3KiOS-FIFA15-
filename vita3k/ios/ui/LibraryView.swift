@@ -94,6 +94,7 @@ struct LibraryView: View {
     @State private var pendingDeleteSave: GameApp?
     @State private var editingSwitch: GameApp?
     @State private var gameDetails: GameApp?
+    @State private var gameMods: GameApp?
     @State private var zrifInput = ""
     @State private var showingZrifEntry = false
     @State private var showingArticEntry = false
@@ -181,7 +182,8 @@ struct LibraryView: View {
                                         .contextMenu {
                                             if !app.isSwitch { resumeActions(app, checkpoints: SaveStates.checkpoints(for: app)) }
                                             Button { requestLaunch(app) } label: { Label("Play", systemImage: "play.fill") }
-                                            if !app.is3DS && !app.isSwitch {
+                                            Button { gameMods = app } label: { Label("Mods", systemImage: "sparkles") }
+                                            if !app.is3DS {
                                                 Button { requestLaunch(app, skipMods: true) } label: {
                                                     Label("Play with file mods disabled", systemImage: "puzzlepiece.extension")
                                                 }
@@ -335,6 +337,9 @@ struct LibraryView: View {
                         ToolbarItem(placement: .confirmationAction) { Button("Done") { showingTrophies = false } }
                     }
                 }
+            }
+            .sheet(item: $gameMods) { app in
+                GameModsSheet(app: app).environmentObject(model)
             }
             .sheet(item: $gameDetails) { app in
                 if app.isSwitch {

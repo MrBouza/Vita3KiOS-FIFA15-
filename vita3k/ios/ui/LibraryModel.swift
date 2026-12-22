@@ -446,6 +446,7 @@ final class LibraryModel: ObservableObject {
         }
         if app.isSwitch {
             guard switchLaunch == nil else { return }
+            setenv("HINOKI_SWITCH_SKIP_MODS", skipMods ? "1" : "0", 1)
             MenuMusic.shared.switchPlayback(true)
             switchLaunch = app
             return

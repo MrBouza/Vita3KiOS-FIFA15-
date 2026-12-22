@@ -1358,3 +1358,20 @@
 "A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "Eine Checkliste in der leeren Bibliothek, ein Hinweis aufs Spielmenü in deinem ersten Spiel und eine Warnung vor dem Spielen, wenn dein Telefon fast voll ist.";
 "Cooled down: resolution back to %@×" = "Abgekühlt: Auflösung wieder %@×";
 "%@ starts in a moment" = "%@ startet gleich";
+
+/* mod library */
+"Mod library" = "Mod-Bibliothek";
+"Mods for your PS Vita, 3DS and Switch games, one tap to install" = "Mods für deine PS-Vita-, 3DS- und Switch-Spiele, mit einem Tipp installiert";
+"Find mods in the library" = "Mods in der Bibliothek suchen";
+"Everything" = "Alles";
+"Runs better" = "Läuft besser";
+"No mods yet." = "Noch keine Mods.";
+"Adding the mod…" = "Mod wird hinzugefügt …";
+"Add a mod from Files" = "Mod aus Dateien hinzufügen";
+"Add a mod (zip, 7z, folder, .pchtxt or .ips)" = "Mod hinzufügen (ZIP, 7z, Ordner, .pchtxt oder .ips)";
+"Game versions" = "Spielversionen";
+"Changes apply the next time the game starts." = "Änderungen gelten ab dem nächsten Start des Spiels.";
+"Changes apply the next time the game starts. Swipe a mod to delete it." = "Änderungen gelten ab dem nächsten Start des Spiels. Wische über einen Mod, um ihn zu löschen.";
+"Mod added. It loads the next time the game starts." = "Mod hinzugefügt. Er wird beim nächsten Start des Spiels geladen.";
+"This download has several versions. The first one is on; choose another one in the list if you prefer it." = "Dieser Download enthält mehrere Versionen. Die erste ist an; wähle in der Liste eine andere, wenn du magst.";
+"No mod found there: a Switch mod has a romfs or exefs folder, or .pchtxt / .ips patches." = "Kein Mod gefunden: Ein Switch-Mod hat einen romfs- oder exefs-Ordner oder .pchtxt-/.ips-Patches.";

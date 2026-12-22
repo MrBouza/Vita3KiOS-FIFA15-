@@ -1,0 +1,380 @@
+diff --git a/src/dynarmic/backend/arm64/a32_address_space.cpp b/src/dynarmic/backend/arm64/a32_address_space.cpp
+index bbdf925f..52b6852d 100644
+--- a/src/dynarmic/backend/arm64/a32_address_space.cpp
++++ b/src/dynarmic/backend/arm64/a32_address_space.cpp
+@@ -188,6 +188,10 @@ void A32AddressSpace::InvalidateCacheRanges(const boost::icl::interval_set<u32>&
+ void A32AddressSpace::EmitPrelude() {
+     using namespace oaknut::util;
+ 
++  
++    fast_table = std::make_unique<FastEntry[]>(size_t{1} << FastBits);
++    std::fill_n(fast_table.get(), size_t{1} << FastBits, FastEntry{~u64{0}, nullptr});
++
+     UnprotectCodeMemory();
+ 
+     prelude_info.read_memory_8 = EmitCallTrampoline<&A32::UserCallbacks::MemoryRead8>(code, conf.callbacks);
+@@ -316,14 +320,30 @@ void A32AddressSpace::EmitPrelude() {
+             code.B(LE, return_from_run_code);
+         }
+ 
++        // Vita3K iOS: the same value as A32JitState::GetLocationDescriptor, then FastIndex of it
++        oaknut::Label l_slow, l_table;
++        static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
++        code.LDUR(X0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
++        code.UBFX(X2, X0, 2, FastBits);
++        code.UBFX(X3, X0, 16, FastBits);
++        code.EOR(X2, X2, X3);
++        code.LDR(X3, l_table);
++        code.ADD(X2, X3, X2, LSL, 4);
++        code.LDP(X4, X5, X2);
++        code.CMP(X4, X0);
++        code.B(NE, l_slow);
++        code.BR(X5);
++        code.l(l_slow);
+         code.LDR(X0, l_this);
+         code.MOV(X1, Xstate);
++        code.MOV(X2, SP);
+         code.LDR(Xscratch0, l_addr);
+         code.BLR(Xscratch0);
+         code.BR(X0);
+ 
+-        const auto fn = [](A32AddressSpace& self, A32JitState& context) -> CodePtr {
+-            return self.GetOrEmit(context.GetLocationDescriptor());
++      
++        const auto fn = [](A32AddressSpace& self, A32JitState& context, StackLayout& stack) -> CodePtr {
++            return self.Dispatch(context.GetLocationDescriptor(), stack);
+         };
+ 
+         code.align(8);
+@@ -331,6 +351,8 @@ void A32AddressSpace::EmitPrelude() {
+         code.dx(mcl::bit_cast<u64>(this));
+         code.l(l_addr);
+         code.dx(mcl::bit_cast<u64>(Common::FptrCast(fn)));
++        code.l(l_table);
++        code.dx(mcl::bit_cast<u64>(fast_table.get()));
+     }
+ 
+     prelude_info.return_from_run_code = code.xptr<void*>();
+diff --git a/src/dynarmic/backend/arm64/address_space.cpp b/src/dynarmic/backend/arm64/address_space.cpp
+index fa287abc..eabf0ee0 100644
+--- a/src/dynarmic/backend/arm64/address_space.cpp
++++ b/src/dynarmic/backend/arm64/address_space.cpp
+@@ -3,6 +3,7 @@
+  * SPDX-License-Identifier: 0BSD
+  */
+ 
++#include <algorithm>
+ #include <cstdio>
+ 
+ #include <mcl/bit_cast.hpp>
+@@ -84,17 +85,28 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
+         RelinkForDescriptor(descriptor, nullptr);
+ 
+         block_entries.erase(iter);
++        if (fast_table) {
++            auto& fast = fast_table[FastIndex(descriptor.Value())];
++            if (fast.location == descriptor.Value()) {
++                fast = {~u64{0}, nullptr};
++            }
++        }
+     }
+ 
+     ProtectCodeMemory();
+ }
+ 
+ void AddressSpace::ClearCache() {
++    ++clear_count;
++    if (fast_table) {
++        std::fill_n(fast_table.get(), size_t{1} << FastBits, FastEntry{~u64{0}, nullptr});
++    }
+     cache_clear_pending = false;
+     block_entries.clear();
+     reverse_block_entries.clear();
+     block_infos.clear();
+-    block_references.clear();
++    link_sites.clear();
++    link_heads.clear();
+     code.set_offset(prelude_info.end_of_prelude);
+ }
+ 
+@@ -132,8 +144,14 @@ EmittedBlockInfo AddressSpace::Emit(IR::Block block) {
+     EmittedBlockInfo block_info = EmitArm64(code, std::move(block), GetEmitConfig(), fastmem_manager);
+ 
+     ASSERT(block_entries.insert({block.Location(), block_info.entry_point}).second);
+-    ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
+-    ASSERT(block_infos.insert({block_info.entry_point, block_info}).second);
++    // Vita3K iOS: only a fault in the block asks for these
++    if (!block_info.fastmem_patch_info.empty()) {
++        ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
++        EmittedBlockInfo kept = block_info;
++        kept.relocations = {};
++        kept.block_relocations = {};
++        ASSERT(block_infos.insert({block_info.entry_point, std::move(kept)}).second);
++    }
+ 
+     Link(block_info);
+     RelinkForDescriptor(block.Location(), block_info.entry_point);
+@@ -281,7 +299,17 @@ void AddressSpace::Link(EmittedBlockInfo& block_info) {
+     }
+ 
+     for (auto [target_descriptor, list] : block_info.block_relocations) {
+-        block_references[target_descriptor].insert(block_info.entry_point);
++
++        u32 head = NoSite;
++        if (const auto known = link_heads.find(target_descriptor); known != link_heads.end()) {
++            head = known->second;
++        }
++        for (const auto& [ptr_offset, type] : list) {
++            const auto place = static_cast<u32>((block_info.entry_point + ptr_offset - reinterpret_cast<CodePtr>(mem.ptr())) / 4);
++            link_sites.push_back({place | (type == BlockRelocationType::Branch ? 0 : u32{1} << 31), head});
++            head = static_cast<u32>(link_sites.size() - 1);
++        }
++        link_heads[target_descriptor] = head;
+         LinkBlockLinks(block_info.entry_point, Get(target_descriptor), list);
+     }
+ }
+@@ -316,16 +344,18 @@ void AddressSpace::LinkBlockLinks(const CodePtr entry_point, const CodePtr targe
+ }
+ 
+ void AddressSpace::RelinkForDescriptor(IR::LocationDescriptor target_descriptor, CodePtr target_ptr) {
+-    for (auto code_ptr : block_references[target_descriptor]) {
+-        if (auto block_iter = block_infos.find(code_ptr); block_iter != block_infos.end()) {
+-            const EmittedBlockInfo& block_info = block_iter->second;
+-
+-            if (auto relocation_iter = block_info.block_relocations.find(target_descriptor); relocation_iter != block_info.block_relocations.end()) {
+-                LinkBlockLinks(block_info.entry_point, target_ptr, relocation_iter->second);
+-            }
+-
+-            mem.invalidate(reinterpret_cast<u32*>(block_info.entry_point), block_info.size);
+-        }
++    const auto head = link_heads.find(target_descriptor);
++    if (head == link_heads.end()) {
++        return;
++    }
++    std::vector<BlockRelocation> one(1);
++    for (u32 index = head->second; index != NoSite; index = link_sites[index].next) {
++        const u32 place = link_sites[index].place;
++        const bool address = (place >> 31) != 0;
++        const auto site = reinterpret_cast<CodePtr>(mem.ptr()) + static_cast<size_t>(place & 0x7FFFFFFF) * 4;
++        one[0] = {0, address ? BlockRelocationType::MoveToScratch1 : BlockRelocationType::Branch};
++        LinkBlockLinks(site, target_ptr, one);
++        mem.invalidate(reinterpret_cast<u32*>(site), address ? 8 : 4);
+     }
+ }
+ 
+diff --git a/src/dynarmic/backend/arm64/address_space.h b/src/dynarmic/backend/arm64/address_space.h
+index b4452738..88fee602 100644
+--- a/src/dynarmic/backend/arm64/address_space.h
++++ b/src/dynarmic/backend/arm64/address_space.h
+@@ -5,6 +5,12 @@
+ 
+ #pragma once
+ 
++#include <memory>
++
++#include <mcl/bit_cast.hpp>
++
++#include <vector>
++
+ #include <functional>
+ #include <map>
+ #include <optional>
+@@ -68,6 +74,38 @@ protected:
+ #endif
+     }
+ 
++public:
++    // Vita3K iOS: recent targets of indirect jumps, looked up by the dispatcher's own code
++    struct FastEntry {
++        u64 location;
++        CodePtr entry_point;
++    };
++    static_assert(sizeof(FastEntry) == 16);
++    static constexpr size_t FastBits = 11;
++    static constexpr size_t FastIndex(u64 location) {
++        return ((location >> 2) ^ (location >> 16)) & ((size_t{1} << FastBits) - 1);
++    }
++
++protected:
++    /// For the dispatcher: the block at this location. When making it emptied the code cache, the
++    /// addresses in the return stack are gone too.
++    template<typename Stack>
++    CodePtr Dispatch(IR::LocationDescriptor descriptor, Stack& stack) {
++        const size_t before = clear_count;
++        const CodePtr entry_point = GetOrEmit(descriptor);
++        if (before != clear_count) {
++            for (auto& entry : stack.rsb) {
++                entry.code_ptr = mcl::bit_cast<u64>(prelude_info.return_to_dispatcher);
++            }
++        }
++        if (fast_table) {
++            fast_table[FastIndex(descriptor.Value())] = {descriptor.Value(), entry_point};
++        }
++        return entry_point;
++    }
++    std::unique_ptr<FastEntry[]> fast_table;
++    size_t clear_count = 0;
++
+     size_t GetRemainingSize();
+     EmittedBlockInfo Emit(IR::Block ir_block);
+     void Link(EmittedBlockInfo& block);
+@@ -85,7 +123,14 @@ protected:
+     tsl::robin_map<IR::LocationDescriptor, CodePtr> block_entries;
+     std::map<CodePtr, IR::LocationDescriptor> reverse_block_entries;
+     tsl::robin_map<CodePtr, EmittedBlockInfo> block_infos;
+-    tsl::robin_map<IR::LocationDescriptor, tsl::robin_set<CodePtr>> block_references;
++    // Vita3K iOS: every place that jumps to a block (made or not yet made): a list per target
++    struct LinkSite {
++        u32 place;  // offset in the code memory / 4, and the kind of jump in the top bit
++        u32 next;
++    };
++    static constexpr u32 NoSite = ~u32{0};
++    std::vector<LinkSite> link_sites;
++    tsl::robin_map<IR::LocationDescriptor, u32> link_heads;
+ 
+     ExceptionHandler exception_handler;
+     FastmemManager fastmem_manager;
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_a32.cpp b/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
+index 909dde73..6aa2b22f 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
+@@ -69,7 +69,7 @@ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Li
+             code.B(LE, fail);
+             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
+         } else {
+-            code.LDAR(Wscratch0, Xhalt);
++            code.LDR(Wscratch0, Xhalt);
+             code.CBNZ(Wscratch0, fail);
+             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
+         }
+@@ -142,7 +142,7 @@ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Ch
+ 
+ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
+     oaknut::Label fail;
+-    code.LDAR(Wscratch0, Xhalt);
++    code.LDR(Wscratch0, Xhalt);
+     code.CBNZ(Wscratch0, fail);
+     EmitA32Terminal(code, ctx, terminal.else_, initial_location, is_single_step);
+     code.l(fail);
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_a64.cpp b/src/dynarmic/backend/arm64/emit_arm64_a64.cpp
+index 5152a54b..2ee98d73 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_a64.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_a64.cpp
+@@ -49,7 +49,7 @@ void EmitA64Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Li
+             code.B(LE, fail);
+             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
+         } else {
+-            code.LDAR(Wscratch0, Xhalt);
++            code.LDR(Wscratch0, Xhalt);
+             code.CBNZ(Wscratch0, fail);
+             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
+         }
+@@ -125,7 +125,7 @@ void EmitA64Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Ch
+ 
+ void EmitA64Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
+     oaknut::Label fail;
+-    code.LDAR(Wscratch0, Xhalt);
++    code.LDR(Wscratch0, Xhalt);
+     code.CBNZ(Wscratch0, fail);
+     EmitA64Terminal(code, ctx, terminal.else_, initial_location, is_single_step);
+     code.l(fail);
+diff --git a/src/dynarmic/backend/block_range_information.cpp b/src/dynarmic/backend/block_range_information.cpp
+index 47e512f5..422d7f38 100644
+--- a/src/dynarmic/backend/block_range_information.cpp
++++ b/src/dynarmic/backend/block_range_information.cpp
+@@ -14,26 +14,56 @@ namespace Dynarmic::Backend {
+ 
+ template<typename ProgramCounterType>
+ void BlockRangeInformation<ProgramCounterType>::AddRange(boost::icl::discrete_interval<ProgramCounterType> range, IR::LocationDescriptor location) {
+-    block_ranges.add(std::make_pair(range, std::set<IR::LocationDescriptor>{location}));
++    if (boost::icl::is_empty(range)) {
++        return;
++    }
++    const ProgramCounterType first = boost::icl::first(range), last = boost::icl::last(range);
++    for (ProgramCounterType page = first >> PageBits;; ++page) {
++        pages[page].push_back({first, last, location.Value()});
++        if (page == last >> PageBits) {
++            break;
++        }
++    }
+ }
+ 
+ template<typename ProgramCounterType>
+ void BlockRangeInformation<ProgramCounterType>::ClearCache() {
+-    block_ranges.clear();
++    pages.clear();
+ }
+ 
+ template<typename ProgramCounterType>
+ tsl::robin_set<IR::LocationDescriptor> BlockRangeInformation<ProgramCounterType>::InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges) {
+     tsl::robin_set<IR::LocationDescriptor> erase_locations;
+     for (auto invalidate_interval : ranges) {
+-        auto pair = block_ranges.equal_range(invalidate_interval);
+-        for (auto it = pair.first; it != pair.second; ++it) {
+-            for (const auto& descriptor : it->second) {
+-                erase_locations.insert(descriptor);
++        if (boost::icl::is_empty(invalidate_interval)) {
++            continue;
++        }
++        const ProgramCounterType first = boost::icl::first(invalidate_interval), last = boost::icl::last(invalidate_interval);
++        const auto take = [&](std::vector<Entry>& list) {
++            std::erase_if(list, [&](const Entry& entry) {
++                if (entry.last < first || entry.first > last) {
++                    return false;
++                }
++                erase_locations.insert(IR::LocationDescriptor{entry.location});
++                return true;
++            });
++        };
++        const ProgramCounterType first_page = first >> PageBits, last_page = last >> PageBits;
++        if (last_page - first_page >= pages.size()) {
++            for (auto it = pages.begin(); it != pages.end(); ++it) {
++                take(it.value());
++            }
++        } else {
++            for (ProgramCounterType page = first_page;; ++page) {
++                if (const auto it = pages.find(page); it != pages.end()) {
++                    take(it.value());
++                }
++                if (page == last_page) {
++                    break;
++                }
+             }
+         }
+     }
+-    // TODO: EFFICIENCY: Remove ranges that are to be erased.
+     return erase_locations;
+ }
+ 
+diff --git a/src/dynarmic/backend/block_range_information.h b/src/dynarmic/backend/block_range_information.h
+index 3402b155..afa44f93 100644
+--- a/src/dynarmic/backend/block_range_information.h
++++ b/src/dynarmic/backend/block_range_information.h
+@@ -6,9 +6,11 @@
+ #pragma once
+ 
+ #include <set>
++#include <vector>
+ 
+ #include <boost/icl/interval_map.hpp>
+ #include <boost/icl/interval_set.hpp>
++#include <tsl/robin_map.h>
+ #include <tsl/robin_set.h>
+ 
+ #include "dynarmic/ir/location_descriptor.h"
+@@ -23,7 +25,14 @@ public:
+     tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
+ 
+ private:
+-    boost::icl::interval_map<ProgramCounterType, std::set<IR::LocationDescriptor>> block_ranges;
++    // Vita3K iOS: by 4 KiB page of the guest's code; a block across pages is in each of them
++    struct Entry {
++        ProgramCounterType first;
++        ProgramCounterType last;
++        u64 location;
++    };
++    static constexpr int PageBits = 12;
++    tsl::robin_map<ProgramCounterType, std::vector<Entry>> pages;
+ };
+ 
+ }  // namespace Dynarmic::Backend

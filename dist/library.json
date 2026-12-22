@@ -1,0 +1,4528 @@
+{
+ "version": 1,
+ "mods": [
+  {
+   "id": "nx-0100300012f2a000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Advance Wars 1+2 Re-Boot Camp",
+   "titleIds": [
+    "0100300012F2A000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Advance%20Wars%201%2B2%20Re-Boot%20Camp/%5B0100300012F2A000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Advance%20Wars%201%2B2%20Re-Boot%20Camp/%5B0100300012F2A000%5D/60fps/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0"
+   ]
+  },
+  {
+   "id": "nx-0100cb9018f5a000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Another Code Recollection",
+   "titleIds": [
+    "0100CB9018F5A000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Another%20Code%20Recollection/%5B0100CB9018F5A000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Another%20Code%20Recollection/%5B0100CB9018F5A000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100a21017c42000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Another Crab's Treasure",
+   "titleIds": [
+    "0100A21017C42000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Another%20Crab%27s%20Treasure/0100A21017C42000/60%20FPS",
+   "files": {
+    "1.0.101.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Another%20Crab%27s%20Treasure/0100A21017C42000/60%20FPS/exefs/1.0.101.1.pchtxt",
+    "1.0.103.9.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Another%20Crab%27s%20Treasure/0100A21017C42000/60%20FPS/exefs/1.0.103.9.pchtxt",
+    "1.1.100.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Another%20Crab%27s%20Treasure/0100A21017C42000/60%20FPS/exefs/1.1.100.2.pchtxt",
+    "2.0.000.6.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Another%20Crab%27s%20Treasure/0100A21017C42000/60%20FPS/exefs/2.0.000.6.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.101.1",
+    "1.0.103.9",
+    "1.1.100.2",
+    "2.0.000.6"
+   ]
+  },
+  {
+   "id": "nx-01007300020fa000-1062p",
+   "system": "switch",
+   "name": "1062p",
+   "game": "Astral Chain",
+   "titleIds": [
+    "01007300020FA000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/1062p",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/1062p/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01007300020fa000-900p",
+   "system": "switch",
+   "name": "900p",
+   "game": "Astral Chain",
+   "titleIds": [
+    "01007300020FA000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/900p",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/900p/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01007300020fa000-disable-bloom",
+   "system": "switch",
+   "name": "Disable Bloom",
+   "game": "Astral Chain",
+   "titleIds": [
+    "01007300020FA000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Disable%20Bloom",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Disable%20Bloom/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01007300020fa000-disable-iris-blue-tint",
+   "system": "switch",
+   "name": "Disable IRIS Blue Tint",
+   "game": "Astral Chain",
+   "titleIds": [
+    "01007300020FA000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Disable%20IRIS%20Blue%20Tint",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Disable%20IRIS%20Blue%20Tint/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01007300020fa000-reduced-bloom",
+   "system": "switch",
+   "name": "Reduced Bloom",
+   "game": "Astral Chain",
+   "titleIds": [
+    "01007300020FA000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Reduced%20Bloom",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Reduced%20Bloom/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01007300020fa000-remove-outlines",
+   "system": "switch",
+   "name": "Remove Outlines",
+   "game": "Astral Chain",
+   "titleIds": [
+    "01007300020FA000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Remove%20Outlines",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Astral%20Chain/01007300020FA000/Remove%20Outlines/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100eae019904000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Atelier Marie Remake The Alchemist of Salburg",
+   "titleIds": [
+    "0100EAE019904000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Marie%20Remake%20The%20Alchemist%20of%20Salburg/%5B0100EAE019904000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Marie%20Remake%20The%20Alchemist%20of%20Salburg/%5B0100EAE019904000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100eae019904000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Atelier Marie Remake The Alchemist of Salburg",
+   "titleIds": [
+    "0100EAE019904000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Marie%20Remake%20The%20Alchemist%20of%20Salburg/%5B0100EAE019904000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Marie%20Remake%20The%20Alchemist%20of%20Salburg/%5B0100EAE019904000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01009a9012022000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Atelier Ryza 2 Lost Legends & the Secret Fairy",
+   "titleIds": [
+    "01009A9012022000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%202%20Lost%20Legends%20%26%20the%20Secret%20Fairy/%5B01009A9012022000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%202%20Lost%20Legends%20%26%20the%20Secret%20Fairy/%5B01009A9012022000%5D/60fps/1.0.0.pchtxt",
+    "1.0.7.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%202%20Lost%20Legends%20%26%20the%20Secret%20Fairy/%5B01009A9012022000%5D/60fps/1.0.7.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.7"
+   ]
+  },
+  {
+   "id": "nx-010095e018944000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Atelier Ryza 3 Alchemist of the End & the Secret Key",
+   "titleIds": [
+    "010095E018944000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%203%20Alchemist%20of%20the%20End%20%26%20the%20Secret%20Key/%5B010095E018944000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%203%20Alchemist%20of%20the%20End%20%26%20the%20Secret%20Key/%5B010095E018944000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010095e018944000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Atelier Ryza 3 Alchemist of the End & the Secret Key",
+   "titleIds": [
+    "010095E018944000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%203%20Alchemist%20of%20the%20End%20%26%20the%20Secret%20Key/%5B010095E018944000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%203%20Alchemist%20of%20the%20End%20%26%20the%20Secret%20Key/%5B010095E018944000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100d1900ec80000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Atelier Ryza Ever Darkness & the Secret Hideout",
+   "titleIds": [
+    "0100D1900EC80000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%20Ever%20Darkness%20%26%20the%20Secret%20Hideout/%5B0100D1900EC80000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%20Ever%20Darkness%20%26%20the%20Secret%20Hideout/%5B0100D1900EC80000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100d1900ec80000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Atelier Ryza Ever Darkness & the Secret Hideout",
+   "titleIds": [
+    "0100D1900EC80000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%20Ever%20Darkness%20%26%20the%20Secret%20Hideout/%5B0100D1900EC80000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Ryza%20Ever%20Darkness%20%26%20the%20Secret%20Hideout/%5B0100D1900EC80000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010082a01538e000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Atelier Sophie 2 The Alchemist of the Mysterious Dream",
+   "titleIds": [
+    "010082A01538E000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%202%20The%20Alchemist%20of%20the%20Mysterious%20Dream/%5B010082A01538E000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%202%20The%20Alchemist%20of%20the%20Mysterious%20Dream/%5B010082A01538E000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010082a01538e000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Atelier Sophie 2 The Alchemist of the Mysterious Dream",
+   "titleIds": [
+    "010082A01538E000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%202%20The%20Alchemist%20of%20the%20Mysterious%20Dream/%5B010082A01538E000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%202%20The%20Alchemist%20of%20the%20Mysterious%20Dream/%5B010082A01538E000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100d8701421c000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Atelier Sophie The Alchemist of the Mysterious Book DX",
+   "titleIds": [
+    "0100D8701421C000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%20The%20Alchemist%20of%20the%20Mysterious%20Book%20DX/%5B0100D8701421C000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%20The%20Alchemist%20of%20the%20Mysterious%20Book%20DX/%5B0100D8701421C000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100d8701421c000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Atelier Sophie The Alchemist of the Mysterious Book DX",
+   "titleIds": [
+    "0100D8701421C000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%20The%20Alchemist%20of%20the%20Mysterious%20Book%20DX/%5B0100D8701421C000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Atelier%20Sophie%20The%20Alchemist%20of%20the%20Mysterious%20Book%20DX/%5B0100D8701421C000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100e0a01dd20000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Beyond Good & Evil - 20th Anniversary Edition",
+   "titleIds": [
+    "0100E0A01DD20000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Beyond%20Good%20%26%20Evil%20-%2020th%20Anniversary%20Edition/%5B0100E0A01DD20000%5D/60FPS",
+   "files": {
+    "60FPS.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Beyond%20Good%20%26%20Evil%20-%2020th%20Anniversary%20Edition/%5B0100E0A01DD20000%5D/60FPS/60FPS.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100e0a01dd20000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Beyond Good & Evil - 20th Anniversary Edition",
+   "titleIds": [
+    "0100E0A01DD20000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Beyond%20Good%20%26%20Evil%20-%2020th%20Anniversary%20Edition/%5B0100E0A01DD20000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Beyond%20Good%20%26%20Evil%20-%2020th%20Anniversary%20Edition/%5B0100E0A01DD20000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100fa601a58c000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Black Skylands",
+   "titleIds": [
+    "0100FA601A58C000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Black%20Skylands/%5B0100FA601A58C000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Black%20Skylands/%5B0100FA601A58C000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100fa601a58c000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Black Skylands",
+   "titleIds": [
+    "0100FA601A58C000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Black%20Skylands/%5B0100FA601A58C000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Black%20Skylands/%5B0100FA601A58C000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100cf401a98e000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Contra - Operation Galuga",
+   "titleIds": [
+    "0100CF401A98E000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Contra%20-%20Operation%20Galuga/0100CF401A98E000/60%20FPS",
+   "files": {
+    "1.0.867143.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Contra%20-%20Operation%20Galuga/0100CF401A98E000/60%20FPS/exefs/1.0.867143.pchtxt",
+    "1.0.876634.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Contra%20-%20Operation%20Galuga/0100CF401A98E000/60%20FPS/exefs/1.0.876634.pchtxt",
+    "1.0.882291.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Contra%20-%20Operation%20Galuga/0100CF401A98E000/60%20FPS/exefs/1.0.882291.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.867143",
+    "1.0.876634",
+    "1.0.882291"
+   ]
+  },
+  {
+   "id": "nx-0100cf401a98e000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Contra Operation Galuga",
+   "titleIds": [
+    "0100CF401A98E000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Contra%20Operation%20Galuga/%5B0100CF401A98E000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Contra%20Operation%20Galuga/%5B0100CF401A98E000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010073401175e000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Crash Bandicoot 4 It's About Time",
+   "titleIds": [
+    "010073401175E000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Bandicoot%204%20It%27s%20About%20Time/%5B010073401175E000%5D/60fps",
+   "files": {
+    "1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Bandicoot%204%20It%27s%20About%20Time/%5B010073401175E000%5D/60fps/1.0.pchtxt",
+    "1.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Bandicoot%204%20It%27s%20About%20Time/%5B010073401175E000%5D/60fps/1.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0",
+    "1.2"
+   ]
+  },
+  {
+   "id": "nx-0100f9f00c696000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Crash Team Racing Nitro-Fueled",
+   "titleIds": [
+    "0100F9F00C696000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Team%20Racing%20Nitro-Fueled/%5B0100F9F00C696000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Team%20Racing%20Nitro-Fueled/%5B0100F9F00C696000%5D/60fps/1.0.0.pchtxt",
+    "1.0.15.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Team%20Racing%20Nitro-Fueled/%5B0100F9F00C696000%5D/60fps/1.0.15.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.15"
+   ]
+  },
+  {
+   "id": "nx-0100f9f00c696000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Crash Team Racing Nitro-Fueled",
+   "titleIds": [
+    "0100F9F00C696000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Team%20Racing%20Nitro-Fueled/%5B0100F9F00C696000%5D/Uncap%20FPS",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Team%20Racing%20Nitro-Fueled/%5B0100F9F00C696000%5D/Uncap%20FPS/1.0.0.pchtxt",
+    "1.0.15.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Crash%20Team%20Racing%20Nitro-Fueled/%5B0100F9F00C696000%5D/Uncap%20FPS/1.0.15.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.15"
+   ]
+  },
+  {
+   "id": "nx-010097f018538000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Dave The Diver",
+   "titleIds": [
+    "010097F018538000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/60FPS",
+   "files": {
+    "1.0.1.598.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/60FPS/1.0.1.598.pchtxt",
+    "1.0.2.651.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/60FPS/1.0.2.651.pchtxt",
+    "1.0.5.1098.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/60FPS/1.0.5.1098.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1.598",
+    "1.0.2.651",
+    "1.0.5.1098"
+   ]
+  },
+  {
+   "id": "nx-010097f018538000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Dave The Diver",
+   "titleIds": [
+    "010097F018538000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/Uncap%20FPS",
+   "files": {
+    "1.0.1.598.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/Uncap%20FPS/1.0.1.598.pchtxt",
+    "1.0.2.651.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/Uncap%20FPS/1.0.2.651.pchtxt",
+    "1.0.5.1098.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Dave%20The%20Diver/%5B010097F018538000%5D/Uncap%20FPS/1.0.5.1098.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1.598",
+    "1.0.2.651",
+    "1.0.5.1098"
+   ]
+  },
+  {
+   "id": "nx-010007500f27c000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Detective Pikachu Returns",
+   "titleIds": [
+    "010007500F27C000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Detective%20Pikachu%20Returns/%5B010007500F27C000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Detective%20Pikachu%20Returns/%5B010007500F27C000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010007500f27c000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Detective Pikachu Returns",
+   "titleIds": [
+    "010007500F27C000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Detective%20Pikachu%20Returns/%5B010007500F27C000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Detective%20Pikachu%20Returns/%5B010007500F27C000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100d7c01f254000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "DRAGON QUEST I & II HD-2D Remake",
+   "titleIds": [
+    "0100D7C01F254000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20I%20%26%20II%20HD-2D%20Remake/%5B0100D7C01F254000%5D/FPS/60FPS",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20I%20%26%20II%20HD-2D%20Remake/%5B0100D7C01F254000%5D/FPS/60FPS/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100d7c01f254000-disable-aa-anti-aliasing",
+   "system": "switch",
+   "name": "Disable AA (Anti-Aliasing)",
+   "game": "DRAGON QUEST I & II HD-2D Remake",
+   "titleIds": [
+    "0100D7C01F254000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20I%20%26%20II%20HD-2D%20Remake/%5B0100D7C01F254000%5D/Disable%20AA%20%28Anti-Aliasing%29",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20I%20%26%20II%20HD-2D%20Remake/%5B0100D7C01F254000%5D/Disable%20AA%20%28Anti-Aliasing%29/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100d7c01f254000-disable-dof-depth-of-field",
+   "system": "switch",
+   "name": "Disable DOF (Depth Of Field)",
+   "game": "DRAGON QUEST I & II HD-2D Remake",
+   "titleIds": [
+    "0100D7C01F254000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20I%20%26%20II%20HD-2D%20Remake/%5B0100D7C01F254000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20I%20%26%20II%20HD-2D%20Remake/%5B0100D7C01F254000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01003e601e324000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "DRAGON QUEST III HD-2D Remake",
+   "titleIds": [
+    "01003E601E324000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/FPS/60FPS",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/FPS/60FPS/1.0.1.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/FPS/60FPS/1.1.0.pchtxt",
+    "1.1.2.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/FPS/60FPS/1.1.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.1.0",
+    "1.1.2"
+   ]
+  },
+  {
+   "id": "nx-01003e601e324000-disable-aa",
+   "system": "switch",
+   "name": "Disable AA",
+   "game": "DRAGON QUEST III HD-2D Remake",
+   "titleIds": [
+    "01003E601E324000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20AA",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20AA/1.0.1.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20AA/1.1.0.pchtxt",
+    "1.1.2.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20AA/1.1.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.1.0",
+    "1.1.2"
+   ]
+  },
+  {
+   "id": "nx-01003e601e324000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "DRAGON QUEST III HD-2D Remake",
+   "titleIds": [
+    "01003E601E324000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20DOF",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20DOF/1.0.1.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20DOF/1.1.0.pchtxt",
+    "1.1.2.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20III%20HD-2D%20Remake/%5B01003E601E324000%5D/Disable%20DOF/1.1.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.1.0",
+    "1.1.2"
+   ]
+  },
+  {
+   "id": "nx-0100a77018ea0000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "DRAGON QUEST MONSTERS The Dark Prince",
+   "titleIds": [
+    "0100A77018EA0000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/DRAGON%20QUEST%20MONSTERS%20The%20Dark%20Prince/%5B0100A77018EA0000%5D/FPS/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/DRAGON%20QUEST%20MONSTERS%20The%20Dark%20Prince/%5B0100A77018EA0000%5D/FPS/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100a9d01c446000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "DRAGON QUEST VII Reimagined",
+   "titleIds": [
+    "0100A9D01C446000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20VII%20Reimagined/%5B0100A9D01C446000%5D/FPS/60FPS",
+   "files": {
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20VII%20Reimagined/%5B0100A9D01C446000%5D/FPS/60FPS/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-0100a9d01c446000-disable-aa-anti-aliasing",
+   "system": "switch",
+   "name": "Disable AA (Anti-Aliasing)",
+   "game": "DRAGON QUEST VII Reimagined",
+   "titleIds": [
+    "0100A9D01C446000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20VII%20Reimagined/%5B0100A9D01C446000%5D/Disable%20AA%20%28Anti-Aliasing%29",
+   "files": {
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20VII%20Reimagined/%5B0100A9D01C446000%5D/Disable%20AA%20%28Anti-Aliasing%29/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-0100a9d01c446000-disable-dof-depth-of-field",
+   "system": "switch",
+   "name": "Disable DOF (Depth Of Field)",
+   "game": "DRAGON QUEST VII Reimagined",
+   "titleIds": [
+    "0100A9D01C446000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20VII%20Reimagined/%5B0100A9D01C446000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29",
+   "files": {
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/DRAGON%20QUEST%20VII%20Reimagined/%5B0100A9D01C446000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-010067b017588000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Endless Ocean Luminous",
+   "titleIds": [
+    "010067B017588000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Endless%20Ocean%20Luminous/%5B010067B017588000%5D/60FPS",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Endless%20Ocean%20Luminous/%5B010067B017588000%5D/60FPS/1.0.1.pchtxt",
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Endless%20Ocean%20Luminous/%5B010067B017588000%5D/60fps/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01003ae01aa76000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Fate Samurai Remnant",
+   "titleIds": [
+    "01003AE01AA76000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.0.3.pchtxt",
+    "1.1.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.1.3.pchtxt",
+    "1.1.4.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.1.4.pchtxt",
+    "1.2.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.2.1.pchtxt",
+    "1.3.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.3.1.pchtxt",
+    "1.3.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Fate%20Samurai%20Remnant/%5B01003AE01AA76000%5D/60fps/1.3.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.1.3",
+    "1.1.4",
+    "1.2.1",
+    "1.3.1",
+    "1.3.2"
+   ]
+  },
+  {
+   "id": "nx-01009060193c4000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Five Nights at Freddy's Security Breach",
+   "titleIds": [
+    "01009060193C4000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Five%20Nights%20at%20Freddy%27s%20Security%20Breach/%5B01009060193C4000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Five%20Nights%20at%20Freddy%27s%20Security%20Breach/%5B01009060193C4000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01009060193c4000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Five Nights at Freddy's Security Breach",
+   "titleIds": [
+    "01009060193C4000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Five%20Nights%20at%20Freddy%27s%20Security%20Breach/%5B01009060193C4000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Five%20Nights%20at%20Freddy%27s%20Security%20Breach/%5B01009060193C4000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100f300169b6000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "GRIME Definitive Edition",
+   "titleIds": [
+    "0100F300169B6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/GRIME%20Definitive%20Edition/0100F300169B6000/60%20FPS",
+   "files": {
+    "1.3.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/GRIME%20Definitive%20Edition/0100F300169B6000/60%20FPS/exefs/1.3.2.pchtxt",
+    "1.3.6.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/GRIME%20Definitive%20Edition/0100F300169B6000/60%20FPS/exefs/1.3.6.pchtxt",
+    "1.3.9.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/GRIME%20Definitive%20Edition/0100F300169B6000/60%20FPS/exefs/1.3.9.pchtxt"
+   },
+   "gameVersions": [
+    "1.3.2",
+    "1.3.6",
+    "1.3.9"
+   ]
+  },
+  {
+   "id": "nx-010027901c89c000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Hello Kitty Island Adventure",
+   "titleIds": [
+    "010027901C89C000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Hello%20Kitty%20Island%20Adventure/%5B010027901C89C000%5D/FPS/60FPS",
+   "files": {
+    "60FPS.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Hello%20Kitty%20Island%20Adventure/%5B010027901C89C000%5D/FPS/60FPS/60FPS.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010027901c89c000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Hello Kitty Island Adventure",
+   "titleIds": [
+    "010027901C89C000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Hello%20Kitty%20Island%20Adventure/%5B010027901C89C000%5D/FPS/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Hello%20Kitty%20Island%20Adventure/%5B010027901C89C000%5D/FPS/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01006fa018d40000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Infinity Strash DRAGON QUEST The Adventure of Dai",
+   "titleIds": [
+    "01006FA018D40000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Infinity%20Strash%20DRAGON%20QUEST%20The%20Adventure%20of%20Dai/%5B01006FA018D40000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Infinity%20Strash%20DRAGON%20QUEST%20The%20Adventure%20of%20Dai/%5B01006FA018D40000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01006fa018d40000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Infinity Strash DRAGON QUEST The Adventure of Dai",
+   "titleIds": [
+    "01006FA018D40000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Infinity%20Strash%20DRAGON%20QUEST%20The%20Adventure%20of%20Dai/%5B01006FA018D40000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Infinity%20Strash%20DRAGON%20QUEST%20The%20Adventure%20of%20Dai/%5B01006FA018D40000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010073c01af34000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "LEGO Horizon Adventures",
+   "titleIds": [
+    "010073C01AF34000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/LEGO%20Horizon%20Adventures/%5B010073C01AF34000%5D/60FPS",
+   "files": {
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/LEGO%20Horizon%20Adventures/%5B010073C01AF34000%5D/60FPS/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01000a4019fa2000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Little Kitty, Big City",
+   "titleIds": [
+    "01000A4019FA2000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Little%20Kitty%2C%20Big%20City/%5B01000A4019FA2000%5D/60FPS",
+   "files": {
+    "60FPS.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Little%20Kitty%2C%20Big%20City/%5B01000A4019FA2000%5D/60FPS/60FPS.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010048701995e000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Luigi's Mansion 2 HD",
+   "titleIds": [
+    "010048701995E000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Luigi%27s%20Mansion%202%20HD/010048701995E000/60%20FPS",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Luigi%27s%20Mansion%202%20HD/010048701995E000/60%20FPS/exefs/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0"
+   ]
+  },
+  {
+   "id": "nx-010048701995e000-unlocked-frame-rate",
+   "system": "switch",
+   "name": "Unlocked frame rate",
+   "game": "Luigi's Mansion 2 HD",
+   "titleIds": [
+    "010048701995E000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Luigi%27s%20Mansion%202%20HD/%5B010048701995E000%5D/FPS%20Unlocked",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Luigi%27s%20Mansion%202%20HD/%5B010048701995E000%5D/FPS%20Unlocked/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0"
+   ]
+  },
+  {
+   "id": "nx-01006d0017f7a000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Mario & Luigi Brothership",
+   "titleIds": [
+    "01006D0017F7A000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20%26%20Luigi%20Brothership/%5B01006D0017F7A000%5D/FPS/60FPS",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20%26%20Luigi%20Brothership/%5B01006D0017F7A000%5D/FPS/60FPS/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0"
+   ]
+  },
+  {
+   "id": "nx-01006d0017f7a000-level-of-detail",
+   "system": "switch",
+   "name": "Level Of Detail",
+   "game": "Mario & Luigi Brothership",
+   "titleIds": [
+    "01006D0017F7A000"
+   ],
+   "author": "StevensND",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20%26%20Luigi%20Brothership/%5B01006D0017F7A000%5D/Level%20Of%20Detail",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20%26%20Luigi%20Brothership/%5B01006D0017F7A000%5D/Level%20Of%20Detail/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0"
+   ]
+  },
+  {
+   "id": "nx-0100317013770000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Mario + Rabbids Sparks of Hope",
+   "titleIds": [
+    "0100317013770000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20%2B%20Rabbids%20Sparks%20of%20Hope/%5B0100317013770000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20%2B%20Rabbids%20Sparks%20of%20Hope/%5B0100317013770000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100152000022000-disable-hdr",
+   "system": "switch",
+   "name": "Disable HDR",
+   "game": "Mario Kart 8 Deluxe",
+   "titleIds": [
+    "0100152000022000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20Kart%208%20Deluxe/0100152000022000/Disable%20HDR",
+   "files": {
+    "3.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20Kart%208%20Deluxe/0100152000022000/Disable%20HDR/exefs/3.0.4.pchtxt",
+    "3.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20Kart%208%20Deluxe/0100152000022000/Disable%20HDR/exefs/3.0.5.pchtxt"
+   },
+   "gameVersions": [
+    "3.0.4",
+    "3.0.5"
+   ]
+  },
+  {
+   "id": "nx-0100152000022000-reduce-bloom",
+   "system": "switch",
+   "name": "Reduce Bloom",
+   "game": "Mario Kart 8 Deluxe",
+   "titleIds": [
+    "0100152000022000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20Kart%208%20Deluxe/0100152000022000/Reduce%20Bloom",
+   "files": {
+    "3.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20Kart%208%20Deluxe/0100152000022000/Reduce%20Bloom/exefs/3.0.4.pchtxt",
+    "3.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20Kart%208%20Deluxe/0100152000022000/Reduce%20Bloom/exefs/3.0.5.pchtxt"
+   },
+   "gameVersions": [
+    "3.0.4",
+    "3.0.5"
+   ]
+  },
+  {
+   "id": "nx-0100b99019412000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "Mario vs. Donkey Kong",
+   "titleIds": [
+    "0100B99019412000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20vs.%20Donkey%20Kong/0100B99019412000/Disable%20DOF",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20vs.%20Donkey%20Kong/0100B99019412000/Disable%20DOF/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%20vs.%20Donkey%20Kong/0100B99019412000/Disable%20DOF/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100b99019412000-disable-dof-depth-of-field",
+   "system": "switch",
+   "name": "Disable DOF (Depth Of Field)",
+   "game": "Mario vs. Donkey Kong",
+   "titleIds": [
+    "0100B99019412000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20vs.%20Donkey%20Kong/%5B0100B99019412000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20vs.%20Donkey%20Kong/%5B0100B99019412000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Mario%20vs.%20Donkey%20Kong/%5B0100B99019412000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-010067300059a000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Mario+Rabbids Kingdom Battle",
+   "titleIds": [
+    "010067300059A000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/60%20FPS",
+   "files": {
+    "1.9.589692.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/60%20FPS/exefs/1.9.589692.pchtxt"
+   },
+   "gameVersions": [
+    "1.9.589692"
+   ]
+  },
+  {
+   "id": "nx-010067300059a000-boot-straight-into-game",
+   "system": "switch",
+   "name": "Boot Straight Into Game",
+   "game": "Mario+Rabbids Kingdom Battle",
+   "titleIds": [
+    "010067300059A000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Gets you into the game faster.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/Boot%20Straight%20Into%20Game",
+   "files": {
+    "1.9.589692.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/Boot%20Straight%20Into%20Game/exefs/1.9.589692.pchtxt"
+   },
+   "gameVersions": [
+    "1.9.589692"
+   ]
+  },
+  {
+   "id": "nx-010067300059a000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "Mario+Rabbids Kingdom Battle",
+   "titleIds": [
+    "010067300059A000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/Disable%20DOF",
+   "files": {
+    "1.9.589692.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/Disable%20DOF/exefs/1.9.589692.pchtxt"
+   },
+   "gameVersions": [
+    "1.9.589692"
+   ]
+  },
+  {
+   "id": "nx-010067300059a000-skip-intro",
+   "system": "switch",
+   "name": "Skip Intro",
+   "game": "Mario+Rabbids Kingdom Battle",
+   "titleIds": [
+    "010067300059A000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Gets you into the game faster.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/Skip%20Intro",
+   "files": {
+    "1.9.589692.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Kingdom%20Battle/010067300059A000/Skip%20Intro/exefs/1.9.589692.pchtxt"
+   },
+   "gameVersions": [
+    "1.9.589692"
+   ]
+  },
+  {
+   "id": "nx-0100317013770000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Mario+Rabbids Sparks of Hope",
+   "titleIds": [
+    "0100317013770000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Sparks%20of%20Hope/0100317013770000/60%20FPS",
+   "files": {
+    "1.6.2225577.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Mario%2BRabbids%20Sparks%20of%20Hope/0100317013770000/60%20FPS/exefs/1.6.2225577.pchtxt"
+   },
+   "gameVersions": [
+    "1.6.2225577"
+   ]
+  },
+  {
+   "id": "nx-0100f4401940a000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Master Detective Archives RAIN CODE",
+   "titleIds": [
+    "0100F4401940A000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/Asia%20%5B0100F4401940A000%5D/60fps",
+   "files": {
+    "1.3.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/Asia%20%5B0100F4401940A000%5D/60fps/1.3.0.pchtxt",
+    "1.3.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/Asia%20%5B0100F4401940A000%5D/60fps/1.3.1.pchtxt",
+    "1.3.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/Asia%20%5B0100F4401940A000%5D/60fps/1.3.2.pchtxt",
+    "1.3.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/Asia%20%5B0100F4401940A000%5D/60fps/1.3.3.pchtxt",
+    "1.4.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/Asia%20%5B0100F4401940A000%5D/60fps/1.4.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.3.0",
+    "1.3.1",
+    "1.3.2",
+    "1.3.3",
+    "1.4.0"
+   ]
+  },
+  {
+   "id": "nx-01004800197f0000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Master Detective Archives RAIN CODE",
+   "titleIds": [
+    "01004800197F0000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/EU%20%5B01004800197F0000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/EU%20%5B01004800197F0000%5D/60fps/1.0.0.pchtxt",
+    "1.3.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/EU%20%5B01004800197F0000%5D/60fps/1.3.0.pchtxt",
+    "1.3.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/EU%20%5B01004800197F0000%5D/60fps/1.3.1.pchtxt",
+    "1.3.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/EU%20%5B01004800197F0000%5D/60fps/1.3.2.pchtxt",
+    "1.3.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/EU%20%5B01004800197F0000%5D/60fps/1.3.3.pchtxt",
+    "1.4.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/EU%20%5B01004800197F0000%5D/60fps/1.4.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.3.0",
+    "1.3.1",
+    "1.3.2",
+    "1.3.3",
+    "1.4.0"
+   ]
+  },
+  {
+   "id": "nx-0100149019460000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Master Detective Archives RAIN CODE",
+   "titleIds": [
+    "0100149019460000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/US%20%5B0100149019460000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/US%20%5B0100149019460000%5D/60fps/1.0.0.pchtxt",
+    "1.3.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/US%20%5B0100149019460000%5D/60fps/1.3.0.pchtxt",
+    "1.3.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/US%20%5B0100149019460000%5D/60fps/1.3.1.pchtxt",
+    "1.3.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/US%20%5B0100149019460000%5D/60fps/1.3.2.pchtxt",
+    "1.3.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/US%20%5B0100149019460000%5D/60fps/1.3.3.pchtxt",
+    "1.4.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Master%20Detective%20Archives%20RAIN%20CODE/US%20%5B0100149019460000%5D/60fps/1.4.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.3.0",
+    "1.3.1",
+    "1.3.2",
+    "1.3.3",
+    "1.4.0"
+   ]
+  },
+  {
+   "id": "nx-010093801237c000-1008p",
+   "system": "switch",
+   "name": "1008p",
+   "game": "Metroid Dread",
+   "titleIds": [
+    "010093801237C000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/1008p",
+   "files": {
+    "2.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/1008p/exefs/2.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "2.1.0"
+   ]
+  },
+  {
+   "id": "nx-010093801237c000-1008p-v2",
+   "system": "switch",
+   "name": "1008p v2",
+   "game": "Metroid Dread",
+   "titleIds": [
+    "010093801237C000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/1008p%20v2",
+   "files": {
+    "2.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/1008p%20v2/exefs/2.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "2.1.0"
+   ]
+  },
+  {
+   "id": "nx-010093801237c000-disable-bloom",
+   "system": "switch",
+   "name": "Disable Bloom",
+   "game": "Metroid Dread",
+   "titleIds": [
+    "010093801237C000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/Disable%20Bloom",
+   "files": {
+    "2.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/Disable%20Bloom/exefs/2.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "2.1.0"
+   ]
+  },
+  {
+   "id": "nx-010093801237c000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "Metroid Dread",
+   "titleIds": [
+    "010093801237C000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/Disable%20DOF",
+   "files": {
+    "2.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/Disable%20DOF/exefs/2.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "2.1.0"
+   ]
+  },
+  {
+   "id": "nx-010093801237c000-disable-motion-blur",
+   "system": "switch",
+   "name": "Disable Motion Blur",
+   "game": "Metroid Dread",
+   "titleIds": [
+    "010093801237C000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/Disable%20Motion%20Blur",
+   "files": {
+    "2.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Metroid%20Dread/010093801237C000/Disable%20Motion%20Blur/exefs/2.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "2.1.0"
+   ]
+  },
+  {
+   "id": "nx-010057d006492000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Octopath Traveler",
+   "titleIds": [
+    "010057D006492000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Octopath%20Traveler/010057D006492000/60%20FPS",
+   "files": {
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Octopath%20Traveler/010057D006492000/60%20FPS/exefs/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Octopath%20Traveler/010057D006492000/60%20FPS/exefs/1.0.5.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.4",
+    "1.0.5"
+   ]
+  },
+  {
+   "id": "nx-01005270232f2000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "OCTOPATH TRAVELER 0",
+   "titleIds": [
+    "01005270232F2000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/OCTOPATH%20TRAVELER%200/%5B01005270232F2000%5D/FPS/60FPS",
+   "files": {
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/OCTOPATH%20TRAVELER%200/%5B01005270232F2000%5D/FPS/60FPS/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/OCTOPATH%20TRAVELER%200/%5B01005270232F2000%5D/FPS/60FPS/1.0.3.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.2",
+    "1.0.3"
+   ]
+  },
+  {
+   "id": "nx-01005270232f2000-disable-dof-depth-of-field",
+   "system": "switch",
+   "name": "Disable DOF (Depth Of Field)",
+   "game": "OCTOPATH TRAVELER 0",
+   "titleIds": [
+    "01005270232F2000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/OCTOPATH%20TRAVELER%200/%5B01005270232F2000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29",
+   "files": {
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/OCTOPATH%20TRAVELER%200/%5B01005270232F2000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/OCTOPATH%20TRAVELER%200/%5B01005270232F2000%5D/Disable%20DOF%20%28Depth%20Of%20Field%29/1.0.3.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.2",
+    "1.0.3"
+   ]
+  },
+  {
+   "id": "nx-0100a3900c3e2000-disable-aa",
+   "system": "switch",
+   "name": "Disable AA",
+   "game": "Paper Mario - The Origami King",
+   "titleIds": [
+    "0100A3900C3E2000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Origami%20King/0100A3900C3E2000/Disable%20AA",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Origami%20King/0100A3900C3E2000/Disable%20AA/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Origami%20King/0100A3900C3E2000/Disable%20AA/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100a3900c3e2000-no-music",
+   "system": "switch",
+   "name": "No Music",
+   "game": "Paper Mario - The Origami King",
+   "titleIds": [
+    "0100A3900C3E2000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Turns the game's music off (for your own).",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Origami%20King/0100A3900C3E2000/No%20Music",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Origami%20King/0100A3900C3E2000/No%20Music/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Origami%20King/0100A3900C3E2000/No%20Music/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100ecd018ebe000-disable-aa",
+   "system": "switch",
+   "name": "Disable AA",
+   "game": "Paper Mario - The Thousand-Year Door",
+   "titleIds": [
+    "0100ECD018EBE000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/Disable%20AA",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/Disable%20AA/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/Disable%20AA/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100ecd018ebe000-disable-ssr-v2",
+   "system": "switch",
+   "name": "Disable SSR v2",
+   "game": "Paper Mario - The Thousand-Year Door",
+   "titleIds": [
+    "0100ECD018EBE000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/Disable%20SSR%20v2",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/Disable%20SSR%20v2/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/Disable%20SSR%20v2/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100ecd018ebe000-no-music",
+   "system": "switch",
+   "name": "No Music",
+   "game": "Paper Mario - The Thousand-Year Door",
+   "titleIds": [
+    "0100ECD018EBE000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Turns the game's music off (for your own).",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/No%20Music",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/No%20Music/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Paper%20Mario%20-%20The%20Thousand-Year%20Door/0100ECD018EBE000/No%20Music/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01005ca01580e000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Persona 5 Royal",
+   "titleIds": [
+    "01005CA01580E000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Royal/%5B01005CA01580E000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Royal/%5B01005CA01580E000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01005ca01580e000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Persona 5 Royal",
+   "titleIds": [
+    "01005CA01580E000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Royal/%5B01005CA01580E000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Royal/%5B01005CA01580E000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010087701b092000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Persona 5 Tactica",
+   "titleIds": [
+    "010087701B092000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Tactica/%5B010087701B092000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Tactica/%5B010087701B092000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010087701b092000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Persona 5 Tactica",
+   "titleIds": [
+    "010087701B092000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Tactica/%5B010087701B092000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Persona%205%20Tactica/%5B010087701B092000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100210019428000-60fps-cutscenes",
+   "system": "switch",
+   "name": "60FPS Cutscenes",
+   "game": "Prince of Persia The Lost Crown",
+   "titleIds": [
+    "0100210019428000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Prince%20of%20Persia%20The%20Lost%20Crown/%5B0100210019428000%5D/FPS/60FPS%20Cutscenes",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Prince%20of%20Persia%20The%20Lost%20Crown/%5B0100210019428000%5D/FPS/60FPS%20Cutscenes/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010000b0196aa000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "010000B0196AA000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B010000B0196AA000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B010000B0196AA000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01007820196a6000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01007820196a6000-b-w-pause-menu-filter",
+   "system": "switch",
+   "name": "B&W Pause Menu Filter",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/B%26W%20Pause%20Menu%20Filter",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/B%26W%20Pause%20Menu%20Filter/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/B%26W%20Pause%20Menu%20Filter/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/B%26W%20Pause%20Menu%20Filter/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/B%26W%20Pause%20Menu%20Filter/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/B%26W%20Pause%20Menu%20Filter/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-disable-bloom",
+   "system": "switch",
+   "name": "Disable Bloom",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Bloom",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Bloom/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Bloom/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Bloom/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Bloom/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Bloom/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-disable-clouds",
+   "system": "switch",
+   "name": "Disable Clouds",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Clouds",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Clouds/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Clouds/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Clouds/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Clouds/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Clouds/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20DOF",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20DOF/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20DOF/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20DOF/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20DOF/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20DOF/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-disable-heat-wave-effect",
+   "system": "switch",
+   "name": "Disable Heat Wave Effect",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Heat%20Wave%20Effect",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Heat%20Wave%20Effect/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Heat%20Wave%20Effect/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Heat%20Wave%20Effect/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Heat%20Wave%20Effect/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Heat%20Wave%20Effect/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-disable-rain-blood-on-lens",
+   "system": "switch",
+   "name": "Disable Rain+Blood on 'Lens'",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Rain%2BBlood%20on%20%27Lens%27",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Rain%2BBlood%20on%20%27Lens%27/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Rain%2BBlood%20on%20%27Lens%27/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Rain%2BBlood%20on%20%27Lens%27/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Rain%2BBlood%20on%20%27Lens%27/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Disable%20Rain%2BBlood%20on%20%27Lens%27/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-normal-targeting-in-hardcore",
+   "system": "switch",
+   "name": "Normal Targeting in Hardcore",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Normal%20Targeting%20in%20Hardcore",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Normal%20Targeting%20in%20Hardcore/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Normal%20Targeting%20in%20Hardcore/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Normal%20Targeting%20in%20Hardcore/exefs/1.0.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-remove-dead-eye-filter",
+   "system": "switch",
+   "name": "Remove Dead Eye Filter",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Dead%20Eye%20Filter",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Dead%20Eye%20Filter/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Dead%20Eye%20Filter/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Dead%20Eye%20Filter/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Dead%20Eye%20Filter/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Dead%20Eye%20Filter/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-remove-pause-menu-filter",
+   "system": "switch",
+   "name": "Remove Pause Menu Filter",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Pause%20Menu%20Filter",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Pause%20Menu%20Filter/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Pause%20Menu%20Filter/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Pause%20Menu%20Filter/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Pause%20Menu%20Filter/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Pause%20Menu%20Filter/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-remove-sun-flare",
+   "system": "switch",
+   "name": "Remove Sun Flare",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Sun%20Flare",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Sun%20Flare/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Sun%20Flare/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Sun%20Flare/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Sun%20Flare/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Remove%20Sun%20Flare/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-skip-intro",
+   "system": "switch",
+   "name": "Skip Intro",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Gets you into the game faster.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Skip%20Intro",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Skip%20Intro/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Skip%20Intro/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Skip%20Intro/exefs/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Skip%20Intro/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Red%20Dead%20Redemption/01007820196A6000/Skip%20Intro/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-010000b0196aa000-unlock-60fps-limit",
+   "system": "switch",
+   "name": "Unlock 60fps Limit",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "010000B0196AA000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B010000B0196AA000%5D/Unlock%2060fps%20Limit",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B010000B0196AA000%5D/Unlock%2060fps%20Limit/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B010000B0196AA000%5D/Unlock%2060fps%20Limit/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B010000B0196AA000%5D/Unlock%2060fps%20Limit/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B010000B0196AA000%5D/Unlock%2060fps%20Limit/1.0.3.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3"
+   ]
+  },
+  {
+   "id": "nx-01007820196a6000-unlock-60fps-limit",
+   "system": "switch",
+   "name": "Unlock 60fps Limit",
+   "game": "Red Dead Redemption",
+   "titleIds": [
+    "01007820196A6000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/Unlock%2060fps%20Limit",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/Unlock%2060fps%20Limit/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/Unlock%2060fps%20Limit/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/Unlock%2060fps%20Limit/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/Unlock%2060fps%20Limit/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Red%20Dead%20Redemption/%5B01007820196A6000%5D/Unlock%2060fps%20Limit/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01008d9022462000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Rogue Prince of Persia, The",
+   "titleIds": [
+    "01008D9022462000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Rogue%20Prince%20of%20Persia%2C%20The/01008D9022462000/60%20FPS",
+   "files": {
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Rogue%20Prince%20of%20Persia%2C%20The/01008D9022462000/60%20FPS/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-010045301b86c000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Romancing SaGa 2 - Revenge of the Seven",
+   "titleIds": [
+    "010045301B86C000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Romancing%20SaGa%202%20-%20Revenge%20of%20the%20Seven/%5B010045301B86C000%5D/FPS/60FPS",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Romancing%20SaGa%202%20-%20Revenge%20of%20the%20Seven/%5B010045301B86C000%5D/FPS/60FPS/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-0100acc0185fc000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Shin Chan Me And the Professor On Summer Vacation The Endless Seven-Day Journey",
+   "titleIds": [
+    "0100ACC0185FC000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Me%20And%20the%20Professor%20On%20Summer%20Vacation%20The%20Endless%20Seven-Day%20Journey/%5B0100ACC0185FC000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Me%20And%20the%20Professor%20On%20Summer%20Vacation%20The%20Endless%20Seven-Day%20Journey/%5B0100ACC0185FC000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100acc0185fc000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Shin Chan Me And the Professor On Summer Vacation The Endless Seven-Day Journey",
+   "titleIds": [
+    "0100ACC0185FC000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Me%20And%20the%20Professor%20On%20Summer%20Vacation%20The%20Endless%20Seven-Day%20Journey/%5B0100ACC0185FC000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Me%20And%20the%20Professor%20On%20Summer%20Vacation%20The%20Endless%20Seven-Day%20Journey/%5B0100ACC0185FC000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01007b601c608000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Shin Chan Shiro of Charcoal Town",
+   "titleIds": [
+    "01007B601C608000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Shiro%20of%20Charcoal%20Town/%5B01007B601C608000%5D/60fps",
+   "files": {
+    "60fps.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Shiro%20of%20Charcoal%20Town/%5B01007B601C608000%5D/60fps/60fps.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01007b601c608000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Shin Chan Shiro of Charcoal Town",
+   "titleIds": [
+    "01007B601C608000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Shiro%20of%20Charcoal%20Town/%5B01007B601C608000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Shin%20Chan%20Shiro%20of%20Charcoal%20Town/%5B01007B601C608000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-01004ad014bf0000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Sonic Frontiers",
+   "titleIds": [
+    "01004AD014BF0000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Sonic%20Frontiers/%5B01004AD014BF0000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Sonic%20Frontiers/%5B01004AD014BF0000%5D/60fps/1.0.0.pchtxt",
+    "1.3.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Sonic%20Frontiers/%5B01004AD014BF0000%5D/60fps/1.3.0.pchtxt",
+    "1.4.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Sonic%20Frontiers/%5B01004AD014BF0000%5D/60fps/1.4.0.pchtxt",
+    "1.4.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Sonic%20Frontiers/%5B01004AD014BF0000%5D/60fps/1.4.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.3.0",
+    "1.4.0",
+    "1.4.1"
+   ]
+  },
+  {
+   "id": "nx-01006e001823c000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Sonic Racing Crossworlds",
+   "titleIds": [
+    "01006E001823C000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Sonic%20Racing%20Crossworlds/%5B01006E001823C000%5D/60FPS/%5B60%20FPS%20V1.12%5D",
+   "files": {
+    "1.12.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Sonic%20Racing%20Crossworlds/%5B01006E001823C000%5D/60FPS/%5B60%20FPS%20V1.12%5D/1.12.pchtxt"
+   },
+   "gameVersions": [
+    "1.12"
+   ]
+  },
+  {
+   "id": "nx-01006e001823c000-improved-fov",
+   "system": "switch",
+   "name": "Improved FOV",
+   "game": "Sonic Racing Crossworlds",
+   "titleIds": [
+    "01006E001823C000"
+   ],
+   "author": "StevensND",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Sonic%20Racing%20Crossworlds/%5B01006E001823C000%5D/Improved%20FOV/%5BImproved%20FOV%20V1.12%5D",
+   "files": {
+    "1.12.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Sonic%20Racing%20Crossworlds/%5B01006E001823C000%5D/Improved%20FOV/%5BImproved%20FOV%20V1.12%5D/1.12.pchtxt"
+   },
+   "gameVersions": [
+    "1.12"
+   ]
+  },
+  {
+   "id": "nx-0100ebf00e702000-60-fps-all-areas",
+   "system": "switch",
+   "name": "60 FPS (All Areas)",
+   "game": "Star Ocean First Departure R",
+   "titleIds": [
+    "0100EBF00E702000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Star%20Ocean%20First%20Departure%20R/0100EBF00E702000/60%20FPS%20%28All%20Areas%29",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Star%20Ocean%20First%20Departure%20R/0100EBF00E702000/60%20FPS%20%28All%20Areas%29/exefs/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0"
+   ]
+  },
+  {
+   "id": "nx-010065301a2e0000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Star Ocean The Second Story R",
+   "titleIds": [
+    "010065301A2E0000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Star%20Ocean%20The%20Second%20Story%20R/010065301A2E0000/60%20FPS",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Star%20Ocean%20The%20Second%20Story%20R/010065301A2E0000/60%20FPS/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Star%20Ocean%20The%20Second%20Story%20R/010065301A2E0000/60%20FPS/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Star%20Ocean%20The%20Second%20Story%20R/010065301A2E0000/60%20FPS/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Star%20Ocean%20The%20Second%20Story%20R/010065301A2E0000/60%20FPS/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-010065301a2e0000-uncap-fps",
+   "system": "switch",
+   "name": "Uncap FPS",
+   "game": "Star Ocean The Second Story R",
+   "titleIds": [
+    "010065301A2E0000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes the frame rate limit away. The game may run faster than normal speed.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Star%20Ocean%20The%20Second%20Story%20R/%5B010065301A2E0000%5D/Uncap%20FPS",
+   "files": {
+    "Uncap.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Star%20Ocean%20The%20Second%20Story%20R/%5B010065301A2E0000%5D/Uncap%20FPS/Uncap.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-010015100b514000-disable-bloom",
+   "system": "switch",
+   "name": "Disable Bloom",
+   "game": "Super Mario Bros. Wonder",
+   "titleIds": [
+    "010015100B514000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Bloom",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Bloom/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Bloom/exefs/1.0.1.pchtxt",
+    "1.2.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Bloom/exefs/1.2.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.2.1"
+   ]
+  },
+  {
+   "id": "nx-010015100b514000-disable-fog-v1",
+   "system": "switch",
+   "name": "Disable Fog v1",
+   "game": "Super Mario Bros. Wonder",
+   "titleIds": [
+    "010015100B514000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v1",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v1/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v1/exefs/1.0.1.pchtxt",
+    "1.2.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v1/exefs/1.2.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.2.1"
+   ]
+  },
+  {
+   "id": "nx-010015100b514000-disable-fog-v2",
+   "system": "switch",
+   "name": "Disable Fog v2",
+   "game": "Super Mario Bros. Wonder",
+   "titleIds": [
+    "010015100B514000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v2",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v2/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v2/exefs/1.0.1.pchtxt",
+    "1.2.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/Disable%20Fog/Disable%20Fog%20v2/exefs/1.2.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.2.1"
+   ]
+  },
+  {
+   "id": "nx-010015100b514000-no-music",
+   "system": "switch",
+   "name": "No Music",
+   "game": "Super Mario Bros. Wonder",
+   "titleIds": [
+    "010015100B514000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Turns the game's music off (for your own).",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Music",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Music/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Music/exefs/1.0.1.pchtxt",
+    "1.2.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Music/exefs/1.2.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.2.1"
+   ]
+  },
+  {
+   "id": "nx-010015100b514000-no-prince-florian",
+   "system": "switch",
+   "name": "No Prince Florian",
+   "game": "Super Mario Bros. Wonder",
+   "titleIds": [
+    "010015100B514000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Prince%20Florian",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Prince%20Florian/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Prince%20Florian/exefs/1.0.1.pchtxt",
+    "1.2.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Super%20Mario%20Bros.%20Wonder/010015100B514000/No%20Prince%20Florian/exefs/1.2.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1",
+    "1.2.1"
+   ]
+  },
+  {
+   "id": "nx-010092b0091d0000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Team Sonic Racing",
+   "titleIds": [
+    "010092B0091D0000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Team%20Sonic%20Racing/010092B0091D0000/60%20FPS",
+   "files": {
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Team%20Sonic%20Racing/010092B0091D0000/60%20FPS/exefs/1.0.3.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.3"
+   ]
+  },
+  {
+   "id": "nx-0100f8a01d068000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "The Legend of Heroes Trails Through Daybreak",
+   "titleIds": [
+    "0100F8A01D068000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/China%20%5B0100F8A01D068000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/China%20%5B0100F8A01D068000%5D/60fps/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/China%20%5B0100F8A01D068000%5D/60fps/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-010001b01b678000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "The Legend of Heroes Trails Through Daybreak",
+   "titleIds": [
+    "010001B01B678000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/Japan%20%5B010001B01B678000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/Japan%20%5B010001B01B678000%5D/60fps/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/Japan%20%5B010001B01B678000%5D/60fps/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-010040c01d248000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "The Legend of Heroes Trails Through Daybreak",
+   "titleIds": [
+    "010040C01D248000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/US%20%5B010040C01D248000%5D/60FPS%20PCHTXT",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/US%20%5B010040C01D248000%5D/60FPS%20PCHTXT/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Heroes%20Trails%20Through%20Daybreak/US%20%5B010040C01D248000%5D/60FPS%20PCHTXT/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-disable-dof-blur",
+   "system": "switch",
+   "name": "Disable DOF-BLUR",
+   "game": "The Legend of Zelda Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Disable%20DOF-BLUR",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Disable%20DOF-BLUR/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.2/Disable%20DOF-BLUR/1.0.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-level-of-detail",
+   "system": "switch",
+   "name": "Level Of Detail",
+   "game": "The Legend of Zelda Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "StevensND",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Level%20Of%20Detail",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Level%20Of%20Detail/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.2/Level%20Of%20Detail/1.0.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-reduced-bloom",
+   "system": "switch",
+   "name": "Reduced Bloom",
+   "game": "The Legend of Zelda Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "StevensND",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Bloom/Reduced%20Bloom",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Bloom/Reduced%20Bloom/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.2/Bloom/Reduced%20Bloom/1.0.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-remove-bloom",
+   "system": "switch",
+   "name": "Remove Bloom",
+   "game": "The Legend of Zelda Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "StevensND",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Bloom/Remove%20Bloom",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/Bloom/Remove%20Bloom/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.2/Bloom/Remove%20Bloom/1.0.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-stabilize-60fps-potato-version",
+   "system": "switch",
+   "name": "Stabilize 60FPS (Potato Version)",
+   "game": "The Legend of Zelda Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/FPS/Stabilize%2060FPS%20%28Potato%20Version%29",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/FPS/Stabilize%2060FPS%20%28Potato%20Version%29/1.0.1.pchtxt",
+    "1.0.1v2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.1/FPS/Stabilize%2060FPS%20%28Potato%20Version%29/1.0.1v2.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.2/FPS/Stabilize%2060FPS%20%28Potato%20Version%29/1.0.2.pchtxt",
+    "1.0.2v2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/The%20Legend%20of%20Zelda%20Echoes%20of%20Wisdom/%5B01008CF01BAAC000%5D/1.0.2/FPS/Stabilize%2060FPS%20%28Potato%20Version%29/1.0.2v2.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-30-fps",
+   "system": "switch",
+   "name": "30 FPS",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Holds the game at 30 frames a second: steady and cooler.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/30%20FPS",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/30%20FPS/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/30%20FPS/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/30%20FPS/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/60%20FPS",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/60%20FPS/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/60%20FPS/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/60%20FPS/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Disable%20DOF",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Disable%20DOF/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Disable%20DOF/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Disable%20DOF/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-hide-minimap",
+   "system": "switch",
+   "name": "Hide Minimap",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Minimap",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Minimap/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Minimap/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Minimap/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-hide-tri",
+   "system": "switch",
+   "name": "Hide Tri",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Tri",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Tri/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Tri/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Hide%20Tri/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-no-music",
+   "system": "switch",
+   "name": "No Music",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Turns the game's music off (for your own).",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/No%20Music",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/No%20Music/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/No%20Music/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/No%20Music/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-unlimited-swordfighter",
+   "system": "switch",
+   "name": "Unlimited Swordfighter",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-unlimited-swordfighter-no-music",
+   "system": "switch",
+   "name": "Unlimited Swordfighter - No Music",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Turns the game's music off (for your own).",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter%20-%20No%20Music",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter%20-%20No%20Music/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter%20-%20No%20Music/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Unlimited%20Swordfighter%20-%20No%20Music/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01008cf01baac000-zelda-hood-down",
+   "system": "switch",
+   "name": "Zelda Hood Down",
+   "game": "The Legend of Zelda: Echoes of Wisdom",
+   "titleIds": [
+    "01008CF01BAAC000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Zelda%20Hood%20Down",
+   "files": {
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Zelda%20Hood%20Down/exefs/1.0.1.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Zelda%20Hood%20Down/exefs/1.0.2.pchtxt",
+    "1.1.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Echoes%20of%20Wisdom/01008CF01BAAC000/Zelda%20Hood%20Down/exefs/1.1.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.1",
+    "1.0.2",
+    "1.1.0"
+   ]
+  },
+  {
+   "id": "nx-01006bb00c6f0000-disable-mysterious-fog",
+   "system": "switch",
+   "name": "Disable Mysterious Fog",
+   "game": "The Legend of Zelda: Link's Awakening",
+   "titleIds": [
+    "01006BB00C6F0000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Link%27s%20Awakening/01006BB00C6F0000/Disable%20Mysterious%20Fog",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Link%27s%20Awakening/01006BB00C6F0000/Disable%20Mysterious%20Fog/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Link%27s%20Awakening/01006BB00C6F0000/Disable%20Mysterious%20Fog/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01006bb00c6f0000-disable-ssao",
+   "system": "switch",
+   "name": "Disable SSAO",
+   "game": "The Legend of Zelda: Link's Awakening",
+   "titleIds": [
+    "01006BB00C6F0000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Link%27s%20Awakening/01006BB00C6F0000/Disable%20SSAO",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Link%27s%20Awakening/01006BB00C6F0000/Disable%20SSAO/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Link%27s%20Awakening/01006BB00C6F0000/Disable%20SSAO/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01002da013484000-30-fps",
+   "system": "switch",
+   "name": "30 FPS",
+   "game": "The Legend of Zelda: Skyward Sword HD",
+   "titleIds": [
+    "01002DA013484000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Holds the game at 30 frames a second: steady and cooler.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Skyward%20Sword%20HD/01002DA013484000/30%20FPS",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Skyward%20Sword%20HD/01002DA013484000/30%20FPS/exefs/1.0.0.pchtxt",
+    "1.0.1.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Legend%20of%20Zelda%2C%20The%20-%20Skyward%20Sword%20HD/01002DA013484000/30%20FPS/exefs/1.0.1.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.1"
+   ]
+  },
+  {
+   "id": "nx-01002c9022770000-disable-bloom",
+   "system": "switch",
+   "name": "Disable Bloom",
+   "game": "Trails in the Sky 1st Chapter",
+   "titleIds": [
+    "01002C9022770000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Bloom",
+   "files": {
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Bloom/exefs/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Bloom/exefs/1.0.5.pchtxt",
+    "1.0.6.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Bloom/exefs/1.0.6.pchtxt",
+    "1.0.7.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Bloom/exefs/1.0.7.pchtxt",
+    "1.0.8.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Bloom/exefs/1.0.8.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.4",
+    "1.0.5",
+    "1.0.6",
+    "1.0.7",
+    "1.0.8"
+   ]
+  },
+  {
+   "id": "nx-01002c9022770000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "Trails in the Sky 1st Chapter",
+   "titleIds": [
+    "01002C9022770000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20DOF",
+   "files": {
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20DOF/exefs/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20DOF/exefs/1.0.5.pchtxt",
+    "1.0.6.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20DOF/exefs/1.0.6.pchtxt",
+    "1.0.7.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20DOF/exefs/1.0.7.pchtxt",
+    "1.0.8.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20DOF/exefs/1.0.8.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.4",
+    "1.0.5",
+    "1.0.6",
+    "1.0.7",
+    "1.0.8"
+   ]
+  },
+  {
+   "id": "nx-01002c9022770000-disable-fxaa",
+   "system": "switch",
+   "name": "Disable FXAA",
+   "game": "Trails in the Sky 1st Chapter",
+   "titleIds": [
+    "01002C9022770000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20FXAA",
+   "files": {
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20FXAA/exefs/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20FXAA/exefs/1.0.5.pchtxt",
+    "1.0.6.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20FXAA/exefs/1.0.6.pchtxt",
+    "1.0.7.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20FXAA/exefs/1.0.7.pchtxt",
+    "1.0.8.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20FXAA/exefs/1.0.8.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.4",
+    "1.0.5",
+    "1.0.6",
+    "1.0.7",
+    "1.0.8"
+   ]
+  },
+  {
+   "id": "nx-01002c9022770000-disable-shadow-blur",
+   "system": "switch",
+   "name": "Disable Shadow Blur",
+   "game": "Trails in the Sky 1st Chapter",
+   "titleIds": [
+    "01002C9022770000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Shadow%20Blur",
+   "files": {
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Shadow%20Blur/exefs/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Shadow%20Blur/exefs/1.0.5.pchtxt",
+    "1.0.6.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Shadow%20Blur/exefs/1.0.6.pchtxt",
+    "1.0.7.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Shadow%20Blur/exefs/1.0.7.pchtxt",
+    "1.0.8.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Disable%20Shadow%20Blur/exefs/1.0.8.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.4",
+    "1.0.5",
+    "1.0.6",
+    "1.0.7",
+    "1.0.8"
+   ]
+  },
+  {
+   "id": "nx-01002c9022770000-remove-outlines",
+   "system": "switch",
+   "name": "Remove Outlines",
+   "game": "Trails in the Sky 1st Chapter",
+   "titleIds": [
+    "01002C9022770000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Remove%20Outlines",
+   "files": {
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Remove%20Outlines/exefs/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Remove%20Outlines/exefs/1.0.5.pchtxt",
+    "1.0.6.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Remove%20Outlines/exefs/1.0.6.pchtxt",
+    "1.0.7.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Remove%20Outlines/exefs/1.0.7.pchtxt",
+    "1.0.8.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%201st%20Chapter/01002C9022770000/Remove%20Outlines/exefs/1.0.8.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.4",
+    "1.0.5",
+    "1.0.6",
+    "1.0.7",
+    "1.0.8"
+   ]
+  },
+  {
+   "id": "nx-01007a2027548000-disable-bloom",
+   "system": "switch",
+   "name": "Disable Bloom",
+   "game": "Trails in the Sky 2nd Chapter",
+   "titleIds": [
+    "01007A2027548000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20Bloom",
+   "files": {
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20Bloom/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20Bloom/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007a2027548000-disable-dof",
+   "system": "switch",
+   "name": "Disable DOF",
+   "game": "Trails in the Sky 2nd Chapter",
+   "titleIds": [
+    "01007A2027548000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20DOF",
+   "files": {
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20DOF/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20DOF/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007a2027548000-disable-fxaa",
+   "system": "switch",
+   "name": "Disable FXAA",
+   "game": "Trails in the Sky 2nd Chapter",
+   "titleIds": [
+    "01007A2027548000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20FXAA",
+   "files": {
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20FXAA/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20FXAA/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007a2027548000-disable-shadow-blur",
+   "system": "switch",
+   "name": "Disable Shadow Blur",
+   "game": "Trails in the Sky 2nd Chapter",
+   "titleIds": [
+    "01007A2027548000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Takes work off the graphics chip. Good for speed and heat.",
+   "kind": "files",
+   "tags": [
+    "speed"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20Shadow%20Blur",
+   "files": {
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20Shadow%20Blur/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Disable%20Shadow%20Blur/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-01007a2027548000-remove-outlines",
+   "system": "switch",
+   "name": "Remove Outlines",
+   "game": "Trails in the Sky 2nd Chapter",
+   "titleIds": [
+    "01007A2027548000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Changes a small thing in the game: see its page.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Remove%20Outlines",
+   "files": {
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Remove%20Outlines/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Trails%20in%20the%20Sky%202nd%20Chapter/01007A2027548000/Remove%20Outlines/exefs/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-0100d7c021496000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Twilight Monk",
+   "titleIds": [
+    "0100D7C021496000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "53c69bf",
+   "page": "https://github.com/StevensND/ue4-emuswitch-60fps/tree/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Twilight%20Monk/%5B0100D7C021496000%5D/1.0.0/60FPS",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/ue4-emuswitch-60fps/53c69bf93c2f79a6a0e6e7a46f26ea0f0010f06c/Twilight%20Monk/%5B0100D7C021496000%5D/1.0.0/60FPS/1.0.0.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0"
+   ]
+  },
+  {
+   "id": "nx-010018401eea8000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "WitchSpring R",
+   "titleIds": [
+    "010018401EEA8000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/WitchSpring%20R/010018401EEA8000/60%20FPS",
+   "files": {
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/WitchSpring%20R/010018401EEA8000/60%20FPS/exefs/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/WitchSpring%20R/010018401EEA8000/60%20FPS/exefs/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/WitchSpring%20R/010018401EEA8000/60%20FPS/exefs/1.0.5.pchtxt",
+    "1.4.9.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/WitchSpring%20R/010018401EEA8000/60%20FPS/exefs/1.4.9.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.3",
+    "1.0.4",
+    "1.0.5",
+    "1.4.9"
+   ]
+  },
+  {
+   "id": "nx-010065301a2e0000-remove-press-any-button",
+   "system": "switch",
+   "name": "Remove 'Press Any Button'",
+   "game": "Xenoblade Chronicles - Definitive Edition",
+   "titleIds": [
+    "010065301A2E0000"
+   ],
+   "author": "KeatonTheBot",
+   "summary": "Gets you into the game faster.",
+   "kind": "files",
+   "tags": [
+    "gameplay"
+   ],
+   "version": "13f0e65",
+   "page": "https://github.com/Kenji-NX/switch-pchtxt-mods/tree/13f0e6559136ead857e7c66d53f1ef1775d339f4/Xenoblade%20Chronicles%20-%20Definitive%20Edition/010065301A2E0000/Remove%20%27Press%20Any%20Button%27",
+   "files": {
+    "1.1.2.pchtxt": "https://raw.githubusercontent.com/Kenji-NX/switch-pchtxt-mods/13f0e6559136ead857e7c66d53f1ef1775d339f4/Xenoblade%20Chronicles%20-%20Definitive%20Edition/010065301A2E0000/Remove%20%27Press%20Any%20Button%27/exefs/1.1.2.pchtxt"
+   },
+   "gameVersions": [
+    "1.1.2"
+   ]
+  },
+  {
+   "id": "nx-01007f200b0c0000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Ys VIII Lacrimosa of DANA",
+   "titleIds": [
+    "01007F200B0C0000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20VIII%20Lacrimosa%20of%20DANA/%5B01007F200B0C0000%5D/60FPS",
+   "files": {
+    "60FPS.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20VIII%20Lacrimosa%20of%20DANA/%5B01007F200B0C0000%5D/60FPS/60FPS.pchtxt"
+   },
+   "gameVersions": []
+  },
+  {
+   "id": "nx-0100a0c01bed8000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Ys X Nordics",
+   "titleIds": [
+    "0100A0C01BED8000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/China%20%5B0100A0C01BED8000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/China%20%5B0100A0C01BED8000%5D/60fps/1.0.0.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/China%20%5B0100A0C01BED8000%5D/60fps/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/China%20%5B0100A0C01BED8000%5D/60fps/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/China%20%5B0100A0C01BED8000%5D/60fps/1.0.4.pchtxt",
+    "1.0.5.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/China%20%5B0100A0C01BED8000%5D/60fps/1.0.5.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4",
+    "1.0.5"
+   ]
+  },
+  {
+   "id": "nx-0100cc401a16c000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Ys X Nordics",
+   "titleIds": [
+    "0100CC401A16C000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/Japan%20%5B0100CC401A16C000%5D/60fps",
+   "files": {
+    "1.0.0.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/Japan%20%5B0100CC401A16C000%5D/60fps/1.0.0.pchtxt",
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/Japan%20%5B0100CC401A16C000%5D/60fps/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/Japan%20%5B0100CC401A16C000%5D/60fps/1.0.3.pchtxt",
+    "1.0.4.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/Japan%20%5B0100CC401A16C000%5D/60fps/1.0.4.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.0",
+    "1.0.2",
+    "1.0.3",
+    "1.0.4"
+   ]
+  },
+  {
+   "id": "nx-0100bac01e57e000-60-fps",
+   "system": "switch",
+   "name": "60 FPS",
+   "game": "Ys X Nordics",
+   "titleIds": [
+    "0100BAC01E57E000"
+   ],
+   "author": "StevensND",
+   "summary": "Lets the game run at 60 frames a second. It needs more power: try it once the game is fluid without.",
+   "kind": "files",
+   "tags": [
+    "frame rate"
+   ],
+   "version": "d2e3f0e",
+   "page": "https://github.com/StevensND/switch-port-mods/tree/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/US%20%5B0100BAC01E57E000%5D/60FPS",
+   "files": {
+    "1.0.2.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/US%20%5B0100BAC01E57E000%5D/60FPS/1.0.2.pchtxt",
+    "1.0.3.pchtxt": "https://raw.githubusercontent.com/StevensND/switch-port-mods/d2e3f0e2499b2d21f336cc9cf5e2969ca4eecda1/Ys%20X%20Nordics/US%20%5B0100BAC01E57E000%5D/60FPS/1.0.3.pchtxt"
+   },
+   "gameVersions": [
+    "1.0.2",
+    "1.0.3"
+   ]
+  },
+  {
+   "id": "vita60-asphalt-injection",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Asphalt: Injection",
+   "titleIds": [
+    "PCSB00040",
+    "PCSE00007"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00040 1.00": "[eboot.bin]\n0:0x1D50B8 0x01 0x21\n0:0x1D50D8 0x00 0xBF\n0:0x18998 0x10 0x28\n0:0x189B8 0x10 0x28\n",
+    "PCSE00007 1.00": "[eboot.bin]\n0:0x1D50C0 0x01 0x21\n0:0x1D50E0 0x00 0xBF\n0:0x18998 0x10 0x28\n0:0x189B8 0x10 0x28\n"
+   }
+  },
+  {
+   "id": "vita60-assassin-s-creed-iii-liberation",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Assassin's Creed III: Liberation",
+   "titleIds": [
+    "PCSB00074",
+    "PCSE00053",
+    "PCSG00116"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00074 1.02": "[eboot.bin]\n0:0xCBC2 0x01 0x20\n",
+    "PCSE00053 1.02": "[eboot.bin]\n0:0xCBC2 0x01 0x20\n",
+    "PCSG00116 1.01": "[eboot.bin]\n0:0xCBC2 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-god-of-war-collection",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "God of War Collection",
+   "titleIds": [
+    "PCSA00126",
+    "PCSC00059",
+    "PCSF00438"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00438 1.00": "[GOW1.self]\n0:0x9E228 0x01 0x20\n[GOW2.self]\n0:0xCDAFC 0x01 0x20\n",
+    "PCSA00126 1.00": "[GOW1.self]\n0:0x9E384 0x01 0x20\n[GOW2.self]\n0:0xCD9C4 0x01 0x20\n",
+    "PCSC00059 1.00": "[GOW1.self]\n0:0x9E1FC 0x01 0x20\n[GOW2.self]\n0:0xCD7F0 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-hatsune-miku-project-diva-f",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Hatsune Miku: Project Diva f",
+   "titleIds": [
+    "PCSB00419",
+    "PCSE00326",
+    "PCSG00074"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00419 1.00": "[eboot.bin]\n0:0x136C4 0x01 0x20\n0:0x13948 0xF7 0xEE 0x00 0x0A\n",
+    "PCSE00326 1.00": "[eboot.bin]\n0:0x136C4 0x01 0x20\n0:0x13948 0xF7 0xEE 0x00 0x0A\n",
+    "PCSG00074 1.01": "[eboot.bin]\n0:0x12582 0x01 0x20\n0:0x12814 0xF7 0xEE 0x00 0x0A\n"
+   }
+  },
+  {
+   "id": "vita60-hatsune-miku-project-diva-f-2nd",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Hatsune Miku: Project Diva f 2nd",
+   "titleIds": [
+    "PCSB00554",
+    "PCSE00434",
+    "PCSG00205",
+    "PCSH00088"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00554 1.00": "[eboot.bin]\n0:0xA994 0x01 0x20\n0:0xAAF2 0xF7 0xEE 0x00 0x0A\n",
+    "PCSE00434 1.00": "[eboot.bin]\n0:0xA994 0x01 0x20\n0:0xAAF2 0xF7 0xEE 0x00 0x0A\n",
+    "PCSG00205 1.01": "[eboot.bin]\n0:0xA95C 0x01 0x20\n0:0xAABA 0xF7 0xEE 0x00 0x0A\n",
+    "PCSH00088 1.00": "[eboot.bin]\n0:0xA994 0x01 0x20\n0:0xAAF2 0xF7 0xEE 0x00 0x0A\n"
+   }
+  },
+  {
+   "id": "vita60-i-am-setsuna",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "I am Setsuna",
+   "titleIds": [
+    "PCSG00756"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSG00756 1.00": "[eboot.bin]\n0:0x186F4 0x01 0x00 0xA0 0xE3\n"
+   }
+  },
+  {
+   "id": "vita60-jak-and-daxter-the-precursor-legacy",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Jak and Daxter: The Precursor Legacy",
+   "titleIds": [
+    "PCSA00080",
+    "PCSF00247",
+    "PCSF00248"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00248 1.00": "[eboot.bin]\n0:0x1BA2E 0x00 0x21\n0:0x1B4B8 0x01 0x20\n",
+    "PCSF00247 1.00": "[Jak1.self]\n0:0x1BA2E 0x00 0x21\n0:0x1B4B8 0x01 0x20\n",
+    "PCSA00080 1.00": "[Jak1.self]\n0:0x1BA2E 0x00 0x21\n0:0x1B4B8 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-kidou-senshi-gundam-seed-battle-destiny",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Kidou Senshi Gundam Seed: Battle Destiny",
+   "titleIds": [
+    "PCSG00040"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSG00040 1.01": "[eboot.bin]\n0:0x72189C 0x01 0x00 0xA0 0xE3\n"
+   }
+  },
+  {
+   "id": "vita60-lumines-electronic-symphony",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Lumines: Electronic Symphony",
+   "titleIds": [
+    "PCSB00061",
+    "PCSE00009",
+    "PCSG00014"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00061 1.02": "[eboot.bin]\n0:0x929DE 0x00 0xBF\n0:0x92A22 0xDE 0xE7 0x00 0xBF\n0:0x929E2 0x01 0x20 0x72 0xF0 0xCE 0xED 0x1D 0xE0\n",
+    "PCSE00009 1.01": "[eboot.bin]\n0:0x929BA 0x00 0xBF\n0:0x929FE 0xDE 0xE7 0x00 0xBF\n0:0x929BE 0x01 0x20 0x72 0xF0 0xCC 0xED 0x1D 0xE0\n",
+    "PCSG00014 1.01": "[eboot.bin]\n0:0x8EDDC 0x00 0xBF\n0:0x8EE20 0xDE 0xE7 0x00 0xBF\n0:0x8EDE0 0x01 0x20 0x75 0xF0 0xF6 0xE9 0x1D 0xE0\n"
+   }
+  },
+  {
+   "id": "vita60-mahouka-koukou-no-rettousei-out-of-order",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Mahouka Koukou no Rettousei: Out of Order",
+   "titleIds": [
+    "PCSG00456"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSG00456 1.02": "[eboot.bin]\n0:0x3225CA 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-oddworld-munch-s-oddysee-hd",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Oddworld: Munch's Oddysee HD",
+   "titleIds": [
+    "PCSB00275",
+    "PCSE00369"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00275 1.02": "[eboot.bin]\n0:0x10ECEE 0x03 0x21\n0:0x269490 0x01 0x20\n",
+    "PCSE00369 1.02": "[eboot.bin]\n0:0x10ECEE 0x03 0x21\n0:0x269490 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-project-root",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Project Root",
+   "titleIds": [
+    "PCSB00650",
+    "PCSE00486",
+    "PCSG00783"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00650 1.00": "[eboot.bin]\n0:0x11745C 0x01 0x20\n",
+    "PCSE00486 1.00": "[eboot.bin]\n0:0x11745C 0x01 0x20\n",
+    "PCSG00783 1.00": "[eboot.bin]\n0:0x1175DC 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-puella-magi-madoka-magica-the-battle-pentagram",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Puella Magi Madoka Magica: The Battle Pentagram",
+   "titleIds": [
+    "PCSG00214"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSG00214 1.00": "[eboot.bin]\n0:0x65EE34 0x01 0x00 0xA0 0xE3\n"
+   }
+  },
+  {
+   "id": "vita60-sly-cooper-2-band-of-thieves",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Sly Cooper 2: Band of Thieves",
+   "titleIds": [
+    "PCSA00097",
+    "PCSF00270"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00270 1.00": "[eboot.bin]\n0:0x12E63C 0x01 0x20\n",
+    "PCSA00097 1.00": "[eboot.bin]\n0:0x12E638 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-sly-cooper-3-honor-among-thieves",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Sly Cooper 3: Honor Among Thieves",
+   "titleIds": [
+    "PCSA00098",
+    "PCSF00271"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00271 1.00": "[eboot.bin]\n0:0x1822EC 0x01 0x20\n",
+    "PCSA00098 1.00": "[eboot.bin]\n0:0x1822E8 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-sly-cooper-and-the-thievius-raccoonus",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Sly Cooper and the Thievius Raccoonus",
+   "titleIds": [
+    "PCSA00096",
+    "PCSF00269"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00269 1.00": "[eboot.bin]\n0:0x10C04C 0x01 0x20\n",
+    "PCSA00096 1.00": "[eboot.bin]\n0:0x10C104 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-sly-cooper-thieves-in-time",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Sly Cooper: Thieves in Time",
+   "titleIds": [
+    "PCSA00068",
+    "PCSF00156",
+    "PCSF00206",
+    "PCSF00207",
+    "PCSF00208",
+    "PCSF00209"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00156 1.01": "[eboot.bin]\n0:0x3228AC 0x01 0x20\n",
+    "PCSF00206 1.01": "[eboot.bin]\n0:0x3228AC 0x01 0x20\n",
+    "PCSF00207 1.01": "[eboot.bin]\n0:0x3228AC 0x01 0x20\n",
+    "PCSF00208 1.01": "[eboot.bin]\n0:0x3228AC 0x01 0x20\n",
+    "PCSF00209 1.01": "[eboot.bin]\n0:0x3228AC 0x01 0x20\n",
+    "PCSA00068 1.01": "[eboot.bin]\n0:0x3228E4 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-spy-hunter",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Spy Hunter",
+   "titleIds": [
+    "PCSB00166",
+    "PCSE00068"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00166 1.00": "[eboot.bin]\n0:0xE921E 0x01 0x20\n",
+    "PCSE00068 1.00": "[eboot.bin]\n0:0xE91DA 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-steamworld-heist",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "SteamWorld Heist",
+   "titleIds": [
+    "PCSB00693",
+    "PCSE00583"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB00693 1.02": "[eboot.bin]\n0:0x2AA804 0x00 0x24 0x00 0x2C 0x04 0xDD\n0:0x2AA80E 0x01 0x3C 0x00 0x2C 0xFA 0xDC 0x00 0xBF 0x00 0xBF 0x00 0xBF\n",
+    "PCSE00583 1.02": "[eboot.bin]\n0:0x2AA804 0x00 0x24 0x00 0x2C 0x04 0xDD\n0:0x2AA80E 0x01 0x3C 0x00 0x2C 0xFA 0xDC 0x00 0xBF 0x00 0xBF 0x00 0xBF\n"
+   }
+  },
+  {
+   "id": "vita60-the-sly-trilogy",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "The Sly Trilogy",
+   "titleIds": [
+    "PCSA00095",
+    "PCSF00338"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00338 1.00": "[Sly1.self]\n0:0x10C04C 0x01 0x20\n[Sly2.self]\n0:0x12E63C 0x01 0x20\n",
+    "PCSA00095 1.00": "[Sly1.self]\n0:0x10C104 0x01 0x20\n[Sly2.self]\n0:0x12E638 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-ukiyo-no-roushi",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Ukiyo no Roushi",
+   "titleIds": [
+    "PCSG00480"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSG00480 1.00": "[eboot.bin]\n0:0x2CD960 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-valhalla-knights-3-gold",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Valhalla Knights 3 GOLD",
+   "titleIds": [
+    "PCSG00307"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSG00307 1.05": "[eboot.bin]\n0:0x27172E 0x00 0xBF 0x00 0xBF\n"
+   }
+  },
+  {
+   "id": "vita60-wipeout-2048",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Wipeout 2048",
+   "titleIds": [
+    "PCSA00015",
+    "PCSC00006",
+    "PCSD00005",
+    "PCSF00007"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSF00007 1.04": "[eboot.bin]\n0:0x2F5D06 0xFC 0xF0 0x22 0xE8 0x12 0xE0\n0:0x2F5D46 0x80 0x42\n",
+    "PCSA00015 1.04": "[eboot.bin]\n0:0x2F5D06 0xFC 0xF0 0x22 0xE8 0x12 0xE0\n0:0x2F5D46 0x80 0x42\n",
+    "PCSC00006 1.04": "[eboot.bin]\n0:0x2F5D0A 0xFC 0xF0 0x22 0xE8 0x12 0xE0\n0:0x2F5D4A 0x80 0x42\n",
+    "PCSD00005 1.04": "[eboot.bin]\n0:0x2F5D0A 0xFC 0xF0 0x22 0xE8 0x12 0xE0\n0:0x2F5D4A 0x80 0x42\n"
+   }
+  },
+  {
+   "id": "vita60-ys-origin",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Ys Origin",
+   "titleIds": [
+    "PCSB01081",
+    "PCSE01033",
+    "PCSH10049"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB01081 1.02": "[eboot.bin]\n0:0x1C8216 0x01 0x20\n",
+    "PCSE01033 1.02": "[eboot.bin]\n0:0x1C8216 0x01 0x20\n",
+    "PCSH10049 1.00": "[eboot.bin]\n0:0x1C9092 0x01 0x20\n"
+   }
+  },
+  {
+   "id": "vita60-ys-viii-lacrimosa-of-dana",
+   "system": "vita",
+   "kind": "patchfile",
+   "name": "60 FPS",
+   "game": "Ys VIII: Lacrimosa of Dana",
+   "titleIds": [
+    "PCSB01128",
+    "PCSE01103",
+    "PCSG00881",
+    "PCSH00297"
+   ],
+   "author": "Electry and contributors (VitaGrafix)",
+   "summary": "Lifts the game's frame rate limit to 60. It needs more power: try it once the game is fluid without.",
+   "page": "https://github.com/Electry/VitaGrafixPatchlist",
+   "tags": [
+    "60 fps",
+    "performance"
+   ],
+   "patchTexts": {
+    "PCSB01128 1.02": "[eboot.bin]\n0:0x289620 0x01 0x20\n",
+    "PCSE01103 1.02": "[eboot.bin]\n0:0x289620 0x01 0x20\n",
+    "PCSG00881 1.02": "[eboot.bin]\n0:0x285FD0 0x01 0x20\n",
+    "PCSH00297 1.02": "[eboot.bin]\n0:0x285834 0x01 0x20\n"
+   }
+  }
+ ]
+}

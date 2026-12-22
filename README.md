@@ -61,7 +61,7 @@ Every game you add lands in one library, and Hinoki starts the right emulator fo
 
 |  |  |
 |---|---|
-| 🧩 **Mod catalog** | A built-in catalog of hand-picked mods, fan translations and patches for both systems, with the newest release fetched straight from each project. One tap installs it into the right game; xdelta patches open in the patcher with the file they expect. The list ([`dist/mods.json`](dist/mods.json)) updates without a new release. |
+| 🧩 **Mod library** | A built-in catalog of hand-picked mods, fan translations and patches for all three systems, with the newest release fetched straight from each project. One tap installs it into the right game; xdelta patches open in the patcher with the file they expect. The lists ([`mods.json`](dist/mods.json), [`library.json`](dist/library.json)) update without a new release. |
 | 🩹 **Patcher** | Patch a game file on the device with an **xdelta, IPS, UPS or BPS** patch (Settings → Patch a game file): Hinoki writes the patched file, checks it (UPS and BPS checksums too), and can add it to the library or share it. |
 | 🗜 **`.7z` support** | Mods packed as `.7z` install just like zips, on both systems. |
 | ⚡ **JIT on iOS 26** | Through StikDebug's `universal.js` (from Tsubomi), or with one tap: **Enable JIT** opens StikDebug (or StosDebug / TrollStore) with everything filled in. |
@@ -159,7 +159,7 @@ Long-press a game for its settings, patches, cheats, mods, updates & DLC, and sa
 
 ### Patches, cheats and mods
 
-- **Mod catalog** (**Settings → Mod catalog**, or from a game's sheet): browse mods for both systems, see the newest version, and install it into the game in one tap. Entries that need a manual step link to the project's page instead.
+- **Mod library** (**Settings → Mod library**, or **Mods** in a game's menu): browse mods for all three systems, filter for the ones that make a game run better, see the newest version, and install it into the game in one tap. Entries that need a manual step link to the project's page instead.
 
 - **Patches** come from the community [vita3k-patches](https://github.com/Vita3K/vita3k-patches) list: 60 FPS, resolution and bug-fix patches. Download the list once (**Settings → Patches**, or from any game's sheet), then switch each patch on or off. Patches apply the next time the game starts. Each game shows only the patches that exist for it.
 - **Cheats** use the VitaCheat `.psv` format. The community database is built in, and you can import your own.
@@ -225,7 +225,7 @@ If Hinoki is useful to you, you can buy me a coffee on **[Ko-fi](https://ko-fi.c
 - **MeloNX** by **Stossy11**: the RAM helper approach (memory lent by helper processes) and the one-tap JIT enabler links.
 - **[Vita3K-Plus](https://github.com/nckstwrt/Vita3K-Plus)** by **nckstwrt**: many game compatibility fixes (graphics, audio, saves, timing) ported from this Vita3K fork. Also GPL.
 - **[xdelta3](https://github.com/jmacd/xdelta)** by Joshua MacDonald (the patcher), **[XZ Utils](https://github.com/tukaani-project/xz)** (liblzma), **[7-Zip / LZMA SDK](https://www.7-zip.org/sdk.html)** by Igor Pavlov (`.7z` support), and **[zstd](https://github.com/facebook/zstd)**.
-- The modders and translators whose work is listed in the mod catalog. The catalog links to their releases; nothing is rehosted.
+- The modders and translators whose work is listed in the mod library. The library links to their work. For Switch that is mostly **[KeatonTheBot](https://github.com/Kenji-NX/switch-pchtxt-mods)** and **[StevensND](https://github.com/StevensND/switch-port-mods)**. The PS Vita frame rate patches are the values of **[VitaGrafix's list](https://github.com/Electry/VitaGrafixPatchlist)** by **Electry** and contributors, written in Vita3K's format.
 - **[dynarmic](https://github.com/merryhime/dynarmic)** and **oaknut** by merryhime, **[MoltenVK](https://github.com/KhronosGroup/MoltenVK)**, **[SDL](https://github.com/libsdl-org/SDL)**, and the other libraries in `external/`.
 
 ## Legal

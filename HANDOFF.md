@@ -537,6 +537,32 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
 - `/home/claude/scratch/syn.sh`: syntax check of Eden files on Linux with the pinned headers. Use it before pushing.
 - **Not tested on a device when written.**
 
+### 2.21 Shader math on Switch, one mod library (22 December 2026)
+
+- **Why the Switch core was slow on a cool phone.** Eden decorates every guest FADD/FMUL with
+  `NoContraction`. SPIRV-Cross (MoltenVK 1.4.1, revision adec7acb) writes those as calls of
+  `[[clang::optnone]] spvFAdd/spvFMul`, and `SignedZeroInfNanPreserve` puts every shader into
+  `MTLMathModeSafe`. All of it is GPU time, invisible in the CPU numbers of the log. Now
+  (`hk_quick_math`, end of `adapt.py`): fragment and compute shaders get no `NoContraction` and one
+  `FPFastMathMode` decoration on `main` (0x7000C), which MoltenVK reads as `MTLMathModeRelaxed` (iOS 18
+  and later; older versions stay in safe math but lose the optnone calls). Vertex and tessellation
+  shaders stay in safe math with an `Invariant` position. High GPU accuracy keeps the old output,
+  except for NSMBU Deluxe, which only needs High for its flushes. Checked with the pinned SPIRV-Cross
+  on hand-written shaders, not on a device. Black or flickering surfaces: look here first.
+- The driver's pipeline cache has its own version now (`CACHE_VERSION + 100`): it is made again once,
+  the list of the game's shaders stays.
+- `Common::Fiber` zeroed its two 2 MiB stacks: 120 guest threads made ~490 MiB dirty. Not any more.
+- `FlushWork` hands work in at a render target change after 128 draws. The MetalFX bridge has 3 slots.
+  The log line "Hinoki waits, per picture" tells whether the GPU is behind.
+- **Mod library**: `dist/mods.json` (read by old versions as well) plus `dist/library.json`, which
+  `.ci/make-mod-library.py` writes from clones of the collections. Test builds read both from their own
+  commit; releases read `main`, so `main` needs `library.json` before a release. Switch mods live in
+  `Eden/mods/<library id>/<mod>/` (off: `Eden/mods-off/`), see `SwitchMods.swift`, `HKModFolder` and
+  `GetModificationLoadRoot`.
+- **Vita and 3DS recompilers**: the flat block lists and the plain halt check of 2.20 (3DS in
+  `apply.py`, Vita in `patches/0010`), and for Vita the table of recent jump targets (2^11 entries: each
+  guest thread has its own recompiler). Same results as before under qemu.
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go

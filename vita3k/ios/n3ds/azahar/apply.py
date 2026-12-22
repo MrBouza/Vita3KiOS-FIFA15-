@@ -1455,6 +1455,145 @@ edit(DARM + "a32_address_space.cpp", """    using namespace oaknut::util;
 
     prelude_info.read_memory_8 =""")
 
+# HINOKI: the recompiler's notes about its blocks. Per block they were a tree node for its address, a
+# map and vectors for its jumps, a set per target and nodes of an interval map: many times the size of
+# the game's code in small allocations, and about half the time to compile a block. Flat lists now.
+def flat_notes(base, exec_ptr):
+    back = base + "src/dynarmic/backend/"
+    header, source = back + "block_range_information.h", back + "block_range_information.cpp"
+    edit(header, "    boost::icl::interval_map<ProgramCounterType, std::set<IR::LocationDescriptor>> block_ranges;\n",
+         """    // HINOKI: by 4 KiB page of the guest's code; a block across pages is in each of them
+    struct Entry {
+        ProgramCounterType first;
+        ProgramCounterType last;
+        u64 location;
+    };
+    static constexpr int PageBits = 12;
+    tsl::robin_map<ProgramCounterType, std::vector<Entry>> pages;
+""")
+    edit(header, "#include <tsl/robin_set.h>\n", "#include <tsl/robin_map.h>\n#include <tsl/robin_set.h>\n")
+    edit(header, "#include <set>\n", "#include <set>\n#include <vector>\n")
+    edit(source, "    block_ranges.add(std::make_pair(range, std::set<IR::LocationDescriptor>{location}));\n",
+         """    if (boost::icl::is_empty(range)) {
+        return;
+    }
+    const ProgramCounterType first = boost::icl::first(range), last = boost::icl::last(range);
+    for (ProgramCounterType page = first >> PageBits;; ++page) {
+        pages[page].push_back({first, last, location.Value()});
+        if (page == last >> PageBits) {
+            break;
+        }
+    }
+""")
+    edit(source, "    block_ranges.clear();\n", "    pages.clear();\n")
+    edit(source, """        auto pair = block_ranges.equal_range(invalidate_interval);
+        for (auto it = pair.first; it != pair.second; ++it) {
+            for (const auto& descriptor : it->second) {
+                erase_locations.insert(descriptor);
+            }
+        }
+    }
+    // TODO: EFFICIENCY: Remove ranges that are to be erased.
+""", """        if (boost::icl::is_empty(invalidate_interval)) {
+            continue;
+        }
+        const ProgramCounterType first = boost::icl::first(invalidate_interval), last = boost::icl::last(invalidate_interval);
+        const auto take = [&](std::vector<Entry>& list) {
+            std::erase_if(list, [&](const Entry& entry) {
+                if (entry.last < first || entry.first > last) {
+                    return false;
+                }
+                erase_locations.insert(IR::LocationDescriptor{entry.location});
+                return true;
+            });
+        };
+        const ProgramCounterType first_page = first >> PageBits, last_page = last >> PageBits;
+        if (last_page - first_page >= pages.size()) {
+            for (auto it = pages.begin(); it != pages.end(); ++it) {
+                take(it.value());
+            }
+        } else {
+            for (ProgramCounterType page = first_page;; ++page) {
+                if (const auto it = pages.find(page); it != pages.end()) {
+                    take(it.value());
+                }
+                if (page == last_page) {
+                    break;
+                }
+            }
+        }
+    }
+""")
+    header, source = back + "arm64/address_space.h", back + "arm64/address_space.cpp"
+    edit(header, "    tsl::robin_map<IR::LocationDescriptor, tsl::robin_set<CodePtr>> block_references;\n",
+         """    // HINOKI: every place that jumps to a block (made or not yet made): a list per target
+    struct LinkSite {
+        u32 place;  // offset in the code memory / 4, and the kind of jump in the top bit
+        u32 next;
+    };
+    static constexpr u32 NoSite = ~u32{0};
+    std::vector<LinkSite> link_sites;
+    tsl::robin_map<IR::LocationDescriptor, u32> link_heads;
+""")
+    edit(header, "#pragma once\n", "#pragma once\n\n#include <vector>  // HINOKI\n")
+    edit(source, "    block_references.clear();\n", "    link_sites.clear();\n    link_heads.clear();\n")
+    edit(source, """    ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
+    ASSERT(block_infos.insert({block_info.entry_point, block_info}).second);
+""", """    // HINOKI: only a fault in the block asks for these
+    if (!block_info.fastmem_patch_info.empty()) {
+        ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
+        EmittedBlockInfo kept = block_info;
+        kept.relocations = {};
+        kept.block_relocations = {};
+        ASSERT(block_infos.insert({block_info.entry_point, std::move(kept)}).second);
+    }
+""")
+    edit(source, "        block_references[target_descriptor].insert(block_info.entry_point);\n",
+         f"""        // HINOKI
+        u32 head = NoSite;
+        if (const auto known = link_heads.find(target_descriptor); known != link_heads.end()) {{
+            head = known->second;
+        }}
+        for (const auto& [ptr_offset, type] : list) {{
+            const auto place = static_cast<u32>((block_info.entry_point + ptr_offset - reinterpret_cast<CodePtr>({exec_ptr})) / 4);
+            link_sites.push_back({{place | (type == BlockRelocationType::Branch ? 0 : u32{{1}} << 31), head}});
+            head = static_cast<u32>(link_sites.size() - 1);
+        }}
+        link_heads[target_descriptor] = head;
+""")
+    edit(source, """    for (auto code_ptr : block_references[target_descriptor]) {
+        if (auto block_iter = block_infos.find(code_ptr); block_iter != block_infos.end()) {
+            const EmittedBlockInfo& block_info = block_iter->second;
+
+            if (auto relocation_iter = block_info.block_relocations.find(target_descriptor); relocation_iter != block_info.block_relocations.end()) {
+                LinkBlockLinks(block_info.entry_point, target_ptr, relocation_iter->second);
+            }
+
+            mem.invalidate(reinterpret_cast<u32*>(block_info.entry_point), block_info.size);
+        }
+    }
+""", f"""    const auto head = link_heads.find(target_descriptor);  // HINOKI
+    if (head == link_heads.end()) {{
+        return;
+    }}
+    std::vector<BlockRelocation> one(1);
+    for (u32 index = head->second; index != NoSite; index = link_sites[index].next) {{
+        const u32 place = link_sites[index].place;
+        const bool address = (place >> 31) != 0;
+        const auto site = reinterpret_cast<CodePtr>({exec_ptr}) + static_cast<size_t>(place & 0x7FFFFFFF) * 4;
+        one[0] = {{0, address ? BlockRelocationType::MoveToScratch1 : BlockRelocationType::Branch}};
+        LinkBlockLinks(site, target_ptr, one);
+        mem.invalidate(reinterpret_cast<u32*>(site), address ? 8 : 4);
+    }}
+""")
+    # A halt is noticed a moment later or earlier, it makes no difference: no need to order every jump
+    # between blocks after all memory accesses before it. (The dispatcher still looks properly.)
+    for bits in ["32", "64"]:
+        edit(back + f"arm64/emit_arm64_a{bits}.cpp", "code.LDAR(Wscratch0, Xhalt);", "code.LDR(Wscratch0, Xhalt);", 2)
+
+
+flat_notes("externals/dynarmic/", "mem.xptr()")
+
 RFS = "src/core/file_sys/romfs_reader.cpp"
 edit(RFS, """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
 """, """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {

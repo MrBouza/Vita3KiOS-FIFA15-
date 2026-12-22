@@ -2,15 +2,15 @@
 // Copyright (C) 2026 Vita3K team
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The mod catalog: a list of good mods for PS Vita and 3DS games (dist/mods.json in the repository,
-// read from GitHub so it grows without an app update). Each mod's newest release comes from its own
+// The mod library: a list of good mods for PS Vita, 3DS and Switch games (dist/mods.json and
+// dist/library.json in the repository, read from GitHub so it grows without an app update). Each mod's newest release comes from its own
 // GitHub releases; mods for games in the library install with one tap onto the game's Mods page.
 
 import SwiftUI
 
 struct CatalogMod: Decodable, Identifiable, Hashable {
     let id: String
-    /// "3ds" or "vita"
+    /// "3ds", "vita" or "switch"
     let system: String
     let name: String
     let game: String
@@ -32,6 +32,13 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
     /// "patchfile" mods: Vita3K patch files (.txt) by the game version they're for ("1.03", or "*"
     /// for any), straight from a link (no releases)
     let patchFiles: [String: String]?
+    /// the same, written out: "PCSE00001 1.02" → the text of the patch file
+    let patchTexts: [String: String]?
+    /// Switch: "files" mods are single patches (.pchtxt) from an author's collection: name → link.
+    /// The core picks the one made for the game's version.
+    let files: [String: String]?
+    let version: String?
+    let gameVersions: [String]?
     /// a page with its own instructions (the GitHub page otherwise)
     let page: String?
     /// false: no one-tap install (a patch for a prepared file, an archive Hinoki can't open); a link only
@@ -45,7 +52,8 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
     var isPatch: Bool { kind == "xdelta" || kind == "patch" }
     var isPatchFile: Bool { kind == "patchfile" }
     var installable: Bool {
-        if isPatchFile { return install != false && patchFiles != nil }
+        if isPatchFile { return install != false && (patchFiles != nil || patchTexts != nil) }
+        if files != nil { return install != false }
         return install != false && repo != nil && (asset != nil || assets != nil)
     }
 
@@ -59,6 +67,33 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
         }
         return patchFiles["*"].flatMap { URL(string: $0) }
     }
+
+    private func patchText(for game: GameApp) -> String? {
+        let number = { (text: String) in Double(text.trimmingCharacters(in: .whitespaces)) }
+        return patchTexts?.first { entry in
+            let parts = entry.key.split(separator: " ")
+            return parts.count == 2 && parts[0].caseInsensitiveCompare(game.titleId) == .orderedSame
+                && number(String(parts[1])) != nil && number(String(parts[1])) == number(game.version)
+        }?.value
+    }
+
+    func fits(_ game: GameApp) -> Bool {
+        !isPatchFile || patchFile(for: game.version) != nil || patchText(for: game) != nil
+    }
+
+    /// The patch for this game's version, written to a file when it comes with the list
+    func writePatchText(for game: GameApp) throws -> URL? {
+        guard let text = patchText(for: game) else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("patch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("\(game.titleId)_\(name.replacingOccurrences(of: " ", with: "")).txt")
+        try Data(text.utf8).write(to: file)
+        return file
+    }
+
+    /// Makes a game run better: fewer effects, a lower resolution, a steady frame rate
+    var isSpeed: Bool { (tags ?? []).contains { ["speed", "performance"].contains($0.lowercased()) } }
+    var isFrameRate: Bool { (tags ?? []).contains { ["frame rate", "60 fps"].contains($0.lowercased()) } }
 
     /// The download pattern for one game (its region's file when there is one per region)
     func pattern(for titleId: String?) -> String? {
@@ -76,7 +111,21 @@ struct CatalogMod: Decodable, Identifiable, Hashable {
         return repo.flatMap { URL(string: "https://github.com/\($0)") }
     }
 
-    var systemName: String { system == "3ds" ? "3DS" : "PS Vita" }
+    var systemName: String { system == "3ds" ? "3DS" : system == "switch" ? "Switch" : "PS Vita" }
+
+    /// Is this mod for that game? Switch games are known by their file until they have run once, so
+    /// their name counts as well.
+    func matches(_ app: GameApp) -> Bool {
+        if system == "switch" {
+            guard app.isSwitch else { return false }
+            if let title = SwitchTitle.id(of: app) { return titleIds.contains { SwitchTitle.same($0, title) } }
+            let plain = { (text: String) in text.lowercased().filter { $0.isLetter || $0.isNumber } }
+            let wanted = plain(game), own = plain(app.title)
+            return wanted.count >= 6 && (own == wanted || own.hasPrefix(wanted))
+        }
+        return !app.isSwitch && (system == "3ds") == (app.category == "3ds")
+            && titleIds.contains { $0.caseInsensitiveCompare(app.titleId) == .orderedSame }
+    }
 }
 
 private struct CatalogFile: Decodable {
@@ -132,23 +181,35 @@ final class ModCatalog: ObservableObject {
         return sha
     }
 
-    private static var urls: [String] {
+    /// The lists: the first one is read by every version of Hinoki, the second came with 3.0
+    private static let lists = ["mods.json", "library.json"]
+
+    private static func urls(_ list: String) -> [String] {
         let stable = [
-            "https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/mods.json",
-            "https://cdn.jsdelivr.net/gh/oledz-i/Hinoki@main/dist/mods.json",
+            "https://raw.githubusercontent.com/oledz-i/Hinoki/main/dist/\(list)",
+            "https://cdn.jsdelivr.net/gh/oledz-i/Hinoki@main/dist/\(list)",
         ]
         guard let sha = previewCatalogRef else { return stable }
         return [
-            "https://raw.githubusercontent.com/oledz-i/Hinoki/\(sha)/dist/mods.json",
-            "https://cdn.jsdelivr.net/gh/oledz-i/Hinoki@\(sha)/dist/mods.json",
+            "https://raw.githubusercontent.com/oledz-i/Hinoki/\(sha)/dist/\(list)",
+            "https://cdn.jsdelivr.net/gh/oledz-i/Hinoki@\(sha)/dist/\(list)",
         ] + stable
     }
     private static let installsKey = "v3k.modCatalog.installs"
     private var lastRefresh = Date.distantPast
     private var releaseChecked: [String: Date] = [:]
 
-    private static var cacheFile: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(previewCatalogRef == nil ? "mods.json" : "mods-preview.json")
+    private static func cacheFile(_ list: String) -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(previewCatalogRef == nil ? list : list.replacingOccurrences(of: ".json", with: "-preview.json"))
+    }
+
+    private var read: [String: [CatalogMod]] = [:]
+
+    private func show(_ lists: [String: [CatalogMod]]) {
+        read = lists
+        var seen = Set<String>()
+        mods = Self.lists.flatMap { lists[$0] ?? [] }.filter { seen.insert($0.id).inserted }
     }
 
     private init() {
@@ -156,9 +217,13 @@ final class ModCatalog: ObservableObject {
            let saved = try? JSONDecoder().decode([String: CatalogInstall].self, from: data) {
             installs = saved
         }
-        if let data = try? Data(contentsOf: Self.cacheFile), let file = try? JSONDecoder().decode(CatalogFile.self, from: data) {
-            mods = file.mods
+        var kept: [String: [CatalogMod]] = [:]
+        for list in Self.lists {
+            if let data = try? Data(contentsOf: Self.cacheFile(list)), let file = try? JSONDecoder().decode(CatalogFile.self, from: data) {
+                kept[list] = file.mods
+            }
         }
+        show(kept)
     }
 
     /// The list from GitHub (at most every 10 minutes unless forced); the last one read stays meanwhile
@@ -166,24 +231,31 @@ final class ModCatalog: ObservableObject {
         guard force || Date().timeIntervalSince(lastRefresh) > 600, !loading else { return }
         loading = true
         defer { loading = false }
-        for address in Self.urls {
+        var complete = true
+        for list in Self.lists {
+            if let found = await Self.fetch(list) {
+                show(read.merging([list: found]) { $1 })
+            } else {
+                complete = false
+            }
+        }
+        if complete { lastRefresh = Date() }
+        if !mods.isEmpty { failed = nil }
+        if mods.isEmpty { failed = L("The mod catalog couldn't be loaded. Check your connection and try again.") }
+    }
+
+    private static func fetch(_ list: String) async -> [CatalogMod]? {
+        for address in urls(list) {
             guard let url = URL(string: address) else { continue }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
             request.setValue("Hinoki", forHTTPHeaderField: "User-Agent")
-            do {
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
-                let file = try JSONDecoder().decode(CatalogFile.self, from: data)
-                mods = file.mods
-                failed = nil
-                lastRefresh = Date()
-                try? data.write(to: Self.cacheFile, options: .atomic)
-                return
-            } catch {
-                continue
-            }
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let file = try? JSONDecoder().decode(CatalogFile.self, from: data) else { continue }
+            try? data.write(to: cacheFile(list), options: .atomic)
+            return file.mods
         }
-        if mods.isEmpty { failed = L("The mod catalog couldn't be loaded. Check your connection and try again.") }
+        return nil
     }
 
     /// Mods for one game, by its title ID
@@ -193,14 +265,13 @@ final class ModCatalog: ObservableObject {
 
     /// The game in the library a mod is for (the first of its regions found)
     func game(for mod: CatalogMod, in apps: [GameApp]) -> GameApp? {
-        apps.first { app in
-            (mod.system == "3ds") == (app.category == "3ds")
-                && mod.titleIds.contains { $0.caseInsensitiveCompare(app.titleId) == .orderedSame }
-        }
+        apps.first { mod.matches($0) }
     }
 
     func hasUpdate(_ mod: CatalogMod) -> Bool {
-        guard let installed = installs[mod.id], let release = releases[mod.id] else { return false }
+        guard let installed = installs[mod.id] else { return false }
+        if mod.files != nil { return installed.tag != mod.version }
+        guard let release = releases[mod.id] else { return false }
         return installed.tag != release.tag
     }
 
@@ -283,6 +354,9 @@ final class ModCatalog: ObservableObject {
         if mod.isPatchFile {
             return await installPatchFile(mod, for: game)
         }
+        if let files = mod.files {
+            return await installFiles(mod, files, for: game)
+        }
         await checkRelease(mod)
         guard let release = releases[mod.id], let asset = release.file(matching: mod.pattern(for: game.titleId)) else {
             return L("The mod's download couldn't be found. Open its page to get it.")
@@ -325,8 +399,56 @@ final class ModCatalog: ObservableObject {
         return message
     }
 
+    /// The patches of a collection, one per game version, as one mod
+    private func installFiles(_ mod: CatalogMod, _ files: [String: String], for game: GameApp) async -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nx-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder); progress[mod.id] = nil }
+        progress[mod.id] = 0
+        let exefs = folder.appendingPathComponent("exefs", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: exefs, withIntermediateDirectories: true)
+            for (index, file) in files.sorted(by: { $0.key < $1.key }).enumerated() {
+                guard let url = URL(string: file.value), url.scheme == "https", !file.key.contains("/") else { throw URLError(.badURL) }
+                let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 30))
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                try data.write(to: exefs.appendingPathComponent(file.key))
+                progress[mod.id] = Double(index + 1) / Double(files.count)
+            }
+        } catch {
+            return L("The download didn't finish:") + " " + error.localizedDescription
+        }
+        let name = mod.name
+        let (ok, text) = await Task.detached { SwitchModImport.add(folder, to: game, name: name) }.value
+        if ok { remember(mod, tag: mod.version ?? "", game: game) }
+        return text
+    }
+
+    private func remember(_ mod: CatalogMod, tag: String, game: GameApp) {
+        installs[mod.id] = CatalogInstall(tag: tag, titleId: game.titleId, date: Date())
+        if let data = try? JSONEncoder().encode(installs) {
+            UserDefaults.standard.set(data, forKey: Self.installsKey)
+        }
+        v3k_log_ui("Mod library: installed \(mod.id) \(tag) for \(game.titleId)")
+    }
+
+    /// A Switch mod was deleted on the game's page
+    func forgetSwitchMod(_ name: String, of game: GameApp) {
+        for mod in mods where mod.system == "switch" && installs[mod.id]?.titleId == game.titleId
+            && SwitchModImport.clean(mod.name) == name {
+            forget(mod)
+        }
+    }
+
     /// A Vita3K patch file for the game's version, added to its patches (Game settings › Patches)
     private func installPatchFile(_ mod: CatalogMod, for game: GameApp) async -> String {
+        if let file = try? mod.writePatchText(for: game) {
+            defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            var text: UnsafeMutablePointer<CChar>?
+            let ok = v3k_import_patch_file(game.titleId, file.path, &text)
+            let message = takeString(text) ?? ""
+            if ok { remember(mod, tag: "1", game: game) }
+            return message.isEmpty ? (ok ? L("Patch added. It applies the next time the game starts.") : L("The patch couldn't be added.")) : message
+        }
         guard let url = mod.patchFile(for: game.version) else {
             return L("This patch isn't made for your version of the game.") + " (" + game.version + ")"
         }
@@ -428,11 +550,17 @@ struct ModCatalogView: View {
     @ObservedObject private var catalog = ModCatalog.shared
     /// one game's mods only (its page)
     var titleId: String? = nil
+    var game: GameApp? = nil
+    /// on a sheet of its own: what is installed, with a switch, comes first
+    var showsInstalled = false
+    @State private var show = "all"
     @State private var search = ""
     @State private var system = "all"
 
     private var shown: [CatalogMod] {
-        var list = titleId.map { catalog.mods(for: $0) } ?? catalog.mods
+        var list = game.map { app in catalog.mods.filter { $0.matches(app) } } ?? titleId.map { catalog.mods(for: $0) } ?? catalog.mods
+        if show == "speed" { list = list.filter(\.isSpeed) }
+        if show == "rate" { list = list.filter(\.isFrameRate) }
         if system != "all" { list = list.filter { $0.system == system } }
         if !search.isEmpty {
             let text = search.lowercased()
@@ -445,16 +573,25 @@ struct ModCatalogView: View {
         let mine = shown.filter { catalog.game(for: $0, in: model.apps) != nil }
         let others = shown.filter { catalog.game(for: $0, in: model.apps) == nil }
         List {
+            if showsInstalled, let game {
+                InstalledModsSection(app: game)
+            }
             if titleId == nil {
                 Section {
                     Picker("System", selection: $system) {
                         Text("All").tag("all")
                         Text("PS Vita").tag("vita")
                         Text("3DS").tag("3ds")
+                        Text("Switch").tag("switch")
                     }
                     .pickerStyle(.segmented)
+                    Picker("Show", selection: $show) {
+                        Text("Everything").tag("all")
+                        Text("Runs better").tag("speed")
+                        Text("60 FPS").tag("rate")
+                    }
                 } footer: {
-                    Text("Mods picked by Hinoki for PS Vita and 3DS games, always at their newest version. The ones for games you have install with one tap onto the game's Mods page; check that your copy's region matches.")
+                    Text("Mods picked by Hinoki for PS Vita, 3DS and Switch games. The ones for games you have install with one tap onto the game's Mods page; check that your copy's region and version match.")
                 }
             }
             if catalog.mods.isEmpty {
@@ -483,7 +620,7 @@ struct ModCatalogView: View {
                 }
             }
         }
-        .navigationTitle("Mod catalog")
+        .navigationTitle("Mod library")
         .searchable(text: $search)
         .refreshable { await catalog.refresh(force: true) }
         .task {
@@ -573,14 +710,17 @@ struct ModDetailView: View {
                 } else if mod.repo != nil && !mod.isPatchFile {
                     HStack { ProgressView(); Text("Checking the newest version…").foregroundStyle(.secondary) }
                 }
+                if let versions = mod.gameVersions, !versions.isEmpty {
+                    LabeledRow("Game versions", value: versions.joined(separator: ", "))
+                }
                 if mod.isPatchFile, let game {
                     LabeledRow("Your version", value: game.version)
-                    if mod.patchFile(for: game.version) == nil {
+                    if !mod.fits(game) {
                         Text("This patch isn't made for your version of the game.").foregroundStyle(.orange)
                     }
                 }
                 if let installed = catalog.installs[mod.id] {
-                    LabeledRow(mod.isPatch ? "Downloaded" : "Installed", value: installed.tag)
+                    LabeledRow(mod.isPatch ? "Downloaded" : "Installed", value: mod.isPatchFile || mod.files != nil ? installed.date.formatted(date: .abbreviated, time: .omitted) : installed.tag)
                 }
             }
 
@@ -613,7 +753,7 @@ struct ModDetailView: View {
                             Label(L(catalog.hasUpdate(mod) ? "Update" : (catalog.installs[mod.id] != nil ? "Install again" : "Install")),
                                   systemImage: "arrow.down.circle.fill")
                         }
-                        .disabled(release != nil && file == nil)
+                        .disabled((release != nil && file == nil) || !mod.fits(game))
                     } else {
                         Text("You don't have this game (or this version of it) in your library.").foregroundStyle(.secondary)
                     }
@@ -628,6 +768,8 @@ struct ModDetailView: View {
                     Text("The patch is saved in Files › Hinoki › Patches, and the patcher opens with it: choose the original file, and the result can go into your library.")
                 } else if mod.installable && mod.isPatchFile, let game {
                     Text(verbatim: L("Added to the patches of") + " " + game.title + " (" + game.titleId + "): " + L("turn it off there (Game settings › Patches) if you don't want it."))
+                } else if mod.files != nil, let game {
+                    Text(verbatim: L("Installs onto the Mods page of") + " " + game.title + ". " + L("It only does something with the game versions listed above. Turn it off or delete it there."))
                 } else if mod.installable, let game {
                     Text(verbatim: L("Installs onto the Mods page of") + " " + game.title + " (" + game.titleId + "). " + L("It loads the next time the game starts. To take it off, remove the mods there."))
                 }
@@ -642,5 +784,85 @@ struct ModDetailView: View {
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) { message = nil }
         }
+    }
+}
+
+/// What a Vita or 3DS game has installed, on its Mods sheet
+private struct InstalledModsSection: View {
+    let app: GameApp
+    @ObservedObject private var catalog = ModCatalog.shared
+    @StateObject private var extras: N3DSExtrasModel
+    @State private var vita = ModInfo()
+    @State private var picking = false
+    @State private var confirming = false
+    @State private var message: String?
+
+    init(app: GameApp) {
+        self.app = app
+        _extras = StateObject(wrappedValue: N3DSExtrasModel(app: app))
+    }
+
+    var body: some View {
+        Section {
+            if app.is3DS {
+                LabeledRow("Installed", value: extras.modSummary.isEmpty ? "None" : extras.modSummary)
+            } else if vita.files > 0 {
+                Toggle(isOn: Binding(get: { vita.enabled }, set: { on in
+                    _ = v3k_set_mods_enabled(app.titleId, on)
+                    load()
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Use mods")
+                        Text(verbatim: "\(vita.files) · " + ByteCountFormatter.string(fromByteCount: Int64(vita.bytes), countStyle: .file))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                LabeledRow("Installed", value: "None")
+            }
+            Button { picking = true } label: { Label("Add a mod from Files", systemImage: "shippingbox") }
+                .onAppear { load() }
+                .onChange(of: catalog.installs) { _ in load() }
+                .hinokiImporter(isPresented: $picking, types: [.zip, .folder, .item], multiple: false, purpose: .mod) { urls in
+                    guard let first = urls.first else { return }
+                    if app.is3DS {
+                        message = extras.addMod(first)
+                        load()
+                        return
+                    }
+                    let titleId = app.titleId
+                    Task {
+                        message = await Task.detached {
+                            let access = first.startAccessingSecurityScopedResource()
+                            defer { if access { first.stopAccessingSecurityScopedResource() } }
+                            var text: UnsafeMutablePointer<CChar>?
+                            _ = v3k_import_mod(titleId, first.path, &text)
+                            return takeString(text) ?? ""
+                        }.value
+                        load()
+                    }
+                }
+                .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                    Button("OK", role: .cancel) {}
+                }
+            if app.is3DS ? !extras.modSummary.isEmpty : vita.files > 0 {
+                Button(role: .destructive) { confirming = true } label: { Label("Delete mods", systemImage: "trash") }
+                    .confirmationDialog("Delete the mods of \(app.title)?", isPresented: $confirming, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) {
+                            if app.is3DS { extras.removeMods() } else { _ = v3k_delete_mods(app.titleId) }
+                            for mod in catalog.mods where !mod.isPatchFile && catalog.installs[mod.id]?.titleId == app.titleId { catalog.forget(mod) }
+                            load()
+                        }
+                    }
+            }
+        } header: {
+            Text(verbatim: app.title)
+        } footer: {
+            Text("Changes apply the next time the game starts.")
+        }
+    }
+
+    private func load() {
+        if app.is3DS { extras.load() } else { vita = ModInfo.read(app.titleId) }
     }
 }

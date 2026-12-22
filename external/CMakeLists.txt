@@ -160,9 +160,18 @@ if(IOS)
 	# ending the block in a host call, WFI, WFE and YIELD stay hooked (spin loops give way, 0004); a full cache is wiped
 	# between runs, never under a live return stack buffer (0007); release builds skip the IR self-check on
 	# every compiled block (0008); the POSIX fault handler, so fastmem works on iOS (without it every guest
-	# load and store went through a callback), asking the emulator first about its own protected pages (0009).
-	# Applied in order, once.
-	foreach(DYNARMIC_IOS_PATCH_NAME 0001-oaknut-ios-rwx-jit.patch 0002-dynarmic-code-cache-full-count.patch 0004-dynarmic-hints-are-nops.patch 0006-dynarmic-no-interpret-terminal.patch 0007-dynarmic-cache-clear-between-runs.patch 0008-dynarmic-no-ir-verification-in-release.patch 0009-dynarmic-ios-fastmem.patch)
+	# load and store went through a callback), asking the emulator first about its own protected pages (0009); flat lists instead
+	# of trees for what is known about each compiled block, a table of recent targets for indirect jumps, and
+	# no memory ordering at every jump between blocks (0010).
+	# Applied in order, once: when the last one is there, all are.
+	execute_process(COMMAND git apply --reverse --check "${CMAKE_SOURCE_DIR}/vita3k/ios/patches/0010-dynarmic-lighter-block-tables.patch"
+		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dynarmic"
+		RESULT_VARIABLE DYNARMIC_IOS_PATCHES_PRESENT OUTPUT_QUIET ERROR_QUIET)
+	set(DYNARMIC_IOS_PATCHES)
+	if(NOT DYNARMIC_IOS_PATCHES_PRESENT EQUAL 0)
+		set(DYNARMIC_IOS_PATCHES 0001-oaknut-ios-rwx-jit.patch 0002-dynarmic-code-cache-full-count.patch 0004-dynarmic-hints-are-nops.patch 0006-dynarmic-no-interpret-terminal.patch 0007-dynarmic-cache-clear-between-runs.patch 0008-dynarmic-no-ir-verification-in-release.patch 0009-dynarmic-ios-fastmem.patch 0010-dynarmic-lighter-block-tables.patch)
+	endif()
+	foreach(DYNARMIC_IOS_PATCH_NAME ${DYNARMIC_IOS_PATCHES})
 		set(DYNARMIC_IOS_PATCH "${CMAKE_SOURCE_DIR}/vita3k/ios/patches/${DYNARMIC_IOS_PATCH_NAME}")
 		execute_process(COMMAND git apply --reverse --check "${DYNARMIC_IOS_PATCH}"
 			WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dynarmic"
