@@ -21,6 +21,9 @@
 // It plays the same role as the JNI functions in vita3k/android/jni/ do for the Android UI.
 // Strings returned as char * are heap-allocated: release them with v3k_free_string.
 
+#ifdef __OBJC__
+#include <dispatch/dispatch.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 
