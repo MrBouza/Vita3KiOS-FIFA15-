@@ -66,7 +66,6 @@
 #include "home_menu.h"
 #include "home_catalog.h"
 #include "home_textures.h"
-#include "home_trace.h"
 #ifdef ENABLE_METAL
 #include "video_core/renderer_metal/renderer_metal.h"
 #endif
@@ -893,8 +892,7 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         // Every command list matters to HOME, also those the right eye hack would leave out
         config.disable_right_eye_render = false;
 #ifdef ENABLE_METAL
-        // The same draw path as the games (native draws, tested on every one of them), with exact
-        // shader math and no frame pacing tricks: HOME draws in bursts, with long pauses between.
+        // Drawn from the 3DS's memory by the reference rasterizer (home_lcd), only shown by Metal
         auto quality = saved_quality;
         quality.home_lcd = true;
         quality.frame_generation = 0;
@@ -912,16 +910,16 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         config.use_hw_shader = true;
         config.async_shader_compilation = false;
         config.use_skip_duplicate_frames = false;
-        LOG_INFO(Frontend, "HOME Menu {:016X}: {}, GPU vertices, exact math, 1x", boot_id,
-            config.graphics_api.GetValue() == Settings::GraphicsAPI::Vulkan ? "Vulkan" : "native Metal");
+        const bool vulkan = config.graphics_api.GetValue() == Settings::GraphicsAPI::Vulkan;
+        LOG_INFO(Frontend, "HOME Menu {:016X}: {}, 1x", boot_id,
+                 vulkan ? "Vulkan" : "Metal shows it, the reference rasterizer draws it");
         Hinoki::home_textures.Begin();
-        Hinoki::home_trace.Begin();
-        Hinoki::home_trace_armed = true;
+        Hinoki::home_textures.armed = vulkan;
     }
     const auto restore_home = [&] {
         if (!home)
             return;
-        Hinoki::home_trace_armed = false;
+        Hinoki::home_textures.armed = false;
         config.disable_right_eye_render = saved_eye;
 #ifdef ENABLE_METAL
         Metal::SetQualityOptions(saved_quality);

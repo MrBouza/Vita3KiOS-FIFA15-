@@ -1385,20 +1385,16 @@ edit(apt_src, start, """    if (app_start_parameters && app_start_parameters->ne
 
 """ + start)
 
-# HINOKI: HOME drew old images in the place of new ones. Check its textures' memory
-# (hinoki/home_textures.h), and record a few of its draws (hinoki/home_trace.h), at the
-# one place all of them pass, before a renderer takes over.
+# HINOKI: the HOME Menu on Vulkan: check its textures' memory (hinoki/home_textures.h) at the one
+# place all draws pass. On Metal the menu is drawn from memory by the reference rasterizer (2r).
 edit(PC, """// HINOKI: parallel CPU vertex shading
 """, """// HINOKI: parallel CPU vertex shading
 #include "hinoki/home_textures.h"
-#include "hinoki/home_trace.h"
 """)
 edit(PC, """    // Attempt to use hardware vertex shaders if possible.
-""", """    // HINOKI: the HOME Menu's textures are checked, and some of its draws recorded
-    if (::Hinoki::home_trace_armed.load(std::memory_order_relaxed)) [[unlikely]] {
+""", """    // HINOKI: the HOME Menu's textures are checked
+    if (::Hinoki::home_textures.armed.load(std::memory_order_relaxed)) [[unlikely]] {
         ::Hinoki::home_textures.Check(regs.internal, memory, *rasterizer);
-        ::Hinoki::home_trace.Draw(regs.internal, vs_setup, input_default_attributes, memory,
-                                  *shader_engine, is_indexed, accelerate_draw);
     }
 
     // Attempt to use hardware vertex shaders if possible.
@@ -1407,35 +1403,39 @@ edit(PC, """    // Attempt to use hardware vertex shaders if possible.
 # ---- 2q. from Azahar after the pinned 2127.1 ----
 # The last physical region looked up was kept in a plain struct that several threads read and wrote
 # at once (Hinoki shades vertices on worker threads): a torn copy pairs one region's memory with
-# another's range. (Azahar 1aa7f85, #2802)
+# another's range (Azahar 1aa7f85, #2802, keeps it in a 16 byte atomic). Nothing needs to be shared:
+# the two regions nearly every lookup is in are compared directly.
 MEM = "src/core/memory.cpp"
 MEMH = "src/core/memory.h"
-edit(MEMH, "    PhysMemRegionInfo phys_mem_region_info_cache{};\n",
-     "    std::atomic<PhysMemRegionInfo> phys_mem_region_info_cache{}; // HINOKI\n")
-edit(MEMH, "#include <array>\n", "#include <array>\n#include <atomic> // HINOKI\n")
+edit(MEMH, "    PhysMemRegionInfo phys_mem_region_info_cache{};\n", "")
 edit(MEM, """    if (address >= phys_mem_region_info_cache.region_start &&
         address < phys_mem_region_info_cache.region_end) {
         return phys_mem_region_info_cache;
     }
-""", """    // HINOKI: one copy, taken and stored whole
-    PhysMemRegionInfo region_info = phys_mem_region_info_cache.load(std::memory_order_relaxed);
-    if (address >= region_info.region_start && address < region_info.region_end) {
-        return region_info;
+""", """    // HINOKI: no cache for the threads to share
+    if (address >= FCRAM_PADDR && address < FCRAM_PADDR + FCRAM_N3DS_SIZE) [[likely]] {
+        return {&impl->fcram_mem, FCRAM_PADDR, FCRAM_N3DS_SIZE};
+    }
+    if (address >= VRAM_PADDR && address < VRAM_PADDR + VRAM_SIZE) {
+        return {&impl->vram_mem, VRAM_PADDR, VRAM_SIZE};
     }
 """)
 edit(MEM, """        phys_mem_region_info_cache = PhysMemRegionInfo();
         return phys_mem_region_info_cache;
-""", """        region_info = PhysMemRegionInfo(); // HINOKI
-        phys_mem_region_info_cache.store(region_info, std::memory_order_relaxed);
-        return region_info;
+""", """        return PhysMemRegionInfo(); // HINOKI
 """)
 for region in ("vram_mem", "dsp_mem", "fcram_mem", "n3ds_extra_ram_mem"):
-    edit(MEM, f"        phys_mem_region_info_cache = {{&impl->{region}, area->first, area->second}};",
-         f"        region_info = {{&impl->{region}, area->first, area->second}}; // HINOKI")
-edit(MEM, """    return phys_mem_region_info_cache;
+    edit(MEM, f"        phys_mem_region_info_cache = {{&impl->{region}, area->first, area->second}};\n        break;",
+         f"        return {{&impl->{region}, area->first, area->second}}; // HINOKI")
+edit(MEM, """        UNREACHABLE();
+    }
+
+    return phys_mem_region_info_cache;
 }
-""", """    phys_mem_region_info_cache.store(region_info, std::memory_order_relaxed); // HINOKI
-    return region_info;
+""", """        UNREACHABLE();
+    }
+
+    return {}; // HINOKI
 }
 """)
 
@@ -1485,4 +1485,135 @@ edit(MEM, """void MemorySystem::SetCurrentPageTable(std::shared_ptr<PageTable> p
         impl->current_page_table = page_table;
     }
 }
+""")
+
+# ---- 2r. the reference (software) rasterizer, for the HOME Menu on Metal ----
+# The menu came out with wrong pictures in every shape through the surface cache, whatever the
+# vertex path and the LCD path, while the same draws replayed through this rasterizer are right. It
+# reads and writes the 3DS's memory itself, so nothing can be stale (renderer_metal.mm picks it).
+# These edits only make it faster: the output is the same to the last bit.
+SW = "src/video_core/renderer_software/sw_rasterizer.cpp"
+edit(SW, '#include "common/microprofile.h"\n', '''#include "common/microprofile.h"
+#ifdef __APPLE__ // HINOKI
+#include <pthread.h>
+#endif
+''')
+edit(SW, """    // Enter rasterization loop, starting at the center of the topleft bounding box corner.
+    // TODO: Not sure if looping through x first might be faster
+    for (u16 y = min_y + 8; y < max_y; y += 0x10) {
+        const auto process_scanline = [&, y] {
+""", """    // HINOKI: attributes nothing reads are not interpolated
+    const auto& hinoki_units = regs.texturing.main_config;
+    const bool hinoki_more_uv = !regs.lighting.disable || hinoki_units.texture1_enable ||
+                                hinoki_units.texture2_enable || hinoki_units.texture3_enable;
+
+    // HINOKI: the lines are shared out in a few bands, and small triangles stay on this thread. A
+    // queue entry and a wake-up for every line cost more than drawing it.
+    {
+        const auto process_scanline = [&](u16 y) {
+""")
+edit(SW, """                uv[1].u() = get_interpolated_attribute(v0.tc1.u(), v1.tc1.u(), v2.tc1.u());
+                uv[1].v() = get_interpolated_attribute(v0.tc1.v(), v1.tc1.v(), v2.tc1.v());
+                uv[2].u() = get_interpolated_attribute(v0.tc2.u(), v1.tc2.u(), v2.tc2.u());
+                uv[2].v() = get_interpolated_attribute(v0.tc2.v(), v1.tc2.v(), v2.tc2.v());
+""", """                if (hinoki_more_uv) { // HINOKI
+                    uv[1].u() = get_interpolated_attribute(v0.tc1.u(), v1.tc1.u(), v2.tc1.u());
+                    uv[1].v() = get_interpolated_attribute(v0.tc1.v(), v1.tc1.v(), v2.tc1.v());
+                    uv[2].u() = get_interpolated_attribute(v0.tc2.u(), v1.tc2.u(), v2.tc2.u());
+                    uv[2].v() = get_interpolated_attribute(v0.tc2.v(), v1.tc2.v(), v2.tc2.v());
+                }
+""")
+edit(SW, """        sw_workers.QueueWork(std::move(process_scanline));
+    }
+    sw_workers.WaitForRequests();
+}
+""", """        // HINOKI
+        const u32 first = min_y + 8u;
+        const u32 lines = max_y > first ? (max_y - first + 15u) / 16u : 0u;
+        const u32 columns = max_x > min_x ? static_cast<u32>(max_x - min_x) / 16u : 0u;
+        const auto band = [&process_scanline, first](u32 from, u32 to) {
+            for (u32 line = from; line < to; ++line) {
+                process_scanline(static_cast<u16>(first + line * 16u));
+            }
+        };
+        const u32 bands = lines * columns < 1536u
+                              ? 1u
+                              : std::min({static_cast<u32>(num_sw_threads), lines, 6u});
+        for (u32 i = 1; i < bands; ++i) {
+            const u32 from = lines * i / bands;
+            const u32 to = lines * (i + 1) / bands;
+            sw_workers.QueueWork([&band, from, to] {
+#ifdef __APPLE__
+                // The emulation thread waits for this: not on the slow cores
+                static thread_local const int qos =
+                    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+                static_cast<void>(qos);
+#endif
+                band(from, to);
+            });
+        }
+        band(0, lines / std::max(bands, 1u));
+        if (bands > 1) {
+            sw_workers.WaitForRequests();
+        }
+    }
+}
+""")
+edit(SW, """    const auto dest = fb.GetPixel(x >> 4, y >> 4);
+    Common::Vec4<u8> blend_output = combiner_output;
+
+    const auto& output_merger = regs.framebuffer.output_merger;
+""", """    const auto dest = fb.GetPixel(x >> 4, y >> 4);
+    Common::Vec4<u8> blend_output = combiner_output;
+
+    const auto& output_merger = regs.framebuffer.output_merger;
+    // HINOKI: ordinary transparency where the pixel is fully clear changes nothing
+    if (output_merger.alphablend_enable && combiner_output.a() == 0) {
+        const auto& blend = output_merger.alpha_blending;
+        using Factor = FramebufferRegs::BlendFactor;
+        using Equation = FramebufferRegs::BlendEquation;
+        if (blend.factor_source_rgb == Factor::SourceAlpha &&
+            blend.factor_source_a == Factor::SourceAlpha &&
+            blend.factor_dest_rgb == Factor::OneMinusSourceAlpha &&
+            blend.factor_dest_a == Factor::OneMinusSourceAlpha &&
+            blend.blend_equation_rgb == Equation::Add && blend.blend_equation_a == Equation::Add) {
+            return dest;
+        }
+    }
+""")
+edit(SW, """        const auto& tev_stage = tev_stages[tev_stage_index];
+        using Source = TexturingRegs::TevStageConfig::Source;
+""", """        const auto& tev_stage = tev_stages[tev_stage_index];
+        using Source = TexturingRegs::TevStageConfig::Source;
+
+        // HINOKI: a stage that hands on the previous color as it is (most unused ones)
+        if (tev_stage_index != 0 && (tev_stage.sources_raw & 0x000F000Fu) == 0x000F000Fu &&
+            (tev_stage.modifiers_raw & 0x0000700Fu) == 0 && tev_stage.ops_raw == 0 &&
+            (tev_stage.scales_raw & 0x00030003u) == 0) {
+            combiner_buffer = next_combiner_buffer;
+            const auto& input = regs.texturing.tev_combiner_buffer_input;
+            if (input.TevStageUpdatesCombinerBufferColor(tev_stage_index)) {
+                next_combiner_buffer.r() = combiner_output.r();
+                next_combiner_buffer.g() = combiner_output.g();
+                next_combiner_buffer.b() = combiner_output.b();
+            }
+            if (input.TevStageUpdatesCombinerBufferAlpha(tev_stage_index)) {
+                next_combiner_buffer.a() = combiner_output.a();
+            }
+            continue;
+        }
+""")
+edit(SW, """    const bool hinoki_more_uv =""", """    // HINOKI: one color for the whole triangle (2D menus) is worked out once
+    const bool hinoki_flat = v0.pos.w == v1.pos.w && v0.pos.w == v2.pos.w &&
+                             v0.color == v1.color && v0.color == v2.color;
+    Common::Vec4<u8> hinoki_color{};
+    if (hinoki_flat) {
+        for (u32 i = 0; i < 4; ++i) {
+            hinoki_color[i] =
+                static_cast<u8>(round((v0.color[i] / v0.pos.w).ToFloat32() * 255));
+        }
+    }
+    const bool hinoki_more_uv =""")
+edit(SW, """                const Common::Vec4<u8> primary_color{
+""", """                const Common::Vec4<u8> primary_color = hinoki_flat ? hinoki_color : Common::Vec4<u8>{
 """)

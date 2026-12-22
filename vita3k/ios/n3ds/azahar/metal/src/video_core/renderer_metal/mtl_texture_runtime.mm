@@ -8,6 +8,7 @@
 #include "common/alignment.h"
 #include "common/hash.h"
 #include "common/assert.h"
+#include "common/color.h"
 #include "common/literals.h"
 #include "common/logging/log.h"
 #include "common/settings.h"
@@ -561,20 +562,40 @@ VideoCore::StagingData TextureRuntime::FindStaging(u32 size, bool upload) {
     };
 }
 
-// PICA RGB8 stores B,G,R. Preserve the linear row order: the presenter
-// already rotates the LCD. The upload ring keeps in-flight frames intact.
-void TextureRuntime::UploadLCD(id<MTLTexture> target, const u8* pixels, u32 stride) {
+// Keeps the linear row order: the presenter already rotates the LCD. The upload ring keeps in-flight frames intact.
+void TextureRuntime::UploadLCD(id<MTLTexture> target, const u8* pixels, u32 stride,
+                               Pica::PixelFormat format) {
     const u32 w = static_cast<u32>(target.width);
     const u32 h = static_cast<u32>(target.height);
     auto data = FindStaging(w * h * 4, true);
     auto* out = data.mapped.data();
     for (u32 y = 0; y < h; ++y) {
         const auto* row = pixels + y * stride;
-        for (u32 x = 0; x < w; ++x) {
-            *out++ = row[3*x + 2];
-            *out++ = row[3*x + 1];
-            *out++ = row[3*x];
-            *out++ = 255;
+        const auto convert = [&](u32 bytes, auto&& decode) {
+            for (u32 x = 0; x < w; ++x) {
+                const Common::Vec4<u8> color = decode(row + x * bytes);
+                *out++ = color.r();
+                *out++ = color.g();
+                *out++ = color.b();
+                *out++ = 255;
+            }
+        };
+        switch (format) {
+        case Pica::PixelFormat::RGBA8:
+            convert(4, Common::Color::DecodeRGBA8);
+            break;
+        case Pica::PixelFormat::RGB565:
+            convert(2, Common::Color::DecodeRGB565);
+            break;
+        case Pica::PixelFormat::RGB5A1:
+            convert(2, Common::Color::DecodeRGB5A1);
+            break;
+        case Pica::PixelFormat::RGBA4:
+            convert(2, Common::Color::DecodeRGBA4);
+            break;
+        default:
+            convert(3, Common::Color::DecodeRGB8);
+            break;
         }
     }
     [scheduler.BlitEncoder() copyFromBuffer:upload_buffer.Handle()

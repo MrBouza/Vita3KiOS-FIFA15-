@@ -425,13 +425,16 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
 
 `hinoki-home` = GPT's `codex/hinoki-eden-dec18` + `hinoki-switch` + the work below. It contains `v3`, `main` and
 `codex/hinoki-audio-dec18`.
-- **3DS HOME Menu**: corrupted graphics, cause NOT proven. Seen: whole textures drawn full screen, text not rotated;
-  the bottom screen equals the top one shifted by 80 lines (one shared framebuffer), so the display path is right
-  and the drawing before it is wrong. Now: HOME uses the renderer the player chose and the games' Metal draw path
-  (it had its own), `home_textures.h` reloads any texture whose memory changed since its last use, right-eye hack
-  off, 1x. `home_trace.h` writes two draw records to `log/home_draws.txt` in the 3DS folder (12 s and 35 s) and
-  marks draws where the shader JIT and the interpreter differ. Remove it once HOME is fixed.
-- **3DS core** (apply.py 2q, from later Azahar): the memory region cache is atomic (worker threads shade vertices),
+- **3DS HOME Menu**: wrong pictures in every shape on Metal with CPU and GPU vertices, with and without a separate
+  LCD path. A draw record from the owner's phone (21 Dec) showed: registers and constants right, the vertex shader
+  right in the interpreter, the JIT and the translated MSL (480 vertices compared), and the same 80 draws replayed
+  through PicaCore + the software rasterizer on Linux give the right layout. So the fault is in the surface cache /
+  Metal side (never found exactly). Now `RendererMetal::Rasterizer()` returns the software rasterizer when
+  `home_lcd` is set (HOME only): the menu is drawn into 3DS memory and `AccelerateDisplay` uploads the LCDs from
+  there. apply.py 2r makes that rasterizer about twice as fast with the same output. If HOME is still wrong like
+  this, the guest's own memory is wrong (LLE modules, services), not the renderer. Vulkan keeps its own path plus
+  `home_textures.h`.
+- **3DS core** (apply.py 2q, from later Azahar): the shared memory region cache is gone (worker threads shade vertices),
   and no page table switch when the process stays the same.
 - **Switch**: merging both sides broke the GPU accuracy edit in adapt.py (fixed; system applets are always High).
   NSMBU Deluxe's forced High accuracy now brings reactive flushing with it, as the setting does. The core is built

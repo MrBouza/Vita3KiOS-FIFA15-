@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 #include <fmt/format.h>
+#include "video_core/pica/regs_external.h"
 #include "video_core/rasterizer_cache/framebuffer_base.h"
 #include "video_core/rasterizer_cache/rasterizer_cache_base.h"
 #include "video_core/rasterizer_cache/surface_base.h"
@@ -226,7 +227,8 @@ public:
     /// Submits and waits for current GPU work.
     void Finish();
 
-    void UploadLCD(id<MTLTexture> target, const u8* pixels, u32 stride);
+    /// Uploads an LCD framebuffer (rows of `stride` bytes) from the 3DS's memory.
+    void UploadLCD(id<MTLTexture> target, const u8* pixels, u32 stride, Pica::PixelFormat format);
 
     /// Maps an internal staging buffer of the provided size for pixel uploads/downloads
     VideoCore::StagingData FindStaging(u32 size, bool upload);

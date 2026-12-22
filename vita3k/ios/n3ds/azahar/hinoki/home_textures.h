@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <atomic>
 #include <unordered_map>
 #include "common/hash.h"
 #include "common/logging/log.h"
@@ -8,7 +9,7 @@
 #include "video_core/rasterizer_interface.h"
 #include "video_core/texture/texture_decode.h"
 
-// HOME Menu only. The renderers keep textures until the emulated CPU writes to their memory, which
+// HOME Menu on Vulkan only. The renderers keep textures until the emulated CPU writes to their memory, which
 // is noticed through the page tables. HOME shares memory with system modules that run as programs of
 // their own, and streams its icons, fonts and backgrounds through the same few buffers: one write
 // missed there shows an old image in the place of a new one. So the memory of every texture HOME
@@ -23,6 +24,8 @@ class HomeTextures {
     u32 draw = 0, reloads = 0;
 
 public:
+    std::atomic<bool> armed{ false };
+
     void Begin() {
         seen.clear();
         draw = reloads = 0;

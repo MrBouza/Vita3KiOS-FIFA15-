@@ -34,6 +34,7 @@
 #include "video_core/renderer_metal/mtl_scheduler.h"
 #include "video_core/renderer_metal/mtl_utility_shaders.h"
 #include "video_core/renderer_metal/renderer_metal.h"
+#include "video_core/renderer_software/sw_rasterizer.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
@@ -429,7 +430,8 @@ public:
                            Frontend::EmuWindow* secondary_window)
         : RendererBase{system, window, secondary_window}, pica{pica_}, scheduler{instance},
           rasterizer{system.Memory(), pica_,    system.CustomTexManager(),
-                     *this,           instance, scheduler} {
+                     *this,           instance, scheduler},
+          memory{system.Memory()} {
         CompilePresentPipelines();
         AcquireLayer();
     }
@@ -444,6 +446,13 @@ public:
     }
 
     [[nodiscard]] VideoCore::RasterizerInterface* Rasterizer() override {
+        // Hinoki: the HOME Menu is drawn into the 3DS's memory, see home_lcd
+        if (GetQualityOptions().home_lcd) {
+            if (!home_rasterizer) {
+                home_rasterizer = std::make_unique<SwRenderer::RasterizerSoftware>(memory, pica);
+            }
+            return home_rasterizer.get();
+        }
         return &rasterizer;
     }
 
@@ -544,6 +553,8 @@ private:
     Instance instance;
     Scheduler scheduler;
     RasterizerMetal rasterizer;
+    Memory::MemorySystem& memory;
+    std::unique_ptr<SwRenderer::RasterizerSoftware> home_rasterizer;
 
     CAMetalLayer* layer = nil;
     bool layer_dirty{};
