@@ -56,6 +56,31 @@ void HKPlaying(const char *path) {
     });
 }
 
+// The library tells the player (LibraryModel)
+void HKProblem(const char *text) {
+    @autoreleasepool {
+        NSString *message = [NSString stringWithUTF8String:text];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:@"HinokiSwitchProblem" object:message];
+        });
+    }
+}
+
+// From "about to leave the screen" to "on screen again"
+static atomic_bool inBackground;
+__attribute__((constructor)) static void HKWatchBackground(void) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    void (^watch)(NSNotificationName, bool) = ^(NSNotificationName name, bool hidden) {
+        [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            atomic_store(&inBackground, hidden);
+        }];
+    };
+    watch(UIApplicationDidEnterBackgroundNotification, true);
+    watch(UIApplicationWillEnterForegroundNotification, false);
+    watch(UIApplicationDidBecomeActiveNotification, false);
+}
+bool HKInBackground(void) { return atomic_load(&inBackground); }
+
 // Store the game's own art under the same name the host library resolves.
 void HKArtwork(const char *path, const void *bytes, size_t size) {
     @autoreleasepool {

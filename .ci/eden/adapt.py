@@ -3002,3 +3002,96 @@ edit(bridge, "    pthread_join(g.thread, NULL);\n    g.thread_valid = false;\n",
     extern void HKPlaying(const char *);
     HKPlaying(NULL);
 """)
+
+# ---- Trouble with the graphics is not the end of the app ----
+# 1. iOS answers GPU work from the background with "not permitted", and MoltenVK then gives the device up
+# for good: the next picture threw an exception and the app was gone when the player came back. Work is
+# held here until the app is on screen again.
+# 2. An exception on the graphics threads (no memory for a texture, a lost device) ended the app. The
+# threads stop working for the game now, the game closes, and the library says why.
+stats = Path("src/common/hinoki_stats.h")
+edit(stats, "inline std::atomic<bool> hk_closing{false};\n", """inline std::atomic<bool> hk_closing{false};
+// The graphics can't go on: the game is closed (retro_run sees to it), and nothing waits for the GPU
+inline std::atomic<bool> hk_failed{false};
+// Before work goes to the GPU: not while the app is in the background
+inline void HKHoldInBackground() {
+    while (HKInBackground() && !hk_closing) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+}
+""")
+edit(stats, "#include <cstdint>\nnamespace Common {\n", '#include <cstdint>\n#include <thread>\nextern "C" bool HKInBackground();\nnamespace Common {\n')
+sched = Path("src/video_core/renderer_vulkan/vk_scheduler.cpp")
+edit(sched, """        std::scoped_lock lock{submit_mutex};
+        switch (const VkResult result = master_semaphore->SubmitQueue(""", """        Common::HKHoldInBackground();
+        std::scoped_lock lock{submit_mutex};
+        switch (const VkResult result = master_semaphore->SubmitQueue(""")
+edit(sched, """            const bool has_submit = work->HasSubmit();
+            work->ExecuteAll(current_cmdbuf, current_upload_cmdbuf);
+
+            // If the chunk was a submission, reallocate the command buffer.
+            if (has_submit) {
+                AllocateWorkerCommandBuffer();
+            }
+""", """            const bool has_submit = work->HasSubmit();
+            if (Common::hk_failed) {
+                work.reset(); // (whoever waits for the queue to empty still gets there)
+                continue;
+            }
+            try {
+                work->ExecuteAll(current_cmdbuf, current_upload_cmdbuf);
+
+                // If the chunk was a submission, reallocate the command buffer.
+                if (has_submit) {
+                    AllocateWorkerCommandBuffer();
+                }
+            } catch (const std::exception& e) {
+                LOG_CRITICAL(Render_Vulkan, "Graphics work failed, the game closes: {}", e.what());
+                Common::hk_failed = true;
+                work.reset();
+                continue;
+            }
+""")
+text = sched.read_text()
+first = text.index('#include "video_core/')
+sched.write_text(text[:first] + '#include "common/hinoki_stats.h"\n' + text[first:])
+edit(Path("src/video_core/vulkan_common/vulkan_device.cpp"), "    std::this_thread::sleep_for(std::chrono::seconds{15});\n", "")
+master = Path("src/video_core/renderer_vulkan/vk_master_semaphore.cpp")
+edit(master, """    while (!semaphore.Wait(tick)) {
+    }
+""", """    while (!Common::hk_failed && !semaphore.Wait(tick, 100'000'000)) {
+    }
+""")
+edit(master, "void MasterSemaphore::Wait(u64 tick) {\n", """void MasterSemaphore::Wait(u64 tick) {
+    if (Common::hk_failed) {
+        return; // this tick may never come
+    }
+""")
+text = master.read_text()
+first = text.index('#include "')
+master.write_text(text[:first] + '#include "common/hinoki_stats.h"\n' + text[first:])
+gpu_thread = Path("src/video_core/gpu_thread.cpp")
+edit(gpu_thread, "            if (auto* submit_list = std::get_if<SubmitListCommand>(&next.data)) {", """            if (Common::hk_failed) {
+                // The game closes. Nobody may wait for this meanwhile.
+            } else try {
+            if (auto* submit_list = std::get_if<SubmitListCommand>(&next.data)) {""")
+edit(gpu_thread, """                ASSERT(false);
+            }
+            state.signaled_fence""", """                ASSERT(false);
+            }
+            } catch (const std::exception& e) {
+                LOG_CRITICAL(HW_GPU, "The graphics thread failed, the game closes: {}", e.what());
+                Common::hk_failed = true;
+            }
+            state.signaled_fence""")
+text = gpu_thread.read_text()
+if "hinoki_stats.h" not in text:
+    first = text.index('#include "')
+    gpu_thread.write_text(text[:first] + '#include "common/hinoki_stats.h"\n' + text[first:])
+edit(core, "    // The guest asked to quit (System::Exit -> exit_requested", """    if (Common::hk_failed && g_environ_cb != nullptr) {
+        HKProblem("The game ran into a graphics error and was closed. It is often a lack of memory: try a lower resolution.");
+        g_environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
+        return;
+    }
+
+    // The guest asked to quit (System::Exit -> exit_requested""")
+edit(core, 'extern "C" bool HKHighRequired() {', '#include "common/hinoki_stats.h"\nextern "C" void HKProblem(const char*);\nextern "C" bool HKHighRequired() {')
+edit(core, "    g_system = std::make_unique<Core::System>();\n", "    Common::hk_failed = false;\n    Common::hk_closing = false;\n    g_system = std::make_unique<Core::System>();\n")

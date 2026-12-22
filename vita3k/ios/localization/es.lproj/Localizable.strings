@@ -1380,3 +1380,6 @@
 "This download has several versions. The first one is on; choose another one in the list if you prefer it." = "Esta descarga tiene varias versiones. La primera está activada; elige otra en la lista si lo prefieres.";
 "No mod found there: a Switch mod has a romfs or exefs folder, or .pchtxt / .ips patches." = "No se encontró ningún mod: un mod de Switch tiene una carpeta romfs o exefs, o parches .pchtxt / .ips.";
 "The last Switch game didn't close completely. Close Hinoki in the app switcher and open it again to play another one. PS Vita and 3DS games still start." = "El último juego de Switch no se cerró del todo. Cierra Hinoki en el selector de apps y ábrelo de nuevo para jugar a otro. Los juegos de PS Vita y 3DS sí se inician.";
+"The game ran into a graphics error and was closed. It is often a lack of memory: try a lower resolution." = "El juego tuvo un error gráfico y se cerró. Suele ser falta de memoria: prueba una resolución más baja.";
+"Frame generation target" = "Objetivo de la generación de fotogramas";
+"MetalFX scales the game to the output height. Frame generation draws pictures between the game’s own: motion looks smoother, the game itself doesn’t get faster." = "MetalFX escala el juego a la altura de salida. La generación de fotogramas dibuja imágenes entre las del juego: el movimiento se ve más fluido, el juego en sí no va más rápido.";

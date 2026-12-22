@@ -1606,6 +1606,24 @@ edit(RCH, """void RasterizerCache<T>::UploadSurface(Surface& surface, SurfaceInt
     Common::FrameCost::Scope hinoki_cost{Common::FrameCost::Kind::TextureUpload}; // HINOKI
 """)
 edit(RCH, '#include "common/alignment.h"\n', '#include "common/alignment.h"\n#include "common/frame_cost.h" // HINOKI\n')
+# The cache never let go of a texture the game still had in its memory: at a high resolution it grew
+# until iOS closed the app. Everything is loaded again from the game's memory now, once it gets close.
+edit(RCH, '#include "core/memory.h"\n', '#include "core/memory.h"\n#include "hinoki/low_memory.h" // HINOKI\n')
+edit(RCH, """    RunGarbageCollector();
+
+    const auto new_filter""", """    RunGarbageCollector();
+
+    if (hinoki_rest != 0) { // HINOKI
+        --hinoki_rest;
+    } else if (++hinoki_frames % 30 == 0 && ::Hinoki::MemoryBelow(::Hinoki::LOW_MEMORY)) {
+        LOG_WARNING(HW_GPU, "Memory is running out: letting go of the textures and loading them again");
+        UnregisterAll();
+        hinoki_rest = 900;
+    }
+
+    const auto new_filter""")
+edit("src/video_core/rasterizer_cache/rasterizer_cache_base.h", "    static constexpr u64 RECYCLE_FRAMES = 9;\n",
+     "    static constexpr u64 RECYCLE_FRAMES = 9;\n    u32 hinoki_frames = 0, hinoki_rest = 0; // HINOKI\n")
 
 # HINOKI: extracted system titles do not include the console's account data.
 # The ACT firmware process can throw F8A14D5F at startup in this environment.

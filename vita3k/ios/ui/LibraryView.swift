@@ -300,6 +300,11 @@ struct LibraryView: View {
             }
             .modifier(ImportPickers(model: model, showingImporter: $showingImporter, importerTypes: importerTypes,
                                     showingBuiltInPicker: $showingBuiltInPicker))
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HinokiSwitchProblem"))) { note in
+                // once the player is off the screen
+                guard let text = note.object as? String else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { model.lastMessage = L(text) }
+            }
             .fullScreenCover(item: $model.switchLaunch, onDismiss: {
                 MenuMusic.shared.switchPlayback(false)
                 model.reload()

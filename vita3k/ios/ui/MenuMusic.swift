@@ -522,6 +522,7 @@ final class MenuMusic: ObservableObject {
     private var titleTimer: Timer?
     private var stopWork: DispatchWorkItem?
     private var waitingForJIT = false
+    private var retries = 0
 
     var enabled: Bool { UserDefaults.standard.object(forKey: "v3k.musicEnabled") as? Bool ?? true }
 
@@ -650,17 +651,34 @@ final class MenuMusic: ObservableObject {
         } catch {
             v3k_log_ui("Menu music: audio session error: \(error.localizedDescription)")
         }
-        setUp()
         stopWork?.cancel()
-        if !engine.isRunning {
+        // Right after a game or a route change there may be no output for a moment. Starting the engine
+        // then is an exception, not an error: try again shortly instead.
+        var ready = false
+        _ = v3k_guarded { [self] in
+            let output = engine.outputNode.outputFormat(forBus: 0)
+            guard output.sampleRate > 0, output.channelCount > 0 else { return }
+            setUp()
+            if engine.isRunning { ready = true; return }
             engine.prepare()
             do {
                 try engine.start()
-                v3k_log_ui("Menu music: playing at \(Int(engine.outputNode.outputFormat(forBus: 0).sampleRate)) Hz")
+                ready = true
+                v3k_log_ui("Menu music: playing at \(Int(output.sampleRate)) Hz")
             } catch {
                 v3k_log_ui("Menu music: could not start audio: \(error.localizedDescription)")
             }
         }
+        guard ready else {
+            retries += 1
+            guard retries <= 5 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 * Double(retries)) { [weak self] in
+                guard let self, self.wanted, !self.engine.isRunning else { return }
+                self.resume()
+            }
+            return
+        }
+        retries = 0
         if VitaBGM.shared.isActive {
             // The Vita's own home music replaces the generated songs while it can be played
             synth?.fadeOut()

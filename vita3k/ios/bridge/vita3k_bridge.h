@@ -216,6 +216,11 @@ bool v3k_pstv_mode(void);
 // The library shows with no music playing: the audio session is handed back to iOS (no-op while a
 // game runs)
 void v3k_audio_session_idle(void);
+#ifdef __OBJC__
+// Runs `work`. Apple's audio engine reports trouble (no output right now, a route change halfway) with
+// an exception Swift can't catch, which closed the app: false, with a line in the log.
+bool v3k_guarded(__attribute__((noescape)) void (^_Nonnull work)(void));
+#endif
 // Portrait mode: pixels from the top of the screen to the game picture (negative: centred)
 void v3k_set_portrait_top(float pixels);
 

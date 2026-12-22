@@ -1380,3 +1380,6 @@
 "This download has several versions. The first one is on; choose another one in the list if you prefer it." = "此下载包含多个版本。已启用第一个；如需其他版本，请在列表中选择。";
 "No mod found there: a Switch mod has a romfs or exefs folder, or .pchtxt / .ips patches." = "未找到模组：Switch 模组应包含 romfs 或 exefs 文件夹，或 .pchtxt / .ips 补丁。";
 "The last Switch game didn't close completely. Close Hinoki in the app switcher and open it again to play another one. PS Vita and 3DS games still start." = "上一个 Switch 游戏未能完全关闭。请在应用切换器中关闭 Hinoki 并重新打开，然后再玩其他 Switch 游戏。PS Vita 和 3DS 游戏仍可启动。";
+"The game ran into a graphics error and was closed. It is often a lack of memory: try a lower resolution." = "游戏发生图形错误，已关闭。通常是内存不足：请尝试降低分辨率。";
+"Frame generation target" = "帧生成目标";
+"MetalFX scales the game to the output height. Frame generation draws pictures between the game’s own: motion looks smoother, the game itself doesn’t get faster." = "MetalFX 将游戏缩放到输出高度。帧生成会在游戏画面之间绘制新的画面：动作更流畅，但游戏本身不会变快。";

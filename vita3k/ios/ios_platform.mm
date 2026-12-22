@@ -483,6 +483,16 @@ extern "C" void v3k_audio_device_closed(void) {
 
 // The library is on screen with its music off (or the music was just turned off): nothing plays, so
 // the session goes back to iOS and other apps are told they can play again. Never while a game runs.
+extern "C" bool v3k_guarded(__attribute__((noescape)) void (^work)(void)) {
+    @try {
+        work();
+        return true;
+    } @catch (NSException *problem) {
+        NSLog(@"Hinoki: caught %@: %@", problem.name, problem.reason); // (stderr goes to the log)
+        return false;
+    }
+}
+
 extern "C" void v3k_audio_session_idle(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (ios::session_wanted.load())

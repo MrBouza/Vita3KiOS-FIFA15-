@@ -8,6 +8,7 @@
 #ifdef __aarch64__
 #include <arm_neon.h>
 #endif
+#include "hinoki/low_memory.h"
 #include "common/alignment.h"
 #include "common/hash.h"
 #include "common/assert.h"
@@ -926,6 +927,12 @@ void TexturePool::Release(id<MTLTexture> texture) {
 void TexturePool::Tick() {
     std::scoped_lock lock{mutex};
     ++frame;
+    // Kept for reuse, but not at the price of the app
+    if (frame % 30 == 0 && !entries.empty() && ::Hinoki::MemoryBelow(::Hinoki::LOW_MEMORY)) {
+        dropped += entries.size();
+        entries.clear();
+        total_size = 0;
+    }
     for (std::size_t i = 0; i < entries.size();) {
         if (frame - entries[i].last_used > POOL_MAX_AGE_FRAMES) {
             total_size -= entries[i].size;

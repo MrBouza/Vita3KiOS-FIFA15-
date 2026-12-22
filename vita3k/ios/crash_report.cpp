@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include "crash_report.h"
+#include "ios_platform.h"
 
 #include <config/version.h>
 #include <mem/functions.h>
