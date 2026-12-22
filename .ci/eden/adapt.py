@@ -2882,7 +2882,7 @@ edit(gthread, """    std::unique_lock lk(state.write_lock);
     std::unique_lock lk(state.write_lock);
     const u64 fence{++state.last_fence};
 """)
-for user in [sink, arender, queue, syncpoints, Path("src/core/core.cpp"), Path("src/libretro_core/retro_core.cpp")]:
+for user in [sink, arender, queue, syncpoints, Path("src/core/core.cpp")]:
     text = user.read_text()
     if "common/hinoki_stats.h" not in text:
         first = text.index('#include "')
@@ -2896,4 +2896,5 @@ edit(engine, """        const auto hk_step = [&](const char* name) {
             LOG_WARNING(Core, "Closing the game: {} done", name);
 """)
 edit(engine, '        LOG_WARNING(Core, "Closed the game:{}", hk_steps);\n', '        Common::hk_closing = false;\n        LOG_WARNING(Core, "Closed the game:{}", hk_steps);\n')
-edit(core, "    g_system->DetachDebugger();", "    Common::hk_closing = true;\n    g_system->DetachDebugger();")
+# (After the pause: the game must not see half-finished calls. Its own threads only wait for the graphics
+# thread, which is still there then.)
