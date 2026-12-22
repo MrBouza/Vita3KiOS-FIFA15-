@@ -40,6 +40,8 @@ void session_backgrounded(bool background);
 // launch if the session ends without a crash report
 void session_status(const std::string &detail);
 void session_ended();
+// The same, unless another game has started since
+void session_ended_of(const std::string &title_id);
 
 // Async-signal-safe: appends a crash entry with a backtrace of the crashing thread
 void write_signal(int sig, uintptr_t pc, const char *image, uintptr_t offset, uintptr_t fault_addr);

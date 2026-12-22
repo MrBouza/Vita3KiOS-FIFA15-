@@ -273,6 +273,16 @@ void init(const std::string &folder) {
             fs::resize_file(path, 64ull * 1024 * 1024, ec);
     }
 
+    // A Switch game's log is a file of its own, which the next Switch game starts anew: until then it
+    // tells how the session really ended
+    if (!text.empty() && (text.find("(Nintendo Switch)") != std::string::npos || text.find("libHinokiEden") != std::string::npos)) {
+        const fs::path switch_log = fs::path(get_documents_path()) / "Eden" / "log" / "eden_log.txt";
+        if (fs::exists(switch_log, ec)) {
+            std::ofstream file(switch_log, std::ios::app);
+            file << "\n---- The app crashed in this session ----\n"
+                 << text << "\n";
+        }
+    }
     // Kept for Settings › Report a problem, until the next crash replaces it
     if (!text.empty())
         fs::rename(report, dir / "last-crash-report.txt", ec);
@@ -310,6 +320,15 @@ void session_ended() {
     g_current_game[0] = '\0';
     g_state[0] = '\0';
     g_detail.clear();
+}
+
+void session_ended_of(const std::string &title_id) {
+    {
+        const std::lock_guard<std::mutex> guard(g_mutex);
+        if (!std::string_view(g_current_game.data()).ends_with("(" + title_id + ")"))
+            return;
+    }
+    session_ended();
 }
 
 void write_signal(int sig, uintptr_t pc, const char *image, uintptr_t offset, uintptr_t fault_addr) {

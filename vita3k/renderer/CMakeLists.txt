@@ -79,6 +79,7 @@ if(IOS)
 		src/metal/renderer.mm
 		src/metal/scene.mm
 		src/metal/surface.mm
+		src/metal/switch_display.mm
 		src/metal/texture.mm
 	)
 	target_sources(renderer PRIVATE ${METAL_RENDERER_SOURCES} src/metal/msl_translate.cpp)

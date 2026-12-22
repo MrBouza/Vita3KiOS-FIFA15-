@@ -173,11 +173,18 @@ edit(bridge, "    case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: {", """    case RE
 
     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: {""")
 
+# The app shows the game's pictures as the Metal textures they are (CompositeForApp below)
+edit(Path("src/video_core/vulkan_common/vulkan_device.h"), "#define FOR_EACH_VK_EXTENSION(EXTENSION)                                                           \\\n",
+     """#ifndef VK_EXT_METAL_OBJECTS_EXTENSION_NAME
+#define VK_EXT_METAL_OBJECTS_EXTENSION_NAME "VK_EXT_metal_objects"
+#endif
+#define FOR_EACH_VK_EXTENSION(EXTENSION)                                                           \\
+    EXTENSION(EXT, METAL_OBJECTS, metal_objects)                                                   \\
+""")
 # Optional presentation bridge. Leave direct MoltenVK untouched by default.
 layer = bridge.parent / "EdenMetalLayerView.m"
-for name in ["Presenter.m", "Pacing.h"]:
-    (bridge.parent / name).write_text((Path(__file__).parent / name).read_text())
-edit(layer, '    const CGSize px = self.physicalPixelSize;', '''    extern void HKLayout(CAMetalLayer *);
+(bridge.parent / "Presenter.m").write_text((Path(__file__).parent / "Presenter.m").read_text())
+edit(layer, '    const CGSize px = self.physicalPixelSize;', '''    extern void HKLayout(CALayer *);
     HKLayout(self.metalLayer);
     const CGSize px = self.physicalPixelSize;''')
 edit(bridge, '    strlcpy(g.rom_path', '''    extern void HKPrepare(void *);
@@ -188,50 +195,109 @@ header.write_text(header.read_text() + "\nvoid HKClear(void);\n")
 edit(session, "                self.releaseScope()", "                HKClear()\n                self.releaseScope()")
 vk = Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")
 edit(vk.with_suffix(".h"), "    Frame applet_frame;", """    Frame applet_frame{};
-    struct BridgeSlot {
-        Frame frame{};
-        std::optional<vk::Buffer> download;
-        std::binary_semaphore available{1};
-    };
-    BridgeSlot bridge_slots[2];
-    unsigned bridge_index{};
-    std::unique_ptr<Common::ThreadWorker> bridge_worker;""")
-edit(vk.with_suffix(".h"), "#include <memory>", '#include <memory>\n#include <semaphore>\n#include "common/thread_worker.h"')
+    // Pictures for the app's display: drawn here, shown there, as the same Metal texture
+    Frame bridge_frames[4]{};
+    unsigned capture_phase{};
+    PFN_vkVoidFunction bridge_export{};
+    bool bridge_failed{};
+    std::unique_ptr<Common::ThreadWorker> bridge_worker;
+    bool CompositeForApp(std::span<const Tegra::FramebufferConfig> framebuffers);""")
+edit(vk.with_suffix(".h"), "#include <memory>", '#include <memory>\n#include "common/thread_worker.h"')
 edit(vk, 'namespace Vulkan {\nnamespace {', '''extern "C" bool HKEnabled();
-extern "C" void HKSubmit(const void*);
+extern "C" void HKGiveUp();
+extern "C" void HKPictureSize(unsigned, unsigned, unsigned*, unsigned*);
+extern "C" int HKTakeSlot();
+extern "C" void HKReturnSlot(int);
+extern "C" void HKShow(int, void*, long long);
+#ifdef __APPLE__
+using HKExportTexture = VkExportMetalTextureInfoEXT;
+using HKExportObjects = VkExportMetalObjectsInfoEXT;
+#else // (only so that the core can be built and tested on other systems)
+struct HKExportTexture {
+    VkStructureType sType;
+    const void* pNext;
+    VkImage image;
+    VkImageView imageView;
+    VkBufferView bufferView;
+    VkImageAspectFlagBits plane;
+    void* mtlTexture;
+};
+struct HKExportObjects {
+    VkStructureType sType;
+    const void* pNext;
+};
+#endif
 namespace Vulkan {
 namespace {''')
 edit(vk, 'RendererVulkan::~RendererVulkan() {', '''RendererVulkan::~RendererVulkan() {
     if (bridge_worker) bridge_worker->WaitForRequests();''')
+edit(vk, 'void RendererVulkan::Composite(', '''// Draws the picture into a texture the app shows with MetalFX and frame generation (nothing goes
+// through the CPU). False: the app has no display of its own, or it can't have the texture.
+bool RendererVulkan::CompositeForApp(std::span<const Tegra::FramebufferConfig> framebuffers) {
+    if (bridge_failed || !HKEnabled() || swapchain.GetImageFormat() != VK_FORMAT_B8G8R8A8_UNORM) return false;
+    if (!bridge_export) {
+        bridge_export = device.GetDispatchLoader().vkGetDeviceProcAddr(*device.GetLogical(), "vkExportMetalObjectsEXT");
+        if (!bridge_export) {
+            LOG_ERROR(Render_Vulkan, "MoltenVK does not hand out its textures: the core shows the pictures");
+            bridge_failed = true;
+            HKGiveUp();
+            return false;
+        }
+        bridge_worker = std::make_unique<Common::ThreadWorker>(1, "Switch display");
+    }
+    const int index = HKTakeSlot();
+    if (index < 0) {
+        // Every picture is still on its way to the screen: this one is not needed
+        scheduler.Flush();
+        return true;
+    }
+    const auto handed_over = std::chrono::steady_clock::now();
+    Frame& frame = bridge_frames[index];
+    unsigned width = 1280, height = 720;
+    const auto& up = Settings::values.resolution_info;
+    HKPictureSize(framebuffers.empty() ? 1280u : up.ScaleUp(framebuffers.front().width),
+                  framebuffers.empty() ? 720u : up.ScaleUp(framebuffers.front().height), &width, &height);
+    scheduler.RequestOutsideRenderPassOperationContext();
+    blit_swapchain.DrawToFrame(device, rasterizer, &frame, framebuffers, Layout::DefaultFrameLayout(width, height),
+                               4, swapchain.GetImageViewFormat());
+    HKExportTexture texture{};
+    texture.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_TEXTURE_INFO_EXT;
+    texture.image = *frame.image;
+    texture.plane = VK_IMAGE_ASPECT_COLOR_BIT;
+    HKExportObjects objects{};
+    objects.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT;
+    objects.pNext = &texture;
+    reinterpret_cast<void(VKAPI_PTR*)(VkDevice, HKExportObjects*)>(bridge_export)(*device.GetLogical(), &objects);
+    void* const picture = (void*)texture.mtlTexture;
+    if (!picture) {
+        LOG_ERROR(Render_Vulkan, "MoltenVK gave no texture: the core shows the pictures");
+        bridge_failed = true;
+        HKReturnSlot(index);
+        HKGiveUp();
+        scheduler.Flush();
+        return true;
+    }
+    const auto tick = scheduler.Flush();
+    bridge_worker->QueueWork([this, index, picture, tick, handed_over] {
+        try {
+            scheduler.Wait(tick);
+            Common::HKAddTime(Common::hk_gpu_behind, handed_over);
+        } catch (const std::exception& e) {
+            LOG_ERROR(Render_Vulkan, "The picture was not finished: {}", e.what());
+            HKReturnSlot(index);
+            return;
+        }
+        if (HKCanPresent())
+            HKShow(index, picture, std::chrono::duration_cast<std::chrono::nanoseconds>(handed_over.time_since_epoch()).count());
+        else
+            HKReturnSlot(index);
+    });
+    return true;
+}
+
+void RendererVulkan::Composite(''')
 edit(vk, '    RenderScreenshot(framebuffers);', '''    RenderScreenshot(framebuffers);
-    if (HKEnabled() && swapchain.GetImageFormat() == VK_FORMAT_B8G8R8A8_UNORM) {
-        // Bounded readback. The worker owns a slot until Metal has copied its bytes.
-        if (!bridge_worker)
-            bridge_worker = std::make_unique<Common::ThreadWorker>(1, "Switch display");
-        auto* slot = &bridge_slots[bridge_index];
-        bridge_index ^= 1;
-        slot->available.acquire();
-        const auto layout = Layout::DefaultFrameLayout(960, 540);
-        if (!slot->download)
-            slot->download.emplace(CreateWrappedBuffer(memory_allocator, 960 * 540 * 4, MemoryUsage::Download));
-        scheduler.RequestOutsideRenderPassOperationContext();
-        blit_swapchain.DrawToFrame(device, rasterizer, &slot->frame, framebuffers, layout,
-                                   2, swapchain.GetImageViewFormat());
-        scheduler.RequestOutsideRenderPassOperationContext();
-        scheduler.Record([slot](vk::CommandBuffer cmdbuf) {
-            DownloadColorImage(cmdbuf, *slot->frame.image, **slot->download, VkExtent3D{960, 540, 1});
-        });
-        const auto tick = scheduler.Flush();
-        bridge_worker->QueueWork([this, slot, tick] {
-            SCOPE_EXIT { slot->available.release(); };
-            try {
-                scheduler.Wait(tick);
-                slot->download->Invalidate();
-                HKSubmit(slot->download->Mapped().data());
-            } catch (const std::exception& e) {
-                LOG_ERROR(Render_Vulkan, "Display readback failed: {}", e.what());
-            }
-        });
+    if (CompositeForApp(framebuffers)) {
         gpu.RendererFrameEndNotify();
         rasterizer.TickFrame();
         return;
@@ -418,10 +484,32 @@ edit(content, '                    Toggle("MetalFX Spatial"', '''               
                     Toggle("MetalFX Spatial"''')
 play.write_text(play.read_text().split('// MARK: - on-screen controls')[0])
 
-# Hinoki owns UIApplicationMain. Eden has its own copy of SDL.
-sdl = Path("src/input_common/drivers/sdl_driver.cpp")
-edit(sdl, '#include <array>', '#define SDL_MAIN_HANDLED\n#include <SDL3/SDL_main.h>\n#include <array>')
-edit(sdl, '    if (start_thread && !SDL_Init', '    if (start_thread) SDL_SetMainReady();\n    if (start_thread && !SDL_Init')
+# No SDL in the core. Hinoki reads the controllers and plays the sound itself, and the app has an SDL of
+# its own. This second one opened every controller again, polled them, and when a game closed it took
+# the "game controller interaction" out of all of the app's views from the emulation thread, while the
+# player was leaving the screen: the app crashed.
+edit(Path("src/input_common/CMakeLists.txt"), """    target_link_libraries(input_common PRIVATE android)
+else()
+    target_sources(input_common PRIVATE
+        drivers/joycon.cpp""", """    target_link_libraries(input_common PRIVATE android)
+elseif (NOT IOS)
+    target_sources(input_common PRIVATE
+        drivers/joycon.cpp""")
+edit(Path("src/audio_core/CMakeLists.txt"), """target_sources(audio_core PRIVATE
+    sink/sdl3_sink.cpp
+    sink/sdl3_sink.h)
+
+target_link_libraries(audio_core PRIVATE SDL3::SDL3)
+target_compile_definitions(audio_core PRIVATE HAVE_SDL3)
+""", """if (NOT IOS)
+    target_sources(audio_core PRIVATE
+        sink/sdl3_sink.cpp
+        sink/sdl3_sink.h)
+
+    target_link_libraries(audio_core PRIVATE SDL3::SDL3)
+    target_compile_definitions(audio_core PRIVATE HAVE_SDL3)
+endif()
+""")
 edit(layer, '#import <QuartzCore/CAMetalLayer.h>', '#import <QuartzCore/CAMetalLayer.h>\n#import <Metal/Metal.h>')
 edit(layer, '        self.opaque = YES;', '''        self.opaque = YES;
         self.metalLayer.device = MTLCreateSystemDefaultDevice();
@@ -936,17 +1024,17 @@ edit(bridge, '        if (!strcmp(key, "eden_resolution")) {', '''        if (!s
 edit(core, '    Settings::values.resolution_setup.SetValue(resolution);', '''    const bool system_applet = g_game_path.ends_with(".applet");
     Settings::values.resolution_setup.SetValue(system_applet ? Settings::ResolutionSetup::Res1X : resolution);
     const char* filter = ReadStringOption("eden_filter");
-    Settings::values.scaling_filter.SetValue(!system_applet && filter && std::strcmp(filter, "fsr") == 0 && !HKEnabled()
+    Settings::values.scaling_filter.SetValue(!system_applet && filter && std::strcmp(filter, "fsr") == 0 && !HKUpscales()
         ? Settings::ScalingFilter::Fsr
         : filter && std::strcmp(filter, "nearest") == 0 && !system_applet
             ? Settings::ScalingFilter::NearestNeighbor : Settings::ScalingFilter::Bilinear);''')
-edit(core, 'extern "C" void HKArtwork', 'extern "C" bool HKEnabled();\nextern "C" void HKArtwork')
+edit(core, 'extern "C" void HKArtwork', 'extern "C" bool HKUpscales();\nextern "C" void HKArtwork')
 edit(bridge, '    HKPrepare(g.layer);', '''    extern void HKClear(void);
     if ([[NSString stringWithUTF8String:rom_path] hasSuffix:@".applet"]) HKClear();
     else HKPrepare(g.layer);''')
 edit(content, '    @AppStorage("eden_fx")', '''    @AppStorage("eden_filter") private var filter = "linear"
-    @AppStorage("eden_output") private var output = 0
-    @AppStorage("eden_target") private var target = 60
+    @AppStorage("eden_output") private var output = 900
+    @AppStorage("eden_target") private var target = 0
     @AppStorage("eden_fx")''')
 edit(content, '                    Toggle("MetalFX Spatial", isOn: $fx)', '''                    Button("Balanced handheld · FSR") {
                         scale = "0.75x"
@@ -962,11 +1050,11 @@ edit(content, '                    Toggle("MetalFX Spatial", isOn: $fx)', '''   
                         prefs.set(false, forKey: "eden_accurate")
                         prefs.set(true, forKey: "eden_async_shaders")
                     }
-                    if !fx && !fg {
-                        Picker("Output height", selection: $output) {
-                            Text("Native").tag(0)
-                            ForEach([720, 900, 1080], id: \\.self) { Text("\\($0)p").tag($0) }
-                        }
+                    Picker("Output height", selection: $output) {
+                        Text("Native").tag(0)
+                        ForEach([720, 900, 1080], id: \\.self) { Text("\\($0)p").tag($0) }
+                    }
+                    if !fx {
                         Picker("Scaling filter", selection: $filter) {
                             Text("Bilinear").tag("linear")
                             Text("AMD FSR").tag("fsr")
@@ -974,15 +1062,17 @@ edit(content, '                    Toggle("MetalFX Spatial", isOn: $fx)', '''   
                         }
                     }
                     Toggle("MetalFX Spatial", isOn: $fx)''')
-edit(content, '                    Toggle("2× frame generation", isOn: $fg)', '''                    Toggle("Motion interpolation", isOn: $fg)
+edit(content, '                    Toggle("2× frame generation", isOn: $fg)', '''                    Toggle("Frame generation", isOn: $fg)
                     if fg && UIScreen.main.maximumFramesPerSecond >= 90 {
-                        Picker("Display target", selection: $target) {
+                        Picker("Frame generation target", selection: $target) {
+                            Text("Automatic").tag(0)
                             Text("60 FPS").tag(60)
                             Text("90 FPS").tag(90)
+                            Text("120 FPS").tag(120)
                         }
                     }''')
 edit(content, 'Experimental 960 × 540 presentation bridge. Extra GPU copies can lower game speed. MetalFX targets 1600 × 900 on supported devices.',
-     'MetalFX scales 540p to 900p on supported devices. Interpolation targets 30 → 60 or 60 → 90 on ProMotion. It smooths motion without increasing game speed and pauses when hot. These modes replace direct FSR and add GPU work.')
+     'MetalFX scales the game to the output height. Frame generation draws pictures between the game’s own, up to 60 or 120 per second. It smooths motion, does not make the game itself faster, and pauses when the device is hot.')
 edit(content, '                        scale = "1x"', '''                        scale = "1x"
                         filter = "linear"
                         output = 900''')
@@ -1068,7 +1158,6 @@ edit(session, '''        if rate != iterationsPerSecond || HKDisplayRate() > 0 {
         if shown != shownRate { shownRate = shown }''')
 edit(session, '        let output = HKDisplayRate()', '        let output = shownRate')
 edit(session, '                self.iterationsPerSecond = 0', '                self.iterationsPerSecond = 0\n                self.shownRate = 0')
-edit(content, 'private var output = 0', 'private var output = 900')
 edit(layer, '    NSInteger limit = [HKOption(@"eden_output") integerValue];', '''    id preference = HKOption(@"eden_output");
     NSInteger limit = preference ? [preference integerValue] : 900;''')
 edit(content, 'private var scale = "0.5x"', 'private var scale = "0.75x"')
@@ -1090,9 +1179,9 @@ edit(content, '                    Button("Balanced handheld · FSR") {', '''   
                     }
                     Button("Balanced handheld · FSR") {''')
 # Keep SwiftUI's sections short on older ViewBuilder implementations.
-edit(content, '                    if !fx && !fg {', '''                }
+edit(content, '                    Picker("Output height", selection: $output) {', '''                }
                 Section("Output and motion") {
-                    if !fx && !fg {''')
+                    Picker("Output height", selection: $output) {''')
 
 # Frontend keyboard and pause gate. Visibility and quick menu are independent.
 keyboard = Path('src/core/frontend/applets/software_keyboard.cpp')
@@ -1105,9 +1194,9 @@ void HKReply(unsigned, const unsigned short *, unsigned, bool);
 void HKMenuPause(bool);
 unsigned long long HKFootprint(void);
 ''')
-edit(core, 'extern "C" bool HKEnabled();', '''extern "C" void HKPumpPrompt();
+edit(core, 'extern "C" bool HKUpscales();', '''extern "C" void HKPumpPrompt();
 extern "C" void HKHidePrompt();
-extern "C" bool HKEnabled();''')
+extern "C" bool HKUpscales();''')
 edit(core, '    if (hk_press_home.exchange(false)', '    HKPumpPrompt();\n    if (hk_press_home.exchange(false)')
 edit(core, '    g_emu_window.reset();', '    HKHidePrompt();\n    g_emu_window.reset();')
 edit(core, 'unsigned long long HKSourceFrames() {', '''void HKPauseGuest(bool pause) {
@@ -1333,7 +1422,6 @@ edit(bridge,'    atomic_store(&menuPaused, false);','''    NSUserDefaults *opts 
     atomic_store(&fullCapture, home || [opts boolForKey:@"switch.capture.full"]);
     atomic_store(&menuPaused, false);''')
 renderer = video/'renderer_vulkan/renderer_vulkan.cpp'
-edit(renderer.with_suffix('.h'), '    unsigned bridge_index{};', '    unsigned bridge_index{}, capture_phase{};')
 edit(renderer, 'extern "C" bool HKEnabled();','''extern "C" bool HKEnabled();
 extern "C" bool HKFullCapture();
 extern "C" bool HKCanPresent();''')
@@ -1350,10 +1438,6 @@ edit(bridge,'bool HKMenuOpen(void) {', '''bool HKCanPresent(void) {
     return atomic_load(&g.visible) && atomic_load(&g.should_run) && !atomic_load(&menuPaused);
 }
 bool HKMenuOpen(void) {''')
-edit(renderer,'                slot->download->Invalidate();','''                if (!HKCanPresent()) return;
-                slot->download->Invalidate();''')
-edit(bridge.parent/'Presenter.m', 'static HKEdenDisplay *display;', 'static HKEdenDisplay *display;\nextern bool HKCanPresent(void);')
-edit(bridge.parent/'Presenter.m', '    if (!drawable) return NO;', '    if (!drawable || d.retired || !HKCanPresent()) return NO;')
 edit(app/'SwitchOptions.swift', '    @AppStorage("eden_cache")','''    @AppStorage("switch.capture.full") private var capture = false
     @AppStorage("eden_cache")''')
 edit(app/'SwitchOptions.swift', '            Toggle("Disk shader cache"', '''            Toggle("Full-rate applet previews", isOn: $capture)
@@ -1693,18 +1777,6 @@ edit(session, '''            if phase != .running, let file = currentGame?.url.l
                 }
             }
             samplePlayTime()''')
-# Avoid encoding a full readback during sustained downstream congestion.
-# Screenshots, guest capture and guest frame housekeeping still run.
-edit(renderer, 'extern "C" bool HKFullCapture();','''extern "C" bool HKFullCapture();
-extern "C" bool HKDisplayBusy();''')
-edit(renderer, '        // Bounded readback.', '''        if (HKDisplayBusy()) {
-            scheduler.Flush();
-            gpu.RendererFrameEndNotify();
-            rasterizer.TickFrame();
-            return;
-        }
-        // Bounded readback.''')
-
 # ---- Speed: thread priorities ----
 # Upstream gives iOS threads a raw scheduler priority. That takes them out of the quality of service
 # classes, and the pipeline builders (priority Low) ended up with background work on the slow cores
@@ -2759,20 +2831,6 @@ for user in [raster, Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")]
     first = text.index('#include "common/')
     user.write_text(text[:first] + '#include "common/hinoki_stats.h"\n' + text[first:])
 view = Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")
-edit(view.with_suffix(".h"), "    BridgeSlot bridge_slots[2];", "    BridgeSlot bridge_slots[3];")
-edit(view, "        bridge_index ^= 1;\n        slot->available.acquire();\n",
-     """        bridge_index = (bridge_index + 1) % 3;
-        {
-            const auto start = std::chrono::steady_clock::now();
-            slot->available.acquire();
-            Common::HKAddTime(Common::hk_present_wait, start);
-        }
-""")
-edit(view, "                                   2, swapchain.GetImageViewFormat());", "                                   3, swapchain.GetImageViewFormat());")
-edit(view, "        bridge_worker->QueueWork([this, slot, tick] {\n",
-     "        const auto sent = std::chrono::steady_clock::now();\n        bridge_worker->QueueWork([this, slot, tick, sent] {\n")
-edit(view, "                scheduler.Wait(tick);\n                if (!HKCanPresent()) return;",
-     "                scheduler.Wait(tick);\n                Common::HKAddTime(Common::hk_gpu_behind, sent);\n                if (!HKCanPresent()) return;")
 edit(view, "    Frame* frame = present_manager.GetRenderFrame();\n",
      """    const auto frame_start = std::chrono::steady_clock::now();
     Frame* frame = present_manager.GetRenderFrame();
@@ -2898,3 +2956,49 @@ edit(engine, """        const auto hk_step = [&](const char* name) {
 edit(engine, '        LOG_WARNING(Core, "Closed the game:{}", hk_steps);\n', '        Common::hk_closing = false;\n        LOG_WARNING(Core, "Closed the game:{}", hk_steps);\n')
 # (After the pause: the game must not see half-finished calls. Its own threads only wait for the graphics
 # thread, which is still there then.)
+
+# ---- Closing safely ----
+# The screen sends its size and visibility from the main thread, also while the emulation thread takes
+# the window apart. And a crash report names the game, up to a few seconds after it closed.
+edit(core, "RETRO_API void retro_init() {\n", """// The window is replaced on the emulation thread and resized from the main thread
+static std::mutex hk_window_mutex;
+
+RETRO_API void retro_init() {
+""")
+edit(core, """    g_emu_window = std::make_unique<LibretroCore::RetroEmuWindow>(
+        g_metal_layer, LibretroCore::Video::BaseWidth(), LibretroCore::Video::BaseHeight());
+""", """    {
+        std::scoped_lock lock{hk_window_mutex};
+        g_emu_window = std::make_unique<LibretroCore::RetroEmuWindow>(
+            g_metal_layer, LibretroCore::Video::BaseWidth(), LibretroCore::Video::BaseHeight());
+    }
+""")
+edit(core, "    g_emu_window.reset();\n    g_system.reset();\n", """    {
+        std::scoped_lock lock{hk_window_mutex};
+        g_emu_window.reset();
+    }
+    LOG_WARNING(Frontend, "Closing: window gone");
+    g_system.reset();
+    LOG_WARNING(Frontend, "Closing: system gone");
+""")
+edit(core, """void eden_libretro_resize(unsigned width, unsigned height) {
+""", """void eden_libretro_resize(unsigned width, unsigned height) {
+    std::scoped_lock lock{hk_window_mutex};
+""")
+edit(core, """void eden_libretro_set_visible(bool visible) {
+""", """void eden_libretro_set_visible(bool visible) {
+    std::scoped_lock lock{hk_window_mutex};
+""")
+edit(core, """void eden_libretro_set_metal_layer(void* metal_layer, unsigned width, unsigned height) {
+""", """void eden_libretro_set_metal_layer(void* metal_layer, unsigned width, unsigned height) {
+    std::scoped_lock lock{hk_window_mutex};
+""")
+edit(bridge, "    atomic_store(&g.state, EdenBridgeStateStarting);\n    const int rc = pthread_create", """    extern void HKPlaying(const char *);
+    HKPlaying(rom_path);
+    atomic_store(&g.state, EdenBridgeStateStarting);
+    const int rc = pthread_create""")
+edit(bridge, "    pthread_join(g.thread, NULL);\n    g.thread_valid = false;\n", """    pthread_join(g.thread, NULL);
+    g.thread_valid = false;
+    extern void HKPlaying(const char *);
+    HKPlaying(NULL);
+""")

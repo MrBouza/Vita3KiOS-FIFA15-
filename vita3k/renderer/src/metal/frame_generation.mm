@@ -72,14 +72,14 @@ std::vector<uint32_t> read_spirv(const fs::path &path) {
 } // namespace
 
 id<MTLComputePipelineState> MetalFrameGenerator::make_kernel(const char *name) {
-    const fs::path path = impl.state.static_assets / "shaders-builtin/vulkan" / name;
+    const fs::path path = assets / "shaders-builtin/vulkan" / name;
     const MslShader msl = translate_compute_to_msl(read_spirv(path));
     if (!msl.error.empty()) {
         LOG_ERROR("Frame generation (Metal): {}: {}", name, msl.error);
         return nil;
     }
     NSError *error = nil;
-    id<MTLLibrary> library = [impl.device newLibraryWithSource:[NSString stringWithUTF8String:msl.source.c_str()] options:nil error:&error];
+    id<MTLLibrary> library = [device newLibraryWithSource:[NSString stringWithUTF8String:msl.source.c_str()] options:nil error:&error];
     if (!library) {
         LOG_ERROR("Frame generation (Metal): {} does not compile: {}", name, error ? error.localizedDescription.UTF8String : "");
         return nil;
@@ -87,14 +87,16 @@ id<MTLComputePipelineState> MetalFrameGenerator::make_kernel(const char *name) {
     id<MTLFunction> function = [library newFunctionWithName:[NSString stringWithUTF8String:msl.entry.c_str()]];
     if (!function)
         return nil;
-    id<MTLComputePipelineState> pipeline = [impl.device newComputePipelineStateWithFunction:function error:&error];
+    id<MTLComputePipelineState> pipeline = [device newComputePipelineStateWithFunction:function error:&error];
     if (!pipeline)
         LOG_ERROR("Frame generation (Metal): {} pipeline failed: {}", name, error ? error.localizedDescription.UTF8String : "");
     return pipeline;
 }
 
-MetalFrameGenerator::MetalFrameGenerator(MetalStateImpl &impl)
-    : impl(impl) {
+MetalFrameGenerator::MetalFrameGenerator(id<MTLDevice> device, fs::path assets, bool always_continuous)
+    : device(device)
+    , assets(std::move(assets))
+    , always_continuous(always_continuous) {
     prepare = make_kernel("fg_prepare.comp.spv");
     luma = make_kernel("fg_luma.comp.spv");
     motion = make_kernel("fg_motion.comp.spv");
@@ -106,7 +108,7 @@ MetalFrameGenerator::MetalFrameGenerator(MetalStateImpl &impl)
     }
     diff = make_kernel("fg_diff.comp.spv");
     if (diff)
-        diff_buffer = [impl.device newBufferWithLength:16 options:MTLResourceStorageModeShared];
+        diff_buffer = [device newBufferWithLength:16 options:MTLResourceStorageModeShared];
     if (!diff_buffer)
         diff = nil;
 
@@ -115,7 +117,7 @@ MetalFrameGenerator::MetalFrameGenerator(MetalStateImpl &impl)
     descriptor.magFilter = MTLSamplerMinMagFilterLinear;
     descriptor.sAddressMode = MTLSamplerAddressModeClampToEdge;
     descriptor.tAddressMode = MTLSamplerAddressModeClampToEdge;
-    sampler = [impl.device newSamplerStateWithDescriptor:descriptor];
+    sampler = [device newSamplerStateWithDescriptor:descriptor];
     if (!sampler)
         return;
     ok = true;
@@ -126,7 +128,7 @@ id<MTLTexture> MetalFrameGenerator::make_image(uint32_t w, uint32_t h, MTLPixelF
     MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:std::max(1u, w) height:std::max(1u, h) mipmapped:NO];
     descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
     descriptor.storageMode = MTLStorageModePrivate;
-    return [impl.device newTextureWithDescriptor:descriptor];
+    return [device newTextureWithDescriptor:descriptor];
 }
 
 void MetalFrameGenerator::create_images(uint32_t w, uint32_t h) {
@@ -178,7 +180,7 @@ void MetalFrameGenerator::reset() {
 
 unsigned MetalFrameGenerator::new_frame(std::chrono::steady_clock::time_point now, unsigned refresh_hz, unsigned target_hz) {
     // the Vulkan renderer's FrameGenerator::new_frame
-    const bool continuous = vulkan::continuous_frame_generation_enabled();
+    const bool continuous = always_continuous || vulkan::continuous_frame_generation_enabled();
     refresh_hz = std::max(1u, refresh_hz);
     const bool first = last_frame == std::chrono::steady_clock::time_point{};
     const double dt = first ? 0.0 : std::chrono::duration<double, std::milli>(now - last_frame).count();
@@ -274,7 +276,7 @@ std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> MetalFrameGenerat
         return result;
     }
 
-    const bool continuous = vulkan::continuous_frame_generation_enabled();
+    const bool continuous = always_continuous || vulkan::continuous_frame_generation_enabled();
     if (!generated_count && continuous) {
         if (++frames_without_slots >= 2) {
             history_valid = false;

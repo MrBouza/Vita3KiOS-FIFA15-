@@ -453,7 +453,7 @@ static void present_frame_impl(MetalState &state, DisplayState &display, MemStat
     const bool allowed = source_time != std::chrono::steady_clock::time_point{} && source_time > presenter.last_source_time;
     if (source && generation_on && allowed && !presentation::low_latency().load(std::memory_order_relaxed)) {
         if (!presenter.frame_gen)
-            presenter.frame_gen = std::make_unique<MetalFrameGenerator>(impl);
+            presenter.frame_gen = std::make_unique<MetalFrameGenerator>(impl.device, impl.state.static_assets);
         if (presenter.frame_gen->ready()) {
             presenter.last_source_time = source_time;
             slots = presenter.frame_gen->new_frame(source_time, refresh_hz, target_hz);

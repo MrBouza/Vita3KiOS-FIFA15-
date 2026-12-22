@@ -378,8 +378,10 @@ private struct SwitchOptionRow: View {
                 Text("Native").tag("0")
                 ForEach([720, 900, 1080], id: \.self) { Text("\($0)p").tag(String($0)) }
             } else if key == "eden_target" {
+                Text("Automatic").tag("0")
                 Text("60 FPS").tag("60")
                 Text("90 FPS").tag("90")
+                Text("120 FPS").tag("120")
             } else {
                 Text("On").tag("1")
                 Text("Off").tag("0")
@@ -415,9 +417,9 @@ private struct SwitchProfile: View {
             }
             Section("Performance") {
                 option("MetalFX Spatial","fx")
-                option("Motion interpolation","fg")
-                if UIScreen.main.maximumFramesPerSecond >= 90 { option("Display target","target") }
-                Text("MetalFX and interpolation use a 540p input and replace direct scaling.")
+                option("Frame generation","fg")
+                if UIScreen.main.maximumFramesPerSecond >= 90 { option("Frame generation target","target") }
+                Text("MetalFX scales the game to the output height. Frame generation draws pictures between the game’s own.")
                 option("Frame limiter","speed_limit")
                 option("Multicore CPU","multi_core")
                 option("Asynchronous GPU","async_gpu")

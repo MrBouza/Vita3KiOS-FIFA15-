@@ -49,6 +49,7 @@
 #include <packages/pkg.h>
 #include <packages/sfo.h>
 #include <patch/patch.h>
+#include <renderer/metal/switch_display.h>
 #include <renderer/state.h>
 #include <renderer/vulkan/frame_generation.h>
 #include <savestate/savestate.h>
@@ -2993,11 +2994,42 @@ static int unpack_eden_firmware(const char *path, const char *folder) {
 }
 
 void *v3k_eden_host(void) {
+    namespace switch_display = renderer::metal::switch_display;
     static HinokiEdenHost host{
         v3k_is_jit_enabled,
         []() { return ios::jit_pool_available() >= 0; },
         ios_jit_lend_size, ios_jit_lend_region, ios_jit_take_back_region, unpack_eden_firmware,
-        v3k_ram_helpers_enabled_switch, v3k_ram_helpers_back_switch, v3k_ram_helpers_game_ended_switch
+        v3k_ram_helpers_enabled_switch, v3k_ram_helpers_back_switch, v3k_ram_helpers_game_ended_switch,
+        [](void *layer, const HinokiDisplayOptions *wanted) {
+            switch_display::Options options;
+            options.generate = wanted->generate;
+            options.upscale = wanted->upscale;
+            options.target_hz = wanted->targetHz;
+            options.output_height = wanted->outputHeight;
+            options.can_present = wanted->canPresent;
+            const bool opened = switch_display::open(layer, options, ios::get_bundle_resources_path());
+            // In-between pictures above 60 a second need the display at its full rate
+            ios::set_vita_high_refresh(opened && options.generate && options.target_hz != 60);
+            return opened;
+        },
+        switch_display::layout,
+        []() {
+            if (switch_display::active())
+                ios::set_vita_high_refresh(false);
+            switch_display::close();
+        },
+        switch_display::active, switch_display::give_up,
+        [](unsigned source_width, unsigned source_height, unsigned *width, unsigned *height) {
+            switch_display::picture_size(source_width, source_height, *width, *height);
+        },
+        switch_display::take, switch_display::give_back, switch_display::show, switch_display::rate,
+        [](char *text, size_t size) { std::snprintf(text, size, "%s", switch_display::report().c_str()); },
+        [](const char *title) {
+            if (title)
+                ios::crash::session_started("Nintendo Switch", title);
+            else
+                ios::crash::session_ended_of("Nintendo Switch");
+        }
     };
     return &host;
 }

@@ -3,6 +3,7 @@
 #import "HinokiHost.h"
 
 static const HinokiEdenHost *host;
+const HinokiEdenHost *HKHost(void) { return host; }
 #import <stdatomic.h>
 static atomic_bool compact;
 static NSDictionary *profile;
@@ -40,6 +41,20 @@ bool HKTake(size_t n, void **rx, void **rw) {
 }
 void HKReturn(void *rx, void *rw, size_t n) { host->giveBack(rx, rw, n); }
 int HKUnpack(const char *src, const char *dst) { return host ? host->unpack(src, dst) : -1; }
+
+// Crash reports name the game, also when it happens while the game closes
+static atomic_uint sessions;
+void HKPlaying(const char *path) {
+    const unsigned mine = atomic_fetch_add(&sessions, 1) + 1;
+    if (!host) return;
+    if (path) {
+        @autoreleasepool { host->playing([NSString stringWithUTF8String:path].lastPathComponent.UTF8String); }
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (atomic_load(&sessions) == mine) host->playing(NULL);
+    });
+}
 
 // Store the game's own art under the same name the host library resolves.
 void HKArtwork(const char *path, const void *bytes, size_t size) {
@@ -259,41 +274,10 @@ static void Measure(double fps) {
         [line appendFormat:@"; memory: internal %llu MiB, compressed %llu, purgeable %lld, graphics %lld",
             vm.internal >> 20, vm.compressed >> 20, (long long)vm.ledger_purgeable_nonvolatile >> 20,
             (long long)vm.ledger_tag_graphics_footprint >> 20];
-    // By the tag of the allocation: 1 to 11 malloc, 100 to 103 Metal, 0 plain mappings (the game's
-    // memory and the tables)
-    unsigned long long tags[256] = {0}, lent = 0, guest = 0;
-    NSMutableDictionary<NSNumber *, NSNumber *> *large = [NSMutableDictionary dictionary]; // malloc's big blocks by size
-    const vm_address_t base = atomic_load(&guestBase), lentStart = base + (832ULL << 20), lentEnd = lentStart + HKLoan();
-    vm_address_t at = 0;
-    natural_t depth = 0;
-    for (int regions = 0; regions < 60000; ++regions) {
-        vm_size_t length = 0;
-        vm_region_submap_info_data_64_t info;
-        mach_msg_type_number_t n = VM_REGION_SUBMAP_INFO_COUNT_64;
-        if (vm_region_recurse_64(mach_task_self(), &at, &length, &depth, (vm_region_recurse_info_t)&info, &n) != KERN_SUCCESS) break;
-        if (info.is_submap) { ++depth; continue; }
-        const unsigned long long bytes = (unsigned long long)(info.pages_dirtied + info.pages_swapped_out) * vm_page_size;
-        if (base && at >= lentStart && at < lentEnd) lent += bytes;
-        else if (base && at >= base && at < base + (4ULL << 30)) guest += bytes;
-        else tags[info.user_tag & 255] += bytes;
-        if (info.user_tag == 3 && bytes >= (1 << 20)) {
-            NSNumber *mib = @((length + (1 << 19)) >> 20);
-            large[mib] = @(large[mib].unsignedLongLongValue + bytes);
-        }
-        at += length;
-    }
-    [line appendFormat:@"; lent in use %llu, game in the app %llu; by tag", lent >> 20, guest >> 20];
-    for (int k = 0; k < 7; ++k) {
-        int most = 0;
-        for (int i = 1; i < 256; ++i) if (tags[i] > tags[most]) most = i;
-        if (tags[most] < (16ULL << 20)) break;
-        [line appendFormat:@" %d: %llu", most, tags[most] >> 20];
-        tags[most] = 0;
-    }
-    [line appendString:@"; big blocks"];
-    NSArray *sizes = [large keysSortedByValueUsingComparator:^(NSNumber *a, NSNumber *b) { return [b compare:a]; }];
-    for (NSUInteger i = 0; i < sizes.count && i < 8; ++i)
-        [line appendFormat:@" %@ MiB: %llu", sizes[i], large[sizes[i]].unsignedLongLongValue >> 20];
+    // (Not the memory map: counting the pages of 4 GiB holds up every page fault of the app meanwhile)
+    char display[256] = "";
+    if (host) host->displayReport(display, sizeof(display));
+    if (display[0]) [line appendFormat:@"; display: %s", display];
     @synchronized(NSProcessInfo.class) { strlcpy(report, line.UTF8String, sizeof(report)); }
 }
 const char *HKReport(unsigned long long frame) {
