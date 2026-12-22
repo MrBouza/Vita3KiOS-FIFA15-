@@ -20,6 +20,7 @@ set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/PluginsView.swift
 	ios/ui/HinokiFilePicker.swift
 	ios/ui/N3DSGameView.swift
+	ios/ui/N3DSLaunchScreen.swift
 	ios/ui/N3DSSettingsView.swift
 	ios/ui/TouchControls.swift
 	ios/ui/TouchExtras.swift

@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -79,11 +80,14 @@ class HomeCatalog {
     std::mutex lock;
     HomeTitles titles;
     std::string pending;
+    std::chrono::steady_clock::time_point selected{};
+    bool awake = false;
 public:
     void Begin(HomeTitles entries) {
         std::lock_guard guard(lock);
         titles=std::move(entries);
         pending.clear();
+        awake=false;
     }
     template<class List>
     void Append(List& ids) {
@@ -101,12 +105,33 @@ public:
         std::lock_guard guard(lock);
         auto it=titles.find(tid);
         if(it==titles.end()) return false;
-        if(pending.empty()) pending=it->second.id;
+        if(pending.empty()) {
+            pending=it->second.id;
+            selected=std::chrono::steady_clock::now();
+        }
         return true;
+    }
+    // HOME woke the game it had started: its splash is over. False when none is waiting.
+    bool Wake() {
+        std::lock_guard guard(lock);
+        if(pending.empty()) return false;
+        awake=true;
+        return true;
+    }
+    bool Launching() {
+        std::lock_guard guard(lock);
+        return !pending.empty();
+    }
+    // Time to leave HOME for the game: HOME said so, or its splash has been up long enough
+    bool LaunchDue() {
+        std::lock_guard guard(lock);
+        return !pending.empty() && (awake ||
+            std::chrono::steady_clock::now()-selected > std::chrono::milliseconds(1800));
     }
     std::string End() {
         std::lock_guard guard(lock);
         titles.clear();
+        awake=false;
         std::string id;
         pending.swap(id);
         return id;

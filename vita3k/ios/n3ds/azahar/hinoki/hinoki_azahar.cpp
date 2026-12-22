@@ -81,6 +81,7 @@ extern "C" int hinoki_thermal_state(void); // camera_ios.mm
 
 namespace Pica { // counted by the CPU vertex path (apply.py 2p)
 extern std::atomic<uint64_t> hinoki_cpu_draws;
+extern std::atomic<bool> hinoki_drawn;
 extern std::atomic<uint64_t> hinoki_cpu_vertices;
 extern std::atomic<uint64_t> hinoki_cpu_ns;
 extern std::atomic<uint64_t> hinoki_cpu_gs_draws;
@@ -1055,6 +1056,10 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     bool discard_next_perf = false;
     bool motion_wanted = false;
     g_motion_read_ns = 0;
+    // The app's launch screen stays until the game draws (a moment later, so the picture is there)
+    Pica::hinoki_drawn = false;
+    bool picture_sent = false;
+    std::chrono::steady_clock::time_point drawn_at{};
     while (!g_stop) {
         UpdateGameWindow(system);
         HandleStateRequest(system, events, context, state_waiting_since);
@@ -1110,7 +1115,22 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
         }
         PumpKeyboard();
         const auto step_start = std::chrono::steady_clock::now();
-        const auto status = system.RunLoop();
+        auto status = system.RunLoop();
+        // A game was picked in the HOME Menu: HOME shows the 3DS's splash, then makes room for it
+        // (also when HOME gives up because the game it asked for never appears)
+        if (home && status != Core::System::ResultStatus::ShutdownRequested &&
+            (Hinoki::home_catalog.LaunchDue() ||
+             (status != Core::System::ResultStatus::Success && Hinoki::home_catalog.Launching())))
+            status = Core::System::ResultStatus::ShutdownRequested;
+        if (!picture_sent && Pica::hinoki_drawn.load(std::memory_order_relaxed)) {
+            const auto time = std::chrono::steady_clock::now();
+            if (drawn_at == std::chrono::steady_clock::time_point{}) {
+                drawn_at = time;
+            } else if (time - drawn_at > std::chrono::milliseconds(120)) {
+                picture_sent = true;
+                send(AZH_EVENT_PICTURE, 0, 0, nullptr);
+            }
+        }
         // A step that takes this long is a visible hitch (new code compiled, a shader or texture built,
         // a pool grown...): counted in the Perf line, and the long ones get a line of their own
         const double step_ms =
@@ -1311,8 +1331,11 @@ void EmulationThread(std::string path, azh_event_fn events, void* context) {
     LOG_INFO(Frontend, "Game stopped ({})", exit_status == Core::System::ResultStatus::ShutdownRequested
                                                 ? "quit"
                                                 : fmt::format("status {}", static_cast<int>(exit_status)));
-    system.Shutdown();
     const auto next = Hinoki::home_catalog.End();
+    // The app covers the change before the picture goes away
+    if (!g_stop && !next.empty())
+        send(AZH_EVENT_LAUNCHING, 0, 0, next.c_str());
+    system.Shutdown();
     EndGameWindow();
     restore_home();
     g_running = false;

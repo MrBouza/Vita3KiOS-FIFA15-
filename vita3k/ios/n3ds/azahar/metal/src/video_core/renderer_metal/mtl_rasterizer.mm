@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstddef>
 #include "common/alignment.h"
+#include "common/hash.h"
 #include "common/literals.h"
 #include "common/logging/log.h"
 #include "common/math_util.h"
@@ -1163,8 +1164,15 @@ bool RasterizerMetal::AccelerateDisplay(const Pica::FramebufferConfig& config,
             if (!screen_info.lcd) {
                 return false;
             }
+            screen_info.lcd_hash = 0;
         }
-        runtime.UploadLCD(screen_info.lcd, source.GetPtr(), row_bytes, config.color_format);
+        // A menu that stands still is not copied again
+        const u64 hash = Common::ComputeHash64(source.GetPtr(), row_bytes * h);
+        if (hash != screen_info.lcd_hash || config.color_format != screen_info.lcd_format) {
+            screen_info.lcd_hash = hash;
+            screen_info.lcd_format = config.color_format;
+            runtime.UploadLCD(screen_info.lcd, source.GetPtr(), row_bytes, config.color_format);
+        }
         screen_info.texture = screen_info.lcd;
         screen_info.texcoords = Common::Rectangle<f32>(0.f, 0.f, 1.f, 1.f);
         screen_info.width = config.width;

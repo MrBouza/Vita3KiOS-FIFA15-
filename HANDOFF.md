@@ -441,6 +441,28 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   with `-mcpu=apple-a12`; `EdenHost.supported` keeps older chips from loading it.
 - New branches compile everything cold (GitHub caches are per branch): 55 min. Stay on one branch for test builds.
 
+### 2.17 HOME at speed, the launch screen, Switch loading (21 Dec)
+
+- **HOME ran at about 12 FPS** (log 57018738): the reference rasterizer worked out every setting for every pixel, and
+  computed *lighting* for all of them although no combiner stage read it (HOME leaves it on in 0x1C6, off in 0x8F).
+- `hinoki/home_raster.h`: the fast path of `RasterizerSoftware`. Prepares a draw once, keeps its triangles until the
+  command list ends (`FinishCommandList`, a new `RasterizerInterface` hook called by `ProcessCmdList`), then draws strips
+  of 16 lines on up to 4 threads, 256 pixels per step. Textures are decoded once, checked by hash per draw. Not taken
+  (stencil, fog, shadow, procedural and cube textures, other colour formats, min/max blending): `Prepare` returns
+  false, what waits is drawn, and the reference does it.
+  - Checked on Linux against the reference: the 80 recorded HOME draws and 1500 random scenes, no byte different.
+- `sw_blitter`: tiled RGBA8 to linear has its own loop. LCD upload: NEON, and skipped when the picture's hash is the same.
+- The Metal binary archive that is written after building the cached pipelines goes to its worker (it held every game's
+  start up by about 0.65 s).
+- **Game start from HOME**: `StartApplication` no longer ends HOME at once. HOME shows the 3DS's own splash (it reads
+  the game's `logo`, which `archive_ncch` now serves for library games) until it calls `WakeupApplication`, 1.8 s at
+  most (`HomeCatalog::LaunchDue`). Then `AZH_EVENT_LAUNCHING` (8): the app puts up `ui/N3DSLaunchScreen.swift`, a window
+  above everything, swaps the two game screens under it without animation, and fades out on `AZH_EVENT_PICTURE` (9, 120
+  ms after the first draw), at least 1.2 s later. All 3DS launches use the same screen.
+- Switch: a loading and closing screen instead of black (`Play.swift`), and the audio queue fades out and refills when
+  it runs dry instead of clicking (`audio.inc`).
+- **Not tested on a device when written**: whether HOME's splash is visible in those 1.8 s, and all of the timing.
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go

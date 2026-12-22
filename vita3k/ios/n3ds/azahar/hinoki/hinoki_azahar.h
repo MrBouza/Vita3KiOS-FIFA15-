@@ -98,6 +98,9 @@ enum azh_event {
                             // "error") when the game doesn't accept the answer. The game keeps running
     AZH_EVENT_MOTION = 7, // a = 1: the game reads the motion sensors (accelerometer or gyroscope) now,
                           // 0: it stopped. The phone's sensors need to run only between the two
+    AZH_EVENT_LAUNCHING = 8, // a game was picked in the HOME Menu: text is its library id. The session
+                             // ends (AZH_EVENT_STOPPED with the same id follows)
+    AZH_EVENT_PICTURE = 9,   // the game draws its first picture
 };
 typedef void (*azh_event_fn)(void *context, int kind, int a, int b, const char *text);
 bool azh_boot(const char *path, void *layer, int width, int height, float scale, bool portrait,

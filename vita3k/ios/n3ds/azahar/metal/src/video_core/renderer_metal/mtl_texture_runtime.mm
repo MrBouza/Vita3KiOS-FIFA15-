@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#ifdef __aarch64__
+#include <arm_neon.h>
+#endif
 #include "common/alignment.h"
 #include "common/hash.h"
 #include "common/assert.h"
@@ -571,6 +574,18 @@ void TextureRuntime::UploadLCD(id<MTLTexture> target, const u8* pixels, u32 stri
     auto* out = data.mapped.data();
     for (u32 y = 0; y < h; ++y) {
         const auto* row = pixels + y * stride;
+#ifdef __aarch64__
+        // The usual LCD format, 16 pixels at a time
+        if (format == Pica::PixelFormat::RGB8 && w % 16 == 0) {
+            for (u32 x = 0; x < w; x += 16) {
+                const uint8x16x3_t bgr = vld3q_u8(row + x * 3);
+                const uint8x16x4_t rgba = {{bgr.val[2], bgr.val[1], bgr.val[0], vdupq_n_u8(255)}};
+                vst4q_u8(out + x * 4, rgba);
+            }
+            out += w * 4;
+            continue;
+        }
+#endif
         const auto convert = [&](u32 bytes, auto&& decode) {
             for (u32 x = 0; x < w; ++x) {
                 const Common::Vec4<u8> color = decode(row + x * bytes);

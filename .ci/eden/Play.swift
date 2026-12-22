@@ -28,6 +28,7 @@ struct EmulationView: View {
     @State private var clock = Date()
     @State private var prompt: UInt32 = 0
     @State private var nextSample: TimeInterval = 0
+    @State private var pictureUp = false
     private let pulse = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
     private func resetDrain() {
@@ -123,6 +124,11 @@ struct EmulationView: View {
                 SwitchMenuSurface(game:game, started:started, fps:session.rateDescription, command:perform)
                     .frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea()
             }
+            if !pictureUp || session.phase == .stopping, let game = session.currentGame {
+                // Touches pass through: the HOME button under it still works
+                SwitchLaunchScreen(game: game, closing: session.phase == .stopping)
+                    .allowsHitTesting(false).transition(.opacity)
+            }
             if prompt != 0 {
                 SwitchKeyboard(token: prompt) { prompt = 0 }.id(prompt)
             }
@@ -157,6 +163,11 @@ struct EmulationView: View {
             if enabled { sample() }
         }
         .onReceive(pulse) { _ in
+            // The game's first frames are on screen (or it waits for text): fade into it
+            if !pictureUp, session.isRunning, Date().timeIntervalSince(started) > 1,
+               session.iterationsPerSecond > 0 || HKPromptID() != 0 || Date().timeIntervalSince(started) > 40 {
+                withAnimation(.easeInOut(duration: 0.4)) { pictureUp = true }
+            }
             guard session.isRunning, !menu, UIApplication.shared.applicationState == .active else { return }
             let next = HKPromptID()
             if next != prompt {
@@ -216,6 +227,33 @@ struct EmulationView: View {
         case "stats": sample(); stats = true
         default: tool = SwitchTool(rawValue:action)
         }
+    }
+}
+
+/// Up while a game loads and while it closes, in place of a black screen
+private struct SwitchLaunchScreen: View {
+    let game: GameEntry
+    let closing: Bool
+    @State private var art: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color.black
+            VStack(spacing: 14) {
+                if let art {
+                    Image(uiImage: art).resizable().scaledToFill()
+                        .frame(width: 120, height: 120)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                Text(game.name).font(.headline).multilineTextAlignment(.center).lineLimit(2)
+                HStack(spacing: 8) {
+                    ProgressView().tint(.white)
+                    Text(closing ? "Closing…" : "Loading…").font(.subheadline).foregroundColor(.white.opacity(0.6))
+                }
+            }.foregroundColor(.white).padding(32)
+        }
+        .ignoresSafeArea()
+        .onAppear { art = UIImage(contentsOfFile: game.artwork) }
     }
 }
 

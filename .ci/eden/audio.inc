@@ -10,17 +10,40 @@ static _Atomic bool audioActive, audioFault;
 static AudioQueueRef outputQueue;
 static uint32_t lastCallbacks, stalledRuns, audioLimit;
 
+// Only the queue's callback uses these. A game below full speed runs the ring dry again and again:
+// every cut to silence is a click. The sound fades out, waits for 20 ms of sound, and fades back in.
+enum { HKFade = 96 };
+static bool dry;
+static int16_t lastSample[2];
+
 static void FinishedBuffer(void *unused, AudioQueueRef queue, AudioQueueBufferRef b) {
     if (!atomic_load(&audioActive)) return;
     uint32_t head = atomic_load(&consumed);
     uint32_t available = atomic_load(&produced) - head;
     uint32_t n = available < HKChunk ? available : HKChunk;
+    const bool resuming = dry && available >= 2 * HKChunk;
+    if (dry && !resuming) n = 0;
     uint32_t offset = head % HKRing;
     uint32_t first = n < HKRing - offset ? n : HKRing - offset;
     int16_t *out = b->mAudioData;
     memcpy(out, pcm + 2 * offset, first * 4);
     memcpy(out + 2 * first, pcm, (n - first) * 4);
     memset(out + 2 * n, 0, (HKChunk - n) * 4);
+    if (resuming) {
+        for (int i = 0; i < HKFade * 2; ++i) out[i] = (int16_t)(out[i] * (i / 2) / HKFade);
+    }
+    if (n) {
+        lastSample[0] = out[2 * n - 2];
+        lastSample[1] = out[2 * n - 1];
+    }
+    if (n < HKChunk) {
+        const int left = HKChunk - (int)n, fade = left < HKFade ? left : HKFade;
+        for (int i = 0; i < fade; ++i)
+            for (int c = 0; c < 2; ++c)
+                out[2 * (n + i) + c] = (int16_t)(lastSample[c] * (fade - 1 - i) / fade);
+        lastSample[0] = lastSample[1] = 0;
+    }
+    dry = n < HKChunk;
     atomic_store(&consumed, head + n);
     b->mAudioDataByteSize = HKChunk * 4;
     if (atomic_load(&audioActive) && AudioQueueEnqueueBuffer(queue, b, 0, NULL))
@@ -40,6 +63,8 @@ static void CloseOutput(void) {
 static void OpenOutput(void) {
     CloseOutput();
     lastCallbacks = stalledRuns = 0;
+    dry = false;
+    lastSample[0] = lastSample[1] = 0;
     atomic_store(&produced, 0);
     atomic_store(&consumed, 0);
     atomic_store(&callbacks, 0);

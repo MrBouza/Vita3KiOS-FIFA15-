@@ -1209,7 +1209,8 @@ void PipelineCache::LoadDiskCache(u64 title_id_, const std::atomic_bool& stop_lo
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start);
         LOG_INFO(Render, "Built {} cached pipelines in {} ms", total, elapsed.count());
-        SaveBinaryArchive();
+        // On its worker: writing the archive held the start of the game up for half a second
+        SaveBinaryArchiveWhilePaused();
     }
     if (callback) {
         callback(LoadCallbackStage::Complete, 0, 0, "");

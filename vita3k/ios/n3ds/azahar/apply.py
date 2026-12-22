@@ -1098,6 +1098,7 @@ namespace Pica {
 
 // HINOKI: what the CPU vertex path cost, read (and reset) by Hinoki's Perf line
 std::atomic<uint64_t> hinoki_cpu_draws{0};
+std::atomic<bool> hinoki_drawn{false}; // the game has drawn something
 std::atomic<uint64_t> hinoki_cpu_vertices{0};
 std::atomic<uint64_t> hinoki_cpu_ns{0};
 std::atomic<uint64_t> hinoki_cpu_gs_draws{0};
@@ -1318,12 +1319,15 @@ edit(ncch_src, read_path, read_path + """
         if (auto item = ::Hinoki::home_catalog.Find(title_id); item && !item->installed) {
             const auto name = openfile_path.exefs_filepath.data();
             const bool icon = std::memcmp(name, "icon", 4) == 0;
-            if (!icon && std::memcmp(name, "banner", 6) != 0)
+            const bool logo = std::memcmp(name, "logo", 4) == 0; // the splash while a game starts
+            if (!icon && !logo && std::memcmp(name, "banner", 6) != 0)
                 return ResultNotFound;
             std::vector<u8> bytes;
             if (!item->file.empty()) {
                 if (auto loader = Loader::GetLoader(item->file)) {
-                    auto status = icon ? loader->ReadIcon(bytes, true) : loader->ReadBanner(bytes);
+                    auto status = icon   ? loader->ReadIcon(bytes, true)
+                                  : logo ? loader->ReadLogo(bytes)
+                                         : loader->ReadBanner(bytes);
                     if (status != Loader::ResultStatus::Success)
                         bytes.clear();
                 }
@@ -1361,7 +1365,9 @@ edit(ncch_src, read_path, read_path + """
     }""")
 
 # Let Hinoki resolve the library ID and boot a fresh session with that
-# game's own settings, save location and model after HOME has exited.
+# game's own settings, save location and model after HOME has exited. HOME asks for the game to be
+# prepared but held (paused), shows the 3DS's own splash, and wakes it when that is over: it keeps
+# running until then (the emulation loop asks HomeCatalog::LaunchDue).
 prepare = "    title_id = ConvertTitleID(system, title_id);"
 edit(apt_src, prepare, prepare + """
     if (media_type == FS::MediaType::SDMC && ::Hinoki::home_catalog.Find(title_id)) {
@@ -1379,11 +1385,20 @@ start = """    active_slot = AppletSlot::Application;
 edit(apt_src, start, """    if (app_start_parameters && app_start_parameters->next_media_type == FS::MediaType::SDMC &&
         ::Hinoki::home_catalog.Select(app_start_parameters->next_title_id)) {
         app_start_parameters.reset();
-        system.RequestShutdown();
+        if (!paused) {
+            ::Hinoki::home_catalog.Wake();
+        }
         return ResultSuccess;
     }
 
 """ + start)
+wakeup = """    // Send a Wakeup signal via the apt parameter to the application once it registers itself.
+"""
+edit(apt_src, wakeup, """    if (::Hinoki::home_catalog.Wake()) { // HINOKI: the splash is over, the game can start
+        return ResultSuccess;
+    }
+
+""" + wakeup)
 
 # HINOKI: the HOME Menu on Vulkan: check its textures' memory (hinoki/home_textures.h) at the one
 # place all draws pass. On Metal the menu is drawn from memory by the reference rasterizer (2r).
@@ -1392,7 +1407,9 @@ edit(PC, """// HINOKI: parallel CPU vertex shading
 #include "hinoki/home_textures.h"
 """)
 edit(PC, """    // Attempt to use hardware vertex shaders if possible.
-""", """    // HINOKI: the HOME Menu's textures are checked
+""", """    hinoki_drawn.store(true, std::memory_order_relaxed); // HINOKI
+
+    // HINOKI: the HOME Menu's textures are checked
     if (::Hinoki::home_textures.armed.load(std::memory_order_relaxed)) [[unlikely]] {
         ::Hinoki::home_textures.Check(regs.internal, memory, *rasterizer);
     }
@@ -1491,8 +1508,102 @@ edit(MEM, """void MemorySystem::SetCurrentPageTable(std::shared_ptr<PageTable> p
 # The menu came out with wrong pictures in every shape through the surface cache, whatever the
 # vertex path and the LCD path, while the same draws replayed through this rasterizer are right. It
 # reads and writes the 3DS's memory itself, so nothing can be stale (renderer_metal.mm picks it).
-# These edits only make it faster: the output is the same to the last bit.
+# These edits only make it faster: the output is the same to the last bit. Nearly everything goes
+# through hinoki/home_raster.h; the edits to the reference itself are for what that does not take.
 SW = "src/video_core/renderer_software/sw_rasterizer.cpp"
+SWH = "src/video_core/renderer_software/sw_rasterizer.h"
+edit(SWH, """    void DrawTriangles() override {}
+""", """    void DrawTriangles() override; // HINOKI
+    void FinishCommandList() override; // HINOKI
+""")
+edit(SWH, """class RasterizerSoftware : public""", """class RasterizerSoftware final : public""")
+edit(SWH, """    Framebuffer fb;
+};
+""", """    Framebuffer fb;
+    std::unique_ptr<::Hinoki::HomeRaster> home; // HINOKI
+};
+""")
+edit(SWH, """namespace SwRenderer {
+""", """namespace Hinoki { // HINOKI
+class HomeRaster;
+}
+
+namespace SwRenderer {
+""")
+edit(SWH, """    explicit RasterizerSoftware(Memory::MemorySystem& memory, Pica::PicaCore& pica);
+""", """    explicit RasterizerSoftware(Memory::MemorySystem& memory, Pica::PicaCore& pica);
+    ~RasterizerSoftware() override; // HINOKI
+""")
+edit(SWH, "#include <span>\n", "#include <memory>\n#include <span>\n")
+edit("src/video_core/rasterizer_interface.h", """    /// Notify rasterizer that all caches should be flushed to 3DS memory
+""", """    /// HINOKI: a whole command list was handed over (the software rasterizer draws it now)
+    virtual void FinishCommandList() {}
+
+    /// Notify rasterizer that all caches should be flushed to 3DS memory
+""")
+edit(SW, """      sw_workers{num_sw_threads, "SwRenderer workers"}, fb{memory, regs.framebuffer} {}
+""", """      sw_workers{num_sw_threads, "SwRenderer workers"}, fb{memory, regs.framebuffer},
+      home{std::make_unique<::Hinoki::HomeRaster>(memory, pica)} {}
+
+// HINOKI
+RasterizerSoftware::~RasterizerSoftware() = default;
+
+void RasterizerSoftware::DrawTriangles() {
+    home->NextDraw();
+}
+
+void RasterizerSoftware::FinishCommandList() {
+    home->Finish();
+}
+""")
+edit(SW, """    for (const ClippingEdge& edge : clipping_edges) {
+        clip(edge);
+        if (output_list->size() < 3) {
+            return;
+        }
+    }
+""", """    // HINOKI: a triangle that is inside altogether comes out of the clipping as it went in
+    const bool hinoki_inside =
+        std::all_of(clipping_edges.begin(), clipping_edges.end(), [&](const ClippingEdge& edge) {
+            return edge.IsInside(buffer_a[0]) && edge.IsInside(buffer_a[1]) &&
+                   edge.IsInside(buffer_a[2]);
+        });
+    for (const ClippingEdge& edge : clipping_edges) {
+        if (hinoki_inside) {
+            break;
+        }
+        clip(edge);
+        if (output_list->size() < 3) {
+            return;
+        }
+    }
+""")
+edit(SW, """    const auto w_inverse = Common::MakeVec(v0.pos.w, v1.pos.w, v2.pos.w);
+""", """    // HINOKI: the fast path takes nearly everything
+    if (home->Add(v0, v1, v2,
+                  std::array{vtxpos[0].xy(), vtxpos[1].xy(), vtxpos[2].xy()},
+                  {bias0, bias1, bias2}, min_x, min_y, max_x, max_y)) {
+        return;
+    }
+
+    const auto w_inverse = Common::MakeVec(v0.pos.w, v1.pos.w, v2.pos.w);
+""")
+edit(SW, '#include "common/quaternion.h"\n', '#include "common/quaternion.h"\n#include "hinoki/home_raster.h" // HINOKI\n')
+# the end of a command list
+edit("src/video_core/pica/pica_core.cpp", """                WriteInternalRegSequential(header.cmd_id + 1, extra, count, header.parameter_mask,
+                                           stop_requested);
+            }
+        }
+    }
+}
+""", """                WriteInternalRegSequential(header.cmd_id + 1, extra, count, header.parameter_mask,
+                                           stop_requested);
+            }
+        }
+    }
+    rasterizer->FinishCommandList(); // HINOKI
+}
+""")
 edit(SW, '#include "common/microprofile.h"\n', '''#include "common/microprofile.h"
 #ifdef __APPLE__ // HINOKI
 #include <pthread.h>
@@ -1616,4 +1727,39 @@ edit(SW, """    const bool hinoki_more_uv =""", """    // HINOKI: one color for 
     const bool hinoki_more_uv =""")
 edit(SW, """                const Common::Vec4<u8> primary_color{
 """, """                const Common::Vec4<u8> primary_color = hinoki_flat ? hinoki_color : Common::Vec4<u8>{
+""")
+# Showing the picture: the menu's three copies per frame (tiled RGBA8 to a plain LCD) went through
+# the general code, which decides everything again for every pixel
+edit("src/video_core/renderer_software/sw_blitter.cpp", """    for (u32 y = 0; y < output_height; ++y) {
+        for (u32 x = 0; x < output_width; ++x) {
+            Common::Vec4<u8> src_color;
+""", """    // HINOKI: tiled RGBA8 to linear RGB8 or RGBA8, without scaling
+    if (!config.input_linear && !config.dont_swizzle && config.scaling == config.NoScale &&
+        config.input_format == Pica::PixelFormat::RGBA8 && output_width <= config.input_width &&
+        (config.output_format == Pica::PixelFormat::RGB8 ||
+         config.output_format == Pica::PixelFormat::RGBA8)) {
+        const bool rgb = config.output_format == Pica::PixelFormat::RGB8;
+        for (u32 y = 0; y < output_height; ++y) {
+            const u32 out_y = config.flip_vertically ? output_height - y - 1 : y;
+            const u8* line = src_pointer + (y & ~7u) * config.input_width * 4;
+            u8* out = dst_pointer + out_y * output_width * (rgb ? 3 : 4);
+            for (u32 x = 0; x < output_width; ++x) {
+                const u8* in = line + VideoCore::GetMortonOffset(x, y, 4);
+                if (rgb) { // A B G R in memory, B G R out
+                    out[0] = in[1];
+                    out[1] = in[2];
+                    out[2] = in[3];
+                    out += 3;
+                } else {
+                    std::memcpy(out, in, 4);
+                    out += 4;
+                }
+            }
+        }
+        return;
+    }
+
+    for (u32 y = 0; y < output_height; ++y) {
+        for (u32 x = 0; x < output_width; ++x) {
+            Common::Vec4<u8> src_color;
 """)

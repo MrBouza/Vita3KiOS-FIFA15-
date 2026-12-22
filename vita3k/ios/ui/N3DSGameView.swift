@@ -263,38 +263,65 @@ enum N3DSSettings {
 
 @MainActor
 enum N3DSLauncher {
+    /// The game's screen is about to come up under the launch screen
+    private static var starting = false
+
     static func launch(_ app: GameApp, model: LibraryModel) {
+        guard !starting else { return }
         let profile = GamePerformanceProfile.current(for: app)
         setenv("HINOKI_3DS_PROFILE", profile.rawValue, 1)
         guard v3k_n3ds_available() else {
             model.lastMessage = takeString(v3k_n3ds_status()) ?? "The 3DS core is not available."
             return
         }
-        guard let presenter = topController() else { return }
+        guard topController() != nil else {
+            N3DSLaunchScreen.shared.finish(now: true)
+            return
+        }
         let controller = N3DSGameViewController(app: app, jit: model.jitEnabled) { nextID in
             CloudSaves.shared.gameEnded()
             InstantReplay.shared.gameEnded()
             DualSenseExtras.shared.gameEnded()
             HinokiHandoff.stopped()
             LiveTranslator.shared.stop()
+            // A game picked in the HOME Menu: straight on to it. The library stays asleep under the
+            // launch screen (its music, its orientation), unless the game does not start after all
+            if let nextID, let game = model.apps.first(where: { $0.is3DS && $0.titleId == nextID && $0.titleId != app.titleId }) {
+                _ = SessionRecap.shared.finish()
+                model.reload()
+                model.launch(game)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    guard !starting, N3DSGameViewController.current == nil else { return }
+                    N3DSLaunchScreen.shared.finish(now: true)
+                    MenuMusic.shared.libraryShown()
+                    BackgroundMotion.shared.setActive(true)
+                    LibraryHost.updateOrientation()
+                }
+                return
+            }
+            N3DSLaunchScreen.shared.finish(now: true)
             MenuMusic.shared.libraryShown()
             BackgroundMotion.shared.setActive(true)
             model.reload()
             LibraryHost.updateOrientation()
             let recap = SessionRecap.shared.finish()
-            if let nextID {
-                guard let game = model.apps.first(where: { $0.is3DS && $0.titleId == nextID && $0.titleId != app.titleId }) else {
-                    model.lastMessage = L("This game is no longer in the 3DS library.")
-                    return
-                }
-                DispatchQueue.main.async { model.launch(game) }
+            if nextID != nil {
+                model.lastMessage = L("This game is no longer in the 3DS library.")
             } else if let recap, SessionRecap.enabled {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.recap = recap }
             }
         }
         MenuMusic.shared.libraryHidden()
         BackgroundMotion.shared.setActive(false)
-        presenter.present(controller, animated: true)
+        starting = true
+        N3DSLaunchScreen.shared.show(app) {
+            starting = false
+            guard let presenter = topController() else {
+                N3DSLaunchScreen.shared.finish(now: true)
+                return
+            }
+            presenter.present(controller, animated: false)
+        }
     }
 
     static func topController() -> UIViewController? {
@@ -864,6 +891,9 @@ final class N3DSOverlay: UIView {
 // MARK: - The game screen
 
 final class N3DSGameViewController: UIViewController {
+    /// The one on screen
+    private(set) static weak var current: N3DSGameViewController?
+
     private let app: GameApp
     private let jit: Bool
     private let onEnd: (String?) -> Void
@@ -1010,6 +1040,12 @@ final class N3DSGameViewController: UIViewController {
         loadingSpinner.color = .white
         loadingSpinner.startAnimating()
         view.addSubview(loadingSpinner)
+        Self.current = self
+        if N3DSLaunchScreen.shared.visible {
+            // it says the same
+            loadingLabel.alpha = 0
+            loadingSpinner.alpha = 0
+        }
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(appInactive), name: UIApplication.willResignActiveNotification, object: nil)
@@ -2558,6 +2594,12 @@ final class N3DSGameViewController: UIViewController {
             let stages = ["Preparing", "Loading shaders", "Loading shaders", "Building shaders", "Starting"]
             let stage = stages.indices.contains(Int(a)) ? stages[Int(a)] : "Loading"
             loadingLabel.text = b > 0 && b < 100 ? "\(stage)… \(b)%" : "\(stage)…"
+            if N3DSLaunchScreen.shared.visible {
+                N3DSLaunchScreen.shared.update("\(stage)…", percent: b > 0 && b < 100 ? b : nil)
+            } else {
+                loadingLabel.alpha = 1
+                loadingSpinner.alpha = 1
+            }
         case 2:
             running = true
             syncActivity()
@@ -2570,7 +2612,7 @@ final class N3DSGameViewController: UIViewController {
             view.setNeedsLayout()
             if !UserDefaults.standard.bool(forKey: "n3ds.controlsTipShown2") {
                 UserDefaults.standard.set(true, forKey: "n3ds.controlsTipShown2")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                N3DSLaunchScreen.shared.whenGone { [weak self] in
                     self?.showToast(L("Tip: slide your thumb between A B X Y; between two of them presses both. HOME opens the quick menu"))
                 }
             }
@@ -2580,7 +2622,7 @@ final class N3DSGameViewController: UIViewController {
             }
             applyThermalState()
             if !jit {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                N3DSLaunchScreen.shared.whenGone { [weak self] in
                     self?.showToast(L("No JIT: playing in the interpreter, so slower. Turn JIT on for full speed."))
                 }
             }
@@ -2611,6 +2653,13 @@ final class N3DSGameViewController: UIViewController {
             // the game switched its accelerometer or gyroscope on (1) or off (0)
             motionRequested = a == 1
             syncActivity()
+        case 8:
+            // HOME makes room for the game that was picked in it
+            if let text, let game = LibraryHost.model.apps.first(where: { $0.is3DS && $0.titleId == text }) {
+                N3DSLaunchScreen.shared.show(game)
+            }
+        case 9:
+            N3DSLaunchScreen.shared.finish()
         default:
             break
         }
@@ -2740,7 +2789,8 @@ final class N3DSGameViewController: UIViewController {
         N3DSSettings.currentGame = nil
         let end = onEnd
         let title = app.title
-        dismiss(animated: true) {
+        // On to another game: this screen goes away unseen, under the launch screen
+        dismiss(animated: nextID == nil) {
             end(nextID)
             if let message, let presenter = N3DSLauncher.topController() {
                 let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)

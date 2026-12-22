@@ -28,6 +28,8 @@ class Scheduler;
 /// Texture the presentation code draws for one of the 3DS screens.
 struct ScreenInfo {
     id<MTLTexture> lcd = nil; // Dedicated linear LCD, independent of recycled surfaces
+    u64 lcd_hash = 0;         // What it shows (HOME: a screen that stands still is not copied again)
+    Pica::PixelFormat lcd_format{};
     id<MTLTexture> texture = nil;
     Common::Rectangle<f32> texcoords{0.f, 0.f, 1.f, 1.f};
     u32 width = 0;
