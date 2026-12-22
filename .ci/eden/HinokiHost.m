@@ -256,6 +256,7 @@ static void Measure(double fps) {
     // By the tag of the allocation: 1 to 11 malloc, 100 to 103 Metal, 0 plain mappings (the game's
     // memory and the tables)
     unsigned long long tags[256] = {0}, lent = 0, guest = 0;
+    NSMutableDictionary<NSNumber *, NSNumber *> *large = [NSMutableDictionary dictionary]; // malloc's big blocks by size
     const vm_address_t base = atomic_load(&guestBase), lentStart = base + (832ULL << 20), lentEnd = lentStart + HKLoan();
     vm_address_t at = 0;
     natural_t depth = 0;
@@ -269,6 +270,10 @@ static void Measure(double fps) {
         if (base && at >= lentStart && at < lentEnd) lent += bytes;
         else if (base && at >= base && at < base + (4ULL << 30)) guest += bytes;
         else tags[info.user_tag & 255] += bytes;
+        if (info.user_tag == 3 && bytes >= (1 << 20)) {
+            NSNumber *mib = @((length + (1 << 19)) >> 20);
+            large[mib] = @(large[mib].unsignedLongLongValue + bytes);
+        }
         at += length;
     }
     [line appendFormat:@"; lent in use %llu, game in the app %llu; by tag", lent >> 20, guest >> 20];
@@ -279,9 +284,13 @@ static void Measure(double fps) {
         [line appendFormat:@" %d: %llu", most, tags[most] >> 20];
         tags[most] = 0;
     }
+    [line appendString:@"; big blocks"];
+    NSArray *sizes = [large keysSortedByValueUsingComparator:^(NSNumber *a, NSNumber *b) { return [b compare:a]; }];
+    for (NSUInteger i = 0; i < sizes.count && i < 8; ++i)
+        [line appendFormat:@" %@ MiB: %llu", sizes[i], large[sizes[i]].unsignedLongLongValue >> 20];
     @synchronized(NSProcessInfo.class) { strlcpy(report, line.UTF8String, sizeof(report)); }
 }
-const char *HKReport(unsigned frames) {
+const char *HKReport(unsigned long long frame) {
     static dispatch_queue_t queue;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -289,6 +298,9 @@ const char *HKReport(unsigned frames) {
             dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
     });
     static double asked;
+    static unsigned long long last;
+    const unsigned long long frames = frame > last ? frame - last : 0;
+    last = frame;
     const double now = CACurrentMediaTime(), fps = asked > 0 && now > asked ? frames / (now - asked) : 0;
     asked = now;
     static _Thread_local char copy[sizeof(report)];

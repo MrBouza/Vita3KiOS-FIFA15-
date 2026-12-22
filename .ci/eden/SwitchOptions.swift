@@ -38,7 +38,7 @@ struct SwitchOptions: View {
             Toggle("Asynchronous presentation", isOn: $asyncPresent)
             Toggle("Asynchronous shaders", isOn: $asyncShaders)
             Toggle("High GPU accuracy", isOn: $accurate)
-            Text("Asynchronous shaders keep the game moving while new effects are built: some may appear a moment late. High GPU accuracy fixes some rendering glitches but is much slower; leave it off unless a game needs it.").font(.caption)
+            Text("Asynchronous shaders build new effects entirely in the background: they appear a moment late the first time, and the game doesn't stop for them. They are kept for the next session. High GPU accuracy fixes some rendering glitches but is much slower; leave it off unless a game needs it.").font(.caption)
         }
         Section("Switch controls") {
             Toggle("Show touch controls", isOn: $touch)

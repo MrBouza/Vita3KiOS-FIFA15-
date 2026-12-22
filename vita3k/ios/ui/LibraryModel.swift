@@ -437,6 +437,13 @@ final class LibraryModel: ObservableObject {
             lowStorageApp = (app, stateSlot, skipMods, safe, free)
             return
         }
+        // The last Switch game is still giving its memory back: this one starts right after
+        if SwitchTeardown.shared.closing {
+            SwitchTeardown.shared.afterwards(app.title) { [weak self] in
+                self?.launch(app, stateSlot: stateSlot, skipMods: skipMods, safe: safe, storageChecked: true)
+            }
+            return
+        }
         if app.isSwitch {
             guard switchLaunch == nil else { return }
             MenuMusic.shared.switchPlayback(true)
@@ -880,5 +887,37 @@ enum SwitchCatalog {
                            iconPath: icon.path, path: url.path, lastPlayed: played, playTime: duration,
                            customConfig: false, compat: -1, compatIssue: 0)
         }
+    }
+}
+
+/// A Switch game leaves the screen at once and is taken apart behind the library, which can take a few
+/// seconds. No other game may start before it is done: they share the memory for code.
+@MainActor
+final class SwitchTeardown: ObservableObject {
+    static let shared = SwitchTeardown()
+    @Published private(set) var closing = false
+    /// The game that starts next, by name
+    @Published private(set) var waiting: String?
+    private var next: (() -> Void)?
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: Notification.Name("HinokiSwitchClosing"), object: nil, queue: .main) { note in
+            let active = (note.object as? NSNumber)?.boolValue ?? false
+            MainActor.assumeIsolated { SwitchTeardown.shared.changed(active) }
+        }
+    }
+
+    func afterwards(_ title: String, _ action: @escaping () -> Void) {
+        waiting = title
+        next = action
+    }
+
+    private func changed(_ active: Bool) {
+        closing = active
+        guard !active else { return }
+        let action = next
+        next = nil
+        waiting = nil
+        action?()
     }
 }

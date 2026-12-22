@@ -1663,6 +1663,7 @@ struct EdenHost: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIViewController {
         _ = Self.menuObserver
+        _ = SwitchTeardown.shared
         guard Self.supported, let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
             let reason = !Self.supported ? "It needs an iPhone XS, XR or newer (A12 chip)."
                 : dlerror().map { String(cString: $0) } ?? "Missing Nintendo Switch module"

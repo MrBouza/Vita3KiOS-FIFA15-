@@ -1729,46 +1729,6 @@ edit(Path("src/common/thread_worker.h"), """            if (placement != ThreadP
                 Common::SetCurrentThreadPriority(ThreadPriority::Low);
             }""")
 
-# Asynchronous shaders, without the holes: a pipeline that is nearly ready is waited for, up to 24 ms
-# in any 100 ms. Only what takes longer is left out of the picture until it is built.
-pipes = Path("src/video_core/renderer_vulkan/vk_pipeline_cache.cpp")
-edit(pipes, """    if (draw_state.index_buffer.count <= 6 || draw_state.vertex_buffer.count <= 6) {
-        return pipeline;
-    }
-    return nullptr;""", """    if (draw_state.index_buffer.count <= 6 || draw_state.vertex_buffer.count <= 6) {
-        return pipeline;
-    }
-    using namespace std::chrono;
-    static thread_local steady_clock::time_point window{};
-    static thread_local steady_clock::duration spent{};
-    const auto start = steady_clock::now();
-    if (start - window > milliseconds(100)) {
-        window = start;
-        spent = {};
-    }
-    if (spent < milliseconds(24)) {
-        const bool built = pipeline->WaitUntilBuilt(milliseconds(24) - spent);
-        spent += steady_clock::now() - start;
-        if (built) {
-            return pipeline;
-        }
-    }
-    return nullptr;""")
-edit(Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.h"), """    [[nodiscard]] bool IsBuilt() const noexcept {""", """    // The scheduler's thread may wait for the same pipeline, so this one looks again by itself
-    template <typename Duration>
-    [[nodiscard]] bool WaitUntilBuilt(Duration limit) {
-        const auto end = std::chrono::steady_clock::now() + limit;
-        while (!IsBuilt()) {
-            if (std::chrono::steady_clock::now() >= end) {
-                return false;
-            }
-            std::this_thread::sleep_for(std::chrono::microseconds(250));
-        }
-        return true;
-    }
-
-    [[nodiscard]] bool IsBuilt() const noexcept {""")
-edit(Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.h"), "#include <condition_variable>", "#include <chrono>\n#include <condition_variable>\n#include <thread>")
 # The desktop's automatic anisotropic filtering is not for a phone: what the game asks for is used
 edit(core, '    Settings::values.accelerate_astc.SetValue(', '    Settings::values.max_anisotropy.SetValue(Settings::AnisotropyMode::Default);\n    Settings::values.accelerate_astc.SetValue(')
 
@@ -1793,24 +1753,37 @@ void TextureCache<P>::HKTuneBudget() {
     minimum_memory = (pressure ? 96ULL : compact ? 128ULL : 256ULL) << 20;
     expected_memory = (pressure == 2 ? 160ULL : pressure ? 288ULL : compact ? 384ULL : 576ULL) << 20;
     critical_memory = (pressure == 2 ? 288ULL : pressure ? 448ULL : compact ? 640ULL : 960ULL) << 20;
-    if (frame_tick % 900 == 899) {
+    if (frame_tick % 300 == 299 && (frame_tick < 1800 || frame_tick % 900 == 899)) {
         LOG_WARNING(Render_Vulkan,
                     "Hinoki memory: app {} MiB, {} MiB left, {} MiB lent by helpers; textures {} MiB, "
                     "Metal in all {} MiB{}",
                     HKFootprint() >> 20, HKLeft() >> 20, HKLoan() >> 20, total_used_memory >> 20,
                     runtime.CanReportMemoryUsage() ? runtime.GetDeviceMemoryUsage() >> 20 : 0,
                     pressure ? ", low" : "");
-        LOG_WARNING(Render_Vulkan, "Hinoki speed: {}", HKReport(900));
+        LOG_WARNING(Render_Vulkan,
+                    "Hinoki speed: {}; shaders: {} built in the background, {} waited for, {} draws left out",
+                    HKReport(frame_tick), Common::hk_built_behind.load(), Common::hk_built_waiting.load(),
+                    Common::hk_left_out.load());
     }
 }
 
 template <class P>
 void TextureCache<P>::TickFrame() {""")
-edit(tex, 'extern "C" int HKPressure();', 'extern "C" int HKPressure();\nextern "C" unsigned long long HKFootprint();\nextern "C" unsigned long long HKLeft();\nextern "C" unsigned long long HKLoan();\nextern "C" const char* HKReport(unsigned);')
+edit(tex, 'extern "C" int HKPressure();', 'extern "C" int HKPressure();\nextern "C" unsigned long long HKFootprint();\nextern "C" unsigned long long HKLeft();\nextern "C" unsigned long long HKLoan();\nextern "C" const char* HKReport(unsigned long long);\n#include "common/hinoki_stats.h"')
 edit(tex, "        ticks_to_destroy = aggressive_mode ? 10ULL : high_priority_mode ? 25ULL : 50ULL;",
      """        ticks_to_destroy = aggressive_mode      ? (HKPressure() == 2 ? 10ULL : 30ULL)
                            : high_priority_mode ? 90ULL
-                                                : 240ULL;""")
+                           : HKPressure()       ? 240ULL
+                                                : 3600ULL;""")
+# There is room: a texture may rest for a minute (it was 4 seconds, so each part of a track loaded its
+# textures again every lap). And a picture the GPU drew that can't be saved is not thrown away: it
+# came back empty.
+edit(tex, "        const bool must_download = IsDownloadable(image) && False(image.flags & ImageFlagBits::BadOverlap);\n",
+     """        const bool must_download = IsDownloadable(image) && False(image.flags & ImageFlagBits::BadOverlap);
+        if (!must_download && True(image.flags & ImageFlagBits::GpuModified) && HKPressure() < 2) {
+            return false;
+        }
+""")
 # Saving a picture the game drew means a full wait for the GPU: a few in one frame is a visible stall
 edit(tex, """        if (must_download) {
             auto map = runtime.DownloadStagingBuffer(image.unswizzled_size_bytes);""", """        if (must_download && HKPressure() < 2 && ++hk_downloads > 1) {
@@ -2040,3 +2013,645 @@ edit(Path("src/video_core/texture_cache/format_lookup_table.cpp"), """    UNIMPL
         return PixelFormat::A8B8G8R8_UNORM;
     }
     UNIMPLEMENTED_MSG("texture format={} srgb""")
+
+# ---- CPU: the recompiler's notes about its blocks ----
+# Per block and core: a set, a map of vectors, two tree nodes and an interval map, 24 times the size
+# of the game's code in tiny allocations (hundreds of MB in a big game, minutes of malloc over a
+# session, and seconds to give back at the end). Now flat lists; what only fastmem needs is only
+# kept with fastmem (there is none on iOS).
+ranges_h = Path("src/dynarmic/src/dynarmic/backend/block_range_information.h")
+edit(ranges_h, "    boost::icl::interval_map<P, ::Common::unordered_set<IR::LocationDescriptor>> block_ranges;\n",
+     """    // By 4 KiB page of the guest's code; a block across pages is in each of them
+    struct Entry {
+        P first;
+        P last;
+        u64 location;
+    };
+    static constexpr int PageBits = 12;
+    ::Common::unordered_map<P, std::vector<Entry>> pages;
+""")
+edit(ranges_h, "#include <set>\n", "#include <set>\n#include <vector>\n")
+ranges = Path("src/dynarmic/src/dynarmic/backend/block_range_information.cpp")
+edit(ranges, "    block_ranges.add(std::make_pair(range, ::Common::unordered_set<IR::LocationDescriptor>{location}));\n",
+     """    if (boost::icl::is_empty(range)) {
+        return;
+    }
+    const P first = boost::icl::first(range), last = boost::icl::last(range);
+    for (P page = first >> PageBits;; ++page) {
+        pages[page].push_back({first, last, location.Value()});
+        if (page == last >> PageBits) {
+            break;
+        }
+    }
+""")
+edit(ranges, "    block_ranges.clear();\n", "    pages.clear();\n")
+edit(ranges, """        auto pair = block_ranges.equal_range(invalidate_interval);
+        for (auto it = pair.first; it != pair.second; ++it)
+            for (const auto& descriptor : it->second)
+                erase_locations.insert(descriptor);
+    }
+    // TODO: EFFICIENCY: Remove ranges that are to be erased.
+""", """        if (boost::icl::is_empty(invalidate_interval)) {
+            continue;
+        }
+        const P first = boost::icl::first(invalidate_interval), last = boost::icl::last(invalidate_interval);
+        const auto take = [&](std::vector<Entry>& list) {
+            std::erase_if(list, [&](const Entry& entry) {
+                if (entry.last < first || entry.first > last) {
+                    return false;
+                }
+                erase_locations.insert(IR::LocationDescriptor{entry.location});
+                return true;
+            });
+        };
+        const P first_page = first >> PageBits, last_page = last >> PageBits;
+        if (last_page - first_page >= pages.size()) {
+            for (auto& [page, list] : pages) {
+                take(list);
+            }
+        } else {
+            for (P page = first_page;; ++page) {
+                if (const auto it = pages.find(page); it != pages.end()) {
+                    take(it->second);
+                }
+                if (page == last_page) {
+                    break;
+                }
+            }
+        }
+    }
+""")
+space_h = arm/"address_space.h"
+space = arm/"address_space.cpp"
+edit(space_h, "    ::Common::unordered_map<IR::LocationDescriptor, ::Common::unordered_set<CodePtr>> block_references;\n",
+     """    // Every place that jumps to a block (made or not yet made): a list per target through one array
+    struct LinkSite {
+        u32 place; // offset in the code memory / 4, and the kind of jump in the top bit
+        u32 next;
+    };
+    static constexpr u32 NoSite = ~u32{0};
+    std::vector<LinkSite> link_sites;
+    ::Common::unordered_map<IR::LocationDescriptor, u32> link_heads;
+""")
+edit(space_h, "#include <memory>\n", "#include <memory>\n#include <vector>\n")
+edit(space, "    block_references.clear();\n", "    link_sites.clear();\n    link_heads.clear();\n")
+edit(space, """    ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
+    {
+""", """    if (!block_info.fastmem_patch_info.empty()) {
+        ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
+""")
+edit(space, "        kept.relocations = {};\n", "        kept.relocations = {};\n        kept.block_relocations = {};\n")
+edit(space, "        block_references[target_descriptor].insert(block_info.entry_point);\n",
+     """        u32& head = link_heads.try_emplace(target_descriptor, NoSite).first->second;
+        for (const auto& [ptr_offset, type] : list) {
+            const auto place = static_cast<u32>((block_info.entry_point + ptr_offset -
+                                                 reinterpret_cast<CodePtr>(mem.ptr())) / 4);
+            link_sites.push_back({place | (type == BlockRelocationType::Branch ? 0 : u32{1} << 31), head});
+            head = static_cast<u32>(link_sites.size() - 1);
+        }
+""")
+text = space.read_text()
+start = text.index("    for (auto code_ptr : block_references[target_descriptor]) {")
+end = text.index("FakeCall AddressSpace::FastmemCallback")
+space.write_text(text[:start] + """    const auto head = link_heads.find(target_descriptor);
+    if (head == link_heads.end()) {
+        return;
+    }
+    std::vector<BlockRelocation> one(1);
+    for (u32 index = head->second; index != NoSite; index = link_sites[index].next) {
+        const u32 place = link_sites[index].place;
+        const auto site = reinterpret_cast<CodePtr>(mem.ptr()) + std::size_t{place & 0x7FFFFFFF} * 4;
+        one[0] = {0, (place >> 31) ? BlockRelocationType::MoveToScratch1 : BlockRelocationType::Branch};
+        LinkBlockLinks(site, target_ptr, one);
+        mem.invalidate(reinterpret_cast<u32*>(site), (place >> 31) ? 8 : 4);
+    }
+}
+
+""" + text[end:])
+
+# A halt is noticed a moment later or earlier, it makes no difference: no need to order every jump
+# between blocks after all memory accesses before it. (The dispatcher still looks properly.)
+a64emit = arm/"emit_arm64_a64.cpp"
+text = a64emit.read_text()
+assert text.count("code.LDAR(Wscratch0, Xhalt);") == 2
+a64emit.write_text(text.replace("code.LDAR(Wscratch0, Xhalt);", "code.LDR(Wscratch0, Xhalt);"))
+
+# Guest loads and stores: 8 instructions instead of 11 for the way through the page table
+edit(mem64, """    // index = index << log2
+    code.LSL(Xscratch0, Xscratch0, ctx.conf.page_table_log2_stride);
+    // load x0 = *<(u8*)pagetable + index>
+    code.LDR(Xscratch0, Xpagetable, Xscratch0);
+""", """    if (ctx.conf.page_table_log2_stride == 3) {
+        code.LDR(Xscratch0, Xpagetable, Xscratch0, oaknut::IndexExt::LSL, 3);
+    } else {
+        code.LSL(Xscratch0, Xscratch0, ctx.conf.page_table_log2_stride);
+        code.LDR(Xscratch0, Xpagetable, Xscratch0);
+    }
+""")
+# (addresses beyond the address space are taken modulo its size, as the unchecked fastmem of the other
+# platforms doesn't check them either; a game never uses one)
+edit(Path("src/core/arm/dynarmic/arm_dynarmic_64.cpp"), "        config.silently_mirror_page_table = false;",
+     "        config.silently_mirror_page_table = true;")
+
+# ---- Asynchronous shaders, all of it ----
+# Upstream only hands the last step to other threads. The translation of the game's shaders, most of
+# the work, stayed on the GPU thread, in the middle of the frame. Now a draw whose effect is new takes
+# along a copy of what the translation reads (code, constants, texture descriptions) and everything
+# happens on the worker threads; the draw is left out until then. Left out only where the next frame
+# draws it again: into a picture as big as a screen that the game has drawn into for some frames. What
+# is drawn once and kept (a small picture used as a texture later, an effect over the whole screen) is
+# waited for, ahead of everything else in line. Left out, it stayed grey for the rest of the race.
+Path("src/common/hinoki_stats.h").write_text("""// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <atomic>
+#include <cstdint>
+namespace Common {
+inline std::atomic<std::uint64_t> hk_built_behind{0}, hk_built_waiting{0}, hk_left_out{0};
+}
+""")
+env_h = Path("src/video_core/shader_environment.h")
+env_c = Path("src/video_core/shader_environment.cpp")
+edit(env_h, """    ~GraphicsEnvironment() override = default;
+""", """    ~GraphicsEnvironment() override = default;
+
+    /// The descriptions of all textures, for every stage of one draw. Null when there are too many.
+    using Textures = std::shared_ptr<const std::vector<Tegra::Texture::TICEntry>>;
+    [[nodiscard]] static Textures CopyTextures(Tegra::Engines::Maxwell3D& maxwell3d,
+                                               Tegra::MemoryManager& gpu_memory);
+
+    /// Copies all that a translation can ask for, so that it can happen later on another thread
+    void Freeze(Textures textures);
+""")
+edit(env_h, """private:
+    Tegra::Engines::Maxwell3D* maxwell3d{};
+    size_t stage_index{};
+""", """private:
+    struct Frozen {
+        struct Buffer {
+            bool enabled{};
+            u32 size{};
+            std::vector<u8> data;
+        };
+        std::array<Buffer, Tegra::Engines::Maxwell3D::Regs::MaxConstBuffers> buffers;
+        Textures textures;
+        bool via_header_index{};
+        u32 viewport_transform{};
+        ::Common::unordered_map<u64, Tegra::Engines::Maxwell3D::HLEReplacementAttributeType> replace_table;
+    };
+    Tegra::Texture::TICEntry TextureInfo(u32 handle);
+
+    std::shared_ptr<const Frozen> frozen;
+    Tegra::Engines::Maxwell3D* maxwell3d{};
+    size_t stage_index{};
+""")
+edit(env_h, '#include "video_core/engines/maxwell_3d.h"\n', '#include "video_core/engines/maxwell_3d.h"\n#include "video_core/textures/texture.h"\n')
+edit(env_h, "#include <array>\n", "#include <array>\n#include <memory>\n#include <vector>\n") if env_h.read_text().count("#include <array>\n") == 1 else None
+edit(env_h, "    bool has_unbound_instructions = false;\n", "    bool has_unbound_instructions = false;\n    bool detached = false; // on another thread: no reads of the game's memory\n")
+edit(env_c, "    has_unbound_instructions = true;\n    return gpu_memory->Read<u64>(program_base + address);\n",
+     """    if (detached) {
+        throw Shader::LogicError("Instruction outside the copied code at {}", address);
+    }
+    has_unbound_instructions = true;
+    return gpu_memory->Read<u64>(program_base + address);
+""")
+edit(env_c, """u32 GraphicsEnvironment::ReadCbufValue(u32 cbuf_index, u32 cbuf_offset) {
+""", """GraphicsEnvironment::Textures GraphicsEnvironment::CopyTextures(
+    Tegra::Engines::Maxwell3D& maxwell3d, Tegra::MemoryManager& gpu_memory) {
+    const auto& header{maxwell3d.regs.tex_header};
+    const size_t count = static_cast<size_t>(header.limit) + 1;
+    if (count > 0x10000) {
+        return nullptr;
+    }
+    auto copy = std::make_shared<std::vector<Tegra::Texture::TICEntry>>(count);
+    gpu_memory.ReadBlockUnsafe(header.Address(), copy->data(), count * sizeof(Tegra::Texture::TICEntry));
+    return copy;
+}
+
+void GraphicsEnvironment::Freeze(Textures textures) {
+    auto copy = std::make_shared<Frozen>();
+    const auto& buffers{maxwell3d->state.shader_stages[stage_index].const_buffers};
+    for (size_t index = 0; index < buffers.size(); ++index) {
+        const auto& from{buffers[index]};
+        auto& to{copy->buffers[index]};
+        to.enabled = from.enabled;
+        to.size = from.size;
+        if (from.enabled && from.size != 0) {
+            to.data.resize(std::min<size_t>(from.size, 0x10000));
+            gpu_memory->ReadBlockUnsafe(from.address, to.data.data(), to.data.size());
+        }
+    }
+    copy->textures = std::move(textures);
+    copy->via_header_index =
+        maxwell3d->regs.sampler_binding == Maxwell::SamplerBinding::ViaHeaderBinding;
+    copy->viewport_transform = maxwell3d->regs.viewport_scale_offset_enabled;
+    if (has_hle_engine_state) {
+        copy->replace_table = maxwell3d->replace_table;
+    }
+    frozen = std::move(copy);
+    detached = true;
+}
+
+Tegra::Texture::TICEntry GraphicsEnvironment::TextureInfo(u32 raw) {
+    if (frozen) {
+        const auto handle{Tegra::Texture::TexturePair(raw, frozen->via_header_index)};
+        if (handle.first >= frozen->textures->size()) {
+            throw Shader::LogicError("Texture {} is not in the copy", handle.first);
+        }
+        return (*frozen->textures)[handle.first];
+    }
+    const auto& regs{maxwell3d->regs};
+    const bool via_header_index{regs.sampler_binding == Maxwell::SamplerBinding::ViaHeaderBinding};
+    return ReadTextureInfo(regs.tex_header.Address(), regs.tex_header.limit, via_header_index, raw);
+}
+
+u32 GraphicsEnvironment::ReadCbufValue(u32 cbuf_index, u32 cbuf_offset) {
+    if (frozen) {
+        const auto& buffer{frozen->buffers[cbuf_index]};
+        u32 copied{};
+        if (!buffer.enabled) {
+            throw Shader::LogicError("Constant buffer {} is not in the copy", cbuf_index);
+        }
+        if (cbuf_offset < buffer.size && cbuf_offset + sizeof(copied) <= buffer.data.size()) {
+            std::memcpy(&copied, buffer.data.data() + cbuf_offset, sizeof(copied));
+        }
+        cbuf_values.emplace(MakeCbufKey(cbuf_index, cbuf_offset), copied);
+        return copied;
+    }
+""")
+edit(env_c, "#include <algorithm>\n", "#include <algorithm>\n#include <cstring>\n")
+edit(env_c, """    auto it = maxwell3d->replace_table.find(key);
+    if (it == maxwell3d->replace_table.end()) {
+""", """    const auto& replacements{frozen ? frozen->replace_table : maxwell3d->replace_table};
+    auto it = replacements.find(key);
+    if (it == replacements.end()) {
+""")
+text = env_c.read_text()
+old = """    const auto& regs{maxwell3d->regs};
+    const bool via_header_index{regs.sampler_binding == Maxwell::SamplerBinding::ViaHeaderBinding};
+    auto entry =
+        ReadTextureInfo(regs.tex_header.Address(), regs.tex_header.limit, via_header_index, handle);
+"""
+assert text.count(old) == 2
+text = text.replace(old, "    auto entry = TextureInfo(handle);\n")
+old = """    const auto& regs{maxwell3d->regs};
+    viewport_transform_state = regs.viewport_scale_offset_enabled;
+"""
+assert text.count(old) == 1
+env_c.write_text(text.replace(old, """    viewport_transform_state =
+        frozen ? frozen->viewport_transform : maxwell3d->regs.viewport_scale_offset_enabled;
+"""))
+
+# Work the picture waits for goes to the front of the line
+worker = Path("src/common/thread_worker.h")
+edit(worker, "    std::queue<Task> requests;", "    std::deque<Task> requests;")
+edit(worker, "                        requests.pop();", "                        requests.pop_front();")
+edit(worker, "            requests.emplace(std::move(work));", "            requests.emplace_back(std::move(work));")
+edit(worker, "    void QueueWork(Task work) {", """    void QueueUrgent(Task work) {
+        {
+            std::unique_lock lock{queue_mutex};
+            requests.emplace_front(std::move(work));
+            ++work_scheduled;
+        }
+        condition.notify_one();
+    }
+
+    void QueueWork(Task work) {""")
+edit(worker, "#include <queue>\n", "#include <deque>\n#include <queue>\n")
+
+pipe = Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp")
+edit(pipe, "        worker_thread->QueueWork(std::move(func));\n", "        worker_thread->QueueUrgent(std::move(func));\n")
+# The shaders' source was kept for as long as the pipeline, for nothing
+edit(pipe, "    configure_func = ConfigureFunc(spv_modules, stage_infos);\n", "")
+edit(pipe, "    auto func{[this, shader_notify, &render_pass_cache, pipeline_statistics] {\n",
+     "    configure_func = ConfigureFunc(spv_modules, stage_infos);\n\n    auto func{[this, shader_notify, &render_pass_cache, pipeline_statistics] {\n")
+edit(pipe, """        if (pipeline_statistics) {
+            pipeline_statistics->Collect(device, *pipeline);
+        }
+
+        std::scoped_lock lock{build_mutex};
+""", """        if (pipeline_statistics) {
+            pipeline_statistics->Collect(device, *pipeline);
+        }
+        for (auto& module : spv_modules) {
+            module = {};
+        }
+
+        std::scoped_lock lock{build_mutex};
+""")
+
+cache_h = Path("src/video_core/renderer_vulkan/vk_pipeline_cache.h")
+cache_c = Path("src/video_core/renderer_vulkan/vk_pipeline_cache.cpp")
+edit(cache_h, """    void LoadDiskResources(u64 title_id, std::stop_token stop_loading,
+                           const VideoCore::DiskResourceLoadCallback& callback);
+
+private:
+""", """    void LoadDiskResources(u64 title_id, std::stop_token stop_loading,
+                           const VideoCore::DiskResourceLoadCallback& callback);
+
+    /// A frame of the game is done
+    void HKTick() {
+        ++hk_frame;
+    }
+
+private:
+    /// A pipeline that a worker makes from start to end
+    struct Ahead {
+        std::atomic<int> state{0}; // 1: done, 2: has to be made the old way
+        std::unique_ptr<GraphicsPipeline> pipeline;
+    };
+    /// A picture the game draws into, and for how many frames in a row it has
+    struct Target {
+        GPUVAddr address;
+        u32 frame;
+        u32 streak;
+    };
+    void HKFollowTarget();
+    [[nodiscard]] bool HKDrawnAgain() const;
+    [[nodiscard]] bool HKBuildBehind();
+
+    std::vector<Target> hk_targets;
+    GPUVAddr hk_target{};
+    u32 hk_target_frame{};
+    u32 hk_streak{};
+    u32 hk_frame{};
+""")
+edit(cache_h, "    ShaderPools main_pools;\n", "    ::Common::unordered_map<GraphicsPipelineCacheKey, std::shared_ptr<Ahead>> hk_ahead;\n\n    ShaderPools main_pools;\n")
+edit(cache_h, "#include <memory>\n", "#include <atomic>\n#include <memory>\n")
+edit(cache_c, """GraphicsPipeline* PipelineCache::CurrentGraphicsPipeline() {
+""", """void PipelineCache::HKFollowTarget() {
+    const auto& regs{maxwell3d->regs};
+    const auto& target{regs.rt[regs.rt_control.Map(0)]};
+    const GPUVAddr address = regs.rt_control.count != 0 ? target.Address() : 0;
+    if (address == hk_target && hk_target_frame == hk_frame) {
+        return;
+    }
+    hk_target = address;
+    hk_target_frame = hk_frame;
+    hk_streak = 0;
+    if (address == 0) {
+        return;
+    }
+    for (auto& known : hk_targets) {
+        if (known.address != address) {
+            continue;
+        }
+        if (known.frame != hk_frame) {
+            // (games take turns between two or three pictures)
+            known.streak = hk_frame - known.frame <= 3 ? known.streak + 1 : 1;
+            known.frame = hk_frame;
+        }
+        hk_streak = known.streak;
+        return;
+    }
+    if (hk_targets.size() < 128) {
+        hk_targets.push_back({address, hk_frame, 1});
+    } else {
+        *std::ranges::min_element(hk_targets, {}, &Target::frame) = {address, hk_frame, 1};
+    }
+    hk_streak = 1;
+}
+
+bool PipelineCache::HKDrawnAgain() const {
+    if (!use_asynchronous_shaders || hk_streak < 8) {
+        return false;
+    }
+    const auto& regs{maxwell3d->regs};
+    if (regs.transform_feedback_enabled != 0) {
+        return false;
+    }
+    const auto& target{regs.rt[regs.rt_control.Map(0)]};
+    if (target.width < 640 || target.height < 360) {
+        return false;
+    }
+    // Two triangles are an effect over the whole picture, unless there are many of them
+    const auto& draw_state{maxwell3d->draw_manager.draw_state};
+    const u32 count = draw_state.draw_indexed ? draw_state.index_buffer.count
+                                              : draw_state.vertex_buffer.count;
+    return count > 6 || draw_state.instance_count > 1;
+}
+
+bool PipelineCache::HKBuildBehind() {
+    auto textures{VideoCommon::GraphicsEnvironment::CopyTextures(*maxwell3d, *gpu_memory)};
+    if (!textures) {
+        return false;
+    }
+    auto environments{std::make_shared<GraphicsEnvironments>()};
+    GetGraphicsEnvironments(*environments, graphics_key.unique_hashes);
+    for (size_t index = 0; index < Maxwell::MaxShaderProgram; ++index) {
+        if (graphics_key.unique_hashes[index] != 0) {
+            environments->envs[index].Freeze(textures);
+        }
+    }
+    auto ahead{std::make_shared<Ahead>()};
+    hk_ahead.insert_or_assign(graphics_key, ahead);
+    workers.QueueWork([this, key = graphics_key, environments, ahead] {
+        std::unique_ptr<GraphicsPipeline> made;
+        try {
+            ShaderPools pools;
+            made = CreateGraphicsPipeline(pools, key, environments->Span(), nullptr, false);
+        } catch (const std::exception& exception) {
+            LOG_WARNING(Render_Vulkan, "Made in place instead: {}", exception.what());
+        }
+        if (!made) {
+            ahead->state.store(2, std::memory_order_release);
+            return;
+        }
+        if (!pipeline_cache_filename.empty()) {
+            serialization_thread.QueueWork([this, key, environments] {
+                boost::container::static_vector<const GenericEnvironment*, Maxwell::MaxShaderProgram>
+                    env_ptrs;
+                for (size_t index = 0; index < Maxwell::MaxShaderProgram; ++index) {
+                    if (key.unique_hashes[index] != 0) {
+                        env_ptrs.push_back(&environments->envs[index]);
+                    }
+                }
+                SerializePipeline(key, env_ptrs, pipeline_cache_filename, CACHE_VERSION);
+            });
+        }
+        ++Common::hk_built_behind;
+        ahead->pipeline = std::move(made);
+        ahead->state.store(1, std::memory_order_release);
+    });
+    QueueVulkanPipelineCacheFlush();
+    return true;
+}
+
+GraphicsPipeline* PipelineCache::CurrentGraphicsPipeline() {
+    HKFollowTarget();
+""")
+edit(cache_c, """    if (is_new) {
+        pipeline = CreateGraphicsPipeline();
+    }
+    if (!pipeline) {
+        return nullptr;
+    }
+""", """    if (is_new) {
+        if (HKDrawnAgain() && HKBuildBehind()) {
+            ++Common::hk_left_out;
+            return nullptr;
+        }
+        ++Common::hk_built_waiting;
+        pipeline = CreateGraphicsPipeline();
+    } else if (!pipeline) {
+        const auto it{hk_ahead.find(graphics_key)};
+        if (it == hk_ahead.end()) {
+            return nullptr; // can't be made at all
+        }
+        const auto ahead{it->second};
+        int state = ahead->state.load(std::memory_order_acquire);
+        if (state == 0 && HKDrawnAgain()) {
+            ++Common::hk_left_out;
+            return nullptr;
+        }
+        // Needed now after all: a moment for the worker that has it, then made here
+        for (int i = 0; state == 0 && i < 100; ++i) {
+            std::this_thread::sleep_for(std::chrono::microseconds(250));
+            state = ahead->state.load(std::memory_order_acquire);
+        }
+        if (state == 1) {
+            pipeline = std::move(ahead->pipeline);
+        } else {
+            ++Common::hk_built_waiting;
+            pipeline = CreateGraphicsPipeline();
+        }
+        hk_ahead.erase(graphics_key);
+    }
+    if (!pipeline) {
+        return nullptr;
+    }
+""")
+text = cache_c.read_text()
+start = text.index("    // If games are using a small index count, we can assume these are full screen quads.")
+end = text.index("std::unique_ptr<GraphicsPipeline> PipelineCache::CreateGraphicsPipeline(", start)
+cache_c.write_text(text[:start] + """    if (HKDrawnAgain()) {
+        ++Common::hk_left_out;
+        return nullptr;
+    }
+    return pipeline;
+}
+
+""" + text[end:])
+edit(cache_c, '#include "common/thread_worker.h"\n', '#include "common/thread_worker.h"\n#include "common/hinoki_stats.h"\n')
+# The workers hand finished pipelines to the thread that writes them: they have to be gone before it
+edit(cache_h, """    Common::ThreadWorker workers;
+    Common::ThreadWorker serialization_thread;
+""", """    Common::ThreadWorker serialization_thread;
+    Common::ThreadWorker workers;
+""")
+edit(cache_c, """      workers(device.HasBrokenParallelShaderCompiling() ? 1ULL : GetTotalPipelineWorkers(),
+              "VkPipelineBuilder", {}, Common::ThreadPlacement::Background),
+      serialization_thread(1, "VkPipelineSerialization", {},
+                           Common::ThreadPlacement::Background) {
+""", """      serialization_thread(1, "VkPipelineSerialization", {},
+                           Common::ThreadPlacement::Background),
+      workers(device.HasBrokenParallelShaderCompiling() ? 1ULL : GetTotalPipelineWorkers(),
+              "VkPipelineBuilder", {}, Common::ThreadPlacement::Background) {
+""")
+# Nothing new was built since the last time: no need to write the whole cache again when a game closes
+edit(cache_c, """PipelineCache::~PipelineCache() {
+    if (use_vulkan_pipeline_cache && !vulkan_pipeline_cache_filename.empty()) {""", """PipelineCache::~PipelineCache() {
+    if (use_vulkan_pipeline_cache && !vulkan_pipeline_cache_filename.empty() &&
+        pipelines_since_flush != 0) {""")
+edit(Path("src/video_core/renderer_vulkan/vk_rasterizer.cpp"), "void RasterizerVulkan::TickFrame() {\n",
+     "void RasterizerVulkan::TickFrame() {\n    pipeline_cache.HKTick();\n")
+
+# ---- Memory: a table of 64 MB per GPU address space was filled with zeros ----
+gmmu = Path("src/video_core/memory_manager.h")
+edit(gmmu, "    std::vector<u64> entries;\n    std::vector<u64> big_entries;\n", """    // Zero until written, and only what is written takes memory
+    class LazyTable {
+    public:
+        LazyTable() = default;
+        LazyTable(const LazyTable&) = delete;
+        LazyTable& operator=(const LazyTable&) = delete;
+        ~LazyTable();
+        void resize(size_t count, u64);
+        u64& operator[](size_t index) {
+            return data[index];
+        }
+        const u64& operator[](size_t index) const {
+            return data[index];
+        }
+
+    private:
+        u64* data{};
+        size_t bytes{};
+    };
+    LazyTable entries;
+    std::vector<u64> big_entries;
+""")
+gmmu_c = Path("src/video_core/memory_manager.cpp")
+edit(gmmu_c, "MemoryManager::~MemoryManager() = default;\n", """MemoryManager::~MemoryManager() = default;
+
+MemoryManager::LazyTable::~LazyTable() {
+    if (data) {
+        munmap(data, bytes);
+    }
+}
+
+void MemoryManager::LazyTable::resize(size_t count, u64) {
+    bytes = count * sizeof(u64);
+    void* const map = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (map == MAP_FAILED) {
+        throw std::bad_alloc{};
+    }
+    data = static_cast<u64*>(map);
+}
+""")
+edit(gmmu_c, "namespace Tegra {\nusing Tegra::Memory::GuestMemoryFlags;\n", "#include <new>\n#include <sys/mman.h>\n\nnamespace Tegra {\nusing Tegra::Memory::GuestMemoryFlags;\n")
+
+# ---- Closing a game ----
+# Which part takes how long, for the log
+core_cpp = Path("src/core/core.cpp")
+text = core_cpp.read_text()
+start = text.index("    void ShutdownMainProcess() {")
+end = text.index('LOG_DEBUG(Core, "Shutdown OK");', start)
+body = text[start:end]
+for line, name in [("        kernel.SuspendEmulation(true);\n", "stop"), ("        kernel.CloseServices();\n", "services"),
+                   ("        kernel.ShutdownCores();\n", "cores"), ("        app_loader.reset();\n", "game file"),
+                   ("        audio_core.reset();\n", "audio"), ("        gpu_core.reset();\n", "graphics"),
+                   ("        host1x_core.reset();\n", "video"), ("        cpu_manager.Shutdown();\n", "threads"),
+                   ("        kernel.Shutdown();\n", "kernel")]:
+    assert body.count(line) == 1, line
+    body = body.replace(line, line + f'        hk_step("{name}");\n')
+body = body.replace("    void ShutdownMainProcess() {\n", """    void ShutdownMainProcess() {
+        std::string hk_steps;
+        auto hk_last = std::chrono::steady_clock::now();
+        const auto hk_step = [&](const char* name) {
+            const auto now = std::chrono::steady_clock::now();
+            hk_steps += fmt::format(" {} {} ms", name,
+                                    std::chrono::duration_cast<std::chrono::milliseconds>(now - hk_last).count());
+            hk_last = now;
+        };
+""", 1)
+text = text[:start] + body + 'LOG_WARNING(Core, "Closed the game:{}", hk_steps);\n        ' + text[end:]
+core_cpp.write_text(text)
+if "#include <chrono>" not in text:
+    edit(core_cpp, "#include <array>\n", "#include <array>\n#include <chrono>\n")
+
+# The player leaves at once; the rest happens behind the library (SwitchTeardown in the app)
+edit(session, """        phase = .stopping
+        status = "shutting down"
+""", """        phase = .stopping
+        status = "shutting down"
+        NotificationCenter.default.post(name: Notification.Name("HinokiSwitchClosing"), object: NSNumber(value: true))
+        // iOS lets it finish when the app is left right after
+        var background = UIBackgroundTaskIdentifier.invalid
+        background = UIApplication.shared.beginBackgroundTask(withName: "Closing a Switch game") {
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+""")
+edit(session, """                UIApplication.shared.isIdleTimerDisabled = false
+            }
+        }
+    }
+""", """                UIApplication.shared.isIdleTimerDisabled = false
+                NotificationCenter.default.post(name: Notification.Name("HinokiSwitchClosing"), object: NSNumber(value: false))
+                if background != .invalid {
+                    UIApplication.shared.endBackgroundTask(background)
+                    background = .invalid
+                }
+            }
+        }
+    }
+""")

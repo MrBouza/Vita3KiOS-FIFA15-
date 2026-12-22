@@ -1361,3 +1361,4 @@
 "A warmer welcome" = "もっとやさしいスタート";
 "A checklist on the empty library, a hint for the game menu in your first game, and a warning before you play when your phone is almost full." = "空のライブラリにはチェックリスト、最初のゲームではゲームメニューのヒント、空き容量が少ないときはプレイ前に警告を表示します。";
 "Cooled down: resolution back to %@×" = "冷えました：解像度を %@× に戻しました";
+"%@ starts in a moment" = "%@ はまもなく起動します";

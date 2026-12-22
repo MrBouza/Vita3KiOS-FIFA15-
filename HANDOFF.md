@@ -514,6 +514,29 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   Linux, a generated guest program with calls through tables, compared before and after.
 - **Not tested on a device when written.**
 
+### 2.20 Switch: real asynchronous shaders, less memory, closing at once (22 Dec)
+
+- Logs b3af2ed4 (Wonder, ends 15 s in, no report line yet) and b0a912ba (MK8: 43-57 FPS while thermal state 2, guest cores
+  ~65/54/46 %, an unnamed thread ~62 %, probably MoltenVK's queue, unproven; heap 2 GB: malloc small 0.7-1.0, large 0.9).
+- **Async shaders**: upstream translates the guest's shaders on the GPU thread and only builds the Vulkan pipeline on a
+  worker. Now `GraphicsEnvironment::Freeze` copies constants, texture descriptions and the replace table, and
+  `HKBuildBehind` does everything on the workers. A draw is only left out when `HKDrawnAgain`: a target of at least
+  640x360, drawn into for 8 frames in a row, more than two triangles. Everything else waits, at the front of the queue.
+  A failed background build is made in place once.
+- **Grey squares (MK8)**: two candidate causes, both removed: draws left out of pictures that are drawn once, and the
+  eviction of GPU-drawn textures that can't be saved. Textures now rest 60 s without pressure (it was 4 s).
+- **Recompiler notes** (`jit part 2` in adapt.py): block bookkeeping was 24 times the guest code in small allocations,
+  per core. Flat lists: 13.7 -> 2.6 MB in the qemu test, compiling in about half the time, same results. A guest load
+  is 8 instructions instead of 11, block links don't use LDAR.
+- `spv_modules` freed after the build; the GPU page table bits (64 MB per address space) are mapped lazily.
+- **Closing**: `EmulatorSession.stop` posts HinokiSwitchClosing, `DirectPlayer` leaves at once, `SwitchTeardown`
+  (LibraryModel.swift) holds the next launch of any system until the core is gone. The log has "Closed the game: ..."
+  with the time of each step.
+- The log reports every 300 frames at first, with shader counts and the sizes of malloc's big blocks. The 0.9 GB of
+  large blocks are still unexplained.
+- `/home/claude/scratch/syn.sh`: syntax check of Eden files on Linux with the pinned headers. Use it before pushing.
+- **Not tested on a device when written.**
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go

@@ -70,6 +70,7 @@ enum Theme {
 
 struct LibraryView: View {
     @EnvironmentObject var model: LibraryModel
+    @ObservedObject private var teardown = SwitchTeardown.shared
     @ObservedObject private var music = MenuMusic.shared
     @AppStorage("v3k.musicEnabled") private var musicEnabled = true
     @AppStorage("v3k.theme") private var themeName = AppTheme.midnight.rawValue
@@ -307,6 +308,17 @@ struct LibraryView: View {
                     .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HinokiSwitchExit"))) { _ in
                         model.switchLaunch = nil
                     }
+            }
+            .overlay(alignment: .bottom) {
+                if let title = teardown.waiting {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(String(format: L("%@ starts in a moment"), title)).font(.subheadline.weight(.medium)).lineLimit(1)
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 24).padding(.horizontal, 24)
+                }
             }
             .sheet(item: $editingSwitch) { game in
                 N3DSArtPicker(app: game) { model.reload() }

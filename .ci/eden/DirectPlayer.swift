@@ -7,8 +7,11 @@ struct DirectPlayer: View {
     @EnvironmentObject private var session: EmulatorSession
     @State private var attempted = false
     @State private var problem: String?
+    @State private var left = false
 
     private func leave() {
+        guard !left else { return }
+        left = true
         NotificationCenter.default.post(name: Notification.Name("HinokiSwitchExit"), object: nil)
     }
 
@@ -37,7 +40,18 @@ struct DirectPlayer: View {
             if session.jitRefusal != nil { problem = "Enable JIT for Hinoki and reopen this game." }
         }
         .onChange(of: session.phase) { phase in
-            if attempted && phase == .idle { leave() }
+            guard attempted else { return }
+            // Another title picked in the HOME Menu starts here once this one is gone. Otherwise back to
+            // the library at once: the rest of the closing needs no screen.
+            if phase == .stopping, session.pendingTitle == nil { leave() }
+            if phase == .idle {
+                if let next = session.pendingTitle {
+                    session.pendingTitle = nil
+                    session.start(next)
+                } else {
+                    leave()
+                }
+            }
         }
     }
 
