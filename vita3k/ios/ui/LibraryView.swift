@@ -309,6 +309,11 @@ struct LibraryView: View {
                     .interactiveDismissDisabled()
                     .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HinokiSwitchExit"))) { _ in
                         model.switchLaunch = nil
+                        // onDismiss does the same, unless iOS lost it
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                            guard model.switchLaunch == nil else { return }
+                            MenuMusic.shared.switchPlayback(false)
+                        }
                     }
             }
             .overlay(alignment: .bottom) {

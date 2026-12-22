@@ -446,6 +446,10 @@ final class LibraryModel: ObservableObject {
         }
         if app.isSwitch {
             guard switchLaunch == nil else { return }
+            if SwitchTeardown.shared.stuck {
+                lastMessage = L("The last Switch game didn't close completely. Close Hinoki in the app switcher and open it again to play another one. PS Vita and 3DS games still start.")
+                return
+            }
             setenv("HINOKI_SWITCH_SKIP_MODS", skipMods ? "1" : "0", 1)
             MenuMusic.shared.switchPlayback(true)
             switchLaunch = app
@@ -897,6 +901,9 @@ enum SwitchCatalog {
 final class SwitchTeardown: ObservableObject {
     static let shared = SwitchTeardown()
     @Published private(set) var closing = false
+    /// It never ended. Other systems may start all the same; another Switch game can't.
+    private(set) var stuck = false
+    private var turn = 0
     /// The game that starts next, by name
     @Published private(set) var waiting: String?
     private var next: (() -> Void)?
@@ -914,8 +921,21 @@ final class SwitchTeardown: ObservableObject {
     }
 
     private func changed(_ active: Bool) {
+        turn += 1
+        stuck = false
         closing = active
-        guard !active else { return }
+        guard active else { return proceed() }
+        let mine = turn
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self, self.turn == mine, self.closing else { return }
+            v3k_log_ui("A Switch game did not close within 20 seconds: the other systems go on without it (its last step is in eden_log.txt)")
+            self.stuck = true
+            self.closing = false
+            self.proceed()
+        }
+    }
+
+    private func proceed() {
         let action = next
         next = nil
         waiting = nil

@@ -507,12 +507,15 @@ final class MenuMusic: ObservableObject {
     private var switchActive = false
 
     func switchPlayback(_ active: Bool) {
-        guard switchActive != active else { return }
+        let changed = switchActive != active
         switchActive = active
         if active {
+            guard changed else { return }
             titleTimer?.invalidate()
             pauseForBackground()
-        } else if wanted {
+        } else if wanted, changed || (enabled && !engine.isRunning) {
+            // Said more than once when a game closes, and once more when the core is really gone:
+            // whatever stopped the music in between, it comes back
             libraryShown()
         }
     }
@@ -640,7 +643,7 @@ final class MenuMusic: ObservableObject {
         // The music mixes with other apps, and it can be turned off in Settings.
         // A game's audio may have deactivated the session when it closed
         do {
-            if session.category != .playback {
+            if session.category != .playback || !session.categoryOptions.contains(.mixWithOthers) {
                 try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             }
             try session.setActive(true)

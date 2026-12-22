@@ -117,6 +117,7 @@ void HKVisitLibrary(void (*visit)(const char *)) {
 #import <stdatomic.h>
 extern kern_return_t mach_vm_allocate(vm_map_t, mach_vm_address_t *, mach_vm_size_t, int);
 static atomic_ullong loan;
+static atomic_bool askedHelpers;
 static atomic_bool knowsUntouched;
 static atomic_ullong guestBase; // the console's memory, for the report
 
@@ -132,11 +133,14 @@ __attribute__((constructor)) static void HKForgetOldShaderChoice(void) {
 }
 unsigned long long HKLoan(void) { return atomic_load(&loan); }
 void HKFinishLoan(void) {
-    if (atomic_exchange(&loan, 0) && host) host->endLoan();
+    // Also when they had nothing to lend: they are told that this was a Switch game either way
+    atomic_store(&loan, 0);
+    if (atomic_exchange(&askedHelpers, false) && host) host->endLoan();
 }
 bool HKStartLoan(void *base, size_t size) {
     atomic_store(&guestBase, (unsigned long long)base);
-    if (!host || size < (1ULL << 32) || !host->helpers() || HKLoan()) return true;
+    if (!host || size < (1ULL << 32) || HKLoan() || !host->helpers()) return true;
+    atomic_store(&askedHelpers, true);
     // The application pool of the 4 GiB model, which games fill from its start: all of it is
     // offered, and the helpers back as much from the front as they can hold.
     const size_t start = 832ULL << 20;

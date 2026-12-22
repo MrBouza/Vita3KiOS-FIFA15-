@@ -563,6 +563,21 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   `apply.py`, Vita in `patches/0010`), and for Vita the table of recent jump targets (2^11 entries: each
   guest thread has its own recompiler). Same results as before under qemu.
 
+### 2.22 Quitting a Switch game broke the app (22 December 2026)
+
+- **Cause.** The quick menu parks `retro_run`, so nobody pumps audio, but Eden's ADSP renderer goes on:
+  after 8 buffers (~50 ms) it waited in `SinkStream::WaitFreeSpace` for good. "Stop game" waited in
+  `System::Stop` for the renderer. Since b8b7fae closing happens behind the library, so it looked like
+  "no sound, no other game starts": `SwitchTeardown.closing` never ended. Reproduced with the real
+  `sink_stream.cpp` under qemu, before and after.
+- `Common::hk_closing` (hinoki_stats.h) is true while a game closes; no wait for a thread that may be
+  gone lasts then: free sound space, `WaitForDequeueCondition`, syncpoints. `GPU::WaitForSyncOperation`
+  and `PushCommand` end once the graphics thread has been joined.
+- The log says each step ("Closing the game: services done"). After 20 s without an end the app lets
+  PS Vita and 3DS games start anyway and asks for a restart before the next Switch game.
+- The player leaves 0.45 s after "Stop game", when the dialog is gone. The Switch sound session mixes
+  like the other two, so the menu music's engine is not torn down by a category change.
+
 ## 3. New lessons (do not repeat)
 
 - **A custom game config silently disables that game's fix line.** Anything Hinoki writes on its own must go

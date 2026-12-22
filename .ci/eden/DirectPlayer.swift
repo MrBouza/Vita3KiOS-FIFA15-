@@ -8,11 +8,23 @@ struct DirectPlayer: View {
     @State private var attempted = false
     @State private var problem: String?
     @State private var left = false
+    @State private var leaving = false
 
     private func leave() {
         guard !left else { return }
         left = true
         NotificationCenter.default.post(name: Notification.Name("HinokiSwitchExit"), object: nil)
+    }
+
+    /// The question "Stop game?" is still on its way out. Closing the screen under it can leave the
+    /// library without word that the player is gone.
+    private func leaveSoon() {
+        guard !leaving else { return }
+        leaving = true
+        Task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            leave()
+        }
     }
 
     var body: some View {
@@ -43,13 +55,13 @@ struct DirectPlayer: View {
             guard attempted else { return }
             // Another title picked in the HOME Menu starts here once this one is gone. Otherwise back to
             // the library at once: the rest of the closing needs no screen.
-            if phase == .stopping, session.pendingTitle == nil { leave() }
+            if phase == .stopping, session.pendingTitle == nil { leaveSoon() }
             if phase == .idle {
                 if let next = session.pendingTitle {
                     session.pendingTitle = nil
                     session.start(next)
                 } else {
-                    leave()
+                    leaveSoon()
                 }
             }
         }

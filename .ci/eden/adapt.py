@@ -2805,3 +2805,95 @@ edit(engine, "        Settings::SetCurrentProgramID(params.program_id);\n", "   
 text = engine.read_text()
 first = text.index("\nnamespace Core {")
 engine.write_text(text[:first] + '\nextern "C" void HKRememberProgram(unsigned long long program);\n' + text[first:])
+
+# ---- Closing a game always ends ----
+# With the menu open the console rests, but its audio renderer goes on, and nobody plays what it makes:
+# after a few buffers it waited for room. "Stop game" waited for the renderer, the renderer for a
+# player that was gone, and Hinoki for both: no other game started any more. The same goes for every
+# wait here for a thread that has ended by then: vsync and the game's threads for the graphics thread,
+# the game for a free picture, video for the graphics counter. While a game closes, none of them waits.
+stats = Path("src/common/hinoki_stats.h")
+edit(stats, "// Microseconds since the last line in the log\n", """// A game is being taken apart: nothing may wait for a thread that could be gone already
+inline std::atomic<bool> hk_closing{false};
+// Microseconds since the last line in the log
+""")
+sink = Path("src/audio_core/sink/sink_stream.cpp")
+edit(sink, "        release_cv.wait(lk, stop_token, can_continue);\n",
+     """        while (!can_continue() && !stop_token.stop_requested() && !Common::hk_closing) {
+            release_cv.wait_for(lk, std::chrono::milliseconds(20));
+        }
+""")
+edit(Path("src/audio_core/adsp/apps/audio_renderer/audio_renderer.cpp"),
+     "                std::this_thread::sleep_for(std::chrono::milliseconds(200));", "                std::this_thread::sleep_for(std::chrono::milliseconds(5));")
+arender = Path("src/audio_core/renderer/system.cpp")
+edit(arender, "        terminate_event.Wait();\n", """        if (!terminate_event.WaitFor(std::chrono::seconds(3))) {
+            LOG_ERROR(Service_Audio, "The audio renderer did not stop in time");
+        }
+""")
+queue = Path("src/core/hle/service/nvnflinger/buffer_queue_core.cpp")
+edit(queue, "    dequeue_condition.wait(lk, [&] { return dequeue_possible.load(); });\n",
+     """    while (!dequeue_possible.load()) {
+        if (Common::hk_closing) {
+            return false;
+        }
+        dequeue_condition.wait_for(lk, std::chrono::milliseconds(50));
+    }
+""")
+syncpoints = Path("src/video_core/host1x/syncpoint_manager.cpp")
+edit(syncpoints, "    wait_cv.wait(lk, pred);\n", """    while (!pred() && !Common::hk_closing) {
+        wait_cv.wait_for(lk, std::chrono::milliseconds(50));
+    }
+""")
+gpu = Path("src/video_core/gpu.cpp")
+edit(gpu, "        sync_request_cv.wait(lck, [this, fence] { return CurrentSyncRequestFence() >= fence; });\n",
+     """        // Once the graphics thread has ended nobody will do it (and nobody writes into the waiter)
+        sync_request_cv.wait(lck, [this, fence] {
+            return CurrentSyncRequestFence() >= fence || shutting_down.load(std::memory_order_relaxed);
+        });
+""")
+edit(gpu, """        gpu_thread.NotifyShutdown();
+        std::unique_lock lk{sync_mutex};
+        shutting_down.store(true, std::memory_order::relaxed);
+        sync_cv.notify_all();
+""", """        gpu_thread.NotifyShutdown();
+        std::unique_lock lk{sync_mutex};
+        {
+            std::scoped_lock requests{sync_request_mutex};
+            shutting_down.store(true, std::memory_order::relaxed);
+        }
+        sync_request_cv.notify_all();
+        sync_cv.notify_all();
+""")
+gthread = Path("src/video_core/gpu_thread.cpp")
+edit(gthread, """        thread.request_stop();
+        thread.join();
+""", """        thread.request_stop();
+        thread.join();
+        // Someone may stand in front of a full queue
+        CommandDataContainer unwanted;
+        while (state.queue.TryPop(unwanted)) {
+        }
+""")
+edit(gthread, """    std::unique_lock lk(state.write_lock);
+    const u64 fence{++state.last_fence};
+""", """    if (thread.get_stop_token().stop_requested()) {
+        return state.last_fence; // the graphics thread is gone
+    }
+    std::unique_lock lk(state.write_lock);
+    const u64 fence{++state.last_fence};
+""")
+for user in [sink, arender, queue, syncpoints, Path("src/core/core.cpp"), Path("src/libretro_core/retro_core.cpp")]:
+    text = user.read_text()
+    if "common/hinoki_stats.h" not in text:
+        first = text.index('#include "')
+        text = text[:first] + '#include <chrono>\n#include "common/hinoki_stats.h"\n' + text[first:]
+        user.write_text(text)
+# Each step is in the log before it starts: if one ever gets stuck, the last line names it
+edit(engine, """        const auto hk_step = [&](const char* name) {
+""", """        Common::hk_closing = true;
+        LOG_WARNING(Core, "Closing the game");
+        const auto hk_step = [&](const char* name) {
+            LOG_WARNING(Core, "Closing the game: {} done", name);
+""")
+edit(engine, '        LOG_WARNING(Core, "Closed the game:{}", hk_steps);\n', '        Common::hk_closing = false;\n        LOG_WARNING(Core, "Closed the game:{}", hk_steps);\n')
+edit(core, "    g_system->DetachDebugger();", "    Common::hk_closing = true;\n    g_system->DetachDebugger();")

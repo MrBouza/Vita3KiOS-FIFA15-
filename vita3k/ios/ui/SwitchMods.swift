@@ -16,10 +16,15 @@ enum SwitchTitle {
 
     static func id(of game: GameApp) -> String? {
         guard game.isSwitch else { return nil }
-        if let known = UserDefaults.standard.string(forKey: "eden.program." + game.id) { return known }
         lock.lock()
         defer { lock.unlock() }
-        if let known = cache[game.id] { return known.isEmpty ? nil : known }
+        // the library asks this for every game and every mod
+        if let known = cache[game.id], !known.isEmpty { return known }
+        if let known = UserDefaults.standard.string(forKey: "eden.program." + game.id) {
+            cache[game.id] = known
+            return known
+        }
+        if cache[game.id] != nil { return nil }
         let url = URL(fileURLWithPath: game.path)
         let found = inName(url.lastPathComponent) ?? inPackage(url)
         cache[game.id] = found ?? ""

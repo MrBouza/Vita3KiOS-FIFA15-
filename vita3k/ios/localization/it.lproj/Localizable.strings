@@ -1377,3 +1377,4 @@
 "Mod added. It loads the next time the game starts." = "Mod aggiunta. Si carica al prossimo avvio del gioco.";
 "This download has several versions. The first one is on; choose another one in the list if you prefer it." = "Questo download ha più versioni. La prima è attiva; se preferisci, scegline un'altra nell'elenco.";
 "No mod found there: a Switch mod has a romfs or exefs folder, or .pchtxt / .ips patches." = "Nessuna mod trovata: una mod Switch ha una cartella romfs o exefs, oppure patch .pchtxt / .ips.";
+"The last Switch game didn't close completely. Close Hinoki in the app switcher and open it again to play another one. PS Vita and 3DS games still start." = "L'ultimo gioco Switch non si è chiuso del tutto. Chiudi Hinoki dal selettore app e riaprilo per giocarne un altro. I giochi PS Vita e 3DS si avviano comunque.";

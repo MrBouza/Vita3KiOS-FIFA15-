@@ -72,7 +72,7 @@ static void OpenOutput(void) {
     @autoreleasepool {
         AVAudioSession *session = AVAudioSession.sharedInstance;
         NSError *error = nil;
-        if (![session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&error]
+        if (![session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:AVAudioSessionCategoryOptionMixWithOthers error:&error]
             || ![session setActive:YES error:&error]) {
             NSLog(@"Nintendo Switch audio session: %@", error);
             return;
