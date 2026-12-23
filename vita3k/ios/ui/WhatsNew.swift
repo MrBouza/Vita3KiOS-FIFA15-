@@ -32,8 +32,12 @@ enum WhatsNew {
 
     static let highlights: [String: [Item]] = [
         "3.0": [
+            Item(symbol: "gamecontroller.fill", title: "Nintendo Switch games",
+                 detail: "Experimental: play your own Nintendo Switch games in Hinoki, with the HOME Menu, mods, frame generation and MetalFX. It needs an iPhone XS, XR or newer, and works best on phones with more memory."),
             Item(symbol: "cpu.fill", title: "Native Metal for PS Vita",
                  detail: "Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available."),
+            Item(symbol: "icloud.fill", title: "Safer cloud saves",
+                 detail: "Hinoki now asks before it replaces a save it isn't sure about, for example on a new iPhone. Replaced saves are kept, and you can have them back in Settings › Cloud saves."),
             Item(symbol: "shield.lefthalf.filled", title: "Crash Guard",
                  detail: "When a game crashed last time, Hinoki offers a safe start: Vulkan, no frame generation or mods, and a fresh shader cache if it crashed while starting."),
             Item(symbol: "bolt.fill", title: "Shaders ready before you need them",

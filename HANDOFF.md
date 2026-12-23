@@ -788,6 +788,27 @@ HOME at 42. **What each fix does on a phone is not known yet**; the causes are f
   the jump table and never had the slow decoder tables. `arm32_programs.cpp` with `-DHK_PLAIN=1` (Vita) or `2` (3DS):
   the ten programs right, 3 x 8000 random ones the same before and after. The gain on a phone is **not measured**.
 
+### 2.32 Cloud saves can't lose a save any more, closing HOME no longer crashes (23 December 2026)
+
+- **The report** (a player on Discord): on a new iPhone the cloud save was replaced by a new, empty one, and `.previous` with it.
+  The old rule was "the newer date wins". A game opened once on the new phone has the newer date. Its save went up, the real one
+  went to `.previous`, and the next upload removed that. Two more ways were in the code: an info file that iCloud couldn't
+  deliver counted as "no cloud save", and a download with half of the files was put in place.
+- **`CloudSync.swift`** (no UIKit) has the rules in `CloudRules.step`, `CloudSaves.swift` the screens. A save is replaced without a
+  question only when this device has synced the game before and one side has changed since. A first sync with different saves, changes
+  on both sides, a save that would shrink to under a quarter, or one that was deleted here: the player is asked (at the start of
+  the game, or in Settings > Cloud saves). Replaced saves go to `Older saves/<system>/<ID>/` (the ten newest, the largest, and all
+  that the player decided against) and can be had back from the list of games. `.previous` of Hinoki 2 is only read.
+- **`.ci/tests/cloud_saves.swift`** (workflow "Cloud saves", 1 minute): two pretend devices, 15 stories. The same job type-checks all
+  Swift files. Real iCloud between two phones is **not tested**.
+- Save transfer (`SaveTransfer.swift`) removed the 3DS save here even when its backup had failed. It uses `SaveSwap` now.
+- **HOME** is the only program that asks for the "general channel" (`core.cpp`). Its event lives in the console's memory and was
+  destroyed with `System::Impl`, after that memory. Closing HOME read freed memory. It is let go with the services now. The Mac test
+  asks for the channel too, and its run `old-home` must crash.
+- The lines about closing a game are written to the file at once (they were missing from the log of this crash).
+- **Not changed**: the long wait when a scene needs many new shaders for the first time (5 s with 55 shaders in Mario Kart 8, stored
+  afterwards). Those were small or one-time targets, and leaving out their draws can leave reflections or shadows broken for a race.
+
 ## 3. New lessons (do not repeat)
 
 - **nx-hbmenu does not use the GPU.** The rounds of 2.24 and 2.25 tested starting, closing and the display, not one
