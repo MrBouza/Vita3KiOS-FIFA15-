@@ -79,12 +79,16 @@ cmake -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=14.
   -DENABLE_WIFI_SCAN=OFF -DYUZU_TESTS=OFF -DBUILD_TESTING=OFF -DENABLE_LIBRETRO=ON -DUSE_CCACHE=ON -DYUZU_DISABLE_LLVM=ON \
   -DYUZU_USE_BUNDLED_FFMPEG=ON -DYUZU_USE_BUNDLED_SIRIT=ON -DYUZU_DOWNLOAD_TIME_ZONE_DATA=ON -DENABLE_OPENGL=OFF \
   -DYUZU_USE_CPM=ON > configure.log 2>&1 || { tail -40 configure.log; exit 1; }
+if [ -n "${HK_SPEED:-}" ]; then
+    # How fast it is beside Dynarmic
+    cmake --build b --target dynarmic > build.log 2>&1 || { tail -40 build.log; exit 1; }
+    xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 -DHK_DYNARMIC -Isrc/dynarmic/src $(for d in .cache/cpm/boost/*/libs/*/include; do echo "-I$d"; done) "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" \
+      $(find b -name 'libdynarmic.a' -o -name 'libmcl.a') -L/opt/homebrew/lib -lfmt -Wl,-dead_strip -o bench > link.log 2>&1 && ./bench 40 || { grep -v "ld: warning" link.log | head -30; }
+    exit 0
+fi
 cmake --build b --target eden_libretro -- -k 0 > build.log 2>&1 || { grep -E "error:|FAILED|ld: |Undefined" build.log | head -60; tail -5 build.log; exit 1; }
 tail -1 build.log
 find b .cache -name '*.a' | grep -v "ios\|openssl-build/\(apps\|providers\)\|MoltenVK\|xcframework\|libtemplate" > libs.txt
-# How fast it is beside Dynarmic
-xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 -DHK_DYNARMIC -Isrc/dynarmic/src $(for d in .cache/cpm/boost/*/libs/*/include; do echo "-I$d"; done) "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" \
-  $(grep -E "dynarmic|fmt|mcl|boost" libs.txt) -Wl,-dead_strip -o bench > link.log 2>&1 && ./bench 40 || { grep -v "ld: warning" link.log | head -30; }
 # The app's own display: frame generation and MetalFX
 root="$here/../.."
 rm -rf display && mkdir -p display/shaders && cp -R "$here/shim/." display/

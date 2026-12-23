@@ -86,6 +86,8 @@ static u64* tables;
 #include <dynarmic/interface/A64/config.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 extern "C" bool HKPoolMode() { return false; }
+void AssertFailSoftImpl() { puts("assert"); }
+void AssertFatalImpl() { abort(); }
 extern "C" bool HKTake(std::size_t, void**, void**) { return false; }
 extern "C" void HKReturn(void*, void*, std::size_t) {}
 struct Before final : Dynarmic::A64::UserCallbacks {

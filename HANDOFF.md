@@ -678,6 +678,34 @@ held `0x1DC8200`, a buffer offset; a buffer slot held no buffer.
   The new time is in the log ("Hinoki shaders"), not measured yet.
 - The log counts the Vulkan worker's waiting for shaders too ("Hinoki stalls").
 
+### 2.27 Switch: a processor core that runs 64-bit games' own code (23 December 2026)
+
+The owner's log of 2.26 showed what limits Mario Wonder: one game thread needs about 28 ms per picture, the GPU
+thread 5 to 8 %. Dynarmic translates every short run of code and loads and stores the game's registers around it.
+The Switch and the phone have the same instruction set, so `.ci/eden/direct_jit.{h,cpp}` copies instructions and
+writes only memory accesses, jumps and system instructions anew. `arm_direct_64.cpp` is its Eden side; adapt.py
+puts it into `KProcess::InitializeInterfaces`. Dynarmic stays for 32-bit games (Mario Kart 8), the debugger, single
+core mode, when there is no code memory, and when "Fast processor (64-bit games)" is off (`eden_direct`, also per game).
+
+- **Registers**: the game's own in the processor's own. x16, x17 are scratch, x18 is Apple's, x26 the host address of a
+  group, x27 the page table, x28 the game's SP; the game's values of those wait in the frame on the stack.
+- **Memory**: look up the page table entry, add it, access. Several accesses near one register in a straight run
+  (`Unit::Run`, "groups") are looked up once; if that check fails, the rest of the run is done one by one (`EmitCold`).
+  Unmapped pages, stores to pages the GPU has a copy of, and accesses across pages go to C++ (`DirectJit::Slow`).
+- **Page table entries** (`common/page_table.h`) are now host minus guest address in the low 56 bits and the kind of page in
+  the top byte (bit 63: marked). The processor ignores the top byte of addresses. Dynarmic uses the same entries without
+  a mask. The block number is gone; `GetSpan` compares the distances of all pages instead. The jump tables of the
+  cores lie right before the table (`PageTable::FRONT`).
+- **Calls** are real BLs and returns real RETs, so the processor foresees them. The game's x30 is set out of line.
+- **Changed code** (`Invalidate`, any thread) is taken up at the next loop, jump or ISB; all code is dropped if any of it is
+  touched. Cheats that write the same bytes again no longer count as a change.
+- **Log**: "Hinoki cpu" says at the start which cores use it, and with every "Hinoki waits" line how many pieces of code
+  were made and how many slow accesses a picture has.
+- **Tests**: `.ci/eden-test/direct_fuzz.cpp` runs random instructions as they are and through the engine and compares
+  registers, flags and memory; `direct_programs.cpp` does that with compiled C++ and takes the time, also beside
+  Dynarmic. Both run under `qemu-aarch64 -cpu max` / `-cpu neoverse-n1` here and in the quick "processor" job of the
+  "Switch core" workflow on an Apple chip. No commercial game has been tried with it by us.
+
 ## 3. New lessons (do not repeat)
 
 - **nx-hbmenu does not use the GPU.** The rounds of 2.24 and 2.25 tested starting, closing and the display, not one
