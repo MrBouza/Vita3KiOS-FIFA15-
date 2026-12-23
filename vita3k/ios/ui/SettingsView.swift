@@ -873,7 +873,7 @@ struct EmulationSections: View {
 
         Section {
             Toggle(isOn: $autoCheckpoint) {
-                described("Automatic checkpoints", "Like the PS Vita's sleep: if iOS closes Hinoki while it's in the background, or it crashes, you can resume from where you were.")
+                described("Automatic checkpoints", "Like the PS Vita's sleep: if iOS closes Hinoki while it's in the background, or it crashes, you can resume your game from the library.")
             }
             if autoCheckpoint {
                 Picker("Every", selection: $autoCheckpointMinutes) {

@@ -4,10 +4,10 @@
 
 // Automatic checkpoints (PS Vita): while a game is played, Hinoki writes a checkpoint (the same two
 // slots Save & Quit uses, the older one is replaced) every few minutes of play, and when the player
-// pauses. If iOS closes the app while it's away, or the app crashes, the next launch offers to resume
-// from the newest one (ResumeAfterInterruption, below), so little is lost, as with the PS Vita's sleep.
+// pauses. If the game is cut short, the next launch offers to resume from the newest one
+// (ResumeAfterInterruption, below), so little is lost, as with the PS Vita's sleep.
 //
-// A save holds the game still for about a second. Only play time counts (not time paused, in a menu or
+// A save holds the game still only while its memory is copied. Only play time counts (not time paused, in a menu or
 // away from the app), and a save the game refuses for now (a video, an online connection, a system
 // dialog, the keyboard) is tried again a little later, without telling the player.
 
@@ -149,8 +149,13 @@ final class AutoCheckpoint {
 
 // MARK: - Resume after an interruption
 
-/// Remembers which PS Vita game is running, so the next launch knows when a session didn't end normally
-/// (a crash, iOS closing the app, or the app being swiped away) and can offer the newest checkpoint.
+/// Remembers which PS Vita game is running, so the next launch knows when a session was cut short while
+/// it was being played (a crash, iOS closing the app for memory) and can offer the newest checkpoint.
+///
+/// Many players quit by swiping Hinoki away, and don't want to be asked every time. iOS says so
+/// (willTerminate) when that's done straight from the game. It says nothing once the app was suspended in the
+/// background: a swipe and iOS needing the memory look the same then, so nothing is asked either. The
+/// checkpoint can still be resumed from the library.
 enum ResumeAfterInterruption {
     private static let key = "v3k.liveSession"
 
@@ -160,20 +165,55 @@ enum ResumeAfterInterruption {
         var id: String { app.titleId }
     }
 
+    /// How the app was when last heard of
+    enum Ending: String {
+        case playing, background, closedByPlayer
+        /// Only a game that stopped while it was on screen, unannounced, was really interrupted
+        var interrupted: Bool { self == .playing }
+    }
+
     /// A PS Vita game is starting
+    @MainActor
     static func gameStarted(titleId: String, at date: Date) {
-        UserDefaults.standard.set(["titleId": titleId, "startedAt": date.timeIntervalSince1970], forKey: key)
+        UserDefaults.standard.set(["titleId": titleId, "startedAt": date.timeIntervalSince1970,
+                                   "ending": Ending.playing.rawValue], forKey: key)
+        observe()
+    }
+
+    @MainActor private static var observing = false
+    @MainActor
+    private static func observe() {
+        guard !observing else { return }
+        observing = true
+        let endings: [(Notification.Name, Ending)] = [
+            (UIApplication.didEnterBackgroundNotification, .background),
+            (UIApplication.willEnterForegroundNotification, .playing),
+            (UIApplication.willTerminateNotification, .closedByPlayer),
+        ]
+        for (name, ending) in endings {
+            // (no queue: written before the notification returns, the app may be gone right after)
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in note(ending) }
+        }
+    }
+
+    /// Nothing to note between games: the record is only there while one runs
+    static func note(_ ending: Ending) {
+        guard var record = UserDefaults.standard.dictionary(forKey: key) else { return }
+        record["ending"] = ending.rawValue
+        UserDefaults.standard.set(record, forKey: key)
+        if ending != .playing { UserDefaults.standard.synchronize() }
     }
 
     /// The library is shown: after a game that returned to it normally there's nothing to offer. At the
-    /// first show of a launch, a session still recorded never ended: offer its newest checkpoint if it
-    /// was written during that session.
+    /// first show of a launch, a session still recorded never ended: offer its newest checkpoint if it was
+    /// interrupted (see above) and the checkpoint was written during that session.
     static func libraryShown(firstShow: Bool, apps: [GameApp]) -> Offer? {
         defer { UserDefaults.standard.removeObject(forKey: key) }
         guard firstShow, AutoCheckpoint.enabled,
               let record = UserDefaults.standard.dictionary(forKey: key),
               let titleId = record["titleId"] as? String,
               let startedAt = record["startedAt"] as? Double,
+              Ending(rawValue: record["ending"] as? String ?? "")?.interrupted ?? true,
               let app = apps.first(where: { $0.titleId == titleId && !$0.is3DS }),
               let newest = SaveStates.checkpoints(for: app).first,
               let savedAt = newest.info?.savedAt,
@@ -186,7 +226,7 @@ enum ResumeAfterInterruption {
 
     static func message(_ offer: Offer) -> String {
         let when = SaveStates.dateText(offer.checkpoint.info?.savedAt ?? 0)
-        return String(format: L("%@ didn't close normally last time (iOS may have closed Hinoki while it was in the background, or it crashed). Resume from the checkpoint saved %@?"),
+        return String(format: L("%@ stopped unexpectedly last time. Resume from the checkpoint saved %@?"),
                       offer.app.title, when)
     }
 }
