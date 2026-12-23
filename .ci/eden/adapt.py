@@ -4323,3 +4323,5 @@ for name, matcher, bits in [("A32/decoder/arm.h", "ArmMatcher", 32), ("A32/decod
 # (what no entry of these two tables can be)
 edit(front / "A32/decoder/vfp.h", "    bool const i_uncond = (instruction & 0xF0000000) == 0xF0000000;\n", "    if ((instruction & 0x0C000E00) != 0x0C000A00) return std::nullopt;\n    bool const i_uncond = (instruction & 0xF0000000) == 0xF0000000;\n")
 edit(front / "A32/decoder/asimd.h", "static std::optional<ReturnType> DecodeASIMD(V& visitor, u32 instruction) noexcept {\n", "static std::optional<ReturnType> DecodeASIMD(V& visitor, u32 instruction) noexcept {\n    if ((instruction & 0xF8000000) != 0xF0000000) return std::nullopt;\n")
+# (a check of the recompiler itself, after each instruction it makes)
+edit(arm/"emit_arm64.cpp", "        reg_alloc.AssertAllUnlocked();\n", "")

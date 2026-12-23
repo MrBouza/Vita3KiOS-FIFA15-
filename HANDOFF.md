@@ -734,6 +734,23 @@ changes; the vector change differs only in tiny numbers and NaN, as on PCs.
 - Tests: `.ci/eden-test/guest32.cpp` (built by `guest32.sh` into `guest32.inc`, results from qemu-arm) and `arm32_programs.cpp`.
 - **Vita and 3DS use the same recompiler** (their own copies) and have the FPSR stalls too, as far as reading says. Not touched.
 
+### 2.29 Switch: Mario Kart 8's crash, crackling sound, menus that stop (23 December 2026)
+
+The owner's log and crash report of build e51bea6 (iPhone with A18): 60 FPS in the menus, then the app ended.
+
+- **Crash**: `Vulkan::vk::Exception`, uncaught, on a thread of the core, no error from MoltenVK and none in the core's log
+  (`vk::Check` logs negative results). MoltenVK's `MVKQueryPool::getResults` gives VK_NOT_READY for an occlusion query that
+  was never started, also with the WAIT flag; `SamplesQueryBank::Sync` threw that on the fence thread. It is a result of
+  0 now. **Found by reading; the driver's answer is checked by `query.c` in the Mac test, the crash itself was not
+  reproduced here** (no homebrew counts pixels).
+- `Common::HKGuard` around all graphics threads and what the game's threads ask of the rasterizer: an error is named in
+  eden_log.txt ("Vulkan error: ...", "... failed, the game closes") and closes the game with a message. `HK_THROW` tests it.
+- **Sound**: `retro_run` fetched 800 frames per picture from queues of 4 x 240. A thread of its own fetches 240 at a time
+  when the loudspeaker has room (`HKSoundWanted`). A gap fades, and each one adds 10 ms of reserve, up to 50 ms.
+- **Menus that stop**: new code took 52 us per block, three quarters of it in `GetMaskAndExpect`: clang ran at run time what
+  was meant for build time. 9 us now (Apple chip, "making code" in the speed job). Only 32-bit games use these tables all the time.
+- Log: "Hinoki cpu: N pieces of code made in M ms ... sound: N gaps".
+
 ## 3. New lessons (do not repeat)
 
 - **nx-hbmenu does not use the GPU.** The rounds of 2.24 and 2.25 tested starting, closing and the display, not one
