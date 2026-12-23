@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
     const double seconds = argc > 3 ? atof(argv[3]) : 5;
     std::thread([=] {
     for (int r = 0; r < rounds; r++) {
-        run = true; can = true; shown = 0; bridge = r % 2 == 1;
+        run = true; can = true; shown = 0; bridge = r % 2 == 1 && !getenv("HK_OWN");
         dispatch_sync(dispatch_get_main_queue(), ^{
             display::Options options;
             options.generate = true;

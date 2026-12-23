@@ -3405,3 +3405,31 @@ text = vk_renderer.with_suffix(".h").read_text()
 at = text.index("#include <")
 vk_renderer.with_suffix(".h").write_text(text[:at] + "#include <chrono>\n" + text[at:])
 
+# ---- Taking the graphics apart ----
+# Waiting for the GPU is not enough: commands could still wait in front of it, for the worker that submits
+# them, and pictures for the thread that shows them. Both went on while everything they use was deleted (a
+# crash about once in 25 closed games on a Mac). First the worker, then the pictures, then the GPU.
+edit(vk_renderer, """    scheduler.RegisterOnSubmit([] {});
+    void(device.GetLogical().WaitIdle());
+""", """    scheduler.RegisterOnSubmit([] {});
+    try {
+        scheduler.WaitWorker();
+        present_manager.WaitPresent();
+        scheduler.Finish();
+        scheduler.WaitWorker();
+    } catch (const std::exception& e) {
+        LOG_ERROR(Render_Vulkan, "The last pictures were not finished: {}", e.what());
+    }
+    void(device.GetLogical().WaitIdle());
+""")
+# The same when a swapchain is replaced: MoltenVK still calls back for a picture it was given
+edit(swapchain, """    Destroy();
+
+    CreateSwapchain(capabilities);""", """    if (swapchain) {
+        const std::scoped_lock lock{scheduler.submit_mutex};
+        void(device.GetLogical().WaitIdle());
+    }
+    Destroy();
+
+    CreateSwapchain(capabilities);""")
+

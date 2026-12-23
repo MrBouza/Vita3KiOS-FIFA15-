@@ -55,6 +55,10 @@ python3 - <<'P'
 p = "display/switch_display.mm"; s = open(p).read()
 a = "CADisplayLink *link = [CADisplayLink displayLinkWithTarget:self selector:@selector(refresh:)];"
 assert s.count(a) == 1
+# (a Mac without a screen never says when a picture was shown)
+b = "if (!owner || shown.presentedTime <= 0)\n            return;"
+assert s.count(b) == 1 and s.count("owner->note_shown(shown.presentedTime);") == 1
+s = s.replace(b, "if (!owner)\n            return;").replace("owner->note_shown(shown.presentedTime);", "owner->note_shown(CACurrentMediaTime());")
 open(p, "w").write(s.replace(a, "HKTestLink *link = [HKTestLink new]; link.target = self; link.selector = @selector(refresh:);"))
 P
 for shader in "$root"/vita3k/shaders-builtin/vulkan/fg_*.comp; do
@@ -90,10 +94,13 @@ try() {
     rm -rf data; mkdir -p data; export HK_DATA="$PWD/data"
     export MVK_CONFIG_LOG_LEVEL=1; code=0; env "$@" "./${PROGRAM:-ht}" "$program" "${ROUNDS:-12}" "${SECONDS_EACH:-4}" > "$name.log" 2>&1 || code=$?
     echo "=== $name: exit $code, closed $(grep -c 'closed in' "$name.log" || true)"
-    if [ $code != 0 ]; then failed=1; grep -v "^\[mvk" "$name.log" | grep -B12 -A400 "STUCK" | head -420 || true; grep -v "^\[mvk\|^	\|invalid setDrawableSize" "$name.log" | tail -30; find ~/Library/Logs/DiagnosticReports -name "ht*" -newer "$here/run.sh" | head -1 | xargs -I{} python3 "$here/crash.py" {} || true; rm -f ~/Library/Logs/DiagnosticReports/ht*; find data -name "*.txt" -exec tail -25 {} +; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; fi
+    if [ $code != 0 ]; then failed=1; sleep 15; grep -v "^\[mvk" "$name.log" | grep -B12 -A400 "STUCK" | head -420 || true; grep -v "^\[mvk\|^	\|invalid setDrawableSize" "$name.log" | tail -30; find ~/Library/Logs/DiagnosticReports -name "ht*.ips" | head -1 | xargs -I{} python3 "$here/crash.py" {} || true; rm -f ~/Library/Logs/DiagnosticReports/ht*; find data -name "*.txt" -exec tail -25 {} +; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; fi
 }
 export ROUNDS=24 SECONDS_EACH=4
 try all HK_X=1
+# The core's own presentation only (MetalFX and frame generation off)
+ROUNDS=80 SECONDS_EACH=1 try own HK_OWN=1
+ROUNDS=80 SECONDS_EACH=1 try own-junk HK_OWN=1 MallocPreScribble=1 MallocScribble=1
 # Fresh memory full of junk: finds everything that is used before it has a value
 try junk MallocPreScribble=1 MallocScribble=1
 PROGRAM=ht-zero try zero HK_X=1

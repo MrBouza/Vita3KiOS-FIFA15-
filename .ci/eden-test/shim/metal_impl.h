@@ -1,8 +1,14 @@
 // The few things switch_display.mm needs of the app, for the test on a Mac
 #pragma once
+// (as in metal_prelude.h: Apple's Ptr is out of the way)
+#define __ASSERT_MACROS_DEFINE_VERSIONS_WITHOUT_UNDERSCORES 0
+#define Ptr MacTypes_Ptr
+#import <AppKit/AppKit.h>
+#import <QuartzCore/CAFrameRateRange.h>
+#import <QuartzCore/QuartzCore.h>
+#undef Ptr
 #include "metal_prelude.h"
 #include "msl_translate.h"
-#include <AppKit/AppKit.h>
 #include <array>
 #include <atomic>
 #include <chrono>

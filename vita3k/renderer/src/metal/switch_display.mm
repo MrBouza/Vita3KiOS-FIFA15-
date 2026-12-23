@@ -456,6 +456,19 @@ bool room_for_metalfx(Display &display) {
     return false;
 }
 
+// Compiles the shaders for the in-between pictures. While the game loads: at the first picture it held up
+// the first second of the game.
+void prepare_kernels(const std::shared_ptr<Display> &display) {
+    if (!display->options.generate || display->kernels_tried)
+        return;
+    display->kernels_tried = true;
+    const auto kernel = [&](const char *name) { return make_frame_kernel(display->device, display->assets, name); };
+    display->kernels = { kernel("fg_luma.comp.spv"), kernel("fg_motion.comp.spv"), kernel("fg_smooth.comp.spv"),
+        kernel("fg_select.comp.spv"), kernel("fg_blend.comp.spv") };
+    if (!display->kernels.ready())
+        LOG_ERROR("Switch display: frame generation stays off");
+}
+
 // A picture of the game, finished by the GPU
 void show_on_queue(const std::shared_ptr<Display> &display, int slot, id<MTLTexture> texture, double made_at) {
     display->waiting--;
@@ -464,14 +477,7 @@ void show_on_queue(const std::shared_ptr<Display> &display, int slot, id<MTLText
         display->clock.reset();
         return let_go(display, { slot });
     }
-    if (display->options.generate && !display->kernels_tried) {
-        display->kernels_tried = true;
-        const auto kernel = [&](const char *name) { return make_frame_kernel(display->device, display->assets, name); };
-        display->kernels = { kernel("fg_luma.comp.spv"), kernel("fg_motion.comp.spv"), kernel("fg_smooth.comp.spv"),
-            kernel("fg_select.comp.spv"), kernel("fg_blend.comp.spv") };
-        if (!display->kernels.ready())
-            LOG_ERROR("Switch display: frame generation stays off");
-    }
+    prepare_kernels(display);
     Picture picture;
     picture.number = display->next_id++;
     picture.slot = slot;
@@ -682,6 +688,12 @@ bool open(void *layer, const Options &options, const std::string &assets) {
     LOG_INFO("Switch display: {}x{}{}{}, target {}", display->screen_w.load(), display->screen_h.load(), display->options.generate ? ", frame generation" : "",
         display->options.upscale ? ", MetalFX" : "", options.target_hz ? std::to_string(options.target_hz) + " Hz" : "the display's rate");
     if (display->options.generate) {
+        const std::shared_ptr<Display> owner = display;
+        dispatch_async(display->work, ^{
+            @autoreleasepool {
+                prepare_kernels(owner);
+            }
+        });
         HinokiSwitchRefresh *refresh = [HinokiSwitchRefresh new];
         refresh->display = display;
         refresh->target = options.target_hz;

@@ -630,7 +630,7 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   for each command; `PhysicalCore::Interrupt`). Nobody is woken who is not asleep, never under the lock, and
   waiting threads look for up to 25 us (6 on a hot phone) before they sleep. On Linux: 518 to 249 ns for a
   queue item. The gain in a game on a phone is **not measured**.
-- **HostTiming** runs under `THREAD_TIME_CONSTRAINT_POLICY`: iOS may wake ordinary threads 1 ms late.
+- **HostTiming** had `THREAD_TIME_CONSTRAINT_POLICY` in build d592c42. It made closing hang (2.25) and is gone.
 - **Cache limits** grow into free memory above a 1.5 GiB reserve. Over 384 MiB of buffers, every picture could
   wait for the whole GPU up to 32 times (`DownloadBufferMemory` in the garbage collector); it does so once at
   most now, unless memory is short. Suspected cause of stalls in long sessions, not proven.
@@ -639,8 +639,30 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
 - Tested with AddressSanitizer on Linux: 250+ rounds of open, play with random buttons, close, half of them with
   a library attached.
 
+### 2.25 Switch on a Mac: games that did not start, the last crashes on closing (23 December 2026)
+
+Build d592c42 did not start games on the owner's phone. The Switch core had only ever run on Linux here. It
+runs on GitHub's Macs now (`.ci/eden-test`, workflow "Switch core"): same C++ library, processor type, system
+calls, JIT and MoltenVK as the phone. It broke within 3 to 6 rounds, with the owner's log line for line.
+
+- **Games that did not start**: `ChannelSetupCaches::channel_state` had no first value. A picture before the
+  first graphics channel made `BufferCache::TickFrame` follow what the memory held before. Upstream bug; which
+  build shows it is luck. Objects of the core start as zeros on the phone now (`hk_new.cpp`).
+- **Closing that never ended**: `CoreTiming::Reset` set the events first and requested the stop after that. A
+  thread that woke up at once (real-time priority) went back to sleep in between.
+- **Crash on closing, about once in 25**: `~RendererVulkan` waited for the GPU only. Commands still waited for
+  the Vulkan worker, pictures for the present thread, and both used images that were gone. Swapchains were
+  replaced under MoltenVK's callbacks too.
+- **The first second** of a game lost about 50 pictures while the frame generation shaders were compiled. That
+  happens while the game loads now.
+- After that: 272 of 272 rounds on the Mac (with the app's display, with the core's own, with fresh memory full
+  of junk). The program is nx-hbmenu: no real game, no iOS sandbox, no phone temperature.
+
 ## 3. New lessons (do not repeat)
 
+- **Never send a Switch build that the "Switch core" workflow has not passed.** It is the only test here that
+  runs on Apple's system. Linux hid every bug of 2.25, AddressSanitizer included.
+- **Raising a thread's priority changes who wins races** that were always there.
 - **Test closing with what a real game has**: the first test loop had no library attached and passed 20 rounds
   over a crash every player hit. libstdc++ also hides locking a destroyed mutex; libc++ on iOS throws.
 - **"Found by reading" is a guess** until something reproduces it. Say so to the owner.
