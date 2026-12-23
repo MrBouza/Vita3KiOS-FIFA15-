@@ -3433,3 +3433,147 @@ edit(swapchain, """    Destroy();
 
     CreateSwapchain(capabilities);""")
 
+# ---- Never more than five frames ahead of the GPU ----
+# Deleted images and buffers live for 8 more frames, and the lists of what a draw uses are a ring of 8 frames.
+# Today the pictures for the display keep to that, because drawing one waits for the sixth before it. This
+# holds it for every way of showing pictures, also when one is left out.
+rasterizer_cpp = Path("src/video_core/renderer_vulkan/vk_rasterizer.cpp")
+edit(rasterizer_cpp, "void RasterizerVulkan::TickFrame() {\n", """void RasterizerVulkan::TickFrame() {
+    // (everything up to here was handed in with the tick before the current one)
+    u64& oldest = hk_frame_ticks[hk_frame++ % hk_frame_ticks.size()];
+    scheduler.GetMasterSemaphore().Wait(oldest);
+    oldest = scheduler.CurrentTick() - 1;
+""")
+edit(rasterizer_cpp.with_suffix(".h"), "    Scheduler& scheduler;\n\n    StagingBufferPool staging_pool;\n", """    Scheduler& scheduler;
+    std::array<u64, 5> hk_frame_ticks{}; // the GPU's ticks of the last frames
+    size_t hk_frame = 0;
+
+    StagingBufferPool staging_pool;
+""")
+# This buffer was deleted at once, whether the GPU still read it or not
+edit(buf, "            slot_buffers.erase(inline_buffer_id);\n", """            delayed_destruction_ring.Push(std::move(slot_buffers[inline_buffer_id]));
+            slot_buffers.erase(inline_buffer_id);
+""")
+# The worker's waiting for shaders is waiting too
+edit(Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp"), """            std::unique_lock lock{build_mutex};
+            build_condvar.wait(lock, [this] { return is_built.load(std::memory_order::relaxed); });
+""", """            const auto since = std::chrono::steady_clock::now();
+            std::unique_lock lock{build_mutex};
+            build_condvar.wait(lock, [this] { return is_built.load(std::memory_order::relaxed); });
+            Common::hk_shader_us += static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                                         std::chrono::steady_clock::now() - since).count());
+""")
+text = Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp").read_text()
+at = text.index('#include "')
+Path("src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp").write_text(
+    text[:at] + '#include <chrono>\n#include "common/hinoki_stats.h"\n' + text[at:])
+
+# ---- Known shaders load on more threads ----
+# Three threads made them, as few as during a game, while nothing else ran: half a minute for Wonder. (They
+# also end before what they write to does, when loading is broken off.)
+pipelines_cpp = Path("src/video_core/renderer_vulkan/vk_pipeline_cache.cpp")
+text = pipelines_cpp.read_text()
+start = text.index("void PipelineCache::LoadDiskResources(")
+end = text.index("\n}\n", start)
+body = text[start:end]
+for before, after, count in (
+    ("    if (device.IsKhrPipelineExecutablePropertiesEnabled()) {\n", """    const size_t threads = HKCompact() ? 3 : std::clamp<size_t>(std::thread::hardware_concurrency(), 4, 7) - 1;
+    Common::ThreadWorker loaders(device.HasBrokenParallelShaderCompiling() ? 1 : threads, "VkPipelineLoader");
+    const auto since = std::chrono::steady_clock::now();
+
+    if (device.IsKhrPipelineExecutablePropertiesEnabled()) {
+""", 1),
+    ("        workers.QueueWork(", "        loaders.QueueWork(", 2),
+    ("    workers.WaitForRequests(stop_loading);\n", """    loaders.WaitForRequests(stop_loading);
+    LOG_WARNING(Render_Vulkan, "Hinoki shaders: {} known ones loaded in {:.1f} s on {} threads", state.total,
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count(), threads);
+""", 1),
+):
+    assert body.count(before) == count, before
+    body = body.replace(before, after)
+pipelines_cpp.write_text('extern "C" bool HKCompact();\n' + text[:start] + body + text[end:])
+
+# The last hand-in marks what a channel has to set again, and the channels are gone by then
+edit(Path("src/video_core/renderer_vulkan/vk_state_tracker.h"), "    void InvalidateCommandBufferState() {", """    void HKForgetChannel() {
+        flags = &default_flags;
+    }
+
+    void InvalidateCommandBufferState() {""")
+edit(vk_renderer, "    scheduler.RegisterOnSubmit([] {});\n    try {\n", "    scheduler.RegisterOnSubmit([] {});\n    state_tracker.HKForgetChannel();\n    try {\n")
+
+# ---- Only the graphics thread writes graphics commands ----
+# When a game freed memory, the game's own thread deleted the images in it, and with them wrote a clear that
+# was still to come into the block of commands the graphics thread was filling, and ended its render pass.
+# Draws got the lists of other draws: MoltenVK took a number for an image (Mario Kart 8, in a race) or
+# something else for a buffer (Mario Wonder). The game's thread notes the images now, and the graphics thread
+# deletes them before the next commands of the game.
+edit(tex, """        Image& image = slot_images[id];
+        if (True(image.flags & ImageFlagBits::Tracked)) {
+            UntrackImage(image, id);
+        }
+        UnregisterImage(id);
+        DeleteImage(id);
+    }
+}
+""", """        Image& image = slot_images[id];
+        if (True(image.flags & ImageFlagBits::Tracked)) {
+            UntrackImage(image, id);
+        }
+        if (!Common::hk_graphics_thread) {
+            image.flags |= ImageFlagBits::CpuModified;
+            if (std::ranges::find(hk_unmapped, id) == hk_unmapped.end()) {
+                hk_unmapped.push_back(id);
+            }
+            hk_has_unmapped = true;
+            continue;
+        }
+        UnregisterImage(id);
+        DeleteImage(id);
+    }
+}
+
+template <class P>
+void TextureCache<P>::HKDeleteUnmapped() {
+    hk_has_unmapped = false;
+    while (!hk_unmapped.empty()) {
+        const ImageId id = hk_unmapped.back();
+        hk_unmapped.pop_back();
+        Image& image = slot_images[id];
+        if (True(image.flags & ImageFlagBits::Tracked)) {
+            UntrackImage(image, id);
+        }
+        UnregisterImage(id);
+        DeleteImage(id);
+    }
+}
+""")
+edit(tex, """void TextureCache<P>::DeleteImage(ImageId image_id, bool immediate_delete) {
+""", """void TextureCache<P>::DeleteImage(ImageId image_id, bool immediate_delete) {
+    std::erase(hk_unmapped, image_id); // (its number goes to another image)
+""")
+edit(base, "    void UnmapMemory(DAddr cpu_addr, size_t size);\n", """    void UnmapMemory(DAddr cpu_addr, size_t size);
+
+    /// Deletes the images of memory that another thread has unmapped
+    void HKDeleteUnmapped();
+    std::atomic<bool> hk_has_unmapped{false};
+""")
+edit(base, "    Common::HKLongest hk_longest;", "    Common::HKLongest hk_longest;\n    std::vector<ImageId> hk_unmapped;")
+edit(Path("src/video_core/rasterizer_interface.h"), "    virtual void TickFrame() = 0;\n", """    virtual void TickFrame() = 0;
+
+    /// Before the graphics thread works on more of the game's commands
+    virtual void HKBeforeCommands() {}
+""")
+edit(rasterizer_cpp.with_suffix(".h"), "    void TickFrame() override;\n", "    void TickFrame() override;\n    void HKBeforeCommands() override;\n")
+edit(rasterizer_cpp, "void RasterizerVulkan::TickFrame() {\n", """void RasterizerVulkan::HKBeforeCommands() {
+    if (texture_cache.hk_has_unmapped) {
+        std::scoped_lock lock{texture_cache.mutex};
+        texture_cache.HKDeleteUnmapped();
+    }
+}
+
+void RasterizerVulkan::TickFrame() {
+    HKBeforeCommands();
+""")
+edit(Path("src/video_core/gpu_thread.cpp"), "                scheduler.Push(system.GPU(), submit_list->channel, std::move(submit_list->entries));", """                rasterizer->HKBeforeCommands();
+                scheduler.Push(system.GPU(), submit_list->channel, std::move(submit_list->entries));""")
+

@@ -658,8 +658,31 @@ calls, JIT and MoltenVK as the phone. It broke within 3 to 6 rounds, with the ow
 - After that: 272 of 272 rounds on the Mac (with the app's display, with the core's own, with fresh memory full
   of junk). The program is nx-hbmenu: no real game, no iOS sandbox, no phone temperature.
 
+### 2.26 Switch: crashes in the middle of a game (23 December 2026)
+
+Mario Kart 8 (in a race) and Mario Wonder crashed inside MoltenVK while it read what a draw uses: an image slot
+held `0x1DC8200`, a buffer offset; a buffer slot held no buffer.
+
+- **Cause**: when a game frees memory, its own thread runs `RasterizerVulkan::UnmapMemory` -> `DeleteImage` ->
+  `RemoveFramebuffers` -> `Scheduler::FlushDeferredClear`. That writes into the command chunk the graphics
+  thread fills at the same moment, and ends its render pass. Upstream bug. The game's thread notes the images
+  now (`hk_unmapped`) and the graphics thread deletes them before the next commands (`HKBeforeCommands`).
+- Shown with a check of who touches the scheduler, the descriptor lists and the staging pool: at once with the old
+  code and a thread that frees all images, never with the new code in about 34,000 frees.
+- **Quitting**: `~RendererVulkan` handed in the last commands (2.25) after the channels were gone, and read their
+  dirty flags. `HKForgetChannel` first.
+- `UpdateIndexBuffer` deleted the inline index buffer at once instead of 8 frames later.
+- `RasterizerVulkan::TickFrame` keeps the game within 5 frames of the GPU. That was my first theory for the crash and
+  it was wrong (drawing a picture waits for the sixth before it already); it stays as a guard.
+- Known shaders load on up to 6 threads (3 before): 14 s for Mario Kart and 28 s for Wonder in the owner's logs.
+  The new time is in the log ("Hinoki shaders"), not measured yet.
+- The log counts the Vulkan worker's waiting for shaders too ("Hinoki stalls").
+
 ## 3. New lessons (do not repeat)
 
+- **nx-hbmenu does not use the GPU.** The rounds of 2.24 and 2.25 tested starting, closing and the display, not one
+  draw. `.ci/eden-test` runs ftpd (deko3d), NX-Shell and JKSV (OpenGL) now.
+- **Test the theory before the fix**: a counter that was wrong "proved" the first theory of 2.26.
 - **Never send a Switch build that the "Switch core" workflow has not passed.** It is the only test here that
   runs on Apple's system. Linux hid every bug of 2.25, AddressSanitizer included.
 - **Raising a thread's priority changes who wins races** that were always there.

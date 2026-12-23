@@ -27,6 +27,8 @@ jobs:
           key: switch-core-${{ github.run_id }}
           restore-keys: switch-core-
       - run: .ci/eden-test/run.sh
+        env:
+          HK_COMPARE: ${{ contains(github.event.head_commit.message, '[compare]') && '1' || '' }}
       - uses: actions/cache/save@v6
         if: always()
         with:

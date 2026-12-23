@@ -34,6 +34,41 @@ edit("src/common/hk_wait.h", "        const std::uint32_t limit = hk_look_ns.loa
 edit("src/common/hk_wait.h", "#include <cstdint>\n", "#include <cstdint>\n#include <cstdlib>\n")
 edit("src/hid_core/hid_core.cpp", "        while (setting_up.test_and_set(std::memory_order_acquire)) {", '        while (!std::getenv("HK_NO_LOCK") && setting_up.test_and_set(std::memory_order_acquire)) {')
 edit("src/hid_core/hid_core.cpp", "#include <atomic>\n", "#include <atomic>\n#include <cstdlib>\n")
+# A game that frees the memory of all its images again and again while it draws (HK_FREE), and how that was
+# done before (HK_OLD_FREE)
+edit("src/video_core/texture_cache/texture_cache.h", "        if (!Common::hk_graphics_thread) {\n", '        if (!Common::hk_graphics_thread && !std::getenv("HK_OLD_FREE")) {\n')
+edit("src/video_core/texture_cache/texture_cache.h", "template <class P>\nvoid TextureCache<P>::UnmapMemory(", """template <class P>
+size_t TextureCache<P>::HKTestFree() {
+    boost::container::small_vector<std::pair<DAddr, size_t>, 16> memory;
+    for (auto [id, image] : slot_images) {
+        if (True(image->flags & ImageFlagBits::Registered)) memory.emplace_back(image->cpu_addr, image->guest_size_bytes);
+    }
+    for (const auto& [addr, size] : memory) UnmapMemory(addr, size);
+    return memory.size();
+}
+
+template <class P>
+void TextureCache<P>::UnmapMemory(""")
+edit("src/video_core/texture_cache/texture_cache_base.h", "    void UnmapMemory(DAddr cpu_addr, size_t size);", "    void UnmapMemory(DAddr cpu_addr, size_t size);\n    size_t HKTestFree();")
+edit("src/video_core/renderer_vulkan/vk_rasterizer.h", "    void HKBeforeCommands() override;\n", """    void HKBeforeCommands() override;
+    void HKTestFree() {
+        std::scoped_lock lock{texture_cache.mutex};
+        texture_cache.HKTestFree();
+    }
+""")
+edit("src/video_core/renderer_vulkan/renderer_vulkan.cpp", "RendererVulkan::~RendererVulkan() {\n", "RendererVulkan::~RendererVulkan() {\n    hk_test_free = {};\n")
+edit("src/video_core/renderer_vulkan/renderer_vulkan.h", "    Frame applet_frame{};\n", "    std::jthread hk_test_free;\n    Frame applet_frame{};\n")
+edit("src/video_core/renderer_vulkan/renderer_vulkan.h", "#include <chrono>\n", "#include <chrono>\n#include <thread>\n")
+edit("src/video_core/renderer_vulkan/renderer_vulkan.cpp", "    if (!render_window.IsShown() || !HKCanPresent()) return;\n", """    if (!render_window.IsShown() || !HKCanPresent()) return;
+    if (std::getenv("HK_FREE") && !hk_test_free.joinable()) {
+        hk_test_free = std::jthread([this](std::stop_token stop) {
+            while (!stop.stop_requested()) {
+                rasterizer.HKTestFree();
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        });
+    }
+""")
 P
 brew list brotli >/dev/null 2>&1 || brew install brotli >/dev/null
 for tool in ninja ccache glslang; do command -v "$tool" >/dev/null || brew install "$tool" >/dev/null; done
@@ -96,17 +131,39 @@ try() {
     echo "=== $name: exit $code, closed $(grep -c 'closed in' "$name.log" || true)"
     if [ $code != 0 ]; then failed=1; sleep 15; grep -v "^\[mvk" "$name.log" | grep -B12 -A400 "STUCK" | head -420 || true; grep -v "^\[mvk\|^	\|invalid setDrawableSize" "$name.log" | tail -30; find ~/Library/Logs/DiagnosticReports -name "ht*.ips" | head -1 | xargs -I{} python3 "$here/crash.py" {} || true; rm -f ~/Library/Logs/DiagnosticReports/ht*; find data -name "*.txt" -exec tail -25 {} +; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; fi
 }
-export ROUNDS=24 SECONDS_EACH=4
-try all HK_X=1
-# The core's own presentation only (MetalFX and frame generation off)
-ROUNDS=80 SECONDS_EACH=1 try own HK_OWN=1
-ROUNDS=80 SECONDS_EACH=1 try own-junk HK_OWN=1 MallocPreScribble=1 MallocScribble=1
-# Fresh memory full of junk: finds everything that is used before it has a value
-try junk MallocPreScribble=1 MallocScribble=1
-PROGRAM=ht-zero try zero HK_X=1
-if [ $failed = 1 ]; then
-    try no-look HK_NO_LOOK=1
+# (hbmenu paints its picture without the GPU. These draw: ftpd with deko3d, like a game, the others with OpenGL)
+games="$PWD/games"; mkdir -p "$games"
+curl -fLsS -o "$games/ftpd.nro" https://github.com/mtheall/ftpd/releases/latest/download/ftpd.nro
+curl -fLsS -o "$games/nxshell.nro" https://github.com/joel16/NX-Shell/releases/latest/download/NX-Shell.nro
+curl -fLsS -o "$games/jksv.nro" https://github.com/J-D-K/JKSV/releases/latest/download/JKSV.nro
+menu="$program"
+export ROUNDS=16 SECONDS_EACH=4
+try menu HK_X=1
+program="$games/ftpd.nro"
+ROUNDS=30 try deko HK_X=1
+try deko-junk MallocPreScribble=1 MallocScribble=1
+PROGRAM=ht-zero try deko-zero HK_X=1
+try deko-own HK_OWN=1
+ROUNDS=24 SECONDS_EACH=6 try deko-free HK_FREE=1
+program="$games/nxshell.nro"
+SECONDS_EACH=6 try gl HK_X=1
+SECONDS_EACH=6 try gl-free HK_FREE=1
+program="$games/jksv.nro"
+SECONDS_EACH=6 try gl2-free HK_FREE=1
+program="$menu"
+ROUNDS=60 SECONDS_EACH=1 try own HK_OWN=1
+ROUNDS=60 SECONDS_EACH=1 try own-junk HK_OWN=1 MallocPreScribble=1 MallocScribble=1
+if [ -n "${HK_COMPARE:-}" ]; then
+    # How it was before: shows that the test finds it
+    before=$failed
+    program="$games/ftpd.nro"
+    ROUNDS=24 SECONDS_EACH=6 try old-deko-free HK_FREE=1 HK_OLD_FREE=1
+    program="$games/nxshell.nro"
+    SECONDS_EACH=6 try old-gl-free HK_FREE=1 HK_OLD_FREE=1
+    failed=$before
 fi
-grep "display\|frames," all.log junk.log zero.log | grep -v "closed in" | head -90 || true
-if grep -q "display ERROR\|GIVE UP" all.log junk.log zero.log; then failed=1; fi
+for log in *.log; do
+    grep -H "frames,\|made)" "$log" | cut -c1-150 | tail -4 || true
+done
+if grep -q "display ERROR\|GIVE UP" menu.log deko*.log gl*.log; then failed=1; fi
 exit $failed
