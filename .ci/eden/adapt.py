@@ -3922,3 +3922,11 @@ for bits in ["32", "64"]:
         code.BLR(Xscratch0);
         code.MSR(oaknut::SystemReg::FPSR, XZR);
 """)
+# 4. Vector instructions of 32-bit games have float settings of their own (tiny numbers count as zero). Eden asks not to
+#    switch to them and back (Unsafe_IgnoreStandardFPCRValue, as on PCs), but the ARM backend did not know that:
+#    each vector instruction with floats set the processor's settings twice, and it stands still for that.
+edit(arm/"emit_context.h", "        return fpcr_controlled ? fpcr : fpcr.ASIMDStandardValue();\n", """        if (conf.HasOptimization(OptimizationFlag::Unsafe_IgnoreStandardFPCRValue)) {
+            return fpcr;
+        }
+        return fpcr_controlled ? fpcr : fpcr.ASIMDStandardValue();
+""")
