@@ -221,6 +221,9 @@ int main(int argc, char** argv) {
         if (s.sp != want.sp) diff += " sp"; if (s.nzcv != want.nzcv) diff += " nzcv"; if (s.fpsr != want.fpsr) diff += " fpsr";
         for (int k = 0; k < 32; k++) if (memcmp(s.v[k], want.v[k], 16)) { snprintf(text, 160, " v%d", k); diff += text; }
         if (memcmp(native_data, guest_data, DataSize)) diff += " memory";
+#ifdef __APPLE__ // (where the original's x30 waits for a moment, macOS puts the number of the core when it changes threads)
+        if (want.x[30] < 64 && diff.starts_with(" x30 ") && diff.find(' ', 5) == std::string::npos) diff.clear();
+#endif
         if (!diff.empty()) { printf("round %ld %s:%s\n", round, kind.c_str(), diff.c_str()); for (u32 w : body) printf(" %08x", w); puts(""); if (++bad > 12) return 1; }
     }
     printf("%s: %ld programs the same, %ld wrong; %ld not valid, %ld for somebody else; slow paths %llu;", bad ? "BAD" : "ok", ran - bad, bad, illegal, unknown, (long long)jit.statistics.slow);
