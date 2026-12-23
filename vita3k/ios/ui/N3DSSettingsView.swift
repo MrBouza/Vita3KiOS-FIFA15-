@@ -132,7 +132,7 @@ struct N3DSSettingsView: View {
                 })) {
                     Text(L("Off")).tag("0")
                     Text(L("Games below 40 FPS")).tag("1")
-                    Text(N3DSLauncher.screenHz >= 100 ? L("Every game") : L("Every game below 60 FPS")).tag("2")
+                    Text(N3DSSettings.screenHz >= 100 ? L("Every game") : L("Every game below 60 FPS")).tag("2")
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Frame generation"))

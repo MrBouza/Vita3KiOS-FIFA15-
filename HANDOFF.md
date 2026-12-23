@@ -815,7 +815,7 @@ HOME at 42. **What each fix does on a phone is not known yet**; the causes are f
   on from `main`. 3.0.0 is **not published** by that: only a `v*` tag or the workflow with a version does it.
 - **#23** solved the same problem as 2.32. The engine is `CloudSync.swift`; its stricter rule for "holds less" (fewer files, under half
   the data, or one file cut to under half) comes from the pull request.
-- **#25** sets `CADisableMinimumFrameDurationOnPhone` for the whole app. 3DS (`N3DSLauncher.screenHz`) and Switch
+- **#25** sets `CADisableMinimumFrameDurationOnPhone` for the whole app. 3DS (`N3DSSettings.screenHz`) and Switch
   (`Presenter.m`, Automatic) asked for the screen's full rate and only got 60 because of the old flag: they ask for 60 on iPhones now.
 - **#26** adds a trim to the Vulkan renderer's idle loop (only in the background, only while paused).
 - Not merged, on purpose: `mac`, `mac-nx` (the Mac app), `metal-renderer`, `codex/metal-cadence-preview`, `codex/hinoki-scale-metal-dec17`

@@ -131,6 +131,12 @@ enum N3DSSettings {
         sessionIsNew3DS ?? (effective("is_new_3ds") == "1")
     }
 
+    /// The refresh rate 3DS games may use. ProMotion iPhones could do 120 since the PS Vita's "120 Hz output" came,
+    /// but there it only made them warmer: they stay at 60, as before
+    static var screenHz: Int {
+        UIScreen.main.traitCollection.userInterfaceIdiom == .pad ? UIScreen.main.maximumFramesPerSecond : 60
+    }
+
     /// Every setting sent to the core (before a boot)
     static func sendAll() {
         for key in defaults.keys where key != "layout_option" && key != "disable_right_eye_render" { v3k_n3ds_set_setting(key, value(key)) }
@@ -148,7 +154,7 @@ enum N3DSSettings {
         v3k_n3ds_set_setting("turbo_buttons", String(turbo))
         // Frame generation makes 120 FPS on a ProMotion screen from a 60 FPS game (on a 60 Hz screen
         // "every game" helps the games below 60)
-        v3k_n3ds_set_setting("display_hz", String(N3DSLauncher.screenHz))
+        v3k_n3ds_set_setting("display_hz", String(N3DSSettings.screenHz))
         v3k_n3ds_set_setting("layout_option", coreLayout(landscapeLayout))
     }
 
@@ -322,12 +328,6 @@ enum N3DSLauncher {
             }
             presenter.present(controller, animated: false)
         }
-    }
-
-    /// The refresh rate 3DS games may use. ProMotion iPhones could do 120 since the PS Vita's "120 Hz output" came,
-    /// but there it only made them warmer: they stay at 60, as before
-    static var screenHz: Int {
-        UIDevice.current.userInterfaceIdiom == .pad ? UIScreen.main.maximumFramesPerSecond : 60
     }
 
     static func topController() -> UIViewController? {
@@ -2981,7 +2981,7 @@ final class N3DSGameViewController: UIViewController {
         let metalOnly = L("Metal renderer only")
         let frameGen = Int(N3DSSettings.value("frame_generation")) ?? 0
         let frameGenNames = [L("Off"), L("Games below 40 FPS"),
-                             N3DSLauncher.screenHz >= 100 ? L("Every game") : L("Every game below 60 FPS")]
+                             N3DSSettings.screenHz >= 100 ? L("Every game") : L("Every game below 60 FPS")]
         let home = N3DSSettings.homeSession
         let canFrameGen = metal && !home && N3DSFeatures.frameGeneration
         let metalFX = N3DSSettings.value("metalfx_upscale") == "1"
