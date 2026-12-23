@@ -60,6 +60,10 @@ int main(int argc, char** argv) {
     const double after = All(c, 4, lanes); add(true); const int first_missed = missed, first_known = known; known = missed = 0;
     const double again = All(c, 4, lanes);
     const bool ok = !bad && first_missed == count && first_known == 0 && known == count && missed == 0;
+    { // how it grows with threads (each time with shaders nobody has seen)
+        int from = 2 * count; for (const unsigned threads : {1u, 2u, 4u, 8u}) { const auto more = Load(from, count); from += count;
+            const double t = All(more, threads, [&](VkShaderModule m) { VkPipeline x; const VkPipelineCache own = Cache(); bad += Make(own, m, 0, x) != VK_SUCCESS; }); printf("%u threads, caches of their own: %.1f ms for each\n", threads, t / count); } }
+    printf("%u processors\n", std::thread::hardware_concurrency());
     printf("%d new shaders on 4 threads: one cache %.0f ms, caches of their own %.0f ms (%.1f times as fast); then all known: %d of %d in %.0f ms: %s\n", count, before, after, before / after, known.load(), count, again, ok ? "ok" : "BAD");
     return ok ? 0 : 1;
 }

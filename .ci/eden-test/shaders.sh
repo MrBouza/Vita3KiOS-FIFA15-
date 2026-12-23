@@ -3,7 +3,7 @@
 set -e; here="$(cd "$(dirname "$0")" && pwd)"; count="${1:-48}"; rm -rf spv; mkdir spv
 python3 - "$count" <<'P'
 import random, sys
-for k in range(2 * int(sys.argv[1])):
+for k in range(6 * int(sys.argv[1])):
     r = random.Random(k + 1000); body = ""
     for j in range(60):
         a, b, c = (r.randrange(8) for _ in range(3)); f = r.choice(["sin(v[%d]) * %f + v[%d]", "v[%d] * %f - v[%d].yzwx", "mix(v[%d], vec4(%f), v[%d])", "fract(v[%d] * %f) + sqrt(abs(v[%d]))"])

@@ -4494,6 +4494,18 @@ edit(cache_c, """    const auto& target{regs.rt[regs.rt_control.Map(0)]};
     }
 """)
 
+# A level that is new needs a hundred of them at once, and in its first pictures nothing has been drawn anew for long.
+# The picture waits for eight at most; what else is drawn into the large picture appears when its shader is ready.
+edit(stats, "inline std::atomic<std::uint64_t> hk_built_behind{0}, ", "inline std::atomic<int> hk_awaited{0}; // pipelines that a picture waits for\ninline std::atomic<std::uint64_t> hk_built_behind{0}, ")
+edit(pipe, "        worker_thread->QueueUrgent(std::move(func));\n", """        ++Common::hk_awaited;
+        worker_thread->QueueUrgent([func_ = std::move(func)]() mutable {
+            func_();
+            --Common::hk_awaited;
+        });
+""")
+edit(core, "    Common::hk_failed = false;\n    Common::hk_closing = false;\n", "    Common::hk_failed = false;\n    Common::hk_closing = false;\n    Common::hk_awaited = 0;\n")
+edit(cache_c, "    if (!use_asynchronous_shaders || hk_streak < 8) {\n", "    if (!use_asynchronous_shaders || hk_streak < (Common::hk_awaited >= 8 ? 1u : 8u)) {\n")
+
 # ---- A screen that is late ----
 # When all pictures were still on their way to the screen, the graphics thread waited for one to come back. It did that
 # on every picture once the queue was full, 14 ms each, and the game ran at 45 instead of 60. That picture is left out
