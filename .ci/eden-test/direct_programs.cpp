@@ -195,6 +195,7 @@ int main(int argc, char** argv) {
           for (;;) { const auto why = x->jit->Run(); if (why == DirectStop::Halted) { x->halts++; continue; } if (why == DirectStop::Svc) break; puts("stop"); exit(1); } });
       while (ready < 2) std::this_thread::yield(); std::thread stopper([&] { while (!done) { for (auto* x : m) x->jit->state.halt.fetch_or(1); std::this_thread::sleep_for(std::chrono::microseconds(200)); } });
       for (auto& x : t) x.join(); done = true; stopper.join(); const u32 sum = *(u32*)memory; const bool ok = sum == 200000 * f && m[0]->halts; printf("two cores      %s  %u of %llu, stopped %llu and %llu times\n", ok ? "ok " : "BAD", sum, (unsigned long long)(200000 * f), (unsigned long long)m[0]->halts, (unsigned long long)m[1]->halts); bad += !ok; }
-    const auto& s = a.jit->statistics; printf("%s: %llu pieces of code, %llu table misses, %llu unknown\n", bad ? "BAD" : "all ok", (unsigned long long)s.compiled, (unsigned long long)s.misses, (unsigned long long)s.unknown);
+    const auto& s = a.jit->statistics; printf("%llu instructions became %.1f bytes each\n", (unsigned long long)s.instructions, (double)s.bytes / (double)s.instructions);
+    printf("%s: %llu pieces of code, %llu table misses, %llu unknown\n", bad ? "BAD" : "all ok", (unsigned long long)s.compiled, (unsigned long long)s.misses, (unsigned long long)s.unknown);
     return bad;
 }

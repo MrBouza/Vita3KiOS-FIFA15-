@@ -107,6 +107,7 @@ public:
     void Clear() { Invalidate(0, ~std::size_t{0}); }
 
     struct Statistics {
+        std::uint64_t instructions = 0, bytes = 0; ///< of the game, and what they became
         std::uint64_t compiled = 0, clears = 0, misses = 0, slow = 0, unknown = 0;
         std::uint64_t marked = 0, clock = 0; ///< of the slow ones: memory the GPU has a copy of, and the time
     } statistics;

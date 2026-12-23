@@ -701,6 +701,10 @@ core mode, when there is no code memory, and when "Fast processor (64-bit games)
   touched. Cheats that write the same bytes again no longer count as a change.
 - **Log**: "Hinoki cpu" says at the start which cores use it, and with every "Hinoki waits" line how many pieces of code
   were made and how many slow accesses a picture has.
+- **Measured on an Apple chip** (the workflow's "speed" job, shortest of five, small compiled programs, not games), engine
+  against Dynarmic: chained pointers 1.7 times as fast, memory 1.9, many small calls 2.7, locks 1.6, vector floats 22,
+  whole numbers in registers 0.9. Where every access has to go to C++ it is slower than Dynarmic (0.6 to 0.8), so watch
+  "slow accesses" in the log. One instruction of the game becomes about 25 bytes; 32 MiB hold 5 MB of game code per core.
 - **Tests**: `.ci/eden-test/direct_fuzz.cpp` runs random instructions as they are and through the engine and compares
   registers, flags and memory; `direct_programs.cpp` does that with compiled C++ and takes the time, also beside
   Dynarmic. Both run under `qemu-aarch64 -cpu max` / `-cpu neoverse-n1` here and in the quick "processor" job of the

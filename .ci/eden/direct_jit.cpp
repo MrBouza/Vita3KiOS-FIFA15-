@@ -1390,6 +1390,7 @@ const u8* DirectJit::Compile(u64 pc) {
             page = owner.get();
         }
         page[at >> 2 & 1023] = static_cast<u32>(used);
+        ++statistics.instructions;
         // Several accesses near each other? Only as far as nothing is known to jump to
         if (at >= next_run && (Bits(*insn, 28, 25) & 0b0101) == 0b0100) {
             std::vector<u32> run;
@@ -1404,6 +1405,7 @@ const u8* DirectJit::Compile(u64 pc) {
                 next_run = at + (done & 0xFFFF) * 4;
             } else if (done) {
                 at += (done - 1) * 4;
+                statistics.instructions += done - 1;
                 continue;
             } else {
                 next_run = at + run.size() * 4;
@@ -1465,6 +1467,7 @@ const u8* DirectJit::Compile(u64 pc) {
         }
         c.Patch(jump.at, jump.range, stub->second);
     }
+    statistics.bytes += used - begin;
     Flush(begin, used);
     return conf.execute + begin;
 }
