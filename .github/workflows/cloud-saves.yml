@@ -1,0 +1,28 @@
+name: Cloud saves
+
+# Two pretend devices sync through one folder, in every order that once lost a save; and the app's screens compile
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'vita3k/ios/ui/**'
+      - '.ci/tests/cloud_saves.swift'
+      - '.github/workflows/cloud-saves.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          xcrun swiftc -swift-version 5 -parse-as-library vita3k/ios/ui/CloudSync.swift .ci/tests/cloud_saves.swift -o /tmp/cloud
+          /tmp/cloud
+      - if: always()
+        run: |
+          xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios15.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -swift-version 5 -parse-as-library -import-objc-header vita3k/ios/ui/Vita3K-Bridging-Header.h vita3k/ios/ui/*.swift 2>&1 | grep -A4 "error:" && exit 1 || true

@@ -147,18 +147,21 @@ enum SaveTransfer {
             let id = folder.lastPathComponent
             guard let app = installed[id], app.is3DS, let path = takeString(v3k_n3ds_save_folder(id)) else { skipped += 1; continue }
             let target = URL(fileURLWithPath: path, isDirectory: true)
-            if fm.fileExists(atPath: target.path) {
-                let backups = documents.appendingPathComponent("Save Backups", isDirectory: true)
-                try? fm.createDirectory(at: backups, withIntermediateDirectories: true)
-                try? fm.copyItem(at: target, to: backups.appendingPathComponent("3DS \(id) \(stamp())", isDirectory: true))
-            }
+            // copied beside it first, then swapped in: when something fails, the save that is here stays
+            let incoming = target.deletingLastPathComponent().appendingPathComponent(target.lastPathComponent + ".importing", isDirectory: true)
+            defer { try? fm.removeItem(at: incoming) }
             do {
-                try? fm.removeItem(at: target)
-                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try fm.copyItem(at: folder, to: target)
-                restored.append(app.title)
+                try? fm.removeItem(at: incoming)
+                try fm.createDirectory(at: incoming.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.copyItem(at: folder, to: incoming)
             } catch {
                 failures.append("\(app.title): \(error.localizedDescription)")
+                continue
+            }
+            if let problem = SaveSwap.replace(target, with: incoming, keeping: documents.appendingPathComponent("Save Backups", isDirectory: true), as: "3DS \(id) \(stamp())") {
+                failures.append("\(app.title): \(problem)")
+            } else {
+                restored.append(app.title)
             }
         }
 

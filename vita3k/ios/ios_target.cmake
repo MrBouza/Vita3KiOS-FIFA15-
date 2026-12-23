@@ -26,6 +26,7 @@ set(VITA3K_IOS_SWIFT_SOURCES
 	ios/ui/TouchExtras.swift
 	ios/ui/Localization.swift
 	ios/ui/CloudSaves.swift
+	ios/ui/CloudSync.swift
 	ios/ui/SaveTransfer.swift
 	ios/ui/N3DSArt.swift
 	ios/ui/N3DSGameExtras.swift
