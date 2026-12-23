@@ -4329,7 +4329,8 @@ edit(arm/"emit_arm64.cpp", "        reg_alloc.AssertAllUnlocked();\n", "")
 # ================ 23 December, second part: Wonder's stutter, screens that are late, the HOME Menu ================
 # ---- New shaders, several at a time ----
 # MoltenVK turns a shader into Metal's language and has it compiled while it holds the lock of the pipeline cache it is
-# for. All builders used the same cache, so they stood in line: a new level with 119 new pipelines took 8.7 s. Now the
+# for. All builders used the same cache, so they stood in line for that part. (On a Mac with three processors Metal's
+# compiler itself does two at a time, whoever asks: 1.1 times as fast there. A phone was not measured.) Now the
 # shared cache is only asked whether it knows the shaders already. If not, they are made in a cache of their own, which
 # is added to the shared one afterwards.
 wrapper = Path("src/video_core/vulkan_common/vulkan_wrapper")
@@ -4495,7 +4496,7 @@ edit(cache_c, """    const auto& target{regs.rt[regs.rt_control.Map(0)]};
 """)
 
 # A level that is new needs a hundred of them at once, and in its first pictures nothing has been drawn anew for long.
-# The picture waits for eight at most; what else is drawn into the large picture appears when its shader is ready.
+# The picture waits for four at most; what else is drawn into the large picture appears when its shader is ready.
 edit(stats, "inline std::atomic<std::uint64_t> hk_built_behind{0}, ", "inline std::atomic<int> hk_awaited{0}; // pipelines that a picture waits for\ninline std::atomic<std::uint64_t> hk_built_behind{0}, ")
 edit(pipe, "        worker_thread->QueueUrgent(std::move(func));\n", """        ++Common::hk_awaited;
         worker_thread->QueueUrgent([func_ = std::move(func)]() mutable {
@@ -4504,7 +4505,7 @@ edit(pipe, "        worker_thread->QueueUrgent(std::move(func));\n", """        
         });
 """)
 edit(core, "    Common::hk_failed = false;\n    Common::hk_closing = false;\n", "    Common::hk_failed = false;\n    Common::hk_closing = false;\n    Common::hk_awaited = 0;\n")
-edit(cache_c, "    if (!use_asynchronous_shaders || hk_streak < 8) {\n", "    if (!use_asynchronous_shaders || hk_streak < (Common::hk_awaited >= 8 ? 1u : 8u)) {\n")
+edit(cache_c, "    if (!use_asynchronous_shaders || hk_streak < 8) {\n", "    if (!use_asynchronous_shaders || hk_streak < (Common::hk_awaited >= 4 ? 1u : 8u)) {\n")
 
 # ---- A screen that is late ----
 # When all pictures were still on their way to the screen, the graphics thread waited for one to come back. It did that

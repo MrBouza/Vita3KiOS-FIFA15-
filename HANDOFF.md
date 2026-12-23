@@ -751,6 +751,30 @@ The owner's log and crash report of build e51bea6 (iPhone with A18): 60 FPS in t
   was meant for build time. 9 us now (Apple chip, "making code" in the speed job). Only 32-bit games use these tables all the time.
 - Log: "Hinoki cpu: N pieces of code made in M ms ... sound: N gaps".
 
+### 2.30 Switch: Wonder's stutter, Mario Kart's slow stretch, the HOME Menu (23 December 2026, later)
+
+The owner's log of 891ab88 (no crash): Wonder 45-60 FPS with freezes up to 8.7 s, Mario Kart 60 but for one stretch at 45,
+HOME at 42. **What each fix does on a phone is not known yet**; the causes are from the log and the source.
+
+- **One code space per game** (`DirectCode` in `direct_jit.h`, `CodeFor` in `arm_direct_64.cpp`). The pool has two caches of
+  64 MiB, the rest is 16: core 2 of Wonder filled its 16 MiB six times a second (478,438 pieces, 7.5 s in 900 pictures). All
+  cores share 128 MiB now (`take_ios_jit_neighbours`: two that lie side by side, else 64), system software takes 16.
+  - Code is only added while others run it. A stub starts with a jump and becomes another jump (nothing else may change
+    under a running core). Changed code: new `generation`, the old stays. Full: `StartOver` waits until every core is out
+    (`inside`). Each core keeps its own jump table (`F_JUMPS`).
+  - Tests: `direct_programs` runs four cores on one space, with changes and with 400 KiB of room.
+- **Shaders**: urgent ones were put in front of the line, so the awaited one came last: now in order. A picture waits for four
+  at most, then large pictures are drawn without what is missing (`hk_awaited`). Shadow maps and small pictures count as
+  "drawn again" after 30 pictures. `hk_shader_lanes.h`: each pipeline in a cache of its own, because MoltenVK compiles under
+  the lock of the shared one. **Only 1.1 times as fast on the Mac** (`shaders.cpp`: Metal's compiler does two at a time).
+- **A late screen** (`TryGetRenderFrame`): the graphics thread waited 14 ms a picture for a free one. Now 4 ms, then that
+  picture is left out and the game goes on.
+- **HOME**: low accuracy as for games (it was high "to be careful": GPU waits for 1700 reads a picture), stored shaders. A game
+  picked in it is started by the app (`HKLaunchFromHome` -> "HinokiSwitchPicked" -> `DirectPlayer`): HOME closes, the game gets
+  its own settings, mods and shaders. It can't be left for the HOME Menu and gone back to any more.
+- Log: "ms for the game" (the graphics had nothing to do), shaders known/made, pictures left out for a late screen, MiB of code,
+  "app" (main thread) apart from "system and MoltenVK".
+
 ## 3. New lessons (do not repeat)
 
 - **nx-hbmenu does not use the GPU.** The rounds of 2.24 and 2.25 tested starting, closing and the display, not one
