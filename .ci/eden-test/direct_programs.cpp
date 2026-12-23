@@ -28,6 +28,14 @@ static std::uint8_t* const pool = static_cast<std::uint8_t*>(mmap(nullptr, std::
 void* operator new(std::size_t n) { return pool + pool_used.fetch_add((n + 31) & ~std::size_t{15}); }
 void operator delete(void*) noexcept {}
 void operator delete(void*, std::size_t) noexcept {}
+#ifdef __APPLE__ // (the ones in Apple's library use instructions the Switch does not have)
+extern "C" __attribute__((no_builtin)) void* memmove(void* to, const void* from, std::size_t n) {
+    auto* d = static_cast<std::uint8_t*>(to); auto* s = static_cast<const std::uint8_t*>(from);
+    if (d <= s) for (std::size_t k = 0; k < n; k++) d[k] = s[k]; else while (n--) d[n] = s[n];
+    return to;
+}
+extern "C" void* memcpy(void* to, const void* from, std::size_t n) { return memmove(to, from, n); }
+#endif
 #define GUEST __attribute__((noinline)) static
 
 constexpr u64 Low = 0x2100000000; constexpr size_t Size = 64 << 20; // the memory of the programs, seen by the engine at Low
@@ -162,11 +170,16 @@ int main(int argc, char** argv) {
     for (auto& t : all) {
         const auto now = [] { return std::chrono::steady_clock::now(); }; const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
         // (as it is: the same memory at another address, so pointers are not part of any result)
-        const u64 slow = a.jit->statistics.slow; auto t0 = now(); const u64 want = t.f(memory, t.n); auto t1 = now(); const u64 got = a.Call(t.f, 0, t.n); auto t2 = now();
-        printf("%-14s %s  itself %8.2f ms, engine %8.2f ms (%.2fx), slow paths %llu\n", t.name, want == got ? "ok " : "BAD", ms(t1 - t0), ms(t2 - t1), ms(t2 - t1) / ms(t1 - t0), (unsigned long long)(a.jit->statistics.slow - slow));
+        const u64 slow = a.jit->statistics.slow; double itself = 1e9, engine = 1e9; u64 want = 0, got = 0;
+        for (int k = 0; k < 5; k++) { // (the shortest of five: these machines have other work too)
+            const auto t0 = now(); want = t.f(memory, t.n); const auto t1 = now(); got = a.Call(t.f, 0, t.n); const auto t2 = now();
+            itself = std::min(itself, ms(t1 - t0)); engine = std::min(engine, ms(t2 - t1)); if (want != got) break;
+        }
+        printf("%-14s %s  itself %8.2f ms, engine %8.2f ms (%.2fx), slow paths %llu\n", t.name, want == got ? "ok " : "BAD", itself, engine, engine / itself, (unsigned long long)(a.jit->statistics.slow - slow));
 #ifdef HK_DYNARMIC
-        static Before before; const auto t3 = now(); const u64 also = before.Call(t.f, t.n); const auto t4 = now();
-        printf("               %s  Dynarmic %8.2f ms: the engine is %.2f times as fast\n", also == want ? "ok " : "BAD", ms(t4 - t3), ms(t4 - t3) / ms(t2 - t1));
+        static Before before; double old = 1e9; u64 also = 0;
+        for (int k = 0; k < 5; k++) { const auto t3 = now(); also = before.Call(t.f, t.n); old = std::min(old, ms(now() - t3)); }
+        printf("               %s  Dynarmic %8.2f ms: the engine is %.2f times as fast\n", also == want ? "ok " : "BAD", old, old / engine);
 #endif
         bad += want != got;
     }
