@@ -109,6 +109,56 @@ enum SaveStates {
         save(titleId, slot: checkpointOrder(titleId: titleId).last?.index ?? 8, done: done)
     }
 
+    private final class CapturedBox {
+        let handler: () -> Void
+        init(_ handler: @escaping () -> Void) { self.handler = handler }
+    }
+
+    /// A checkpoint that holds the game as briefly as it can: the game's memory is copied, the game runs on,
+    /// and the file is written behind it. hold runs right before the game has to stand still (false: not now
+    /// after all), captured once it can go on (not when the save fails before that), done when the file is
+    /// in place. All on the main thread.
+    @MainActor
+    static func saveCheckpointBehind(_ titleId: String, hold: @escaping @MainActor () -> Bool, captured: @escaping @MainActor () -> Void,
+                                     done: @escaping (String?) -> Void) {
+        guard !writing, !v3k_savestate_busy() else {
+            done(L("A save state operation is already running."))
+            return
+        }
+        writing = true
+        let file = path(titleId, slot: checkpointOrder(titleId: titleId).last?.index ?? 8)
+        let buildName = build
+        let box = CapturedBox { DispatchQueue.main.async { MainActor.assumeIsolated { captured() } } }
+        DispatchQueue.global(qos: .userInitiated).async {
+            // The slow part of getting memory for the copy, while the game still runs
+            v3k_savestate_prepare()
+            guard DispatchQueue.main.sync(execute: { MainActor.assumeIsolated { hold() } }) else {
+                v3k_savestate_discard_prepared()
+                DispatchQueue.main.async {
+                    writing = false
+                    done(L("The state couldn't be saved."))
+                }
+                return
+            }
+            var message: UnsafeMutablePointer<CChar>?
+            let context = Unmanaged.passRetained(box)
+            let ok = v3k_savestate_save_behind(file, buildName, { context in
+                guard let context else { return }
+                Unmanaged<CapturedBox>.fromOpaque(context).takeUnretainedValue().handler()
+            }, context.toOpaque(), &message)
+            context.release()
+            var error: String?
+            if !ok {
+                error = message.map { L(String(cString: $0)) } ?? L("The state couldn't be saved.")
+            }
+            if let message { v3k_free_string(message) }
+            DispatchQueue.main.async {
+                writing = false
+                done(error)
+            }
+        }
+    }
+
     /// Which Hinoki made a state (shown when it can't be loaded)
     @MainActor
     static var build: String {

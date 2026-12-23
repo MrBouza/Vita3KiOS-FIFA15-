@@ -44,6 +44,8 @@ final class AutoCheckpoint {
     private var refusalsInARow = 0
     private var lastTick: TimeInterval?
     private(set) var saving = false
+    /// The game stands still for a checkpoint right now (the file is written after that, while it runs)
+    private(set) var holding = false
 
     private init() {}
 
@@ -55,6 +57,7 @@ final class AutoCheckpoint {
         refusalsInARow = 0
         lastTick = nil
         saving = false
+        holding = false
     }
 
     /// Called by the touch controls about ten times a second. playing: the game runs on screen (not
@@ -75,27 +78,55 @@ final class AutoCheckpoint {
         return Self.enabled && !saving && played >= Self.minimumPlayBeforePauseSave && played >= nextTry
     }
 
-    /// Writes a checkpoint. The game is held (game menu pause reason) while it saves; done runs after,
-    /// with whether it worked and whether to show "Checkpoint saved".
-    func save(done: @escaping (_ saved: Bool, _ showToast: Bool) -> Void) {
+    /// Writes a checkpoint. The game is held (game menu pause reason) only while its memory is copied, or
+    /// until the end on a device without room for the copy. released runs when it can go on (always, before
+    /// done); done when the file is written, with whether it worked and whether to show "Checkpoint saved".
+    func save(released: @escaping () -> Void, done: @escaping (_ saved: Bool, _ showToast: Bool) -> Void) {
         syncSession()
         guard !saving, let titleId = VitaSession.titleId, !titleId.isEmpty,
               UIApplication.shared.applicationState == .active, !v3k_savestate_busy() else {
             // Not now (another state operation, the app leaving): a little later, not at every tick
             if !saving { nextTry = played + 10 }
+            released()
             done(false, false)
             return
         }
         saving = true
         let startedFor = session
-        let started = ProcessInfo.processInfo.systemUptime
-        v3k_set_game_paused(2, true)
-        SaveStates.saveCheckpoint(titleId) { [weak self] failure in
-            v3k_set_game_paused(2, false)
+        var heldAt: TimeInterval?
+        var took = 0
+        var letGo = false
+        let release = { [weak self] in
+            guard !letGo else { return }
+            letGo = true
+            if let heldAt {
+                v3k_set_game_paused(2, false)
+                took = Int((ProcessInfo.processInfo.systemUptime - heldAt) * 1000)
+            }
+            if let self, self.session == startedFor { self.holding = false }
+            released()
+        }
+        // Paused and put away right after: iOS lets the file be finished
+        var background = UIBackgroundTaskIdentifier.invalid
+        let endBackground = {
+            guard background != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+        background = UIApplication.shared.beginBackgroundTask(withName: "Checkpoint", expirationHandler: endBackground)
+        SaveStates.saveCheckpointBehind(titleId, hold: { [weak self] in
+            // (getting ready took a moment: the app may have left, or the game ended)
+            guard let self, UIApplication.shared.applicationState == .active, VitaSession.startedAt == startedFor else { return false }
+            self.holding = true
+            heldAt = ProcessInfo.processInfo.systemUptime
+            v3k_set_game_paused(2, true)
+            return true
+        }, captured: release) { [weak self] failure in
+            release()
+            endBackground()
             guard let self else { return }
             guard self.session == startedFor else { return } // the game changed meanwhile
             self.saving = false
-            let took = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
             if let failure {
                 self.refusalsInARow += 1
                 // Something that lasts (online play, a long video): stop trying so often
