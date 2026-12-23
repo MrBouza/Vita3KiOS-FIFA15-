@@ -7,12 +7,13 @@
 // written anew.
 //
 // Where things are while the game's code runs:
-//   x0-x15, x19-x26, x29, x30, v0-v31, NZCV, FPCR, FPSR   the game's own
+//   x0-x15, x19-x25, x29, x30, v0-v31, NZCV, FPCR, FPSR   the game's own
 //   x16, x17      free for the rewritten instructions
 //   x18           never touched (Apple reserves it)
+//   x26           the host's address of a few accesses in a row (see Group)
 //   x27           the page table (see DirectTables)
 //   x28           the game's SP
-//   SP            the Frame below: the game's x16, x17, x18, x27, x28 and a few values
+//   SP            the Frame below: the game's x16, x17, x18, x26, x27, x28 and a few values
 #pragma once
 
 #include <atomic>

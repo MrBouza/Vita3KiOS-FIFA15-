@@ -22,25 +22,27 @@ using s64 = std::int64_t;
 
 // ---- The frame on the stack while the game's code runs ----
 enum Frame : u32 {
-    F_SPILL = 0, // the game's x16, x17, x18, x27, x28
-    F_T0 = 40,
-    F_T1 = 48,
-    F_T2 = 56,
-    F_EXCLUSIVE = 64, // the address, then the value
-    F_VALUE = 72,
-    F_STATE = 88,
-    F_HALT = 96,
-    F_JIT = 104,
-    F_TPIDR = 112,
-    F_TPIDRRO = 120,
-    F_FPCR = 128, // C++'s own
-    F_SIZE = 144,
+    F_SPILL = 0, // the game's x16, x17, x18, x26, x27, x28
+    F_T0 = 48,
+    F_T1 = 56,
+    F_T2 = 64,
+    F_EXCLUSIVE = 72, // the address, then the value
+    F_VALUE = 80,
+    F_STATE = 96,
+    F_HALT = 104,
+    F_JIT = 112,
+    F_TPIDR = 120,
+    F_TPIDRRO = 128,
+    F_FPCR = 136, // C++'s own
+    F_BORROWED = 144, // two of the game's registers that hold the base of a group for a moment
+    F_NEAR = 160,
+    F_SIZE = 176,
 };
 constexpr u32 SavedSize = 160;
-constexpr u32 Tables = 27, GuestSp = 28;
+constexpr u32 Tables = 27, GuestSp = 28, Near = 26;
 
-constexpr bool Spilled(u32 r) { return r == 16 || r == 17 || r == 18 || r == 27 || r == 28; }
-constexpr u32 Slot(u32 r) { return r <= 18 ? (r - 16) * 8 : (r - 27) * 8 + 24; }
+constexpr bool Spilled(u32 r) { return r == 16 || r == 17 || r == 18 || (r >= 26 && r <= 28); }
+constexpr u32 Slot(u32 r) { return r <= 18 ? (r - 16) * 8 : (r - 26) * 8 + 24; }
 
 // ---- Instructions ----
 constexpr u32 LdrX(u32 t, u32 n, u32 off) { return 0xF9400000 | (off / 8) << 10 | n << 5 | t; }
@@ -560,6 +562,280 @@ struct DirectJit::Unit {
         return true;
     }
 
+    // ---- Groups: several accesses near one register, looked up in the page table once ----
+    // The fields of a structure or the stack are read and written in rows. The first access of such a row checks
+    // that all of it lies in one page that can be used directly, and keeps the host's address; the others are
+    // then the game's own instructions with that register. If the check fails, the rest of the straight run of
+    // instructions is done one by one, out of line.
+    struct Group {
+        u32 n;             // the game's base register
+        s64 low, high;     // bytes, seen from the register's value at the first access
+        u32 first, last;   // which instructions
+        u32 count = 0;
+        bool stores = false;
+        int host = -1;     // the register for it, -1: none
+        int slot = -1;     // where the game's value of that one waits, -1: it is ours
+    };
+    struct Member {
+        int group = -1;
+        s64 offset = 0; // from where the register was when its group's count began
+    };
+    struct ColdStart {
+        u32 at;
+        Range range;
+        u32 index;
+        std::array<std::int8_t, 2> restore; // what waits in the two slots
+    };
+    struct ColdRun {
+        u64 pc;
+        std::vector<u32> code;
+        std::vector<ColdStart> starts;
+        u32 end;
+    };
+    std::vector<ColdRun> colds;
+    std::size_t cold_size = 0;
+
+    static u32 Written(u32 i, const Access& a) { // the game's registers that change (bit 31: SP), rather too many
+        const u32 op = Bits(i, 28, 25);
+        if ((op & 0b0101) == 0b0100) {
+            u32 mask = 0;
+            if (a.load && !a.vector && a.kind != Access::Structures && a.kind != Access::OneStructure) {
+                mask |= 1u << a.t;
+                if (a.pair) mask |= 1u << a.t2;
+            }
+            if (a.kind == Access::StoreExclusive) mask |= 1u << a.s;
+            if (a.mode == Access::Post || a.mode == Access::Pre) mask |= 1u << a.n;
+            return mask;
+        }
+        return 1u << (i & 31); // (also where that names a vector or nothing)
+    }
+    static u32 Mentioned(u32 i) {
+        return 1u << (i & 31) | 1u << Bits(i, 9, 5) | 1u << Bits(i, 14, 10) | 1u << Bits(i, 20, 16);
+    }
+    static bool CanJoin(const Access& a) {
+        if (a.mode == Access::Register) return false;
+        return a.kind == Access::Single || a.kind == Access::Pair || a.kind == Access::Ordered || a.kind == Access::Structures ||
+               a.kind == Access::OneStructure;
+    }
+    // At a host address: the register plus something that is not negative
+    void AccessAt(u32 insn, const Access& a, u32 host, u32 offset) {
+        const bool st = !a.vector && a.t != 31 && Spilled(a.t);
+        const bool st2 = !a.vector && a.kind == Access::Pair && Spilled(a.t2);
+        const u32 each = 1u << a.size;
+        u32 access = a.plain & ~(31u << 5);
+        if (a.kind == Access::Single && offset % each == 0 && offset / each < 4096) {
+            access |= (offset / each) << 10 | host << 5;
+        } else if (a.kind == Access::Single && offset < 256) {
+            access = (insn & 0xC4C0001F) | 0x38000000 | offset << 12 | host << 5;
+        } else if (a.kind == Access::Pair && offset % each == 0 && offset / each < 64) {
+            access |= (offset / each) << 15 | host << 5;
+        } else if (offset == 0) {
+            access |= host << 5;
+        } else {
+            Emit(AddI(17, host, offset));
+            access |= 17 << 5;
+        }
+        const auto name = [&](u32 bit, u32 r) { access = (access & ~(31u << bit)) | r << bit; };
+        int borrowed = -1;
+        if (a.load) {
+            if (st) name(0, 16);
+            if (st2) name(10, st ? 17 : 16);
+        } else {
+            if (st) {
+                name(0, 16);
+                Emit(LdrX(16, 31, Slot(a.t)));
+            }
+            if (st2) {
+                u32 r = 16;
+                if (st) {
+                    borrowed = 0;
+                    while (static_cast<u32>(borrowed) == host) borrowed++;
+                    r = static_cast<u32>(borrowed);
+                    Emit(StrX(r, 31, F_T2));
+                }
+                name(10, r);
+                Emit(LdrX(r, 31, Slot(a.t2)));
+            }
+        }
+        Emit(access);
+        if (a.load) {
+            if (st) Emit(StrX(16, 31, Slot(a.t)));
+            if (st2) Emit(StrX(st ? 17 : 16, 31, Slot(a.t2)));
+        }
+        if (borrowed >= 0) Emit(LdrX(static_cast<u32>(borrowed), 31, F_T2));
+    }
+    // The instructions of a straight run, from the first one of a group to the last one of a group. 0: not worth it
+    u32 Run(const std::vector<u32>& insns, u64 pc) {
+        const u32 size = static_cast<u32>(insns.size());
+        std::vector<Access> accesses(size);
+        std::vector<Member> members(size);
+        std::vector<Group> groups;
+        struct Follow {
+            int group = -1;
+            s64 moved = 0;
+        };
+        std::array<Follow, 32> now{};
+        for (u32 k = 0; k < size; k++) {
+            const u32 i = insns[k];
+            const bool memory = (Bits(i, 28, 25) & 0b0101) == 0b0100;
+            if (memory) accesses[k] = Decode(i);
+            const Access& a = accesses[k];
+            bool moves = false;
+            s64 by = 0;
+            u32 base = 32;
+            if (memory && CanJoin(a)) {
+                Follow& f = now[a.n];
+                const s64 from = f.moved + (a.mode == Access::Post ? 0 : a.offset), to = from + a.bytes;
+                if (f.group >= 0) {
+                    Group& g = groups[static_cast<u32>(f.group)];
+                    if (std::max(g.high, to) - std::min(g.low, from) > 1024) f.group = -1;
+                }
+                if (f.group < 0) {
+                    f = {static_cast<int>(groups.size()), 0};
+                    const s64 start = a.mode == Access::Post ? 0 : a.offset;
+                    groups.push_back({.n = a.n, .low = start, .high = start + a.bytes, .first = k, .last = k});
+                }
+                Group& g = groups[static_cast<u32>(f.group)];
+                members[k] = {f.group, f.moved + (a.mode == Access::Post ? 0 : a.offset)};
+                g.low = std::min(g.low, members[k].offset);
+                g.high = std::max(g.high, members[k].offset + a.bytes);
+                g.last = k;
+                g.count++;
+                g.stores |= !a.load || (a.kind == Access::Ordered && !a.load);
+                if (a.mode == Access::Post || a.mode == Access::Pre) {
+                    base = a.n;
+                    if ((a.kind == Access::Structures || a.kind == Access::OneStructure) && a.m != 31) base = 32;
+                    else {
+                        moves = true;
+                        by = a.kind == Access::Structures || a.kind == Access::OneStructure ? a.bytes : a.offset;
+                    }
+                }
+            } else if ((i & 0xBF000000) == 0x91000000 && (i & 31) == Bits(i, 9, 5)) { // ADD, SUB Xn, Xn, #
+                base = i & 31;
+                moves = true;
+                by = static_cast<s64>(Bits(i, 21, 10)) << (i >> 22 & 1 ? 12 : 0);
+                if (i >> 30 & 1) by = -by;
+            }
+            u32 written = Written(i, a);
+            if (moves) {
+                written &= ~(1u << base);
+                now[base].moved += by;
+                if (memory && a.load && !a.vector && (a.t == base || (a.pair && a.t2 == base)) && base != 31) written |= 1u << base;
+            }
+            for (u32 r = 0; r < 32; r++) {
+                if (written >> r & 1) now[r] = {};
+            }
+        }
+        // Registers for them
+        u32 first = size, last = 0;
+        std::array<int, 3> until{-1, -1, -1}; // ours, and the two slots
+        bool any = false;
+        for (Group& g : groups) {
+            if (g.count < 2) continue;
+            u32 named = 0;
+            for (u32 k = g.first; k <= g.last; k++) named |= Mentioned(insns[k]);
+            if (until[0] < static_cast<int>(g.first)) {
+                g.host = Near;
+                until[0] = static_cast<int>(g.last);
+            } else if (g.count >= 3) {
+                for (int slot = 0; slot < 2 && g.host < 0; slot++) {
+                    if (until[static_cast<u32>(slot) + 1] >= static_cast<int>(g.first)) continue;
+                    for (const Group& other : groups) {
+                        if (&other != &g && other.host >= 0 && other.last >= g.first && other.first <= g.last) named |= 1u << other.host;
+                    }
+                    for (int r = 25; r >= 0; r--) {
+                        if (r >= 16 && r <= 18) continue;
+                        if (named >> r & 1) continue;
+                        g.host = r;
+                        g.slot = slot;
+                        until[static_cast<u32>(slot) + 1] = static_cast<int>(g.last);
+                        break;
+                    }
+                }
+            }
+            if (g.host < 0) continue;
+            any = true;
+            first = std::min(first, g.first);
+            last = std::max(last, g.last);
+        }
+        if (!any) return 0;
+        if (first > 0) return first | 0x80000000; // (those before it are ordinary)
+
+        ColdRun cold{pc, {insns.begin(), insns.begin() + last + 1}, {}, 0};
+        std::array<std::int8_t, 2> waiting{-1, -1};
+        for (u32 k = 0; k <= last; k++) {
+            const Access& a = accesses[k];
+            Group* const g = members[k].group >= 0 ? &groups[static_cast<u32>(members[k].group)] : nullptr;
+            if (!g || g->host < 0) {
+                u64 none = 0;
+                Translate(insns[k], pc + k * 4, none);
+                continue;
+            }
+            const u32 host = static_cast<u32>(g->host);
+            if (g->first == k) {
+                const auto miss = [&](u32 at, Range range) { cold.starts.push_back({at, range, k, waiting}); };
+                u32 v = Base(g->n);
+                if (g->low != 0) {
+                    AddOffset(16, v, g->low);
+                    v = 16;
+                }
+                Emit(AddI(17, v, static_cast<u32>(g->high - g->low - 1)));
+                Emit(EorR(17, 17, v));
+                miss(Emit(0x37000000 | 12 << 19 | 17), B14);
+                Emit(Ubfx(17, v, 12, j.conf.page_bits));
+                Emit(LdrIndexed(17, Tables, 17));
+                miss(Emit(0xB4000000 | 17), B19);
+                if (g->stores || j.conf.slow_loads) miss(Emit(0xB7000000 | (DirectTables::MarkedBit & 31) << 19 | 17), B14);
+                if (g->slot >= 0) {
+                    Emit(StrX(host, 31, F_BORROWED + static_cast<u32>(g->slot) * 8));
+                    waiting[static_cast<u32>(g->slot)] = static_cast<std::int8_t>(host);
+                }
+                Emit(AddR(host, 17, v));
+            }
+            AccessAt(insns[k], a, host, static_cast<u32>(members[k].offset - g->low));
+            if (a.kind != Access::Ordered) WriteBack(a);
+            if (g->last == k && g->slot >= 0) {
+                Emit(LdrX(host, 31, F_BORROWED + static_cast<u32>(g->slot) * 8));
+                waiting[static_cast<u32>(g->slot)] = -1;
+            }
+        }
+        cold.end = Here();
+        cold_size += cold.code.size() * 72 + cold.starts.size() * 12;
+        colds.push_back(std::move(cold));
+        return last + 1;
+    }
+    void EmitCold() {
+        for (std::size_t c = 0; c < colds.size(); c++) {
+            const ColdRun run = std::move(colds[c]);
+            std::vector<u32> where(run.code.size());
+            u64 none = 0;
+            for (u32 k = 0; k < run.code.size(); k++) {
+                where[k] = Here();
+                Translate(run.code[k], run.pc + k * 4, none);
+            }
+            BranchTo(run.end);
+            for (const ColdStart& start : run.starts) {
+                Patch(start.at, start.range, Here());
+                for (u32 slot = 0; slot < 2; slot++) {
+                    if (start.restore[slot] >= 0) Emit(LdrX(static_cast<u32>(start.restore[slot]), 31, F_BORROWED + slot * 8));
+                }
+                BranchTo(where[start.index]);
+            }
+        }
+    }
+    // Whether an instruction only goes on to the next one, and is one we know
+    bool Plain(u32 i, u64 pc) {
+        const u32 op = Bits(i, 28, 25);
+        if (op == 0b1010 || op == 0b1011) return false;
+        if ((op & 0b0101) == 0b0100) return Decode(i).kind != Access::None;
+        if ((op & 0b0111) == 0b0111) return true;
+        const std::size_t used = j.used;
+        u64 none = 0;
+        const bool ends = Translate(i, pc, none);
+        j.used = used;
+        return !ends;
+    }
+
     // X17 = the code for the game's address in xn, else to the miss path
     void Lookup(u32 n, u64 pc, bool link) {
         const u32 r = Spilled(n) ? 0 : n;
@@ -830,14 +1106,17 @@ void DirectJit::Prepare() {
         c.Emit(LdrX(16, 31, F_STATE));
         for (u32 r = 0; r < 16; r += 2) c.Emit(StpX(r, r + 1, 16, X + r * 8));
         for (u32 r = 19; r < 25; r += 2) c.Emit(StpX(r, r + 1, 16, X + r * 8));
-        c.Emit(StpX(25, 26, 16, X + 25 * 8));
+        c.Emit(StrX(25, 16, X + 25 * 8));
         c.Emit(StpX(29, 30, 16, X + 29 * 8));
         c.Emit(LdpX(0, 1, 31, Slot(16)));
         c.Emit(StpX(0, 1, 16, X + 16 * 8));
         c.Emit(LdrX(0, 31, Slot(18)));
         c.Emit(StrX(0, 16, X + 18 * 8));
+        c.Emit(LdrX(0, 31, Slot(26)));
+        c.Emit(StrX(0, 16, X + 26 * 8));
         c.Emit(LdpX(0, 1, 31, Slot(27)));
         c.Emit(StpX(0, 1, 16, X + 27 * 8));
+        c.Emit(StrX(Near, 31, F_NEAR));
         c.Emit(StrX(GuestSp, 16, S));
         c.Emit(0xD53B4200); // MRS X0, NZCV
         c.Emit(StrW(0, 16, At(&DirectState::nzcv)));
@@ -863,8 +1142,11 @@ void DirectJit::Prepare() {
         c.Emit(StpX(0, 1, 31, Slot(16)));
         c.Emit(LdrX(0, 16, X + 18 * 8));
         c.Emit(StrX(0, 31, Slot(18)));
+        c.Emit(LdrX(0, 16, X + 26 * 8));
+        c.Emit(StrX(0, 31, Slot(26)));
         c.Emit(LdpX(0, 1, 16, X + 27 * 8));
         c.Emit(StpX(0, 1, 31, Slot(27)));
+        c.Emit(LdrX(Near, 31, F_NEAR));
         c.Emit(LdrW(0, 16, At(&DirectState::nzcv)));
         c.Emit(0xD51B4200);
         c.Emit(LdrW(0, 16, At(&DirectState::fpcr)));
@@ -882,7 +1164,7 @@ void DirectJit::Prepare() {
         c.Emit(LdrX(GuestSp, 16, S));
         for (u32 r = 0; r < 16; r += 2) c.Emit(LdpX(r, r + 1, 16, X + r * 8));
         for (u32 r = 19; r < 25; r += 2) c.Emit(LdpX(r, r + 1, 16, X + r * 8));
-        c.Emit(LdpX(25, 26, 16, X + 25 * 8));
+        c.Emit(LdrX(25, 16, X + 25 * 8));
         c.Emit(LdpX(29, 30, 16, X + 29 * 8));
     };
 
@@ -997,14 +1279,14 @@ const u8* DirectJit::Compile(u64 pc) {
     Unit c{*this};
     u64 furthest = pc, at = pc;
     std::uint32_t* page = nullptr;
-    u64 page_number = ~0ULL;
+    u64 page_number = ~0ULL, next_run = 0;
     for (;; at += 4) {
         if (const u8* const known = at == pc ? nullptr : Find(at)) {
             c.BranchTo(static_cast<u32>(known - conf.execute));
             break;
         }
         // (TBZ reaches 32 KiB, and what follows the code has to be within that)
-        if (used - begin + c.slows.size() * 24 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > 28 * 1024) {
+        if (used - begin + c.cold_size + c.slows.size() * 24 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > 28 * 1024) {
             c.jumps.push_back({c.Emit(0x14000000), Unit::B26, at});
             break;
         }
@@ -1021,8 +1303,28 @@ const u8* DirectJit::Compile(u64 pc) {
             page = owner.get();
         }
         page[at >> 2 & 1023] = static_cast<u32>(used);
+        // Several accesses near each other? Only as far as nothing is known to jump to
+        if (at >= next_run && (Bits(*insn, 28, 25) & 0b0101) == 0b0100) {
+            std::vector<u32> run;
+            for (u64 next = at; run.size() < 48; next += 4) {
+                if (next != at && (Find(next) || std::any_of(c.jumps.begin(), c.jumps.end(), [&](const auto& jump) { return jump.target == next; }))) break;
+                const std::optional<u32> i = next == at ? insn : conf.callbacks->ReadCode(next);
+                if (!i || !c.Plain(*i, next)) break;
+                run.push_back(*i);
+            }
+            const u32 done = run.size() < 2 ? 0 : c.Run(run, at);
+            if (done >> 31) {
+                next_run = at + (done & 0xFFFF) * 4;
+            } else if (done) {
+                at += (done - 1) * 4;
+                continue;
+            } else {
+                next_run = at + run.size() * 4;
+            }
+        }
         if (c.Translate(*insn, at, furthest) && furthest <= at) break;
     }
+    c.EmitCold();
 
     // Loads and stores that need C++
     for (const Unit::SlowPath& slow : c.slows) {

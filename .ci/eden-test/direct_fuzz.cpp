@@ -165,6 +165,32 @@ int main(int argc, char** argv) {
             }
             body.push_back(i);
         }
+        if (rng() % 2) { // many accesses near a few registers
+            body.clear(); kind = "N"; const int count = 2 + rng() % 14, bases = 1 + rng() % 3; u32 base[3], data[8];
+            for (int k = 0; k < bases; k++) { do base[k] = reg(); while (base[k] == 14 || (k && base[k] == base[0]) || (k == 2 && base[k] == base[1])); }
+            const auto is_base = [&](u32 r) { for (int k = 0; k < bases; k++) if (base[k] == r) return true; return false; };
+            for (u32& d : data) do d = reg(); while (is_base(d));
+            for (int k = 0; k < bases; k++) {
+                u64 address = Data + 0x900 + rng() % (DataSize - 0x1200); if (rng() % 3 == 0) address = Data + (1 + rng() % 7) * 0x1000 - rng() % 200;
+                if (rng() % 2) address &= ~7ULL; if (base[k] == 31) address &= ~15ULL; const u32 to = base[k] == 31 ? 14 : base[k];
+                for (int h = 0; h < 3; h++) body.push_back((h ? 0xF2800000 : 0xD2800000) | h << 21 | (u32)(address >> h * 16 & 0xFFFF) << 5 | to);
+                if (to == 14) body.push_back(0x910001DF);
+            }
+            for (int k = 0; k < count; k++) {
+                const u32 b = base[rng() % bases], t = data[rng() % 8]; u32 t2 = data[rng() % 8]; if (t2 == t) t2 = t == 31 ? 31 : 31; const u32 V = rng() % 4 ? 0 : 1u << 26, size = V ? rng() % 4 : rng() % 3 ? 3 : rng() % 4;
+                const u32 move = (u32)(rng() % 9) * 16; u32 i = 0;
+                switch (rng() % 10) {
+                case 0: case 1: case 2: i = 0x39000000 | size << 30 | V | (u32)(rng() % (V ? 2 : size == 3 ? 2 : size == 2 ? 3 : 4)) << 22 | (u32)(rng() % 30) << 10; break;
+                case 3: i = 0x38000000 | size << 30 | V | (u32)(rng() % 2) << 22 | (u32)(rng() % 512) << 12; break;
+                case 4: case 5: i = 0x28000000 | (V ? (u32)(rng() % 3) : 2) << 30 | V | 2u << 23 | (u32)(rng() % 2) << 22 | (u32)(rng() % 128) << 15 | t2 << 10; break;
+                case 6: if (b == t || b == t2) continue; i = 0xA8000000 | (u32)(rng() % 2 ? 1 : 3) << 23 | (u32)(rng() % 2) << 22 | ((move / 8 * (rng() % 2 ? 1 : 127)) & 127) << 15 | t2 << 10; break;
+                case 7: i = (rng() % 2 ? 0x91000000 : 0xD1000000) | move << 10; body.push_back(i | b << 5 | b); continue;
+                case 8: i = 0x8B000000 | data[rng() % 8] << 16; body.push_back(i | t2 << 5 | t); continue;
+                default: i = 0x0C000000 | (rng() % 2 ? 0x40000000u : 0) | (u32)(rng() % 2) << 22 | (rng() % 2 ? 0x7000u : 0xA000u) | (u32)(rng() % 4) << 10; if (rng() % 2) i |= 0x009F0000; break;
+                }
+                body.push_back(i | b << 5 | t);
+            }
+        }
         if (body.empty()) continue;
         Regs start{};
         for (auto& x : start.x) x = rng() % 4 == 0 ? rng() % 64 : rng() % 4 == 0 ? ~(rng() % 64) : rng();
