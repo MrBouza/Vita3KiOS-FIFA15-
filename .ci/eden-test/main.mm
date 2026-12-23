@@ -34,6 +34,7 @@ bool HKPoolMode() { return false; }
 bool HKReady() { return true; }
 size_t HKCacheSize() { return 32 << 20; }
 bool HKTake(size_t, void**, void**) { return false; }
+void HKLaunchFile(const char*) {}
 void HKReturn(void*, void*, size_t) {}
 bool HKCanPresent() { return can; }
 bool HKCompact() { return false; }
