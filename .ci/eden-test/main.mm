@@ -28,6 +28,7 @@ static std::atomic<int> shown{0};
 static std::atomic<bool> hidden{false};
 extern "C" {
 void HKTestLibrary(const char*);
+void HKTestHome();
 void HKPauseGuest(bool);
 unsigned long long HKSourceFrames(void);
 bool HKPoolMode() { return false; }
@@ -140,6 +141,7 @@ int main(int argc, char** argv) {
             printf("round %d loaded %d\n", r, ok);
             if (!ok) { retro_deinit(); return; }
             if (r % 2 == 0) HKTestLibrary(argv[1]);
+            if (r % 3 != 1) HKTestHome(); // what only the HOME Menu asks for
             const auto start = std::chrono::steady_clock::now();
             auto since = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
             const double length = r % 3 == 2 ? 0.3 : seconds; // now and then closed while it still starts

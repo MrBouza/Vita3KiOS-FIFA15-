@@ -4624,3 +4624,22 @@ edit(tex, """of it {:.0f} ms for shaders and {:.0f} ms for the GPU; "
 edit(tex, "        hk_longest.gpu = Common::hk_gpu_us;\n", "        hk_longest.gpu = Common::hk_gpu_us;\n        hk_longest.idle = Common::hk_idle_us;\n")
 edit(tex, """made in {} ms, all dropped {} times; per picture""", """made in {} ms ({} MiB in use), full {} times, changed {} times; per picture""")
 edit(tex, "Common::hk_cpu_us.exchange(0) / 1000, Common::hk_cpu_clears.exchange(0),", "Common::hk_cpu_us.exchange(0) / 1000, Common::hk_code_used.load() >> 20, Common::hk_cpu_clears.exchange(0), Common::hk_cpu_changes.exchange(0),")
+
+# ================ 23 December, third part: closing the HOME Menu ================
+# The HOME Menu is the only program that asks for the "general channel". Its event lives in the memory of the
+# console, and was let go after that memory: closing HOME crashed the app.
+edit(engine, "        services.reset();\n        service_manager.reset();\n", """        services.reset();
+        service_manager.reset();
+        {
+            std::scoped_lock lk{general_channel_mutex};
+            general_channel_event.reset();
+            general_channel_context.reset();
+            general_channel.clear();
+        }
+""")
+# The last lines before a crash were still in memory: what closing does is in the file at once
+edit(engine, '            LOG_WARNING(Core, "Closing the game: {} done", name);\n', '            LOG_WARNING(Core, "Closing the game: {} done", name);\n            Common::Log::Stop(); // (writes out what is waiting)\n')
+for name in ["window", "library", "system"]:
+    edit(core, f'    LOG_WARNING(Frontend, "Closing: {name} gone");\n', f'    LOG_WARNING(Frontend, "Closing: {name} gone");\n    Common::Log::Stop();\n')
+# The first line about the speed had nothing to compare with
+edit(tex, "    hk_longest.Picture();\n", "    hk_longest.Picture();\n    if (frame_tick == 30) HKReport(frame_tick);\n")

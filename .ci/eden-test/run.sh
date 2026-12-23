@@ -27,8 +27,13 @@ edit("src/libretro_core/retro_core.cpp", "RETRO_API void retro_deinit() {\n", ''
     hk_loading_game = false;
     printf("library attached: %d\\n", hk_library != nullptr);
 }
+extern "C" void HKTestHome() { g_system->GetGeneralChannelEvent().Signal(g_system->Kernel()); }
 RETRO_API void retro_deinit() {
 ''')
+# (as it was, to show that the test finds it)
+edit("src/core/core.cpp", "            general_channel_event.reset();\n", '            if (!std::getenv("HK_OLD_HOME")) general_channel_event.reset();\n')
+edit("src/core/core.cpp", "            general_channel_context.reset();\n", '            if (!std::getenv("HK_OLD_HOME")) general_channel_context.reset();\n')
+edit("src/core/core.cpp", "#include <chrono>\n", "#include <chrono>\n#include <cstdlib>\n")
 # Switches, to find out which change is to blame
 edit("src/common/hk_wait.h", "        const std::uint32_t limit = hk_look_ns.load(std::memory_order_relaxed);", '        static const bool off = std::getenv("HK_NO_LOOK") != nullptr;\n        const std::uint32_t limit = off ? 0 : hk_look_ns.load(std::memory_order_relaxed);')
 edit("src/common/hk_wait.h", "#include <cstdint>\n", "#include <cstdint>\n#include <cstdlib>\n")
@@ -202,6 +207,8 @@ SECONDS_EACH=6 try gl2-free HK_FREE=1
 program="$menu"
 ROUNDS=60 SECONDS_EACH=1 try own HK_OWN=1
 ROUNDS=60 SECONDS_EACH=1 try own-junk HK_OWN=1 MallocPreScribble=1 MallocScribble=1
+before=$failed; ROUNDS=6 try old-home HK_OLD_HOME=1; failed=$before
+grep -q "ALL DONE" old-home.log && { echo "the old way of closing HOME didn't crash: the test finds nothing"; failed=1; }
 if [ -n "${HK_COMPARE:-}" ]; then
     # How it was before: shows that the test finds it
     before=$failed
