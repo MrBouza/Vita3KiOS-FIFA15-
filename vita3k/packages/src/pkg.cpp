@@ -87,6 +87,9 @@ bool decrypt_install_nonpdrm(EmuEnvState &emuenv, const fs::path &drmlicpath, co
 }
 
 bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_zRIF, const std::function<void(float)> &progress_callback) {
+    // The callback is optional (the iOS startup import passes none): calling an empty one throws
+    const auto progress = [&](float value) { if (progress_callback) progress_callback(value); };
+
     FILE *infile = FOPEN(pkg_path.c_str(), "rb");
     if (!infile) {
         LOG_CRITICAL("Failed to load pkg file in path: {}", fs_utils::path_to_utf8(pkg_path));
@@ -103,7 +106,7 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
     fseek(infile, sizeof(PkgHeader), SEEK_SET);
     fread(reinterpret_cast<char *>(&ext_header), sizeof(PkgExtHeader), 1, infile);
 
-    progress_callback(0);
+    progress(0);
 
     if (byte_swap(pkg_header.magic) != 0x7F504b47 && byte_swap(ext_header.magic) != 0x7F657874) {
         LOG_ERROR("Not a valid pkg file!");
@@ -287,7 +290,7 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
             return false;
         }
         const auto file_count = static_cast<float>(byte_swap(pkg_header.file_count));
-        progress_callback(i / file_count * 100.f * 0.6f);
+        progress(i / file_count * 100.f * 0.6f);
         std::vector<unsigned char> name(byte_swap(entry.name_size));
         fseek(infile, byte_swap(pkg_header.data_offset) + byte_swap(entry.name_offset), SEEK_SET);
         fread(name.data(), byte_swap(entry.name_size), 1, infile);
@@ -335,7 +338,7 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
     F00DEncryptorTypes f00d_enc_type = F00DEncryptorTypes::native;
     std::string f00d_arg = std::string();
 
-    progress_callback(80);
+    progress(80);
     switch (type) {
     case PkgType::PKG_TYPE_VITA_APP:
     case PkgType::PKG_TYPE_VITA_PATCH:
@@ -377,7 +380,7 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
 
     create_license(emuenv, zRIF);
 
-    progress_callback(100);
+    progress(100);
     return true;
 }
 
