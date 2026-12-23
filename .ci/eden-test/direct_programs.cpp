@@ -46,7 +46,7 @@ GUEST u64 Calls(u8* m, u64 n) { Shape** v = (Shape**)m; u8* p = m + 65536; for (
 GUEST u64 Fib(u64 n) { return n < 2 ? n : Fib(n - 1) + Fib(n - 2); }
 GUEST u64 Recursion(u8*, u64 n) { return Fib(n); }
 GUEST u64 Locks(u8* m, u64 n) { auto* v = (std::atomic<u32>*)m; *v = 0; for (u64 k = 0; k < n * 100; k++) { u32 a, b; asm volatile("1: ldaxr %w0, %2\n add %w0, %w0, #3\n stlxr %w1, %w0, %2\n cbnz %w1, 1b" : "=&r"(a), "=&r"(b), "+Q"(*(u32*)v)); } return *v; }
-GUEST u64 Sorting(u8* m, u64 n) { u64* v = (u64*)m; u64 x = 88172645463325252ULL; for (u64 k = 0; k < n * 100; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; v[k] = x; } std::sort(v, v + n * 100); std::stable_sort(v, v + n * 100, [](u64 a, u64 b) { return (u32)a < (u32)b; }); u64 s = 0; for (u64 k = 0; k < n * 100; k++) s = s * 31 + v[k]; return s; }
+GUEST u64 Sorting(u8* m, u64 n) { u64* v = (u64*)m; u64 x = 88172645463325252ULL; for (u64 k = 0; k < n * 100; k++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; v[k] = x; } std::sort(v, v + n * 100, [](u64 a, u64 b) { return a < b; }); std::stable_sort(v, v + n * 100, [](u64 a, u64 b) { return (u32)a < (u32)b; }); u64 s = 0; for (u64 k = 0; k < n * 100; k++) s = s * 31 + v[k]; return s; }
 GUEST u64 Library(u8* m, u64 n) { // the C++ library: tables, allocations, text, numbers
     std::map<std::string, double> all; char text[256];
     for (u64 k = 0; k < n; k++) { snprintf(text, sizeof(text), "%08llx-%s-%.3f", (unsigned long long)(k * 2654435761u), k % 3 ? "abc" : "defghi", std::sin((double)k) * 1000); all[text] += std::pow(1.01, (double)(k % 100)) + strtod(text + 9 + 4, nullptr); if (k % 5 == 0) all.erase(all.begin()); }
