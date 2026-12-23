@@ -83,7 +83,7 @@ if [ -n "${HK_SPEED:-}" ]; then
     # How fast it is beside Dynarmic
     cmake --build b --target dynarmic > build.log 2>&1 || { tail -40 build.log; exit 1; }
     xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 -DHK_DYNARMIC -Isrc/dynarmic/src $(for d in .cache/cpm/boost/*/libs/*/include; do echo "-I$d"; done) "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" \
-      $(find b -name 'libdynarmic.a' -o -name 'libmcl.a') -L/opt/homebrew/lib -lfmt -Wl,-dead_strip -o bench > link.log 2>&1 && ./bench 40 || { grep -v "ld: warning" link.log | head -30; }
+      $(find b -name 'libdynarmic.a' -o -name 'libmcl.a') -L/opt/homebrew/lib -lfmt -Wl,-dead_strip -Wl,-undefined,dynamic_lookup -o bench > link.log 2>&1 && ./bench 40 || { grep -v "ld: warning" link.log | head -30; }
     exit 0
 fi
 cmake --build b --target eden_libretro -- -k 0 > build.log 2>&1 || { grep -E "error:|FAILED|ld: |Undefined" build.log | head -60; tail -5 build.log; exit 1; }
