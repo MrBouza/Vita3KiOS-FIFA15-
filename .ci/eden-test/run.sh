@@ -83,7 +83,7 @@ cmake --build b --target eden_libretro -- -k 0 > build.log 2>&1 || { grep -E "er
 tail -1 build.log
 find b .cache -name '*.a' | grep -v "ios\|openssl-build/\(apps\|providers\)\|MoltenVK\|xcframework\|libtemplate" > libs.txt
 # How fast it is beside Dynarmic
-xcrun clang++ -std=c++20 -O2 -march=armv8-a -DHK_DYNARMIC -Isrc/dynarmic/src "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" \
+xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 -DHK_DYNARMIC -Isrc/dynarmic/src "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" \
   $(grep -E "dynarmic|fmt|mcl|boost" libs.txt) -Wl,-dead_strip -o bench > link.log 2>&1 && ./bench 40 || { grep -v "ld: warning" link.log | head -30; }
 # The app's own display: frame generation and MetalFX
 root="$here/../.."

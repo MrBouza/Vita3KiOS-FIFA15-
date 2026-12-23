@@ -25,7 +25,7 @@ jobs:
       - run: |
           cd .ci/eden-test
           xcrun clang++ -std=c++20 -O2 -mcpu=apple-a12 direct_fuzz.cpp ../eden/direct_jit.cpp -o /tmp/fuzz
-          xcrun clang++ -std=c++20 -O2 -march=armv8-a direct_programs.cpp ../eden/direct_jit.cpp -o /tmp/programs
+          xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 direct_programs.cpp ../eden/direct_jit.cpp -o /tmp/programs
           /tmp/programs 40
           /tmp/fuzz 1000000 $RANDOM
   test:
