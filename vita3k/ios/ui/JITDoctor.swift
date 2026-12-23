@@ -166,7 +166,6 @@ final class JITDoctorModel: ObservableObject {
 
 struct JITDoctorView: View {
     @StateObject private var model = JITDoctorModel()
-    @State private var importing = false
     @State private var copied = false
 
     var body: some View {
@@ -210,12 +209,6 @@ struct JITDoctorView: View {
             // JIT may come on while this is open (StikDebug, the built-in JIT)
             if !model.running, v3k_is_jit_enabled() != (model.checks.first { $0.id == "jit" }?.state == .pass) { model.run() }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .xml, .data, .item]) { result in
-            if case .success(let url) = result {
-                BuiltinJIT.shared.importPairingFile(from: url)
-                model.run()
-            }
-        }
     }
 
     private func icon(_ state: JITDoctorModel.State) -> some View {
@@ -243,7 +236,12 @@ struct JITDoctorView: View {
         switch action {
         case .builtin: BuiltinJIT.shared.enable()
         case .provider(let provider): JITEnabler.enable(with: provider)
-        case .importPairing: importing = true
+        case .importPairing:
+            SystemDocumentPicker.present(types: [.propertyList, .xml, .data, .item], multiple: false, asCopy: true) { urls in
+                guard let url = urls.first else { return }
+                BuiltinJIT.shared.importPairingFile(from: url)
+                model.run()
+            }
         case .openSettings:
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         }
