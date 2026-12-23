@@ -79,6 +79,17 @@ __attribute__((constructor)) static void HKWatchBackground(void) {
     watch(UIApplicationWillEnterForegroundNotification, false);
     watch(UIApplicationDidBecomeActiveNotification, false);
 }
+// 0 to 3, asked twice a second at most
+int HKHeat(void) {
+    static atomic_ullong checked;
+    static atomic_int heat;
+    const unsigned long long now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (now - atomic_load(&checked) > 500000000ULL) {
+        atomic_store(&checked, now);
+        atomic_store(&heat, (int)NSProcessInfo.processInfo.thermalState);
+    }
+    return atomic_load(&heat);
+}
 bool HKInBackground(void) { return atomic_load(&inBackground); }
 
 // Store the game's own art under the same name the host library resolves.

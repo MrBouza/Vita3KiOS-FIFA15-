@@ -87,7 +87,7 @@ struct Analysis {
 };
 
 struct Picture {
-    uint64_t id = 0;
+    uint64_t number = 0;
     uint64_t motion_from = 0; // the picture its motion was searched against, 0: none
     int slot = -1;
     id<MTLTexture> texture = nil;
@@ -390,7 +390,7 @@ bool analyse(Display &display, id<MTLCommandBuffer> commands, Picture &picture) 
             dispatch(display, encoder, display.kernels.motion, { older.luma[i], own.luma[i], smallest ? own.luma[i] : own.smooth[i + 1] }, own.field[i], params);
             dispatch(display, encoder, display.kernels.smooth, { own.field[i], nil, nil }, own.smooth[i], Params{});
         }
-        picture.motion_from = before->id;
+        picture.motion_from = before->number;
     }
     [encoder endEncoding];
     return true;
@@ -469,13 +469,13 @@ void show_on_queue(const std::shared_ptr<Display> &display, int slot, id<MTLText
             LOG_ERROR("Switch display: frame generation stays off");
     }
     Picture picture;
-    picture.id = display->next_id++;
+    picture.number = display->next_id++;
     picture.slot = slot;
     picture.texture = texture;
     // On a hot phone the game is slow, which is when this helps the most: it goes on, short of the point
     // where iOS dims the screen
     const bool making = display->kernels.ready() && NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateCritical
-        && display->clock.add(picture.id, made_at, CACurrentMediaTime(), display->refresh.load(std::memory_order_relaxed));
+        && display->clock.add(picture.number, made_at, CACurrentMediaTime(), display->refresh.load(std::memory_order_relaxed));
     if (making) {
         id<MTLCommandBuffer> commands = begin(display, 100);
         if (!commands) {
@@ -510,7 +510,7 @@ void show_on_queue(const std::shared_ptr<Display> &display, int slot, id<MTLText
         done.push_back(kept.slot);
     display->pictures.clear();
     present(display, commands, texture, false);
-    display->last_shown_id = picture.id;
+    display->last_shown_id = picture.number;
     finish(display, commands, std::move(done));
 }
 
@@ -520,9 +520,9 @@ void refresh_on_queue(const std::shared_ptr<Display> &display, double now) {
     if (!display->making.load(std::memory_order_acquire) || display->pictures.empty() || !display->may_present())
         return;
     const auto choice = display->clock.choose(now, display->refresh.load(std::memory_order_relaxed));
-    const auto find = [&](uint64_t id) -> const Picture * {
+    const auto find = [&](uint64_t number) -> const Picture * {
         for (const Picture &picture : display->pictures) {
-            if (picture.id == id)
+            if (picture.number == number)
                 return &picture;
         }
         return nullptr;
@@ -530,10 +530,10 @@ void refresh_on_queue(const std::shared_ptr<Display> &display, double now) {
     const Picture *older = find(choice.older), *newer = find(choice.newer);
     if (!newer)
         newer = &display->pictures.back();
-    const bool between = older && older != newer && newer->motion_from == older->id;
+    const bool between = older && older != newer && newer->motion_from == older->number;
     const Picture *whole = !between && older && choice.phase < 0.5 ? older : newer;
     // nothing new: the last picture stays
-    if (!between && whole->id == display->last_shown_id)
+    if (!between && whole->number == display->last_shown_id)
         return;
     id<MTLCommandBuffer> commands = begin(display, 2);
     if (!commands) {
@@ -542,7 +542,7 @@ void refresh_on_queue(const std::shared_ptr<Display> &display, double now) {
     }
     id<MTLTexture> made = between ? make_between(*display, commands, *older, *newer, static_cast<float>(choice.phase)) : nil;
     present(display, commands, made ? made : whole->texture, made != nil);
-    display->last_shown_id = made ? 0 : whole->id;
+    display->last_shown_id = made ? 0 : whole->number;
     finish(display, commands, {});
 }
 

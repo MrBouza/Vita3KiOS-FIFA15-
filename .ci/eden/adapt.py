@@ -3136,3 +3136,229 @@ edit(swapchain, """    case Settings::FramePacingMode::Target_Auto:
             scheduler.GetMasterSemaphore().Wait(resource_ticks[image_index]);
         }
         break;""")
+
+# ---- Handing over between threads ----
+# Each waker held the lock the woken thread needs first, so it woke up only to sleep again; the queue to the
+# graphics thread did that for every command, in both directions. Nobody is woken who does not sleep now,
+# never under the lock, and whoever waits looks for a moment before going to sleep (hk_wait.h).
+Path("src/common/hk_wait.h").write_text((Path(__file__).parent / "hk_wait.h").read_text())
+queue = Path("src/common/bounded_threadsafe_queue.h")
+edit(queue, '#include <new>\n',
+     '#include <new>\n\n#include "common/hk_wait.h"')
+edit(queue, '            std::unique_lock lock{producer.cv_mutex};\n            producer.cv.wait(lock, [this, write_index] {\n                return (write_index - consumer.index.load(std::memory_order::acquire)) < Capacity;\n            });',
+     '            if ((write_index - consumer.index.load(std::memory_order::acquire)) == Capacity) {\n                std::unique_lock lock{producer.cv_mutex};\n                producer.sleeping.store(true);\n                producer.cv.wait(lock, [this, write_index] {\n                    return (write_index - consumer.index.load()) < Capacity;\n                });\n                producer.sleeping.store(false);\n            }')
+edit(queue, '        // Notify the consumer that we have pushed into the queue.\n        std::scoped_lock lock{consumer.cv_mutex};\n        consumer.cv.notify_one();',
+     '        // Notify the consumer that we have pushed into the queue, if it sleeps. Not under its lock: it\n        // would wake up only to wait for that.\n        if (consumer.sleeping.load()) {\n            { std::scoped_lock lock{consumer.cv_mutex}; }\n            consumer.cv.notify_one();\n        }')
+edit(queue, '            std::unique_lock lock{consumer.cv_mutex};\n            consumer.cv.wait(lock, [this, read_index] {\n                return read_index != producer.index.load(std::memory_order::acquire);\n            });',
+     '            if (!patience.Changed(producer.index, read_index)) {\n                std::unique_lock lock{consumer.cv_mutex};\n                consumer.sleeping.store(true);\n                consumer.cv.wait(lock, [this, read_index] {\n                    return read_index != producer.index.load();\n                });\n                consumer.sleeping.store(false);\n            }')
+edit(queue, '            std::unique_lock lock{consumer.cv_mutex};\n            consumer.cv.wait(lock, stop_token, [this, read_index] {\n                return read_index != producer.index.load(std::memory_order::acquire);\n            });',
+     '            if (!patience.Changed(producer.index, read_index)) {\n                std::unique_lock lock{consumer.cv_mutex};\n                consumer.sleeping.store(true);\n                consumer.cv.wait(lock, stop_token, [this, read_index] {\n                    return read_index != producer.index.load();\n                });\n                consumer.sleeping.store(false);\n            }')
+edit(queue, '        // Notify the producer that we have popped off the queue.\n        std::scoped_lock lock{producer.cv_mutex};\n        producer.cv.notify_one();',
+     '        // Notify the producer that we have popped off the queue, if it waits for room.\n        if (producer.sleeping.load()) {\n            { std::scoped_lock lock{producer.cv_mutex}; }\n            producer.cv.notify_one();\n        }')
+edit(queue, '    std::array<T, Capacity> m_data;\n    alignas(64) struct {\n        std::atomic_size_t index{0};',
+     '    std::array<T, Capacity> m_data;\n    alignas(64) struct {\n        std::atomic_size_t index{0};\n        std::atomic_bool sleeping{false};')
+edit(queue, '    } producer;\n    alignas(64) struct {\n        std::atomic_size_t index{0};',
+     '    } producer;\n    alignas(64) struct {\n        std::atomic_size_t index{0};\n        std::atomic_bool sleeping{false};')
+edit(queue, '    } consumer;',
+     "    } consumer;\n    HKPatience patience; // the consumer's")
+physical = Path("src/core/hle/kernel/physical_core.cpp")
+edit(physical, """void PhysicalCore::Idle() {
+    std::unique_lock lk{m_guard};
+    m_on_interrupt.wait(lk, [this] { return m_is_interrupted; });
+}""", """void PhysicalCore::Idle() {
+    if (m_patience.Changed(m_is_interrupted, false)) {
+        return;
+    }
+    std::unique_lock lk{m_guard};
+    m_is_sleeping = true;
+    m_on_interrupt.wait(lk, [this] { return m_is_interrupted.load(); });
+    m_is_sleeping = false;
+}""")
+edit(physical, """void PhysicalCore::Interrupt() {
+    // Lock core context.
+    std::scoped_lock lk{m_guard};
+""", """void PhysicalCore::Interrupt() {
+    // Wakes the core once the lock is free again
+    struct Waker {
+        std::condition_variable* sleeper{};
+        ~Waker() {
+            if (sleeper) {
+                sleeper->notify_one();
+            }
+        }
+    } waker;
+
+    // Lock core context.
+    std::scoped_lock lk{m_guard};
+""")
+edit(physical, """    // Interrupt ourselves.
+    m_on_interrupt.notify_one();
+""", """    // Interrupt ourselves.
+    if (m_is_sleeping) {
+        waker.sleeper = &m_on_interrupt;
+    }
+""")
+edit(physical.with_suffix(".h"), "    bool m_is_interrupted{};\n", """    std::atomic<bool> m_is_interrupted{};
+    bool m_is_sleeping{};
+    Common::HKPatience m_patience; // the core's own thread's
+""")
+edit(physical.with_suffix(".h"), "namespace Core {\nclass ExclusiveMonitor;", '#include "common/hk_wait.h"\n\nnamespace Core {\nclass ExclusiveMonitor;')
+edit(core, "    HKPumpPrompt();\n", """    HKPumpPrompt();
+    // Looking for work instead of sleeping costs a little power: not on a hot phone
+    Common::hk_look_ns.store(HKHeat() >= 2 ? 6000 : 25000, std::memory_order_relaxed);
+""")
+edit(core, 'extern "C" void HKProblem(const char*);', '#include "common/hk_wait.h"\nextern "C" int HKHeat();\nextern "C" void HKProblem(const char*);')
+
+# ---- The timer thread ----
+# iOS may wake an ordinary thread up to an eighth of its wait late (at most 1 ms), to save power. Every
+# sleep and timeout of a game ends on this one thread, and so does the vertical blank. It does very little and
+# asks for exact timing, the way audio threads do.
+edit(thread, "namespace Common {\n", """namespace Common {
+
+#ifdef __APPLE__
+void HKExactTiming() {
+    mach_timebase_info_data_t base{};
+    mach_timebase_info(&base);
+    const auto ticks = [&](double ms) { return static_cast<uint32_t>(ms * 1e6 * base.denom / base.numer); };
+    thread_time_constraint_policy_data_t policy{};
+    policy.period = 0;
+    policy.computation = ticks(0.5);
+    policy.constraint = ticks(1.5);
+    policy.preemptible = 1;
+    const thread_port_t self = mach_thread_self();
+    if (thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, reinterpret_cast<thread_policy_t>(&policy),
+                          THREAD_TIME_CONSTRAINT_POLICY_COUNT) != KERN_SUCCESS) {
+        LOG_WARNING(Common, "No exact timing for the timer thread");
+    }
+    mach_port_deallocate(mach_task_self(), self);
+}
+#else
+void HKExactTiming() {}
+#endif
+""")
+edit(thread, "#include <mach/mach.h>\n", "#include <mach/mach.h>\n#include <mach/mach_time.h>\n#include <mach/thread_policy.h>\n")
+timing = Path("src/core/core_timing.cpp")
+edit(timing, "            Common::SetCurrentThreadToPerformanceCores();\n            on_thread_init();", """            Common::SetCurrentThreadToPerformanceCores();
+            Common::HKExactTiming();
+            on_thread_init();""")
+edit(Path("src/common/thread.h"), "void SetCurrentThreadPriority(ThreadPriority new_priority);", "void SetCurrentThreadPriority(ThreadPriority new_priority);\nvoid HKExactTiming();")
+
+# ---- The caches use the memory there is ----
+# Over 384 MiB of buffers, every frame threw out up to 32 that had rested for two seconds, with a full wait
+# for the GPU for each one it had written to, whatever the phone had left. Both caches grow into free
+# memory now and leave iOS a reserve; saving something the GPU wrote happens once a frame at most.
+edit(tex, """    minimum_memory = (pressure ? 96ULL : compact ? 128ULL : 256ULL) << 20;
+    expected_memory = (pressure == 2 ? 160ULL : pressure ? 288ULL : compact ? 384ULL : 576ULL) << 20;
+    critical_memory = (pressure == 2 ? 288ULL : pressure ? 448ULL : compact ? 640ULL : 960ULL) << 20;
+""", """    minimum_memory = (pressure ? 96ULL : compact ? 128ULL : 256ULL) << 20;
+    expected_memory = (pressure == 2 ? 160ULL : pressure ? 288ULL : compact ? 384ULL : 576ULL) << 20;
+    critical_memory = (pressure == 2 ? 288ULL : pressure ? 448ULL : compact ? 640ULL : 960ULL) << 20;
+    if (const u64 left = HKLeft(); !pressure && left > (1536ULL << 20)) {
+        const u64 room = left - (1536ULL << 20);
+        expected_memory = std::max<u64>(expected_memory, std::min<u64>(total_used_memory + room / 2, 2560ULL << 20));
+        critical_memory = std::max<u64>(critical_memory, expected_memory + (384ULL << 20));
+        minimum_memory = expected_memory / 2;
+    }
+""")
+edit(buf, """    critical_memory = (pressure == 2 ? 192ULL : pressure ? 320ULL : compact ? 512ULL : 768ULL) << 20;
+}""", """    critical_memory = (pressure == 2 ? 192ULL : pressure ? 320ULL : compact ? 512ULL : 768ULL) << 20;
+    if (const u64 left = HKLeft(); !pressure && left > (1536ULL << 20)) {
+        const u64 room = left - (1536ULL << 20);
+        minimum_memory = std::max<u64>(minimum_memory, std::min<u64>(total_used_memory + room / 4, 1024ULL << 20));
+        critical_memory = minimum_memory + (384ULL << 20);
+    }
+}""")
+edit(buf, 'extern "C" int HKPressure();', 'extern "C" int HKPressure();\nextern "C" unsigned long long HKLeft();')
+edit(buf, """    const u64 ticks_to_destroy = aggressive_gc ? 60 : 120;
+    int num_iterations = aggressive_gc ? 64 : 32;
+    const auto clean_up = [this, &num_iterations](BufferId buffer_id) {
+        if (num_iterations == 0) {
+            return true;
+        }
+        --num_iterations;
+        auto& buffer = slot_buffers[buffer_id];
+        DownloadBufferMemory(buffer);""", """    const u64 ticks_to_destroy = aggressive_gc ? 60 : HKPressure() ? 120 : 600;
+    int num_iterations = aggressive_gc ? 64 : 32;
+    int waits = 0;
+    const auto clean_up = [this, &num_iterations, &waits](BufferId buffer_id) {
+        if (num_iterations == 0) {
+            return true;
+        }
+        --num_iterations;
+        auto& buffer = slot_buffers[buffer_id];
+        if (HKPressure() < 2 && IsRegionGpuModified(buffer.CpuAddr(), buffer.SizeBytes()) && ++waits > 1) {
+            return false;
+        }
+        DownloadBufferMemory(buffer);""")
+
+# ---- The log says what held up the worst picture ----
+edit(stats, "// The graphics can't go on:", """// What the graphics thread waited for, in microseconds, and the longest picture of the last report
+inline thread_local bool hk_graphics_thread = false;
+inline std::atomic<std::uint64_t> hk_shader_us{0}, hk_gpu_us{0};
+struct HKWaiting {
+    std::atomic<std::uint64_t>& sum;
+    std::chrono::steady_clock::time_point since = std::chrono::steady_clock::now();
+    ~HKWaiting() {
+        if (hk_graphics_thread) {
+            const auto spent = std::chrono::steady_clock::now() - since;
+            sum += static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(spent).count());
+        }
+    }
+};
+struct HKLongest {
+    std::chrono::steady_clock::time_point last{};
+    std::uint64_t shader = 0, gpu = 0; // the sums at the picture before
+    double ms = 0, shader_ms = 0, gpu_ms = 0;
+    unsigned over_50 = 0;
+    void Picture() {
+        const auto now = std::chrono::steady_clock::now();
+        const std::uint64_t s = hk_shader_us, g = hk_gpu_us;
+        const double took = std::chrono::duration<double, std::milli>(now - last).count();
+        if (last.time_since_epoch().count() != 0) {
+            over_50 += took > 50.0;
+            if (took > ms) {
+                ms = took;
+                shader_ms = static_cast<double>(s - shader) / 1000.0;
+                gpu_ms = static_cast<double>(g - gpu) / 1000.0;
+            }
+        }
+        last = now;
+        shader = s;
+        gpu = g;
+    }
+};
+// The graphics can't go on:""")
+text = gpu_thread.read_text()
+at = text.index('Common::SetCurrentThreadPriority(')
+gpu_thread.write_text(text[:at] + "Common::hk_graphics_thread = true;\n    " + text[at:])
+edit(master, """    while (!Common::hk_failed && !semaphore.Wait(tick, 100'000'000)) {""", """    const Common::HKWaiting waiting{Common::hk_gpu_us};
+    while (!Common::hk_failed && !semaphore.Wait(tick, 100'000'000)) {""")
+pipes = Path("src/video_core/renderer_vulkan/vk_pipeline_cache.cpp")
+edit(pipes, """        ++Common::hk_built_waiting;
+        pipeline = CreateGraphicsPipeline();
+    } else if (!pipeline) {""", """        ++Common::hk_built_waiting;
+        const Common::HKWaiting waiting{Common::hk_shader_us};
+        pipeline = CreateGraphicsPipeline();
+    } else if (!pipeline) {""")
+edit(pipes, """        // Needed now after all: a moment for the worker that has it, then made here
+""", """        // Needed now after all: a moment for the worker that has it, then made here
+        const Common::HKWaiting waiting{Common::hk_shader_us};
+""")
+edit(tex, "    if (frame_tick % 300 == 299 && (frame_tick < 1800 || frame_tick % 900 == 899)) {\n", """    hk_longest.Picture();
+    if (frame_tick % 300 == 299 && (frame_tick < 1800 || frame_tick % 900 == 899)) {
+        LOG_WARNING(Render_Vulkan,
+                    "Hinoki stalls: longest picture {:.0f} ms, of it {:.0f} ms for shaders and {:.0f} ms for the GPU; "
+                    "{} pictures took over 50 ms",
+                    hk_longest.ms, hk_longest.shader_ms, hk_longest.gpu_ms, hk_longest.over_50);
+        const auto last = hk_longest.last;
+        hk_longest = {};
+        hk_longest.last = last;
+        hk_longest.shader = Common::hk_shader_us;
+        hk_longest.gpu = Common::hk_gpu_us;
+""")
+edit(Path("src/video_core/texture_cache/texture_cache_base.h"), "    u64 total_used_memory = 0;", "    u64 total_used_memory = 0;\n    Common::HKLongest hk_longest;")
+base = Path("src/video_core/texture_cache/texture_cache_base.h")
+text = base.read_text()
+at = text.index('#include "common/')
+base.write_text(text[:at] + '#include "common/hinoki_stats.h"\n' + text[at:])
+
