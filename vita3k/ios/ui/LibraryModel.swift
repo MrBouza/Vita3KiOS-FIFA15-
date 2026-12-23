@@ -261,6 +261,8 @@ final class LibraryModel: ObservableObject {
     @Published var crashGuardPrompt: CrashGuard.Prompt?
     /// Almost no free storage before a game: saves could fail to write (the game to start anyway)
     @Published var lowStorageApp: (app: GameApp, stateSlot: Int?, skipMods: Bool, safe: Bool?, freeMB: Int)?
+    /// The last PS Vita session didn't end normally and left a checkpoint: offer to resume from it (once)
+    @Published var interruptedResume: ResumeAfterInterruption.Offer?
 
     private var queue: [PendingImport] = []
     private var installing = false
@@ -534,7 +536,9 @@ final class LibraryModel: ObservableObject {
         VitaSession.title = app.title
         VitaSession.titleId = app.titleId
         VitaSession.iconPath = app.iconPath
-        VitaSession.startedAt = Date()
+        let startedAt = Date()
+        VitaSession.startedAt = startedAt
+        ResumeAfterInterruption.gameStarted(titleId: app.titleId, at: startedAt)
         SessionRecap.shared.start(titleId: app.titleId, title: app.title, is3DS: false,
                                   renderer: getenv("V3K_RENDERER").map { String(cString: $0) })
         CrashGuard.gameStarted(app.titleId)

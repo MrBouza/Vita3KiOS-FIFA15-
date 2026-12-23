@@ -2090,6 +2090,43 @@ void VKState::save_caches() {
     pipeline_cache.next_pipeline_cache_save = std::numeric_limits<uint64_t>::max();
 }
 
+uint64_t VKState::trim_for_background() {
+    // The textures go into a queue of their own rather than the frame's (which also holds buffers the
+    // scene being recorded still uses), so they can be destroyed now instead of frames from now
+    vkutil::DestroyQueue trimmed;
+    trimmed.init(device);
+    const uint64_t freed = texture_cache.drop_unused_textures([&](size_t index) {
+        TextureCacheEntry &entry = texture_cache.textures[index];
+        if (entry.texture.image)
+            trimmed.add_image(entry.texture);
+        entry.memory_needed = 0;
+    });
+    if (trimmed.empty())
+        return freed;
+
+    // Nothing new is submitted while paused: once the frames already submitted are done, no GPU work can
+    // touch these textures. Short waits only (the app is going away); if the GPU hasn't finished, they
+    // are destroyed the usual way, a few frames after the game runs again.
+    bool idle = true;
+    for (FrameObject &frame : frames) {
+        if (frame.rendered_fences.empty())
+            continue;
+        const vk::Result result = tolerate_device_lost("a background trim fence wait",
+            [&] { return device.waitForFences(frame.rendered_fences, VK_TRUE, 200'000'000ULL); });
+        if (result != vk::Result::eSuccess) {
+            idle = false;
+            break;
+        }
+    }
+    if (idle) {
+        trimmed.destroy_objects();
+    } else {
+        LOG_INFO("Background trim: the GPU is still busy, the dropped textures are freed after the game resumes");
+        frame().destroy_queue.append(trimmed);
+    }
+    return freed;
+}
+
 void VKState::preclose_action() {
     // Stop the GPU request wait thread before destruction begins.
     request_queue.abort();

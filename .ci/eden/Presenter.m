@@ -27,6 +27,8 @@ void HKPrepare(void *layer) {
     options.upscale = [HKOption(@"eden_fx") boolValue];
     const NSInteger target = [HKOption(@"eden_target") integerValue];
     options.targetHz = target == 60 || target == 90 || target == 120 ? (unsigned)target : 0;
+    // Automatic: iPhones stay at 60 (heat), 90 and 120 only when they are chosen
+    if (options.targetHz == 0 && UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPad) options.targetHz = 60;
     id height = HKOption(@"eden_output");
     const NSInteger limit = height ? [height integerValue] : 900;
     options.outputHeight = limit == 720 || limit == 900 || limit == 1080 ? (unsigned)limit : 0;
