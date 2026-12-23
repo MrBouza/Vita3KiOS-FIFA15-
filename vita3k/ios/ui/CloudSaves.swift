@@ -13,9 +13,13 @@
 //   <folder>/PS Vita/<save ID>/...            <folder>/PS Vita/<save ID>.hinoki.json
 //   <folder>/3DS/<title ID>/...               <folder>/3DS/<title ID>.hinoki.json
 //
-// A save is downloaded before its game starts and uploaded when the game ends. If both sides changed
-// since the last sync, the newer one wins and the other is kept (Save Backups on this device, or
-// "<ID>.previous" in the cloud folder).
+// A save is downloaded before its game starts and uploaded when the game ends. Dates alone never decide
+// what is replaced: a fresh, nearly empty save is newer than years of progress. So the player is asked,
+// and nothing is touched until they answer, when
+//   - both sides changed since the last sync (or this is the first one) and they differ, or
+//   - the save about to be put in place has fewer files, or much less in it, than the one it replaces.
+// What gets replaced is always kept: in Save Backups on this device, or in the cloud folder as
+//   <folder>/PS Vita/Backups/<save ID>/<date>/...   (the last 10, and the biggest one whatever its age)
 
 import Foundation
 import SwiftUI
@@ -30,9 +34,46 @@ struct CloudSaveItem: Sendable {
 }
 
 enum CloudSyncResult: Sendable {
-    case nothing, uploaded, downloaded, keptLocalOverCloud, tookCloudOverLocal
+    case nothing, uploaded, downloaded
+    case conflict(CloudConflict)
     case failed(String)
 }
+
+/// What a save folder holds, to compare two of them
+struct SaveSummary: Sendable, Equatable {
+    var files: [String: Int64] = [:] // path inside the folder: size (-1: not on this device yet, size unknown)
+    var newest: Double = 0 // the latest change to any file
+
+    var isEmpty: Bool { files.isEmpty }
+    var bytes: Int64 { files.values.reduce(0) { $0 + max($1, 0) } }
+    /// Changes when files come, go or change size, whatever their dates say (a save put back by hand is older)
+    var signature: String { "\(files.count):\(bytes)" }
+
+    /// Would putting `other` in this save's place lose something? Fewer files, less than half the data, or
+    /// a file cut to less than half. (A game that renames its files keeps their number: that's fine.)
+    func losesProgress(to other: SaveSummary) -> Bool {
+        if isEmpty { return false }
+        if other.files.count < files.count { return true }
+        let sizesKnown = !files.values.contains(-1) && !other.files.values.contains(-1)
+        if sizesKnown && other.bytes < bytes / 2 { return true }
+        return files.contains { name, size in
+            guard size >= 4096, let now = other.files[name], now >= 0 else { return false }
+            return now < size / 2
+        }
+    }
+}
+
+/// Two saves of a game that the player has to choose between
+struct CloudConflict: Sendable {
+    enum Reason: Sendable { case bothChanged, cloudHasMore, deviceHasMore, cloudIncomplete }
+    let item: CloudSaveItem
+    let reason: Reason
+    let local: SaveSummary
+    let cloud: SaveSummary
+    var key: String { "\(item.system)/\(item.id)" }
+}
+
+enum CloudChoice: Sendable { case ask, keepDevice, useCloud }
 
 @MainActor
 final class CloudSaves: ObservableObject {
@@ -43,6 +84,11 @@ final class CloudSaves: ObservableObject {
     @Published private(set) var syncing = false
     @Published private(set) var status = ""
     @Published private(set) var lastSync: Date?
+    /// Saves that wait for the player's choice: neither side is touched meanwhile
+    @Published private(set) var conflicts: [CloudConflict] = []
+    /// "Decide later": not asked again until the next game end or Sync now (Settings still lists them)
+    private var postponed = Set<String>()
+    private var asking = false
 
     private nonisolated static let bookmarkKey = "v3k.cloud.bookmark"
     nonisolated static let queue = DispatchQueue(label: "hinoki.cloud-saves", qos: .utility)
@@ -67,6 +113,8 @@ final class CloudSaves: ObservableObject {
             UserDefaults.standard.set(true, forKey: "v3k.cloud.enabled")
             // a new folder: nothing is known about what it holds
             Self.forgetRecords()
+            conflicts = []
+            postponed = []
             refreshFolder()
             return nil
         } catch {
@@ -77,6 +125,8 @@ final class CloudSaves: ObservableObject {
     func forgetFolder() {
         UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
         Self.forgetRecords()
+        conflicts = []
+        postponed = []
         refreshFolder()
         status = ""
     }
@@ -134,6 +184,7 @@ final class CloudSaves: ObservableObject {
 
     /// Before a game starts: its save from the cloud if it's newer there. The game starts when that's
     /// done, or after 15 seconds at most (a late download is then dropped, never put under a running game).
+    /// When there's a choice to make, it starts once the player made it.
     func beforeLaunch(_ app: GameApp, then launch: @escaping () -> Void) {
         playing = app
         guard isOn, UserDefaults.standard.object(forKey: "v3k.cloud.atLaunch") as? Bool ?? true, let item = item(for: app),
@@ -143,6 +194,7 @@ final class CloudSaves: ObservableObject {
         }
         let gate = CloudGate()
         var launched = false
+        var waitingForChoice = false
         let go = {
             guard !launched else { return }
             launched = true
@@ -155,12 +207,25 @@ final class CloudSaves: ObservableObject {
         Self.queue.async {
             let result = CloudSync.sync(item, root: folder, gate: gate)
             DispatchQueue.main.async {
-                self.finished([item.title: result])
-                go()
+                self.finished([(item, result)])
+                guard !launched, case .conflict(let conflict) = result else {
+                    go()
+                    return
+                }
+                waitingForChoice = true
+                self.ask(conflict) { choice in
+                    guard choice != .ask else {
+                        go()
+                        return
+                    }
+                    self.resolve(conflict, choice, gate: gate, then: go)
+                    // a cloud save that doesn't come down (no network) doesn't keep the game from starting
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { go() }
+                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
-            if !launched {
+            if !launched && !waitingForChoice {
                 v3k_log_ui("Cloud saves: \(app.title) took too long to download, starting with the save on this device")
                 self.status = "The cloud save of \(app.title) took too long: the game used the save on this device."
                 go()
@@ -176,9 +241,13 @@ final class CloudSaves: ObservableObject {
         guard isOn, let item = item(for: app), let folder = Self.resolveFolder() else { return }
         syncing = true
         status = "Uploading the save of \(app.title)…"
+        postponed.remove("\(item.system)/\(item.id)")
         Self.queue.async {
             let result = CloudSync.sync(item, root: folder, gate: CloudGate())
-            DispatchQueue.main.async { self.finished([item.title: result]) }
+            DispatchQueue.main.async {
+                self.finished([(item, result)])
+                self.askAboutConflicts()
+            }
         }
     }
 
@@ -189,28 +258,114 @@ final class CloudSaves: ObservableObject {
         guard !items.isEmpty else { return }
         syncing = true
         status = "Syncing \(items.count) save\(items.count == 1 ? "" : "s")…"
+        postponed = []
         Self.queue.async {
-            var results: [String: CloudSyncResult] = [:]
-            for item in items {
-                results[item.title] = CloudSync.sync(item, root: folder, gate: CloudGate())
+            let results = items.map { ($0, CloudSync.sync($0, root: folder, gate: CloudGate())) }
+            DispatchQueue.main.async {
+                self.finished(results)
+                self.askAboutConflicts()
             }
-            DispatchQueue.main.async { self.finished(results) }
         }
     }
 
-    private func finished(_ results: [String: CloudSyncResult]) {
+    // MARK: Choosing between two saves
+
+    /// Asks about the saves that wait for a choice, one after the other. Not while a game runs.
+    private func askAboutConflicts() {
+        // (the library or a sheet may still be moving into place)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            guard !self.asking, !CloudGate.isAnyRunning,
+                  let next = self.conflicts.first(where: { !self.postponed.contains($0.key) }) else { return }
+            self.choose(for: next) { self.askAboutConflicts() }
+        }
+    }
+
+    /// Asks about one save and does what the player picked
+    func choose(for conflict: CloudConflict, then: @escaping () -> Void = {}) {
+        ask(conflict) { choice in
+            guard choice != .ask else {
+                then()
+                return
+            }
+            self.resolve(conflict, choice, gate: CloudGate(), then: then)
+        }
+    }
+
+    /// The question itself. `.ask` as the answer: decide later (or nothing to show it on), both saves stay
+    private func ask(_ conflict: CloudConflict, then: @escaping (CloudChoice) -> Void) {
+        guard !asking, let presenter = N3DSLauncher.topController(), !presenter.isBeingDismissed else {
+            postponed.insert(conflict.key)
+            then(.ask)
+            return
+        }
+        asking = true
+        let answer = { (choice: CloudChoice) in
+            self.asking = false
+            if choice == .ask { self.postponed.insert(conflict.key) }
+            then(choice)
+        }
+        let alert = UIAlertController(title: String(format: L("Which %@ save do you want to keep?"), conflict.item.title),
+                                      message: Self.describe(conflict), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Keep this device's save"), style: .default) { _ in answer(.keepDevice) })
+        if conflict.reason != .cloudIncomplete {
+            alert.addAction(UIAlertAction(title: L("Use the cloud save"), style: .default) { _ in answer(.useCloud) })
+        }
+        alert.addAction(UIAlertAction(title: L("Decide later"), style: .cancel) { _ in answer(.ask) })
+        presenter.present(alert, animated: true)
+    }
+
+    private func resolve(_ conflict: CloudConflict, _ choice: CloudChoice, gate: CloudGate, then: @escaping () -> Void) {
+        guard let folder = Self.resolveFolder() else {
+            then()
+            return
+        }
+        let item = conflict.item
+        syncing = true
+        status = "Syncing the save of \(item.title)…"
+        Self.queue.async {
+            let result = CloudSync.sync(item, root: folder, gate: gate, choice: choice)
+            DispatchQueue.main.async {
+                // failed: it stays listed in Settings, but isn't asked in a loop
+                if case .failed = result { self.postponed.insert(conflict.key) }
+                self.finished([(item, result)])
+                then()
+            }
+        }
+    }
+
+    static func describe(_ conflict: CloudConflict) -> String {
+        let why: String
+        switch conflict.reason {
+        case .bothChanged: why = L("The save on this device and the one in the cloud are different.")
+        case .cloudHasMore: why = L("The cloud save has more in it than the one on this device.")
+        case .deviceHasMore: why = L("The save on this device has more in it than the one in the cloud.")
+        case .cloudIncomplete: why = L("The cloud save isn't complete on this device yet. If it's still downloading, decide later.")
+        }
+        return why + "\n\n" + L("This device") + ": " + describe(conflict.local) + "\n" + L("Cloud") + ": " + describe(conflict.cloud)
+            + "\n\n" + L("The other one is kept as a backup.")
+    }
+
+    static func describe(_ save: SaveSummary) -> String {
+        guard !save.isEmpty else { return L("empty") }
+        let size = ByteCountFormatter.string(fromByteCount: save.bytes, countStyle: .file)
+        let date = Date(timeIntervalSince1970: save.newest).formatted(date: .abbreviated, time: .shortened)
+        return "\(size), \(save.files.count) " + (save.files.count == 1 ? L("file") : L("files")) + ", \(date)"
+    }
+
+    private func finished(_ results: [(CloudSaveItem, CloudSyncResult)]) {
         syncing = false
         var up = 0, down = 0, kept: [String] = [], errors: [String] = []
-        for (title, result) in results {
+        for (item, result) in results {
+            let title = item.title
+            let key = "\(item.system)/\(item.id)"
+            if case .failed = result {} else { conflicts.removeAll { $0.key == key } }
             switch result {
             case .uploaded: up += 1
             case .downloaded: down += 1
-            case .keptLocalOverCloud:
-                up += 1
-                kept.append("\(title): this device's save was newer; the cloud's is kept as .previous in the cloud folder")
-            case .tookCloudOverLocal:
-                down += 1
-                kept.append("\(title): the cloud save was newer; this device's is in Files › Hinoki › Save Backups")
+            case .conflict(let conflict):
+                conflicts.append(conflict)
+                kept.append("\(title): the two saves differ, nothing was replaced. Choose one in Settings › Cloud saves "
+                    + "(this device: \(Self.describe(conflict.local)); cloud: \(Self.describe(conflict.cloud)))")
             case .failed(let why): errors.append("\(title): \(why)")
             case .nothing: break
             }
@@ -247,6 +402,11 @@ final class CloudGate: @unchecked Sendable {
         running = item.map { "\($0.system)/\($0.id)" }
         runningLock.unlock()
     }
+    static var isAnyRunning: Bool {
+        runningLock.lock()
+        defer { runningLock.unlock() }
+        return running != nil
+    }
     static func isRunning(_ item: CloudSaveItem) -> Bool {
         runningLock.lock()
         defer { runningLock.unlock() }
@@ -265,7 +425,7 @@ enum CloudSync {
 
     private static let junk: Set<String> = [".DS_Store", "Thumbs.db", "desktop.ini"]
 
-    static func sync(_ item: CloudSaveItem, root: URL, gate: CloudGate) -> CloudSyncResult {
+    static func sync(_ item: CloudSaveItem, root: URL, gate: CloudGate, choice: CloudChoice = .ask) -> CloudSyncResult {
         let access = root.startAccessingSecurityScopedResource()
         defer { if access { root.stopAccessingSecurityScopedResource() } }
         let fm = FileManager.default
@@ -278,75 +438,110 @@ enum CloudSync {
             return .failed("the cloud folder can't be written (\(error.localizedDescription))")
         }
 
-        let local = newest(in: item.local)
-        let cloud = readManifest(manifestURL)
+        let local = summary(of: item.local)
+        let cloud = summary(of: cloudFolder)
+        let manifest = readManifest(manifestURL)
+        // A cloud save whose manifest is missing (not downloaded yet, deleted) is still a save: its files' date counts
+        let cloudStamp = manifest?.modified ?? (cloud.isEmpty ? nil : cloud.newest)
+        // iCloud brings files one by one: a save with some of them missing is never used, nor written over unasked
+        let cloudIncomplete = manifest.map { cloud.files.count < $0.files } ?? false
+
         let defaults = UserDefaults.standard
         let lastLocal = defaults.object(forKey: CloudSaves.recordKey(item, "local")) as? Double
+        let lastSignature = defaults.string(forKey: CloudSaves.recordKey(item, "signature"))
         let lastCloud = defaults.object(forKey: CloudSaves.recordKey(item, "cloud")) as? Double
 
-        let localChanged = local.map { stamp in lastLocal.map { stamp > $0 + 1 } ?? true } ?? false
-        let cloudChanged = cloud.map { manifest in lastCloud.map { manifest.modified > $0 + 0.5 } ?? true } ?? false
+        // Any difference counts, an older date too: a save put back by hand keeps its old dates
+        let localChanged = !local.isEmpty
+            && (lastLocal.map { abs(local.newest - $0) > 1 } ?? true || lastSignature.map { $0 != local.signature } ?? false)
+        let cloudChanged = cloudStamp.map { stamp in lastCloud.map { stamp > $0 + 0.5 } ?? true } ?? false
 
-        let upload = {
-            guard let stamp = local, !CloudGate.isRunning(item) else { return CloudSyncResult.nothing }
+        let upload = { () -> CloudSyncResult in
+            guard !local.isEmpty else { return .failed("there is no save on this device") }
+            guard !CloudGate.isRunning(item) else { return .nothing }
             if let problem = uploadFolder(item.local, to: cloudFolder) { return .failed(problem) }
-            let manifest = Manifest(modified: stamp, device: item.device, title: item.title, files: fileCount(item.local))
+            let manifest = Manifest(modified: local.newest, device: item.device, title: item.title, files: local.files.count)
             if let problem = writeManifest(manifest, to: manifestURL) { return .failed(problem) }
-            record(item, local: stamp, cloud: stamp)
+            record(item, local: local, cloud: local.newest)
             return .uploaded
         }
-        let download = { (cloud: Manifest) -> CloudSyncResult in
-            if let problem = downloadFolder(cloudFolder, to: item.local, item: item, gate: gate) { return .failed(problem) }
-            record(item, local: newest(in: item.local) ?? cloud.modified, cloud: cloud.modified)
+        let download = { () -> CloudSyncResult in
+            guard !cloudIncomplete else { return .failed("the cloud save isn't complete on this device yet, try again in a moment") }
+            if let problem = downloadFolder(cloudFolder, to: item.local, item: item, expected: cloud.files.count, gate: gate) { return .failed(problem) }
+            record(item, local: summary(of: item.local), cloud: cloudStamp ?? cloud.newest)
             return .downloaded
+        }
+        let conflict = { (reason: CloudConflict.Reason) -> CloudSyncResult in
+            .conflict(CloudConflict(item: item, reason: cloudIncomplete ? .cloudIncomplete : reason, local: local, cloud: cloud))
+        }
+
+        switch choice {
+        case .keepDevice: return upload()
+        case .useCloud: return download()
+        case .ask: break
         }
 
         switch (localChanged, cloudChanged) {
         case (true, true):
-            // both changed since the last sync (or the first sync with saves on both sides): newer wins
-            guard let localStamp = local, let cloudManifest = cloud else { return .nothing }
-            if localStamp >= cloudManifest.modified {
-                let result = upload()
-                if case .uploaded = result { return .keptLocalOverCloud }
-                return result
+            // both changed since the last sync, or the first sync with saves on both sides
+            if !cloudIncomplete && sameContents(item.local, local, cloudFolder, cloud) {
+                record(item, local: local, cloud: cloudStamp ?? cloud.newest)
+                return .nothing
             }
-            let result = download(cloudManifest)
-            if case .downloaded = result { return .tookCloudOverLocal }
-            return result
+            if cloud.losesProgress(to: local) { return conflict(.cloudHasMore) }
+            return conflict(local.losesProgress(to: cloud) ? .deviceHasMore : .bothChanged)
         case (true, false):
+            if cloudIncomplete || cloud.losesProgress(to: local) { return conflict(.cloudHasMore) }
             return upload()
         case (false, true):
-            guard let cloudManifest = cloud else { return .nothing }
-            return download(cloudManifest)
+            // (nothing on this device: the plain "get my saves on a new phone")
+            if !local.isEmpty && !cloudIncomplete && local.losesProgress(to: cloud) { return conflict(.deviceHasMore) }
+            return download()
         case (false, false):
             return .nothing
         }
     }
 
-    private static func record(_ item: CloudSaveItem, local: Double, cloud: Double) {
+    private static func record(_ item: CloudSaveItem, local: SaveSummary, cloud: Double) {
         let defaults = UserDefaults.standard
-        defaults.set(local, forKey: CloudSaves.recordKey(item, "local"))
+        defaults.set(local.newest, forKey: CloudSaves.recordKey(item, "local"))
+        defaults.set(local.signature, forKey: CloudSaves.recordKey(item, "signature"))
         defaults.set(cloud, forKey: CloudSaves.recordKey(item, "cloud"))
         defaults.set(Date().timeIntervalSince1970, forKey: CloudSaves.recordKey(item, "at"))
     }
 
-    /// The latest change to any file of the save, nil when there's no save
-    private static func newest(in folder: URL) -> Double? {
-        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey]) else { return nil }
-        var latest: Double?
+    /// The files of a save folder with their sizes, and the latest change to any of them
+    static func summary(of folder: URL) -> SaveSummary {
+        var result = SaveSummary()
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey, .fileSizeKey]
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys) else { return result }
         for case let file as URL in files where !junk.contains(file.lastPathComponent) {
-            guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]), values.isRegularFile == true,
-                  let date = values.contentModificationDate else { continue }
-            latest = max(latest ?? 0, date.timeIntervalSince1970)
+            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            var parts = Array(file.pathComponents.suffix(files.level))
+            var size = Int64(values.fileSize ?? -1)
+            // iCloud's placeholder for a file that isn't on this device yet: ".save.dat.icloud" stands for "save.dat"
+            if let name = parts.last, name.hasPrefix("."), name.hasSuffix(".icloud") {
+                parts[parts.count - 1] = String(name.dropFirst().dropLast(".icloud".count))
+                size = -1
+            }
+            result.files[parts.joined(separator: "/")] = size
+            if let date = values.contentModificationDate { result.newest = max(result.newest, date.timeIntervalSince1970) }
         }
-        return latest
+        return result
     }
 
-    private static func fileCount(_ folder: URL) -> Int {
-        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return 0 }
-        var count = 0
-        for case let file as URL in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true { count += 1 }
-        return count
+    /// The same files with the same bytes. Sizes aren't enough: many games' saves always have the same size
+    private static func sameContents(_ a: URL, _ aSummary: SaveSummary, _ b: URL, _ bSummary: SaveSummary) -> Bool {
+        guard aSummary.files == bSummary.files else { return false }
+        for name in aSummary.files.keys {
+            var same = false
+            var coordinationError: NSError?
+            NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: b.appendingPathComponent(name), options: [], error: &coordinationError) { readable in
+                same = FileManager.default.contentsEqual(atPath: a.appendingPathComponent(name).path, andPath: readable.path)
+            }
+            guard same else { return false }
+        }
+        return true
     }
 
     private static func readManifest(_ url: URL) -> Manifest? {
@@ -371,30 +566,73 @@ enum CloudSync {
         return problem ?? coordinationError?.localizedDescription
     }
 
-    /// This device's save into the cloud folder (what was there is kept as "<ID>.previous")
+    /// This device's save into the cloud folder. It's copied next to the old one first, so a failed copy
+    /// changes nothing; the old one then moves to Backups/<ID>/<date>.
     private static func uploadFolder(_ local: URL, to cloud: URL) -> String? {
         let fm = FileManager.default
-        let previous = cloud.deletingLastPathComponent().appendingPathComponent(cloud.lastPathComponent + ".previous", isDirectory: true)
+        let system = cloud.deletingLastPathComponent()
+        let staging = system.appendingPathComponent(cloud.lastPathComponent + ".uploading", isDirectory: true)
+        let backups = system.appendingPathComponent("Backups", isDirectory: true).appendingPathComponent(cloud.lastPathComponent, isDirectory: true)
         var problem: String?
         var coordinationError: NSError?
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: cloud, options: .forReplacing, error: &coordinationError) { target in
             do {
+                try? fm.removeItem(at: staging)
+                try fm.copyItem(at: local, to: staging)
+                for junkFile in junk { try? fm.removeItem(at: staging.appendingPathComponent(junkFile)) }
+                var backup: URL?
                 if fm.fileExists(atPath: target.path) {
-                    try? fm.removeItem(at: previous)
-                    try fm.moveItem(at: target, to: previous)
+                    try fm.createDirectory(at: backups, withIntermediateDirectories: true)
+                    let destination = freeName(in: backups)
+                    try fm.moveItem(at: target, to: destination)
+                    backup = destination
                 }
-                try fm.copyItem(at: local, to: target)
-                for junkFile in junk { try? fm.removeItem(at: target.appendingPathComponent(junkFile)) }
+                do {
+                    try fm.moveItem(at: staging, to: target)
+                } catch {
+                    if let backup { try? fm.moveItem(at: backup, to: target) }
+                    throw error
+                }
+                pruneBackups(in: backups)
             } catch {
+                try? fm.removeItem(at: staging)
                 problem = "upload failed (\(error.localizedDescription))"
             }
         }
         return problem ?? coordinationError.map { "upload failed (\($0.localizedDescription))" }
     }
 
+    /// "<prefix><date>", with a number when two are made within a second
+    private static func freeName(in folder: URL, prefix: String = "") -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX") // sorts by name whatever the device's calendar
+        formatter.dateFormat = "yyyy-MM-dd HHmmss"
+        let name = prefix + formatter.string(from: Date())
+        var url = folder.appendingPathComponent(name, isDirectory: true)
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("\(name) \(number)", isDirectory: true)
+            number += 1
+        }
+        return url
+    }
+
+    /// Keeps the last 10 backups, and the biggest one however old it is: most likely the one with the progress
+    private static func pruneBackups(in folder: URL) {
+        let fm = FileManager.default
+        let names = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+        guard names.count > 10 else { return }
+        let sizes = Dictionary(uniqueKeysWithValues: names.map { ($0, summary(of: folder.appendingPathComponent($0)).bytes) })
+        let most = sizes.values.max() ?? 0
+        let biggest = names.last { sizes[$0] == most } // the latest of them
+        for name in names.dropLast(10) where name != biggest {
+            try? fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
     /// The cloud's save onto this device. Files not downloaded yet are fetched first; this device's save
     /// goes to Save Backups before it is replaced.
-    private static func downloadFolder(_ cloud: URL, to local: URL, item: CloudSaveItem, gate: CloudGate) -> String? {
+    private static func downloadFolder(_ cloud: URL, to local: URL, item: CloudSaveItem, expected: Int, gate: CloudGate) -> String? {
         let title = item.title
         let fm = FileManager.default
         try? fm.startDownloadingUbiquitousItem(at: cloud)
@@ -441,16 +679,15 @@ enum CloudSync {
             copied += 1
         }
         guard copied > 0 else { return "the cloud save is empty" }
+        guard copied >= expected else { return "the cloud save isn't complete on this device yet, try again in a moment" }
         // started without it (too slow), or the game is running: never swap a save under a running game
         guard gate.isOpen, !CloudGate.isRunning(item) else { return "the game started before the download finished" }
 
         if fm.fileExists(atPath: local.path), let contents = try? fm.contentsOfDirectory(atPath: local.path), !contents.isEmpty {
             let backups = URL(fileURLWithPath: NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0])
                 .appendingPathComponent("Save Backups", isDirectory: true)
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd HHmmss"
             let safeTitle = title.components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|")).joined(separator: " ")
-            let backup = backups.appendingPathComponent("\(safeTitle) (\(local.lastPathComponent)) before cloud download \(formatter.string(from: Date()))")
+            let backup = freeName(in: backups, prefix: "\(safeTitle) (\(local.lastPathComponent)) before cloud download ")
             do {
                 try fm.createDirectory(at: backups, withIntermediateDirectories: true)
                 try fm.copyItem(at: local, to: backup)
@@ -525,7 +762,7 @@ struct CloudSavesView: View {
             } header: {
                 Text("Cloud saves")
             } footer: {
-                Text("Pick (or make) a folder such as iCloud Drive › Hinoki Saves. PS Vita and 3DS saves are copied there and iCloud keeps them on all your devices: on another iPhone or iPad, pick the same folder in Hinoki. A save is downloaded before its game starts and uploaded when you quit. If both changed, the newer one wins and the other is kept (Save Backups on this device, or .previous in the folder).\n\nHinoki is sideloaded, so it can't use Apple's private iCloud storage; a folder in iCloud Drive works the same way. Any cloud folder the Files app shows (Google Drive, OneDrive, Dropbox) works too.")
+                Text("Pick (or make) a folder such as iCloud Drive › Hinoki Saves. PS Vita and 3DS saves are copied there and iCloud keeps them on all your devices: on another iPhone or iPad, pick the same folder in Hinoki. A save is downloaded before its game starts and uploaded when you quit. If both changed, or one would replace a save that has more in it, Hinoki asks you first. A replaced save is always kept (Save Backups on this device, or Backups in the folder).\n\nHinoki is sideloaded, so it can't use Apple's private iCloud storage; a folder in iCloud Drive works the same way. Any cloud folder the Files app shows (Google Drive, OneDrive, Dropbox) works too.")
             }
 
             Section {
@@ -543,6 +780,29 @@ struct CloudSavesView: View {
                 Text("Without a cloud folder")
             } footer: {
                 Text("Every PS Vita and 3DS save in one file, to send with AirDrop, Messages or Files. On the other device open the file with Hinoki (or put it in Files › Hinoki › Import, or use + in the library): the saves of the games installed there are put back, and what they replace goes to Save Backups. Works however Hinoki was installed, developer certificates included.")
+            }
+
+            if !cloud.conflicts.isEmpty {
+                Section {
+                    ForEach(cloud.conflicts, id: \.key) { conflict in
+                        Button {
+                            cloud.choose(for: conflict)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(conflict.item.title, systemImage: "exclamationmark.triangle.fill")
+                                Text(L("This device") + ": " + CloudSaves.describe(conflict.local))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(L("Cloud") + ": " + CloudSaves.describe(conflict.cloud))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(cloud.syncing)
+                    }
+                } header: {
+                    Text("Choose a save")
+                } footer: {
+                    Text("These saves differ on this device and in the cloud. Neither is changed until you choose.")
+                }
             }
 
             if cloud.folderName != nil {
