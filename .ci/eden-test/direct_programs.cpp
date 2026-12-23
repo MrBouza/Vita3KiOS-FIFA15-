@@ -26,6 +26,8 @@ using u8 = std::uint8_t; using u32 = std::uint32_t; using u64 = std::uint64_t;
 static std::atomic<std::size_t> pool_used{0};
 static std::uint8_t* const pool = static_cast<std::uint8_t*>(mmap(nullptr, std::size_t{4} << 30, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0));
 void* operator new(std::size_t n) { return pool + pool_used.fetch_add((n + 31) & ~std::size_t{15}); }
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept { return operator new(n); }
+void operator delete(void*, const std::nothrow_t&) noexcept {}
 void operator delete(void*) noexcept {}
 void operator delete(void*, std::size_t) noexcept {}
 #ifdef __APPLE__ // (the ones in Apple's library use instructions the Switch does not have)
