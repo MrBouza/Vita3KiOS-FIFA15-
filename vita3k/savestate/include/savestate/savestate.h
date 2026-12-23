@@ -57,7 +57,15 @@ struct Info {
 
 // Takes a state of the running game into path, with a thumbnail of the screen next to it (path +
 // ".png"). The game stands still while it saves (about a second). Call from a host thread of its own.
-Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build);
+// After prepare() it only stands still while its memory is copied: captured is called then (on this
+// thread), and the file is written while the game runs on.
+Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build, const std::function<void()> &captured = {});
+
+// Gets room for a copy of the game's memory, for the next save(). Call while the game still runs: it takes
+// a moment. Does nothing when there's too little free memory (save() then holds the game until it's done).
+void prepare(EmuEnvState &emuenv);
+// The save prepared for doesn't happen
+void discard_prepared();
 
 // The header of a state file
 std::optional<Info> read_info(const fs::path &path, std::string &error);

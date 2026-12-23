@@ -2925,13 +2925,30 @@ char *v3k_savestate_folder(const char *title_id) {
 }
 
 bool v3k_savestate_save(const char *path, const char *build, char **message) {
+    return v3k_savestate_save_behind(path, build, nullptr, nullptr, message);
+}
+
+void v3k_savestate_prepare(void) {
+    auto *emuenv = ios::get_emuenv();
+    if (emuenv && !emuenv->io.title_id.empty())
+        savestate::prepare(*emuenv);
+}
+
+void v3k_savestate_discard_prepared(void) {
+    savestate::discard_prepared();
+}
+
+bool v3k_savestate_save_behind(const char *path, const char *build, void (*captured)(void *context), void *context, char **message) {
     auto *emuenv = ios::get_emuenv();
     if (!emuenv || !path || emuenv->io.title_id.empty()) {
         if (message)
             *message = dup_string("No PS Vita game is running.");
         return false;
     }
-    const savestate::Result result = savestate::save(*emuenv, fs_utils::utf8_to_path(path), build ? build : "");
+    std::function<void()> on_captured;
+    if (captured)
+        on_captured = [captured, context] { captured(context); };
+    const savestate::Result result = savestate::save(*emuenv, fs_utils::utf8_to_path(path), build ? build : "", on_captured);
     if (!result.ok && message)
         *message = dup_string(result.error);
     return result.ok;

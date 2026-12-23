@@ -1004,8 +1004,8 @@ final class ControlsOverlayView: UIView {
 
     /// The pause button: the game stops (CPU, GPU and sound) until resumed; Quit works while paused
     func setUserPaused(_ paused: Bool) {
-        // A checkpoint is being written (about a second): resuming now would be undone when it ends
-        if !paused && AutoCheckpoint.shared.saving {
+        // The game is held for a checkpoint: resuming now would be undone when that ends
+        if !paused && AutoCheckpoint.shared.holding {
             resumeAfterCheckpoint = true
             return
         }
@@ -1031,18 +1031,19 @@ final class ControlsOverlayView: UIView {
         if AutoCheckpoint.shared.tick(playing: playing) { runAutoCheckpoint() }
     }
 
-    /// The game menu, the pause button and the state shortcuts wait while it saves (about a second)
+    /// The game menu, the pause button and the state shortcuts wait while the game is held for it
     private func runAutoCheckpoint() {
         guard !stateActionRunning, VitaSession.titleId != nil else { return }
         stateActionRunning = true
-        AutoCheckpoint.shared.save { [weak self] saved, toast in
+        AutoCheckpoint.shared.save(released: { [weak self] in
             guard let self else { return }
             self.stateActionRunning = false
-            if saved && toast { self.showToast(L("Checkpoint saved"), duration: 1.5) }
             if self.resumeAfterCheckpoint {
                 self.resumeAfterCheckpoint = false
                 self.setUserPaused(false)
             }
+        }) { [weak self] saved, toast in
+            if saved && toast { self?.showToast(L("Checkpoint saved"), duration: 1.5) }
         }
     }
 

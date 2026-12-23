@@ -909,7 +909,7 @@ struct EmulationSections: View {
         } header: {
             Text("Save states (PS Vita)")
         } footer: {
-            Text("A checkpoint is also written when you pause after a minute or more of play. Saving holds the game for about a second. Checkpoints use the two Save & Quit slots, so the newest two are kept. Like every save state, a checkpoint can stop working after an update, so keep saving in the game too.")
+            Text("A checkpoint is also written when you pause after a minute or more of play. Saving holds the game only for a moment. Checkpoints use the two Save & Quit slots, so the newest two are kept. Like every save state, a checkpoint can stop working after an update, so keep saving in the game too.")
         }
 
         Section("System") {

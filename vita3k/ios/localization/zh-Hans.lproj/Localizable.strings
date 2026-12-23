@@ -1440,7 +1440,7 @@
 "Every" = "间隔";
 "%lld minutes of play" = "每游玩 %lld 分钟";
 "Save states (PS Vita)" = "即时存档（PS Vita）";
-"A checkpoint is also written when you pause after a minute or more of play. Saving holds the game for about a second. Checkpoints use the two Save & Quit slots, so the newest two are kept. Like every save state, a checkpoint can stop working after an update, so keep saving in the game too." = "游玩一分钟以上后暂停时，也会写入检查点。保存时游戏会停顿约一秒。检查点使用“保存并退出”的两个位置，因此会保留最新的两个。与所有即时存档一样，检查点在更新后可能失效，所以也请在游戏内存档。";
+"A checkpoint is also written when you pause after a minute or more of play. Saving holds the game only for a moment. Checkpoints use the two Save & Quit slots, so the newest two are kept. Like every save state, a checkpoint can stop working after an update, so keep saving in the game too." = "游玩一分钟以上后暂停时，也会写入检查点。保存时游戏只会停顿一瞬间。检查点使用“保存并退出”的两个位置，因此会保留最新的两个。与所有即时存档一样，检查点在更新后可能失效，所以也请在游戏内存档。";
 "Free memory in the background" = "在后台释放内存";
 "When you leave a PS Vita game, Hinoki gives back the memory of textures the game isn't showing and of its own unused heap, so iOS is less likely to close it while you're away. Returning can briefly hitch while textures load again." = "离开 PS Vita 游戏时，Hinoki 会释放游戏当前未显示的纹理和自身未使用的内存，这样你离开时 iOS 就不太会关闭它。返回时重新载入纹理，可能会短暂卡顿。";
 "PS Vita games save a checkpoint every few minutes of play. If iOS closes Hinoki or it crashes, you can resume from there. Change it in Settings under Save states." = "PS Vita 游戏每玩几分钟就会保存一个检查点。如果 iOS 关闭了 Hinoki 或它崩溃了，你可以从那里继续。可在设置的“即时存档”中更改。";

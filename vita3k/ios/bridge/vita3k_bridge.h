@@ -345,6 +345,11 @@ char *v3k_savestate_folder(const char *title_id);
 // Saves the running game into path (and path.png). Blocks about a second: call off the main thread.
 // On failure, message says why in plain words (free it).
 bool v3k_savestate_save(const char *path, const char *build, char **message);
+// The same without holding the game until the file is written: prepare while it still runs, then save.
+// captured is called (on the saving thread) as soon as the game can go on; not when the save fails before.
+void v3k_savestate_prepare(void);
+void v3k_savestate_discard_prepared(void);
+bool v3k_savestate_save_behind(const char *path, const char *build, void (*captured)(void *context), void *context, char **message);
 // A save is in progress
 bool v3k_savestate_busy(void);
 // JSON {"titleId","title","appVersion","build","savedAt","size"} or {"error"} (free the string)

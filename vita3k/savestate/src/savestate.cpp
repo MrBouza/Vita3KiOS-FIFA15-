@@ -50,10 +50,19 @@
 #include <deque>
 #include <functional>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
 #include <vector>
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#include <pthread/qos.h>
+#if TARGET_OS_IPHONE
+#include <os/proc.h>
+#endif
+#endif
 
 namespace savestate {
 
@@ -83,6 +92,54 @@ size_t chunk_limit(uint32_t kind) {
 }
 
 std::atomic<bool> saving{ false };
+
+// Room to copy the game's memory into, so the game is held only for the copy; the file is compressed and
+// written from it once the game runs again. Made (and its pages touched) by prepare(), before the hold.
+struct CopyBuffer {
+    std::vector<std::unique_ptr<uint8_t[]>> pieces; // MEMORY_PIECE bytes each
+};
+std::mutex prepared_mutex;
+std::optional<CopyBuffer> prepared_buffer;
+
+// Left for the game and iOS after the copy
+constexpr uint64_t MEMORY_HEADROOM = 700ull * 1024 * 1024;
+
+bool memory_for(uint64_t size) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    return os_proc_available_memory() > size + MEMORY_HEADROOM;
+#else
+    return true;
+#endif
+}
+
+enum class Speed { Copying, // the game waits for it
+    Behind }; // the game is running: stay off the fast cores
+void set_thread_speed(Speed speed) {
+#ifdef __APPLE__
+    pthread_set_qos_class_self_np(speed == Speed::Copying ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_UTILITY, 0);
+#endif
+}
+
+// Runs work(index) for every index below count, on a few threads
+template <typename Work>
+void in_parallel(size_t count, const Work &work) {
+    std::atomic<size_t> next{ 0 };
+    const auto run = [&] {
+        for (size_t index = next.fetch_add(1); index < count; index = next.fetch_add(1))
+            work(index);
+    };
+    std::vector<std::thread> helpers;
+    const size_t threads = std::min<size_t>({ count, 4, std::max(1u, std::thread::hardware_concurrency()) });
+    for (size_t i = 1; i < threads; i++) {
+        helpers.emplace_back([&] {
+            set_thread_speed(Speed::Copying);
+            run();
+        });
+    }
+    run();
+    for (auto &helper : helpers)
+        helper.join();
+}
 
 using Clock = std::chrono::steady_clock;
 
@@ -171,22 +228,36 @@ struct Packed {
     bool compressed = false;
 };
 
-Packed pack_memory_piece(std::vector<uint8_t> piece) {
-    Packed out;
-    out.raw_size = piece.size();
+bool compress_piece(const uint8_t *data, size_t size, Packed &out) {
+    out.raw_size = size;
 #ifdef HINOKI_STATE_ZSTD
-    if (!piece.empty()) {
-        std::vector<uint8_t> packed(ZSTD_compressBound(piece.size()));
-        const size_t result = ZSTD_compress(packed.data(), packed.size(), piece.data(), piece.size(), -2);
-        if (!ZSTD_isError(result) && result < piece.size()) {
+    if (size > 0) {
+        std::vector<uint8_t> packed(ZSTD_compressBound(size));
+        const size_t result = ZSTD_compress(packed.data(), packed.size(), data, size, -2);
+        if (!ZSTD_isError(result) && result < size) {
             packed.resize(result);
             out.data = std::move(packed);
             out.compressed = true;
-            return out;
+            return true;
         }
     }
 #endif
-    out.data = std::move(piece);
+    return false;
+}
+
+Packed pack_memory_piece(std::vector<uint8_t> piece) {
+    Packed out;
+    if (!compress_piece(piece.data(), piece.size(), out))
+        out.data = std::move(piece);
+    return out;
+}
+
+// The same for a piece of the copy, which is given back as soon as it's compressed
+Packed pack_copied_piece(std::unique_ptr<uint8_t[]> piece, size_t size, Speed speed) {
+    set_thread_speed(speed);
+    Packed out;
+    if (!compress_piece(piece.get(), size, out))
+        out.data.assign(piece.get(), piece.get() + size);
     return out;
 }
 
@@ -201,9 +272,12 @@ bool write_packed(File &file, uint32_t kind, const Packed &packed) {
 // buffer again until it draws a new one (a menu that doesn't redraw, the first moments after a load),
 // and the screen would then read the empty memory under it: black. The picture is written into the
 // buffer it was shown from, so the memory holds it. Metal surfaces also stay GPU-side when the
-// surface-sync option is on.
-void write_back_shown_frame(EmuEnvState &emuenv) {
-    if (!emuenv.renderer || (!emuenv.renderer->disable_surface_sync && emuenv.renderer->current_backend != renderer::Backend::Metal))
+// surface-sync option is on. The picture stays in shown, for the thumbnail.
+void write_back_shown_frame(EmuEnvState &emuenv, std::vector<uint32_t> &shown, uint32_t &width, uint32_t &height) {
+    if (!emuenv.renderer)
+        return;
+    shown = emuenv.renderer->dump_frame(emuenv.display, width, height);
+    if (!emuenv.renderer->disable_surface_sync && emuenv.renderer->current_backend != renderer::Backend::Metal)
         return;
     DisplayFrameInfo info;
     {
@@ -214,8 +288,6 @@ void write_back_shown_frame(EmuEnvState &emuenv) {
         || info.pixelformat != SCE_DISPLAY_PIXELFORMAT_A8B8G8R8 || info.pitch < static_cast<uint32_t>(info.image_size.x))
         return;
 
-    uint32_t width = 0, height = 0;
-    const std::vector<uint32_t> shown = emuenv.renderer->dump_frame(emuenv.display, width, height);
     if (width == 0 || height == 0 || shown.size() < static_cast<size_t>(width) * height)
         return;
 
@@ -389,6 +461,88 @@ std::vector<mem_snapshot::Allocation> content_ranges(const MemState &mem, const 
     return ranges;
 }
 
+uint64_t content_size(const std::vector<mem_snapshot::Allocation> &ranges) {
+    uint64_t size = 0;
+    for (const auto &range : ranges)
+        size += uint64_t(range.page_count) * mem_snapshot::PAGE_SIZE;
+    return size;
+}
+
+size_t piece_count(uint64_t size) {
+    return static_cast<size_t>((size + MEMORY_PIECE - 1) / MEMORY_PIECE);
+}
+
+// Copies the ranges one after the other into the buffer's pieces
+void copy_memory(const MemState &mem, const std::vector<mem_snapshot::Allocation> &ranges, uint64_t size, CopyBuffer &buffer) {
+    // (what was allocated since prepare())
+    while (buffer.pieces.size() < piece_count(size))
+        buffer.pieces.emplace_back(new uint8_t[MEMORY_PIECE]);
+    struct Part {
+        Address address;
+        uint32_t size;
+        uint32_t at;
+    };
+    std::vector<std::vector<Part>> parts(piece_count(size));
+    uint64_t position = 0;
+    for (const auto &range : ranges) {
+        Address address = range.first_page * mem_snapshot::PAGE_SIZE;
+        uint64_t left = uint64_t(range.page_count) * mem_snapshot::PAGE_SIZE;
+        while (left > 0) {
+            const uint32_t at = static_cast<uint32_t>(position % MEMORY_PIECE);
+            const uint32_t take = static_cast<uint32_t>(std::min<uint64_t>(left, MEMORY_PIECE - at));
+            parts[static_cast<size_t>(position / MEMORY_PIECE)].push_back({ address, take, at });
+            address += take;
+            position += take;
+            left -= take;
+        }
+    }
+    in_parallel(parts.size(), [&](size_t index) {
+        for (const Part &part : parts[index])
+            mem_snapshot::read_range(mem, part.address, part.size, buffer.pieces[index].get() + part.at);
+    });
+}
+
+// Without room for a copy: compressed and written straight from the game's memory, while the game is held.
+// The pieces are compressed on worker threads (a few at a time) while the next one is copied out
+bool write_memory(File &file, const MemState &mem, const std::vector<mem_snapshot::Allocation> &ranges) {
+    bool written = true;
+    std::vector<uint8_t> piece;
+    piece.reserve(MEMORY_PIECE);
+    std::deque<std::future<Packed>> compressing;
+    const auto write_finished = [&](size_t keep) {
+        while (compressing.size() > keep) {
+            const Packed packed = compressing.front().get();
+            compressing.pop_front();
+            if (written)
+                written = write_packed(file, CHUNK_MEMORY, packed);
+        }
+    };
+    const auto hand_over = [&] {
+        compressing.push_back(std::async(std::launch::async, pack_memory_piece, std::move(piece)));
+        piece = std::vector<uint8_t>();
+        piece.reserve(MEMORY_PIECE);
+        write_finished(3);
+    };
+    for (const auto &range : ranges) {
+        Address address = range.first_page * mem_snapshot::PAGE_SIZE;
+        uint64_t left = uint64_t(range.page_count) * mem_snapshot::PAGE_SIZE;
+        while (left > 0 && written) {
+            const uint32_t take = static_cast<uint32_t>(std::min<uint64_t>(left, MEMORY_PIECE - piece.size()));
+            const size_t at = piece.size();
+            piece.resize(at + take);
+            mem_snapshot::read_range(mem, address, take, piece.data() + at);
+            address += take;
+            left -= take;
+            if (piece.size() == MEMORY_PIECE)
+                hand_over();
+        }
+    }
+    if (written && !piece.empty())
+        hand_over();
+    write_finished(0);
+    return written;
+}
+
 std::mutex pause_query_mutex;
 std::function<bool()> pause_query;
 
@@ -397,6 +551,32 @@ std::optional<bool> current_pause_wanted() {
     if (!pause_query)
         return std::nullopt;
     return pause_query();
+}
+
+// Compresses and writes the copy, in order, giving each piece back on the way
+bool write_copy(File &file, CopyBuffer &buffer, uint64_t size) {
+    std::deque<std::future<Packed>> compressing;
+    bool written = true;
+    const auto write_finished = [&](size_t keep) {
+        while (compressing.size() > keep) {
+            const Packed packed = compressing.front().get();
+            compressing.pop_front();
+            if (written)
+                written = write_packed(file, CHUNK_MEMORY, packed);
+        }
+    };
+    const size_t count = piece_count(size);
+    for (size_t index = 0; index < count && written; index++) {
+        const size_t piece_size = static_cast<size_t>(std::min<uint64_t>(MEMORY_PIECE, size - uint64_t(index) * MEMORY_PIECE));
+        // Off the fast cores while the game runs. Paused meanwhile: quickly, the player may be about to put
+        // the phone away (not from the start: the pause of the save itself is only just ending)
+        const bool paused = index >= 4 && current_pause_wanted().value_or(false);
+        const Speed speed = paused ? Speed::Copying : Speed::Behind;
+        compressing.push_back(std::async(std::launch::async, pack_copied_piece, std::move(buffer.pieces[index]), piece_size, speed));
+        write_finished(paused ? 3 : 1);
+    }
+    write_finished(0);
+    return written;
 }
 
 // Lets the game go again however save() ends
@@ -438,7 +618,36 @@ void set_pause_query(std::function<bool()> query) {
     pause_query = std::move(query);
 }
 
-Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build) {
+void prepare(EmuEnvState &emuenv) {
+    if (saving.load())
+        return;
+    const uint64_t size = content_size(content_ranges(emuenv.mem, mem_snapshot::capture_layout(emuenv.mem)));
+    if (size == 0 || !memory_for(size))
+        return;
+    CopyBuffer buffer;
+    for (size_t i = 0; i < piece_count(size); i++)
+        buffer.pieces.emplace_back(new uint8_t[MEMORY_PIECE]);
+    // Memory is only really handed out when it's first written to, which would otherwise happen while the
+    // game waits
+    for (auto &piece : buffer.pieces) {
+        for (size_t at = 0; at < MEMORY_PIECE; at += mem_snapshot::PAGE_SIZE)
+            static_cast<volatile uint8_t *>(piece.get())[at] = 0;
+    }
+    const std::lock_guard lock(prepared_mutex);
+    prepared_buffer = std::move(buffer);
+}
+
+void discard_prepared() {
+    const std::lock_guard lock(prepared_mutex);
+    prepared_buffer.reset();
+}
+
+Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build, const std::function<void()> &captured_callback) {
+    std::optional<CopyBuffer> buffer;
+    {
+        const std::lock_guard lock(prepared_mutex);
+        buffer.swap(prepared_buffer);
+    }
     bool expected = false;
     if (!saving.compare_exchange_strong(expected, true))
         return fail("a state is already being saved");
@@ -447,10 +656,6 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
     MemState &mem = emuenv.mem;
     const auto started = Clock::now();
     Release release{ emuenv, kernel.is_threads_paused(), emuenv.renderer->paused.load() };
-
-    // The screen as it is, for the slot's picture
-    uint32_t frame_w = 0, frame_h = 0;
-    std::vector<uint32_t> frame = emuenv.renderer->dump_frame(emuenv.display, frame_w, frame_h);
 
     // A paused game (the game menu is open) runs on until the end of its scene
     emuenv.renderer->paused = false;
@@ -517,7 +722,10 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
 
     // Surfaces the GPU kept to itself are written back, so the memory holds them
     mem_snapshot::release_read_protections(mem);
-    write_back_shown_frame(emuenv);
+    // The screen as it is, for the slot's picture
+    uint32_t frame_w = 0, frame_h = 0;
+    std::vector<uint32_t> frame;
+    write_back_shown_frame(emuenv, frame, frame_w, frame_h);
 
     // What isn't the memory's contents: layout, kernel, GXM, modules
     const mem_snapshot::Layout layout = mem_snapshot::capture_layout(mem);
@@ -531,63 +739,59 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
     if (meta.data.size() > MAX_METADATA_SIZE)
         return fail("The saved device state is too large.");
 
+    Header header;
+    header.title_id = emuenv.io.title_id;
+    header.title = emuenv.current_app_title;
+    header.app_version = emuenv.app_info.app_version;
+    header.self_path = emuenv.self_path;
+    header.build = build;
+    header.saved_at = static_cast<uint64_t>(std::time(nullptr));
+
+    const std::vector<mem_snapshot::Allocation> ranges = content_ranges(mem, layout);
+    const uint64_t memory_size = content_size(ranges);
+    const fs::path temp_path = fs::path(path).concat(".tmp");
+    int64_t frozen_ms = 0;
+    // Lets the game go. False when the state can't be used
+    const auto let_go = [&] {
+        // A thread woken while the state was taken would come back in a different place
+        const bool usable = kernel.snapshot_wakes() == wakes;
+        release.resume();
+        frozen_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - frozen_at).count();
+        if (usable && captured_callback)
+            captured_callback();
+        return usable;
+    };
+    const auto woken = [&] {
+        std::error_code ec;
+        fs::remove(temp_path, ec);
+        LOG_WARN("Save state: a thread was woken during the capture");
+        return fail("The game was busy right now. Try again in a moment.");
+    };
+
+    // With room for a copy, the game only waits for the copy. From here on, nothing of the running game
+    // is touched: it may even be closed while the file is written
+    if (buffer) {
+        copy_memory(mem, ranges, memory_size, *buffer);
+        if (!let_go())
+            return woken();
+    }
+
     // The file, written next to its final place, then moved there in one step
     std::error_code directory_error;
     if (!path.parent_path().empty())
         fs::create_directories(path.parent_path(), directory_error);
     if (directory_error)
         return fail("The save state folder couldn't be opened.");
-    const fs::path temp_path = fs::path(path).concat(".tmp");
     {
         File file;
         file.f = std::fopen(fs_utils::path_to_utf8(temp_path).c_str(), "wb");
         if (!file.f)
             return fail("The state file couldn't be created.");
-        Header header;
-        header.title_id = emuenv.io.title_id;
-        header.title = emuenv.current_app_title;
-        header.app_version = emuenv.app_info.app_version;
-        header.self_path = emuenv.self_path;
-        header.build = build;
-        header.saved_at = static_cast<uint64_t>(std::time(nullptr));
         bool written = write_header(file, header) && write_chunk(file, CHUNK_META, meta.data.data(), meta.data.size());
-
-        // The game is held while this runs, so it is as short as it can be: the pieces are compressed
-        // on worker threads (a few at a time) while the next one is copied out, and written in order
-        std::vector<uint8_t> piece;
-        piece.reserve(MEMORY_PIECE);
-        std::deque<std::future<Packed>> compressing;
-        const auto write_finished = [&](size_t keep) {
-            while (compressing.size() > keep) {
-                const Packed packed = compressing.front().get();
-                compressing.pop_front();
-                if (written)
-                    written = write_packed(file, CHUNK_MEMORY, packed);
-            }
-        };
-        const auto hand_over = [&] {
-            compressing.push_back(std::async(std::launch::async, pack_memory_piece, std::move(piece)));
-            piece = std::vector<uint8_t>();
-            piece.reserve(MEMORY_PIECE);
-            write_finished(3);
-        };
-        for (const auto &range : content_ranges(mem, layout)) {
-            Address address = range.first_page * mem_snapshot::PAGE_SIZE;
-            uint64_t left = uint64_t(range.page_count) * mem_snapshot::PAGE_SIZE;
-            while (left > 0 && written) {
-                const uint32_t take = static_cast<uint32_t>(std::min<uint64_t>(left, MEMORY_PIECE - piece.size()));
-                const size_t at = piece.size();
-                piece.resize(at + take);
-                mem_snapshot::read_range(mem, address, take, piece.data() + at);
-                address += take;
-                left -= take;
-                if (piece.size() == MEMORY_PIECE)
-                    hand_over();
-            }
-        }
-        if (written && !piece.empty())
-            hand_over();
-        write_finished(0);
+        if (buffer)
+            written = written && write_copy(file, *buffer, memory_size);
+        else
+            written = written && write_memory(file, mem, ranges);
         written = written && write_chunk(file, CHUNK_END, nullptr, 0);
         const int close_result = std::fclose(file.f);
         file.f = nullptr;
@@ -597,17 +801,9 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
             return fail("The state couldn't be written. Is the storage full?");
         }
     }
+    if (!buffer && !let_go())
+        return woken();
 
-    // A thread woken while the state was written would come back in a different place
-    if (kernel.snapshot_wakes() != wakes) {
-        std::error_code ec;
-        fs::remove(temp_path, ec);
-        LOG_WARN("Save state: a thread was woken during the capture");
-        return fail("The game was busy right now. Try again in a moment.");
-    }
-
-    release.resume();
-    const auto frozen_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - frozen_at).count();
     std::error_code ec;
     fs::rename(temp_path, path, ec);
     if (ec) {
@@ -617,7 +813,9 @@ Result save(EmuEnvState &emuenv, const fs::path &path, const std::string &build)
     write_thumbnail(fs::path(path).concat(".png"), std::move(frame), frame_w, frame_h);
 
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started).count();
-    LOG_INFO("Save state: saved {} ({} allocations) in {} ms, frozen for {} ms", fs_utils::path_to_utf8(path), layout.allocations.size(), ms, frozen_ms);
+    const auto waited_ms = std::chrono::duration_cast<std::chrono::milliseconds>(frozen_at - started).count();
+    LOG_INFO("Save state: saved {} ({} allocations, {} MiB) in {} ms, frozen for {} ms after {} ms to reach a safe point{}", fs_utils::path_to_utf8(path),
+        layout.allocations.size(), memory_size / (1024 * 1024), ms, frozen_ms, waited_ms, buffer ? ", written behind the game" : "");
     return { true, {} };
 }
 
