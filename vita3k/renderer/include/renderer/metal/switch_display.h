@@ -18,8 +18,8 @@
 #pragma once
 
 // Shows a Switch game's pictures with MetalFX and frame generation. The Switch core draws into Metal
-// textures of its own and hands them over as they are: nothing is copied through the CPU. The
-// in-between frames come from the PS Vita renderer's frame generator.
+// textures of its own and hands them over as they are: nothing is copied through the CPU. While the game is
+// slower than the display, a picture is made for every refresh (picture_clock.h says of which moment).
 //
 // Plain C types only: the Switch core calls this through a table of functions (.ci/eden/HinokiHost.h).
 
@@ -28,8 +28,9 @@
 
 namespace renderer::metal::switch_display {
 
-// pictures the core may have out at once: one being drawn, one on the GPU, two being shown
-constexpr int SLOTS = 4;
+// pictures the core may have out at once: one being drawn, one on the GPU, the three that in-between
+// pictures are made from, one on its way back
+constexpr int SLOTS = 6;
 
 struct Options {
     bool generate = false; // in-between frames

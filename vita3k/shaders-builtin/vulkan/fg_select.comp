@@ -1,0 +1,86 @@
+// Vita3K emulator project
+// Copyright (C) 2026 Vita3K team
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Frame generation for any moment between two game frames: see renderer/src/metal/switch_display.mm
+
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Params {
+    ivec2 src_offset;
+    ivec2 src_size;
+    ivec2 tex_size;
+    ivec2 dst_size;
+    vec4 p;
+} pc;
+
+// Chooses, for each small patch of the in-between picture, the motion that explains it best: that of
+// the blocks around it, or none (score, map, text). Blocks are coarse, the edges of things are not.
+// p.x: the moment between the two frames (0 older, 1 newer). p.y to p.z: how far (16ths of the width) a
+// vector may be off from what is seen where it lands, p.w: the penalty. tex_size: the size the vectors are in.
+// Out: xy the motion as a part of the picture, z how badly the two frames disagree along it,
+// w which frame shows this place (0 older, 1 newer, 0.5 both)
+layout(binding = 0) uniform sampler2D older;
+layout(binding = 1) uniform sampler2D newer;
+layout(binding = 2) uniform sampler2D field;
+layout(binding = 3, rgba16f) uniform writeonly image2D dst;
+
+const int TAPS = 5;
+const vec2 tap[TAPS] = vec2[](vec2(0.0), vec2(1.0, 0.6), vec2(-0.6, 1.0), vec2(-1.0, -0.6), vec2(0.6, -1.0));
+
+float mismatch(vec2 uv, vec2 off, float phase, vec2 reach) {
+    float sum = 0.0;
+    for (int i = 0; i < TAPS; i++) {
+        const vec2 at = uv + tap[i] * reach;
+        const vec3 d = abs(textureLod(older, at + phase * off, 0.0).rgb - textureLod(newer, at - (1.0 - phase) * off, 0.0).rgb);
+        sum += (d.r + d.g + d.b) * (i == 0 ? 2.0 : 1.0);
+    }
+    return sum / float(3 * (TAPS + 1));
+}
+
+void main() {
+    const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id, pc.dst_size)))
+        return;
+    const float phase = pc.p.x;
+    const vec2 uv = (vec2(id) + 0.5) / vec2(pc.dst_size);
+    const vec2 unit = 1.0 / vec2(pc.tex_size);
+    const vec2 reach = 1.0 / vec2(pc.dst_size);
+    const vec2 block = 1.0 / vec2(textureSize(field, 0));
+
+    // The vectors belong to places in the newer frame: follow this one there first
+    vec2 middle = textureLod(field, uv, 0.0).xy * unit;
+    middle = textureLod(field, uv - (1.0 - phase) * middle, 0.0).xy * unit;
+
+    vec2 best = middle;
+    float best_cost = mismatch(uv, middle, phase, reach) - 0.004;
+    float best_miss = best_cost + 0.004;
+    const vec2 around[8] = vec2[](vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1), vec2(2, 2), vec2(-2, 2), vec2(2, -2), vec2(-2, -2));
+    for (int i = 0; i < 9; i++) {
+        vec2 v = vec2(0.0);
+        if (i < 8) {
+            const vec2 at = uv - (1.0 - phase) * middle + around[i] * block;
+            v = texelFetch(field, clamp(ivec2(at * vec2(textureSize(field, 0))), ivec2(0), textureSize(field, 0) - 1), 0).xy * unit;
+        }
+        const float miss = mismatch(uv, v, phase, reach);
+        const float cost = miss + 0.02 * min(1.0, length((v - middle) * vec2(16.0, 9.0)) * 0.25);
+        if (cost < best_cost) {
+            best_cost = cost;
+            best_miss = miss;
+            best = v;
+        }
+    }
+
+    // Something that is only in one of the frames was covered or uncovered. The frame whose motion
+    // field agrees with this vector where it lands is the one that shows it.
+    const vec2 from = textureLod(field, uv + phase * best, 0.0).xy * unit;
+    const vec2 to = textureLod(field, uv - (1.0 - phase) * best, 0.0).xy * unit;
+    const float off_older = length((from - best) * vec2(16.0, 9.0));
+    const float off_newer = length((to - best) * vec2(16.0, 9.0));
+    const float side = clamp(0.5 + (off_older - off_newer) * 2.0, 0.0, 1.0);
+    // Neither frame moves like this where the vector lands: it was a lucky match with something else
+    const float stray = smoothstep(pc.p.y, pc.p.z, min(off_older, off_newer));
+    imageStore(dst, id, vec4(best, best_miss * (1.0 + pc.p.w * stray), side));
+}

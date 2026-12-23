@@ -329,11 +329,12 @@ struct MetalTextureCacheImpl {
 
 // ---------------------------------------------------------------- frame generation (frame_generation.mm)
 
+// A compute shader of shaders-builtin/vulkan, translated and compiled (nil: said why in the log)
+id<MTLComputePipelineState> make_frame_kernel(id<MTLDevice> device, const fs::path &assets, const char *name);
+
 class MetalFrameGenerator {
 public:
-    // always_continuous: every game frame gets the in-between frames the target asks for, whatever the
-    // Vita setting says (the Switch display uses this class too)
-    MetalFrameGenerator(id<MTLDevice> device, fs::path assets, bool always_continuous = false);
+    MetalFrameGenerator(id<MTLDevice> device, fs::path assets);
     bool ready() const { return ok; }
     // notes a new game frame; how many in-between frames fit the pace (see the Vulkan renderer)
     unsigned new_frame(std::chrono::steady_clock::time_point now, unsigned refresh_hz, unsigned target_hz);
@@ -349,7 +350,6 @@ public:
 private:
     id<MTLDevice> device = nil;
     fs::path assets;
-    bool always_continuous = false;
     bool ok = false;
     id<MTLComputePipelineState> prepare = nil, luma = nil, motion = nil, smooth = nil, synth = nil, diff = nil;
     id<MTLSamplerState> sampler = nil;

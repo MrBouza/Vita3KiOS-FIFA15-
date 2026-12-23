@@ -17,15 +17,17 @@
 
 #include "metal_impl.h"
 
+#include <renderer/metal/picture_clock.h>
 #include <renderer/metal/switch_display.h>
 
 #include <util/log.h>
-#include <util/presentation.h>
 
 #import <QuartzCore/QuartzCore.h>
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
+#include <vector>
 
 namespace renderer::metal::switch_display {
 
@@ -59,9 +61,50 @@ struct Scaler {
     unsigned backoff = 0;
 };
 
+// the push constants of the fg_*.comp shaders
+struct Params {
+    int32_t src_offset[2];
+    int32_t src_size[2];
+    int32_t tex_size[2];
+    int32_t dst_size[2];
+    float p[4];
+};
+static_assert(sizeof(Params) == 48);
+
+constexpr int LEVELS = 4;
+constexpr std::array<uint32_t, LEVELS> LEVEL_WIDTH = { 480, 240, 120, 60 };
+
+uint32_t blocks(uint32_t size) {
+    return std::max(1u, (size + 3) / 4);
+}
+
+// What the motion search needs of one picture. One for each slot: a slot is only used again when the GPU
+// is done with everything that was made from it.
+struct Analysis {
+    std::array<id<MTLTexture>, LEVELS> luma{};
+    std::array<id<MTLTexture>, LEVELS> field{}, smooth{};
+    NSUInteger w = 0, h = 0;
+};
+
+struct Picture {
+    uint64_t id = 0;
+    uint64_t motion_from = 0; // the picture its motion was searched against, 0: none
+    int slot = -1;
+    id<MTLTexture> texture = nil;
+};
+
+struct Kernels {
+    id<MTLComputePipelineState> luma = nil, motion = nil, smooth = nil, select = nil, blend = nil;
+    bool ready() const {
+        return luma && motion && smooth && select && blend;
+    }
+};
+
 struct Counters {
     std::atomic<unsigned> given{ 0 }, shown{ 0 }, made{ 0 }, full{ 0 }, late{ 0 }, no_screen{ 0 };
     std::atomic<unsigned> longest_gap_us{ 0 };
+    std::atomic<uint64_t> gpu_us{ 0 }; // of the display's own work
+    std::atomic<uint64_t> gpu_total_us{ 0 };
 };
 
 struct Display {
@@ -82,9 +125,24 @@ struct Display {
     std::atomic<bool> closed{ false };
 
     // only used on `work`
-    std::unique_ptr<MetalFrameGenerator> generator;
-    bool generator_tried = false;
+    Kernels kernels;
+    bool kernels_tried = false;
+    PictureClock clock;
+    std::deque<Picture> pictures; // of the game, oldest first
+    std::array<Analysis, SLOTS> analysis;
+    id<MTLTexture> chosen = nil;
+    std::array<id<MTLTexture>, 2> between{};
+    unsigned between_index = 0;
+    uint64_t next_id = 1, last_shown_id = 0;
     Scaler real, made;
+
+    // MetalFX steps aside while the GPU has no room for it
+    unsigned judged = 0, rest = 0, rest_length = 300;
+    uint64_t judged_gpu_us = 0;
+
+    // the display's refreshes (link thread)
+    std::atomic<bool> making{ false }, tick_waiting{ false };
+    std::atomic<double> refresh{ 1.0 / 60.0 };
 
     std::atomic<unsigned> screen_w{ 0 }, screen_h{ 0 };
 
@@ -191,11 +249,12 @@ id<MTLTexture> upscale(Display &display, Scaler &entry, id<MTLCommandBuffer> com
     return nil;
 }
 
+bool room_for_metalfx(Display &display);
+
 // Encodes one picture onto the next drawable. False when there was no screen for it.
-bool present(const std::shared_ptr<Display> &display, id<MTLCommandBuffer> commands, id<MTLTexture> picture, bool generated,
-    bool interpolated, double minimum) {
-    if (display->options.upscale) {
-        if (id<MTLTexture> bigger = upscale(*display, generated ? display->made : display->real, commands, picture))
+bool present(const std::shared_ptr<Display> &display, id<MTLCommandBuffer> commands, id<MTLTexture> picture, bool made) {
+    if (display->options.upscale && room_for_metalfx(*display)) {
+        if (id<MTLTexture> bigger = upscale(*display, made ? display->made : display->real, commands, picture))
             picture = bigger;
     }
     id<CAMetalDrawable> drawable = display->may_present() ? [display->layer nextDrawable] : nil;
@@ -221,86 +280,270 @@ bool present(const std::shared_ptr<Display> &display, id<MTLCommandBuffer> comma
         if (!owner || shown.presentedTime <= 0)
             return;
         owner->counters.shown++;
-        if (interpolated)
+        if (made)
             owner->counters.made++;
         owner->note_shown(shown.presentedTime);
     }];
-    if (minimum > 0)
-        [commands presentDrawable:drawable afterMinimumDuration:minimum];
-    else
-        [commands presentDrawable:drawable];
+    [commands presentDrawable:drawable];
     return true;
 }
 
-void show_on_queue(const std::shared_ptr<Display> &display, int slot, id<MTLTexture> texture, std::chrono::steady_clock::time_point time) {
-    display->waiting--;
-    const auto release = [&] { display->busy[slot].store(false, std::memory_order_release); };
-    // A newer picture is already here and another one behind it: this one would only add delay
-    if (!display->may_present() || display->waiting.load() >= 2) {
-        if (display->generator)
-            display->generator->reset();
-        if (!display->closed.load())
-            display->counters.late++;
-        return release();
-    }
-
-    const NSProcessInfo *process = NSProcessInfo.processInfo;
-    const bool cool = process.thermalState < NSProcessInfoThermalStateSerious && !process.lowPowerModeEnabled;
-    unsigned slots = 0;
-    if (display->options.generate && !display->generator_tried) {
-        display->generator_tried = true;
-        auto generator = std::make_unique<MetalFrameGenerator>(display->device, display->assets, true);
-        if (generator->ready())
-            display->generator = std::move(generator);
-    }
-    const unsigned refresh_hz = std::clamp(presentation::refresh_hz().load(std::memory_order_relaxed), 60u, 120u);
-    const unsigned target_hz = display->options.target_hz;
-    if (display->generator) {
-        if (cool)
-            slots = display->generator->new_frame(time, refresh_hz, target_hz);
-        else
-            display->generator->reset();
-        // the game is ahead of the screen: its own pictures come first
-        if (display->waiting.load() >= 1)
-            slots = 0;
-    }
-
-    if (dispatch_semaphore_wait(display->in_flight, dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC))) {
-        display->counters.late++;
-        return release();
-    }
-    id<MTLCommandBuffer> commands = [display->queue commandBuffer];
-    if (!commands) {
-        dispatch_semaphore_signal(display->in_flight);
-        return release();
-    }
-    commands.label = @"Switch picture";
-    std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> between{};
-    bool interpolated = false;
-    if (display->generator && cool)
-        between = display->generator->record(commands, texture, 0, static_cast<uint32_t>(texture.width),
-            static_cast<uint32_t>(texture.height), slots, interpolated);
-    // Each picture stays for one refresh of the display at least: the in-between ones and the game's
-    // own one are handed over together
-    const double minimum = slots && between[0] ? 0.92 / (target_hz == 60 ? 60 : refresh_hz) : 0.0;
-    for (unsigned i = 0; i < slots && between[i]; i++) {
-        if (!present(display, commands, between[i], true, interpolated, minimum))
-            break;
-        id<MTLCommandBuffer> next = [display->queue commandBuffer];
-        if (!next)
-            break;
-        next.label = @"Switch picture";
-        [commands commit];
-        commands = next;
-    }
-    present(display, commands, texture, false, false, minimum);
-    // (a copy of its own: the block outlives this call, and keeps the display until the GPU is done)
+void finish(const std::shared_ptr<Display> &display, id<MTLCommandBuffer> commands, std::vector<int> free_slots) {
+    // (copies of its own: the block outlives this call, and keeps the display until the GPU is done)
     const std::shared_ptr<Display> owner = display;
-    [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
-        owner->busy[slot].store(false, std::memory_order_release);
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> done) {
+        for (const int slot : free_slots)
+            owner->busy[slot].store(false, std::memory_order_release);
+        const double seconds = done.GPUEndTime - done.GPUStartTime;
+        if (seconds > 0 && seconds < 1) {
+            owner->counters.gpu_us += static_cast<uint64_t>(seconds * 1e6);
+            owner->counters.gpu_total_us += static_cast<uint64_t>(seconds * 1e6);
+        }
         dispatch_semaphore_signal(owner->in_flight);
     }];
     [commands commit];
+}
+
+id<MTLCommandBuffer> begin(const std::shared_ptr<Display> &display, int64_t patience_ms) {
+    if (dispatch_semaphore_wait(display->in_flight, dispatch_time(DISPATCH_TIME_NOW, patience_ms * NSEC_PER_MSEC)))
+        return nil;
+    id<MTLCommandBuffer> commands = [display->queue commandBuffer];
+    if (!commands)
+        dispatch_semaphore_signal(display->in_flight);
+    commands.label = @"Switch picture";
+    return commands;
+}
+
+// All pictures kept for the in-between ones go back, after what the GPU still does with them
+void let_go(const std::shared_ptr<Display> &display, std::vector<int> also = {}) {
+    for (const Picture &picture : display->pictures)
+        also.push_back(picture.slot);
+    display->pictures.clear();
+    if (also.empty())
+        return;
+    if (id<MTLCommandBuffer> commands = begin(display, 1000))
+        return finish(display, commands, std::move(also));
+    for (const int slot : also)
+        display->busy[slot].store(false, std::memory_order_release);
+}
+
+id<MTLTexture> make_texture(Display &display, MTLPixelFormat format, NSUInteger w, NSUInteger h) {
+    MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:std::max<NSUInteger>(1, w) height:std::max<NSUInteger>(1, h) mipmapped:NO];
+    descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+    descriptor.storageMode = MTLStorageModePrivate;
+    return [display.device newTextureWithDescriptor:descriptor];
+}
+
+void dispatch(Display &display, id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> kernel, std::array<id<MTLTexture>, 3> sampled,
+    id<MTLTexture> into, Params params) {
+    params.dst_size[0] = static_cast<int32_t>(into.width);
+    params.dst_size[1] = static_cast<int32_t>(into.height);
+    [encoder setComputePipelineState:kernel];
+    for (NSUInteger i = 0; i < 3; i++) {
+        // a binding the pass doesn't read still needs a picture
+        [encoder setTexture:sampled[i] ? sampled[i] : sampled[0] atIndex:i];
+        [encoder setSamplerState:display.linear atIndex:i];
+    }
+    [encoder setTexture:into atIndex:3];
+    [encoder setBytes:&params length:sizeof(params) atIndex:0];
+    [encoder dispatchThreadgroups:MTLSizeMake((into.width + 7) / 8, (into.height + 7) / 8, 1) threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
+}
+
+// Brightness at four sizes, and the motion since the picture before: found small, refined larger
+bool analyse(Display &display, id<MTLCommandBuffer> commands, Picture &picture) {
+    Analysis &own = display.analysis[picture.slot];
+    const NSUInteger w = picture.texture.width, h = picture.texture.height;
+    if (own.w != w || own.h != h) {
+        own = {};
+        for (int i = 0; i < LEVELS; i++) {
+            const uint32_t lw = LEVEL_WIDTH[i], lh = std::max(1u, static_cast<uint32_t>(std::lround(static_cast<double>(lw) * h / w)));
+            own.luma[i] = make_texture(display, MTLPixelFormatR16Float, lw, lh);
+            own.field[i] = make_texture(display, MTLPixelFormatRGBA16Float, blocks(lw), blocks(lh));
+            own.smooth[i] = make_texture(display, MTLPixelFormatRGBA16Float, blocks(lw), blocks(lh));
+            if (!own.luma[i] || !own.field[i] || !own.smooth[i]) {
+                own = {};
+                return false;
+            }
+        }
+        own.w = w;
+        own.h = h;
+    }
+    id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
+    if (!encoder)
+        return false;
+    for (int i = 0; i < LEVELS; i++) {
+        Params params{};
+        params.p[0] = i ? 1.0f : 0.0f;
+        dispatch(display, encoder, display.kernels.luma, { i ? own.luma[i - 1] : picture.texture, nil, nil }, own.luma[i], params);
+    }
+    const Picture *before = display.pictures.empty() ? nullptr : &display.pictures.back();
+    if (before && display.analysis[before->slot].w == w && display.analysis[before->slot].h == h) {
+        const Analysis &older = display.analysis[before->slot];
+        for (int i = LEVELS - 1; i >= 0; i--) {
+            const bool smallest = i == LEVELS - 1;
+            Params params{};
+            params.src_size[0] = static_cast<int32_t>(own.luma[i].width);
+            params.src_size[1] = static_cast<int32_t>(own.luma[i].height);
+            params.p[0] = smallest ? 8.0f : 2.0f; // how far to search
+            params.p[1] = smallest ? 0.0f : 1.0f;
+            params.p[2] = 0.0005f; // flat areas keep still
+            dispatch(display, encoder, display.kernels.motion, { older.luma[i], own.luma[i], smallest ? own.luma[i] : own.smooth[i + 1] }, own.field[i], params);
+            dispatch(display, encoder, display.kernels.smooth, { own.field[i], nil, nil }, own.smooth[i], Params{});
+        }
+        picture.motion_from = before->id;
+    }
+    [encoder endEncoding];
+    return true;
+}
+
+id<MTLTexture> make_between(Display &display, id<MTLCommandBuffer> commands, const Picture &older, const Picture &newer, float phase) {
+    const NSUInteger w = newer.texture.width, h = newer.texture.height;
+    if (!display.chosen || display.chosen.width != w / 3 || display.chosen.height != h / 3)
+        display.chosen = make_texture(display, MTLPixelFormatRGBA16Float, w / 3, h / 3);
+    id<MTLTexture> __strong &into = display.between[display.between_index++ % display.between.size()];
+    if (!into || into.width != w || into.height != h)
+        into = make_texture(display, MTLPixelFormatRGBA8Unorm, w, h);
+    id<MTLComputeCommandEncoder> encoder = display.chosen && into ? [commands computeCommandEncoder] : nil;
+    if (!encoder)
+        return nil;
+    const Analysis &motion = display.analysis[newer.slot];
+    // (the numbers were chosen against true in-between pictures: HANDOFF 2.24)
+    Params params{};
+    params.tex_size[0] = static_cast<int32_t>(motion.luma[0].width);
+    params.tex_size[1] = static_cast<int32_t>(motion.luma[0].height);
+    params.p[0] = phase;
+    params.p[1] = 0.15f;
+    params.p[2] = 0.5f;
+    params.p[3] = 6.0f;
+    dispatch(display, encoder, display.kernels.select, { older.texture, newer.texture, motion.smooth[0] }, display.chosen, params);
+    params = {};
+    params.p[0] = phase;
+    params.p[1] = 0.2f;
+    params.p[2] = 0.4f;
+    params.p[3] = 0.6f;
+    dispatch(display, encoder, display.kernels.blend, { older.texture, newer.texture, display.chosen }, into, params);
+    [encoder endEncoding];
+    return into;
+}
+
+// MetalFX only while it costs the game nothing: not on a hot phone, and not when the display's own work
+// takes the GPU more than a quarter of a refresh. It tries again after a while.
+bool room_for_metalfx(Display &display) {
+    if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious)
+        return false;
+    if (display.rest) {
+        display.rest--;
+        return false;
+    }
+    if (++display.judged < 60)
+        return true;
+    const uint64_t now = display.counters.gpu_total_us.load(std::memory_order_relaxed);
+    const double each_ms = (now - display.judged_gpu_us) / 1000.0 / display.judged;
+    display.judged = 0;
+    display.judged_gpu_us = now;
+    const double allowed_ms = display.refresh.load(std::memory_order_relaxed) * 1000.0 * 0.25;
+    if (each_ms <= allowed_ms) {
+        display.rest_length = std::max(300u, display.rest_length / 2);
+        return true;
+    }
+    LOG_INFO("Switch display: {:.1f} ms of the GPU for each picture, MetalFX steps aside for {} pictures", each_ms, display.rest_length);
+    display.rest = display.rest_length;
+    display.rest_length = std::min(7200u, display.rest_length * 2);
+    return false;
+}
+
+// A picture of the game, finished by the GPU
+void show_on_queue(const std::shared_ptr<Display> &display, int slot, id<MTLTexture> texture, double made_at) {
+    display->waiting--;
+    if (!display->may_present()) {
+        display->making = false;
+        display->clock.reset();
+        return let_go(display, { slot });
+    }
+    if (display->options.generate && !display->kernels_tried) {
+        display->kernels_tried = true;
+        const auto kernel = [&](const char *name) { return make_frame_kernel(display->device, display->assets, name); };
+        display->kernels = { kernel("fg_luma.comp.spv"), kernel("fg_motion.comp.spv"), kernel("fg_smooth.comp.spv"),
+            kernel("fg_select.comp.spv"), kernel("fg_blend.comp.spv") };
+        if (!display->kernels.ready())
+            LOG_ERROR("Switch display: frame generation stays off");
+    }
+    Picture picture;
+    picture.id = display->next_id++;
+    picture.slot = slot;
+    picture.texture = texture;
+    // On a hot phone the game is slow, which is when this helps the most: it goes on, short of the point
+    // where iOS dims the screen
+    const bool making = display->kernels.ready() && NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateCritical
+        && display->clock.add(picture.id, made_at, CACurrentMediaTime(), display->refresh.load(std::memory_order_relaxed));
+    if (making) {
+        id<MTLCommandBuffer> commands = begin(display, 100);
+        if (!commands) {
+            display->counters.late++;
+            return let_go(display, { slot });
+        }
+        analyse(*display, commands, picture);
+        display->pictures.push_back(picture);
+        std::vector<int> done;
+        while (display->pictures.size() > PictureClock::KEEP) {
+            done.push_back(display->pictures.front().slot);
+            display->pictures.pop_front();
+        }
+        finish(display, commands, std::move(done));
+        display->making.store(true, std::memory_order_release); // shown at the next refresh
+        return;
+    }
+    display->making = false;
+    // As fast as the display (or without frame generation): straight to the screen.
+    // A newer picture is already here and another one behind it: this one would only add delay.
+    if (display->waiting.load() >= 2) {
+        display->counters.late++;
+        return let_go(display, { slot });
+    }
+    id<MTLCommandBuffer> commands = begin(display, 250);
+    if (!commands) {
+        display->counters.late++;
+        return let_go(display, { slot });
+    }
+    std::vector<int> done{ slot };
+    for (const Picture &kept : display->pictures)
+        done.push_back(kept.slot);
+    display->pictures.clear();
+    present(display, commands, texture, false);
+    display->last_shown_id = picture.id;
+    finish(display, commands, std::move(done));
+}
+
+// A refresh of the display while pictures are being made
+void refresh_on_queue(const std::shared_ptr<Display> &display, double now) {
+    display->tick_waiting.store(false, std::memory_order_release);
+    if (!display->making.load(std::memory_order_acquire) || display->pictures.empty() || !display->may_present())
+        return;
+    const auto choice = display->clock.choose(now, display->refresh.load(std::memory_order_relaxed));
+    const auto find = [&](uint64_t id) -> const Picture * {
+        for (const Picture &picture : display->pictures) {
+            if (picture.id == id)
+                return &picture;
+        }
+        return nullptr;
+    };
+    const Picture *older = find(choice.older), *newer = find(choice.newer);
+    if (!newer)
+        newer = &display->pictures.back();
+    const bool between = older && older != newer && newer->motion_from == older->id;
+    const Picture *whole = !between && older && choice.phase < 0.5 ? older : newer;
+    // nothing new: the last picture stays
+    if (!between && whole->id == display->last_shown_id)
+        return;
+    id<MTLCommandBuffer> commands = begin(display, 2);
+    if (!commands) {
+        display->counters.late++;
+        return;
+    }
+    id<MTLTexture> made = between ? make_between(*display, commands, *older, *newer, static_cast<float>(choice.phase)) : nil;
+    present(display, commands, made ? made : whole->texture, made != nil);
+    display->last_shown_id = made ? 0 : whole->id;
+    finish(display, commands, {});
 }
 
 void place(Display &display, CAMetalLayer *base) {
@@ -330,6 +573,57 @@ void place(Display &display, CAMetalLayer *base) {
 }
 
 } // namespace
+
+} // namespace renderer::metal::switch_display
+
+// The display's refreshes, on a thread of their own: the main thread may be busy
+@interface HinokiSwitchRefresh : NSObject {
+@public
+    std::weak_ptr<renderer::metal::switch_display::Display> display;
+    unsigned target;
+}
+@end
+
+@implementation HinokiSwitchRefresh
+- (void)run {
+    @autoreleasepool {
+        CADisplayLink *link = [CADisplayLink displayLinkWithTarget:self selector:@selector(refresh:)];
+        const float most = target ? target : 120;
+        if (@available(iOS 15.0, *))
+            link.preferredFrameRateRange = CAFrameRateRangeMake(std::min(60.0f, most), most, most);
+        [link addToRunLoop:NSRunLoop.currentRunLoop forMode:NSRunLoopCommonModes];
+    }
+    while (true) {
+        @autoreleasepool {
+            const auto owner = display.lock();
+            if (!owner || owner->closed.load())
+                break;
+        }
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
+    }
+}
+- (void)refresh:(CADisplayLink *)link {
+    using namespace renderer::metal::switch_display;
+    const auto owner = display.lock();
+    if (!owner || owner->closed.load()) {
+        [link invalidate];
+        return;
+    }
+    const double refresh = link.targetTimestamp - link.timestamp;
+    if (refresh > 0.004 && refresh < 0.05)
+        owner->refresh.store(refresh, std::memory_order_relaxed);
+    if (!owner->making.load(std::memory_order_acquire) || owner->tick_waiting.exchange(true))
+        return;
+    const double now = link.timestamp;
+    dispatch_async(owner->work, ^{
+        @autoreleasepool {
+            refresh_on_queue(owner, now);
+        }
+    });
+}
+@end
+
+namespace renderer::metal::switch_display {
 
 bool open(void *layer, const Options &options, const std::string &assets) {
     close();
@@ -383,6 +677,15 @@ bool open(void *layer, const Options &options, const std::string &assets) {
     [base addSublayer:display->layer];
     LOG_INFO("Switch display: {}x{}{}{}, target {}", display->screen_w.load(), display->screen_h.load(), display->options.generate ? ", frame generation" : "",
         display->options.upscale ? ", MetalFX" : "", options.target_hz ? std::to_string(options.target_hz) + " Hz" : "the display's rate");
+    if (display->options.generate) {
+        HinokiSwitchRefresh *refresh = [HinokiSwitchRefresh new];
+        refresh->display = display;
+        refresh->target = options.target_hz;
+        NSThread *thread = [[NSThread alloc] initWithTarget:refresh selector:@selector(run) object:nil];
+        thread.name = @"Hinoki display refresh";
+        thread.qualityOfService = NSQualityOfServiceUserInteractive;
+        [thread start];
+    }
     const std::lock_guard lock(current_mutex);
     current = std::move(display);
     return true;
@@ -467,10 +770,12 @@ void show(int slot, void *texture, int64_t time_ns) {
         return give_back(slot);
     display->counters.given++;
     display->waiting++;
-    const std::chrono::steady_clock::time_point time{ std::chrono::nanoseconds(time_ns) };
+    // the clock of the display's refreshes
+    const double ago = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch() - std::chrono::nanoseconds(time_ns)).count();
+    const double made_at = CACurrentMediaTime() - std::clamp(ago, 0.0, 1.0);
     dispatch_async(display->work, ^{
         @autoreleasepool {
-            show_on_queue(display, slot, picture, time);
+            show_on_queue(display, slot, picture, made_at);
         }
     });
 }
@@ -488,8 +793,9 @@ std::string report() {
     if (!display)
         return {};
     auto &c = display->counters;
-    return fmt::format("{} pictures from the game, {} shown ({} made), longest gap {:.1f} ms, skipped: {} no slot, {} late, {} no screen",
-        c.given.exchange(0), c.shown.exchange(0), c.made.exchange(0), c.longest_gap_us.exchange(0) / 1000.0, c.full.exchange(0),
+    const unsigned shown = c.shown.exchange(0);
+    return fmt::format("{} pictures from the game, {} shown ({} made), GPU {:.1f} ms each{}, longest gap {:.1f} ms, skipped: {} no slot, {} late, {} no screen",
+        c.given.exchange(0), shown, c.made.exchange(0), c.gpu_us.exchange(0) / 1000.0 / std::max(1u, shown), display->rest ? " (MetalFX rests)" : "", c.longest_gap_us.exchange(0) / 1000.0, c.full.exchange(0),
         c.late.exchange(0), c.no_screen.exchange(0));
 }
 

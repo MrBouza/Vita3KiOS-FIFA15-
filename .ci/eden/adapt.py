@@ -196,7 +196,7 @@ edit(session, "                self.releaseScope()", "                HKClear()\
 vk = Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")
 edit(vk.with_suffix(".h"), "    Frame applet_frame;", """    Frame applet_frame{};
     // Pictures for the app's display: drawn here, shown there, as the same Metal texture
-    Frame bridge_frames[4]{};
+    Frame bridge_frames[6]{};
     unsigned capture_phase{};
     PFN_vkVoidFunction bridge_export{};
     bool bridge_failed{};
@@ -259,7 +259,7 @@ bool RendererVulkan::CompositeForApp(std::span<const Tegra::FramebufferConfig> f
                   framebuffers.empty() ? 720u : up.ScaleUp(framebuffers.front().height), &width, &height);
     scheduler.RequestOutsideRenderPassOperationContext();
     blit_swapchain.DrawToFrame(device, rasterizer, &frame, framebuffers, Layout::DefaultFrameLayout(width, height),
-                               4, swapchain.GetImageViewFormat());
+                               6, swapchain.GetImageViewFormat());
     HKExportTexture texture{};
     texture.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_TEXTURE_INFO_EXT;
     texture.image = *frame.image;

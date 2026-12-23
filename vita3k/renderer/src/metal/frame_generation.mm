@@ -71,7 +71,7 @@ std::vector<uint32_t> read_spirv(const fs::path &path) {
 
 } // namespace
 
-id<MTLComputePipelineState> MetalFrameGenerator::make_kernel(const char *name) {
+id<MTLComputePipelineState> make_frame_kernel(id<MTLDevice> device, const fs::path &assets, const char *name) {
     const fs::path path = assets / "shaders-builtin/vulkan" / name;
     const MslShader msl = translate_compute_to_msl(read_spirv(path));
     if (!msl.error.empty()) {
@@ -93,10 +93,13 @@ id<MTLComputePipelineState> MetalFrameGenerator::make_kernel(const char *name) {
     return pipeline;
 }
 
-MetalFrameGenerator::MetalFrameGenerator(id<MTLDevice> device, fs::path assets, bool always_continuous)
+id<MTLComputePipelineState> MetalFrameGenerator::make_kernel(const char *name) {
+    return make_frame_kernel(device, assets, name);
+}
+
+MetalFrameGenerator::MetalFrameGenerator(id<MTLDevice> device, fs::path assets)
     : device(device)
-    , assets(std::move(assets))
-    , always_continuous(always_continuous) {
+    , assets(std::move(assets)) {
     prepare = make_kernel("fg_prepare.comp.spv");
     luma = make_kernel("fg_luma.comp.spv");
     motion = make_kernel("fg_motion.comp.spv");
@@ -180,7 +183,7 @@ void MetalFrameGenerator::reset() {
 
 unsigned MetalFrameGenerator::new_frame(std::chrono::steady_clock::time_point now, unsigned refresh_hz, unsigned target_hz) {
     // the Vulkan renderer's FrameGenerator::new_frame
-    const bool continuous = always_continuous || vulkan::continuous_frame_generation_enabled();
+    const bool continuous = vulkan::continuous_frame_generation_enabled();
     refresh_hz = std::max(1u, refresh_hz);
     const bool first = last_frame == std::chrono::steady_clock::time_point{};
     const double dt = first ? 0.0 : std::chrono::duration<double, std::milli>(now - last_frame).count();
@@ -276,7 +279,7 @@ std::array<id<MTLTexture>, MetalFrameGenerator::max_generated> MetalFrameGenerat
         return result;
     }
 
-    const bool continuous = always_continuous || vulkan::continuous_frame_generation_enabled();
+    const bool continuous = vulkan::continuous_frame_generation_enabled();
     if (!generated_count && continuous) {
         if (++frames_without_slots >= 2) {
             history_valid = false;
