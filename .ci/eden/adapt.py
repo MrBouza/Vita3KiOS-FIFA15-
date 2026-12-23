@@ -3632,7 +3632,7 @@ edit(table, """            Data(bool marked_, PageType type_, u16 block_, u64 pa
             u64 unused : 5;
             u64 marked : 1;
 """)
-edit(table, "    static constexpr u64 SIGN_BIT = 45 + 12; // 44 bits of data + page offset", "    static constexpr u64 SIGN_BIT = 55;\n    static constexpr u8 MARKED_BIT = 63;\n    /// Entries before the first one, for the jump tables of the processor cores\n    static constexpr std::size_t FRONT = 4 << 17;")
+edit(table, "    static constexpr u64 SIGN_BIT = 45 + 12; // 44 bits of data + page offset", "    static constexpr u64 SIGN_BIT = 55;\n    static constexpr u8 MARKED_BIT = 63;\n    /// Entries before the first one, for the jump tables of the processor cores\n    static constexpr std::size_t FRONT = 4 << 18;")
 edit(table, """        /// Returns the block identifier.
         [[nodiscard]] u16 Block() const noexcept {
             return ExtractBlock(std::bit_cast<Data>(data_raw.load(std::memory_order_relaxed)));

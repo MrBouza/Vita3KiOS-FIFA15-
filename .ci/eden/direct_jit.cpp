@@ -66,8 +66,10 @@ constexpr u32 MovZ(u32 d, u32 imm, u32 hw) { return 0xD2800000 | hw << 21 | imm 
 constexpr u32 MovK(u32 d, u32 imm, u32 hw) { return 0xF2800000 | hw << 21 | imm << 5 | d; }
 constexpr u32 MovN(u32 d, u32 imm) { return 0x92800000 | imm << 5 | d; }
 constexpr u32 Ubfx(u32 d, u32 n, u32 lsb, u32 width) { return 0xD3400000 | lsb << 16 | (lsb + width - 1) << 10 | n << 5 | d; }
+constexpr u32 AddShifted(u32 d, u32 n, u32 m, u32 shift) { return 0x8B000000 | m << 16 | shift << 10 | n << 5 | d; }
 constexpr u32 LdrIndexed(u32 t, u32 n, u32 m) { return 0xF8607800 | m << 16 | n << 5 | t; }
 constexpr u32 Br(u32 n) { return 0xD61F0000 | n << 5; }
+constexpr u32 Ret(u32 n) { return 0xD65F0000 | n << 5; }
 constexpr u32 Blr(u32 n) { return 0xD63F0000 | n << 5; }
 
 template <class T>
@@ -219,6 +221,7 @@ Access Decode(u32 i) {
 u64 JumpIndex(u64 pc) {
     return ((pc ^ (pc >> DirectTables::JumpBits)) >> 2) & (DirectTables::Jumps - 1);
 }
+constexpr u64 NoPc = ~0ULL;
 
 } // namespace
 
@@ -242,11 +245,26 @@ struct DirectJit::Unit {
         u32 at;
         u64 pc;
     };
+    // A call leaves its return address in the processor's own list, so that returns are foreseen. The game's
+    // return address is set on the way, out of line: the code after the call has to follow the BL
+    struct Call {
+        u32 at;
+        u64 pc;     // of the call
+        u64 target; // 0: in X17
+    };
+    struct Miss {
+        u32 at;
+        u32 n;
+        u64 pc;
+        bool link;
+    };
 
     DirectJit& j;
     std::vector<Jump> jumps;
     std::vector<SlowPath> slows;
     std::vector<Stop> stops;
+    std::vector<Call> calls;
+    std::vector<Miss> misses;
 
     explicit Unit(DirectJit& jit) : j{jit} {}
 
@@ -542,17 +560,24 @@ struct DirectJit::Unit {
         return true;
     }
 
-    void Indirect(u32 n, u64 pc, bool link, bool check) {
-        if (check) HaltCheck(pc);
-        if (n == 31) Emit(MovZ(16, 0, 0));
-        else if (Spilled(n)) Emit(LdrX(16, 31, Slot(n)));
-        else Emit(MovR(16, n));
-        if (link) Constant(30, pc + 4);
-        Emit(EorLsr(17, 16, 16, DirectTables::JumpBits));
-        Emit(Ubfx(17, 17, 2, DirectTables::JumpBits));
-        Emit(SubI12(17, 17, (j.conf.core + 1) << (DirectTables::JumpBits - 12)));
-        Emit(LdrIndexed(17, Tables, 17));
-        Emit(Br(17));
+    // X17 = the code for the game's address in xn, else to the miss path
+    void Lookup(u32 n, u64 pc, bool link) {
+        const u32 r = Spilled(n) ? 0 : n;
+        if (Spilled(n)) {
+            Emit(StrX(0, 31, F_T2));
+            Emit(LdrX(0, 31, Slot(n)));
+        }
+        Place(16, r);
+        Emit(LdpX(16, 17, 16, 0));
+        Emit(EorR(16, 16, r));
+        if (Spilled(n)) Emit(LdrX(0, 31, F_T2));
+        misses.push_back({Emit(0xB5000000 | 16), n, pc, link}); // CBNZ
+    }
+    void Place(u32 d, u32 pc) { // of its entry in the jump table
+        Emit(EorLsr(d, pc, pc, DirectTables::JumpBits));
+        Emit(Ubfx(d, d, 2, DirectTables::JumpBits));
+        Emit(SubI12(d, d, (j.conf.core + 1) << (DirectTables::JumpBits - 12)));
+        Emit(AddShifted(d, Tables, d, 4));
     }
 
     // The instruction at pc. true: what follows is not reached from here
@@ -660,10 +685,13 @@ struct DirectJit::Unit {
         if ((i & 0x7C000000) == 0x14000000) {
             const u64 to = pc + static_cast<u64>(Signed(i & 0x3FFFFFF, 26) * 4);
             const bool link = i >> 31;
+            if (link) {
+                calls.push_back({Emit(0x94000000), pc, to});
+                return false;
+            }
             if (to <= pc) HaltCheck(pc);
-            if (link) Constant(30, pc + 4);
-            jumps.push_back({Emit(0x14000000), B26, link ? to : target(to)});
-            return !link;
+            jumps.push_back({Emit(0x14000000), B26, target(to)});
+            return true;
         }
         if ((i & 0xFF000010) == 0x54000000 || (i & 0x7E000000) == 0x34000000) {
             const u64 to = target(pc + static_cast<u64>(Signed(Bits(i, 23, 5), 19) * 4));
@@ -694,13 +722,17 @@ struct DirectJit::Unit {
         const u32 n = Bits(i, 9, 5);
         switch (i & 0xFFFFFC1F) {
         case 0xD61F0000:
-            Indirect(n, pc, false, true);
+            HaltCheck(pc);
+            Lookup(n, pc, false);
+            Emit(Br(17));
             return true;
         case 0xD63F0000:
-            Indirect(n, pc, true, true);
+            Lookup(n, pc, true);
+            calls.push_back({Emit(0x94000000), pc, 0});
             return false;
         case 0xD65F0000:
-            Indirect(n, pc, false, false);
+            Lookup(n, pc, false);
+            Emit(Ret(17));
             return true;
         }
         if ((i & 0xFFFFF01F) == 0xD503201F) return false; // hints
@@ -900,9 +932,20 @@ void DirectJit::Prepare() {
     c.Emit(LdrX(0, 31, F_JIT));
     c.Emit(LdrX(1, 31, F_T1));
     call(reinterpret_cast<u64>(&HinokiDirectSlow));
-    // X16: pc, X17: the jump that led here
+    // X16: pc. Two addresses can share an entry: the one that was there before is in the entry beside it
     miss_call = c.Here();
+    c.Emit(StrX(0, 31, F_T0));
+    c.Place(17, 16);
+    c.Emit(0xD27C0000 | 17 << 5 | 17); // EOR X17, X17, #16
+    c.Emit(LdpX(0, 17, 17, 0));
+    c.Emit(EorR(0, 0, 16));
+    const u32 unknown = c.Emit(0xB5000000); // CBNZ X0
+    c.Emit(LdrX(0, 31, F_T0));
+    c.Emit(Br(17));
+    c.Patch(unknown, Unit::B19, c.Here());
+    c.Emit(LdrX(0, 31, F_T0));
     c.Emit(MovZ(17, 0, 0));
+    // X16: pc, X17: the jump that led here
     link_call = c.Here();
     save();
     c.Emit(LdrX(0, 31, F_JIT));
@@ -923,7 +966,7 @@ void DirectJit::Flush(std::size_t from, std::size_t to) {
 }
 
 DirectJit::DirectJit(const Config& config) : conf{config} {
-    jump_first = (u64{conf.core} + 1) << DirectTables::JumpBits;
+    jumps = conf.pages - (std::size_t{conf.core} + 1) * DirectTables::Jumps * 2;
     conf.callbacks->Writing(true);
     Prepare();
     conf.callbacks->Writing(false);
@@ -936,9 +979,8 @@ DirectJit::~DirectJit() = default;
 void DirectJit::Reset() {
     used = fixed;
     pages.clear();
-    thunks.clear();
     ++statistics.clears;
-    std::fill_n(conf.pages - jump_first, DirectTables::Jumps, reinterpret_cast<u64>(conf.execute + miss_call));
+    std::fill_n(jumps, DirectTables::Jumps * 2, NoPc);
 }
 
 const u8* DirectJit::Find(u64 pc) const {
@@ -962,7 +1004,7 @@ const u8* DirectJit::Compile(u64 pc) {
             break;
         }
         // (TBZ reaches 32 KiB, and what follows the code has to be within that)
-        if (used - begin + c.slows.size() * 24 + c.stops.size() * 24 + c.jumps.size() * 24 > 28 * 1024) {
+        if (used - begin + c.slows.size() * 24 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > 28 * 1024) {
             c.jumps.push_back({c.Emit(0x14000000), Unit::B26, at});
             break;
         }
@@ -995,6 +1037,19 @@ const u8* DirectJit::Compile(u64 pc) {
     for (const Unit::Stop& stop : c.stops) {
         c.Patch(stop.at, Unit::B19, c.Here());
         c.Leave(stop.pc, DirectStop::Halted);
+    }
+    for (const Unit::Miss& miss : c.misses) {
+        c.Patch(miss.at, Unit::B19, c.Here());
+        if (miss.n == 31) c.Emit(MovZ(16, 0, 0));
+        else c.Emit(Spilled(miss.n) ? LdrX(16, 31, Slot(miss.n)) : MovR(16, miss.n));
+        if (miss.link) c.Constant(30, miss.pc + 4);
+        c.BranchTo(miss_call);
+    }
+    for (const Unit::Call& call : c.calls) {
+        c.Patch(call.at, Unit::B26, c.Here());
+        c.Constant(30, call.pc + 4);
+        if (call.target) c.jumps.push_back({c.Emit(0x14000000), Unit::B26, call.target});
+        else c.Emit(Br(17));
     }
     // Jumps to code that is there, and to code that is made when it is needed
     std::vector<std::pair<u64, u32>> stubs;
@@ -1040,7 +1095,7 @@ const u8* DirectJit::Resolve(u64 pc, u64 site) {
         return nullptr;
     }
     Unit c{*this};
-    u32 to = static_cast<u32>(code - conf.execute);
+    const u32 to = static_cast<u32>(code - conf.execute);
     if (site) {
         if (clears == statistics.clears) {
             const u32 at = static_cast<u32>(reinterpret_cast<const u8*>(site) - conf.execute);
@@ -1050,27 +1105,16 @@ const u8* DirectJit::Resolve(u64 pc, u64 site) {
         }
         return code;
     }
-    // Reached through a register: a short check in front, for others with the same place in the table
+    // Reached through a register: into the table, and what was there goes to the place beside it
     ++statistics.misses;
-    if (conf.size - used < 4096) {
-        Reset();
-        code = Compile(pc);
-        if (!code) std::abort();
-        to = static_cast<u32>(code - conf.execute);
+    u64* const entry = jumps + JumpIndex(pc) * 2;
+    if (entry[0] != NoPc && entry[0] != pc) {
+        u64* const beside = jumps + (JumpIndex(pc) ^ 1) * 2;
+        beside[0] = entry[0];
+        beside[1] = entry[1];
     }
-    u32& thunk = thunks[pc];
-    if (!thunk) {
-        thunk = c.Here();
-        c.Emit(0x58000000 | 5 << 5 | 17); // LDR X17, the pc below
-        c.Emit(EorR(17, 17, 16));
-        c.Emit(0xB5000000 | 2 << 5 | 17); // CBNZ X17, over the next
-        c.BranchTo(to);
-        c.BranchTo(miss_call);
-        c.Emit(static_cast<u32>(pc));
-        c.Emit(static_cast<u32>(pc >> 32));
-        Flush(thunk, used);
-    }
-    (conf.pages - jump_first)[JumpIndex(pc)] = reinterpret_cast<u64>(conf.execute + thunk);
+    entry[0] = pc;
+    entry[1] = reinterpret_cast<u64>(code);
     return code;
 }
 

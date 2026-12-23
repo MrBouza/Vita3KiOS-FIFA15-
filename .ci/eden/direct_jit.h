@@ -53,7 +53,7 @@ struct DirectTables {
     static constexpr unsigned JumpBits = 17;
     static constexpr std::size_t Jumps = std::size_t{1} << JumpBits;
     static constexpr std::size_t Cores = 4;
-    static constexpr std::size_t Front = Jumps * Cores; ///< entries before the page table
+    static constexpr std::size_t Front = Jumps * 2 * Cores; ///< entries before the page table (two for a jump)
 };
 
 enum class DirectStop : std::uint32_t {
@@ -129,12 +129,11 @@ private:
     Config conf;
     std::size_t used = 0, fixed = 0;
     std::unordered_map<std::uint64_t, Page> pages; ///< code offset of each compiled instruction
-    std::unordered_map<std::uint64_t, std::uint32_t> thunks;
     std::mutex changes_lock;
     std::vector<std::pair<std::uint64_t, std::uint64_t>> changes; ///< first and last page
     std::atomic<bool> changed{false};
     std::uint32_t svc_number = 0;
-    std::uint64_t jump_first = 0; ///< index of this core's jump table before the tables
+    std::uint64_t* jumps = nullptr; ///< this core's jump table: the game's address and the code's, by JumpIndex
 
     std::uint32_t enter = 0, leave = 0, slow_call = 0, link_call = 0, miss_call = 0;
 };

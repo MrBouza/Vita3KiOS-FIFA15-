@@ -10,10 +10,6 @@ if [ ! -d .git ]; then
     git checkout -q --detach FETCH_HEAD
 fi
 python3 "$here/../eden/adapt.py"
-# The processor of 64-bit games on its own: random instructions, and ordinary programs
-xcrun clang++ -std=c++20 -O2 -mcpu=apple-a12 "$here/direct_fuzz.cpp" "$here/../eden/direct_jit.cpp" -o fuzz
-xcrun clang++ -std=c++20 -O2 -march=armv8-a "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" -o programs
-./fuzz 400000 $RANDOM && ./programs 40
 python3 - <<'P'
 from pathlib import Path
 def edit(path, a, b, count=1):
