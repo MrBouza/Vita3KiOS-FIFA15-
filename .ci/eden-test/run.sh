@@ -93,7 +93,7 @@ if [ -n "${HK_SPEED:-}" ]; then
     boost="$(for d in .cache/cpm/boost/*/libs/*/include; do echo "-I$d"; done)"
     dynarmic="$(find b -name 'libdynarmic.a' -o -name 'libmcl.a') -L/opt/homebrew/lib -lfmt -Wl,-dead_strip -Wl,-undefined,dynamic_lookup"
     # The one of 32-bit games
-    xcrun clang++ -std=c++20 -O2 -Isrc/dynarmic/src $boost "$here/arm32_programs.cpp" $dynarmic -o arm32 && ./arm32 5 && ACCURATE=1 ./arm32 1 && ./arm32 random 20000 7 | tee random.txt
+    xcrun clang++ -std=c++20 -O2 -Isrc -Isrc/dynarmic/src -I/opt/homebrew/include $boost "$here/arm32_programs.cpp" $dynarmic -o arm32 && ./arm32 5 && ACCURATE=1 ./arm32 1 && ./arm32 random 20000 7 | tee random.txt
     ./arm32 making 400 && ./arm32 making 1500 & sleep 1; sample arm32 3 1 -mayDie -file sample.txt >/dev/null 2>&1 || true; wait; sed -n '/Sort by top of stack/,/Binary Images/p' sample.txt | head -45
     grep -q 5f3d253fd37a4dc9 random.txt # (what the same version gives under qemu)
     xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 -DHK_DYNARMIC -Isrc/dynarmic/src $boost "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" $dynarmic -o bench
