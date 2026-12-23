@@ -296,10 +296,12 @@ final class SystemDocumentPicker: NSObject, UIDocumentPickerDelegate {
     }
 
     /// false when there is nothing to present it from
+    /// asCopy: iOS puts a copy in the app's own container. Reading the original in place needs access that
+    /// apps re-signed under another bundle ID may not get. For small files: the copy takes space
     @discardableResult
-    static func present(types: [UTType], multiple: Bool, onPick: @escaping ([URL]) -> Void) -> Bool {
+    static func present(types: [UTType], multiple: Bool, asCopy: Bool = false, onPick: @escaping ([URL]) -> Void) -> Bool {
         guard let top = topViewController() else { return false }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: asCopy)
         picker.allowsMultipleSelection = multiple
         let delegate = SystemDocumentPicker(onPick: onPick)
         picker.delegate = delegate

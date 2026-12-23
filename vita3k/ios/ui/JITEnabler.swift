@@ -637,7 +637,6 @@ private func builtinJITDone(_ ok: Bool, _ message: UnsafePointer<CChar>?) {
 struct BuiltinJITSection: View {
     @ObservedObject private var jit = BuiltinJIT.shared
     @EnvironmentObject var model: LibraryModel
-    @State private var importing = false
     @State private var hasPairing = BuiltinJIT.hasPairingFile
 
     var body: some View {
@@ -648,7 +647,13 @@ struct BuiltinJITSection: View {
                     .foregroundStyle(.secondary)
             } else {
                 LabeledRow("Pairing file", value: hasPairing ? "Imported" : "None")
-                Button(hasPairing ? "Replace pairing file" : "Import pairing file") { importing = true }
+                Button(hasPairing ? "Replace pairing file" : "Import pairing file") {
+                    SystemDocumentPicker.present(types: [.propertyList, .xml, .data, .item], multiple: false, asCopy: true) { urls in
+                        guard let url = urls.first else { return }
+                        jit.importPairingFile(from: url)
+                        hasPairing = BuiltinJIT.hasPairingFile
+                    }
+                }
                 if hasPairing && !model.jitEnabled {
                     Button {
                         jit.enable()
@@ -672,12 +677,6 @@ struct BuiltinJITSection: View {
             Text("Built-in JIT")
         } footer: {
             Text("No JIT app needed: import your pairing file once (the same file StikDebug uses) and Hinoki enables JIT by itself every time it opens. LocalDevVPN has to be connected, as for StikDebug; the first time, the Developer Disk Image is downloaded and mounted, which takes a minute.")
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .xml, .data, .item]) { result in
-            if case .success(let url) = result {
-                jit.importPairingFile(from: url)
-                hasPairing = BuiltinJIT.hasPairingFile
-            }
         }
         .onValueChange(of: jit.busy) { _, busy in
             if !busy { model.reload() }
