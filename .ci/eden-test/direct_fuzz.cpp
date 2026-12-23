@@ -16,7 +16,7 @@
 using namespace Hinoki;
 using u32 = std::uint32_t; using u64 = std::uint64_t; using u8 = std::uint8_t;
 
-constexpr u64 Data = 0x5000000000, DataSize = 0x8000, Code = 0x5100000000;
+constexpr u64 Data = 0x7200000000, DataSize = 0x8000, Code = 0x7300000000;
 static u8* native_data; static u8* guest_data; static u32* native_code; static u32 guest_code[4096]; static size_t guest_words;
 static std::vector<u8> cached(8); // pages only the slow path may touch
 

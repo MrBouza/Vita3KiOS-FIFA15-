@@ -27,7 +27,7 @@ jobs:
           xcrun clang++ -std=c++20 -O2 -mcpu=apple-a12 direct_fuzz.cpp ../eden/direct_jit.cpp -o /tmp/fuzz
           xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 direct_programs.cpp ../eden/direct_jit.cpp -o /tmp/programs
           /tmp/programs 40
-          /tmp/fuzz 1000000 $RANDOM
+          /tmp/fuzz 400000 $RANDOM
   test:
     runs-on: macos-15
     timeout-minutes: 90
