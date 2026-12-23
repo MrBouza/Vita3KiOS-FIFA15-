@@ -2567,9 +2567,21 @@ void v3k_log_ui(const char *message) {
         LOG_INFO("{}", message);
 }
 
+static std::atomic<bool> frame_generation_120hz{ false };
+
+bool v3k_frame_generation_high_refresh(void) {
+    return v3k_frame_generation_enabled() && frame_generation_120hz.load(std::memory_order_relaxed);
+}
+
+void v3k_set_frame_generation_high_refresh(bool allowed) {
+    frame_generation_120hz.store(allowed, std::memory_order_relaxed);
+    ios::set_vita_high_refresh(v3k_frame_generation_high_refresh());
+    LOG_INFO("Frame generation 120 Hz output: {}", allowed ? "on" : "off");
+}
+
 void v3k_set_frame_generation(bool enabled) {
     renderer::vulkan::frame_generation_enabled().store(enabled, std::memory_order_relaxed);
-    ios::set_vita_high_refresh(enabled);
+    ios::set_vita_high_refresh(v3k_frame_generation_high_refresh());
     LOG_INFO("Frame generation: {}", enabled ? "on" : "off");
 }
 

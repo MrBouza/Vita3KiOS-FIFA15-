@@ -161,6 +161,10 @@ void v3k_set_fast_cpu(bool enabled);
 void v3k_set_frame_generation(bool enabled);
 bool v3k_frame_generation_enabled(void);
 void v3k_set_metal_frame_generation_target(unsigned hz);
+// "120 Hz output": lets frame generation use a 120 Hz screen (60 FPS games shown at 120)
+void v3k_set_frame_generation_high_refresh(bool allowed);
+// Frame generation is on and may use 120 Hz
+bool v3k_frame_generation_high_refresh(void);
 // Continuous frame generation: an in-between frame for every game frame, even when the phone is hot
 void v3k_set_frame_generation_continuous(bool continuous);
 bool v3k_frame_generation_continuous(void);

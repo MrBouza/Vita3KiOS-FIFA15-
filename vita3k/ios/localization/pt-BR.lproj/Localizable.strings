@@ -912,6 +912,8 @@
 "Frame generation: continuous" = "Geração de quadros: contínua";
 "Frame generation off" = "Geração de quadros desativada";
 "Continuous frame generation" = "Geração de quadros contínua";
+"120 Hz output" = "Saída a 120 Hz";
+"Lets frame generation show a 60 FPS game at 120. Needs frame generation on and Low Power Mode off. More heat and battery use." = "Permite que a geração de quadros mostre a 120 um jogo de 60 FPS. Requer a geração de quadros ativada e o Modo Pouca Energia desativado. Mais calor e consumo de bateria.";
 "Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer." = "Cria um quadro entre cada dois que o jogo desenha, o tempo todo: não espera 30 FPS estáveis e não pausa quando o celular esquenta. A mais fluida, mas o celular pode esquentar mais.";
 "Renderer" = "Renderizador";
 "Metal (experimental)" = "Metal (experimental)";

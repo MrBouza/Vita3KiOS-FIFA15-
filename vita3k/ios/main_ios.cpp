@@ -758,7 +758,7 @@ int main(int argc, char *argv[]) {
         if (!restore_state.empty())
             LOG_INFO("Launching {} from the save state {}", title_id, restore_state);
         LOG_INFO("Vita game speed at launch: {}%", v3k_game_speed());
-        ios::set_vita_high_refresh(v3k_frame_generation_enabled());
+        ios::set_vita_high_refresh(v3k_frame_generation_high_refresh());
         const int result = sdl_frontend::run(*emuenv, session_controller, AppLaunchRequest{ .app_path = title_id, .restore_state_path = restore_state }, hooks);
         ios::game_audio_ended();
         session_over = true;

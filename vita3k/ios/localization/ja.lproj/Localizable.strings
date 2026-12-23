@@ -917,6 +917,8 @@
 "Frame generation: continuous" = "フレーム生成: 常時";
 "Frame generation off" = "フレーム生成オフ";
 "Continuous frame generation" = "常時フレーム生成";
+"120 Hz output" = "120 Hz 出力";
+"Lets frame generation show a 60 FPS game at 120. Needs frame generation on and Low Power Mode off. More heat and battery use." = "フレーム生成で 60 FPS のゲームを 120 FPS で表示できるようにします。フレーム生成をオン、低電力モードをオフにする必要があります。発熱とバッテリー消費が増えます。";
 "Makes a frame between every two the game draws, all the time: it doesn't wait for a steady 30 FPS and doesn't pause when the phone gets hot. Smoothest, but the phone can get warmer." = "ゲームが描く2枚のフレームの間に常に1枚のフレームを作ります。安定した30 FPSを待たず、本体が熱くなっても止まりません。最もなめらかですが、本体が熱くなりやすくなります。";
 "Renderer" = "レンダラー";
 "Metal (experimental)" = "Metal（試験的）";
