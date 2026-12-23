@@ -1410,7 +1410,7 @@
 "Cloud" = "Cloud";
 "This device and the cloud each have a save of this game. If you just moved to this device, you probably want the cloud save." = "Auf diesem Gerät und in der Cloud liegt je ein Spielstand dieses Spiels. Wenn du gerade auf dieses Gerät gewechselt bist, willst du wahrscheinlich den aus der Cloud.";
 "This game was saved on this device and on another one since the last sync." = "Dieses Spiel wurde seit der letzten Synchronisierung auf diesem und auf einem anderen Gerät gespeichert.";
-"One of the two saves holds much less than the other. It may be a new game." = "Einer der beiden Spielstände enthält viel weniger als der andere. Vielleicht ist es ein neues Spiel.";
+"One of the two saves holds less than the other. It may be a new game." = "Einer der beiden Spielstände enthält weniger als der andere. Vielleicht ist es ein neues Spiel.";
 "There is no save of this game on this device any more, but there is one in the cloud." = "Auf diesem Gerät gibt es keinen Spielstand dieses Spiels mehr, in der Cloud aber schon.";
 "Which save do you want to use?" = "Welchen Spielstand willst du verwenden?";
 "The other one is kept." = "Der andere wird aufbewahrt.";
@@ -1426,3 +1426,17 @@
 "Experimental: play your own Nintendo Switch games in Hinoki, with the HOME Menu, mods, frame generation and MetalFX. It needs an iPhone XS, XR or newer, and works best on phones with more memory." = "Experimentell: Spiele deine eigenen Nintendo-Switch-Spiele in Hinoki, mit HOME-Menü, Mods, Frame Generation und MetalFX. Du brauchst ein iPhone XS, XR oder neuer; am besten läuft es auf Geräten mit mehr Arbeitsspeicher.";
 "Safer cloud saves" = "Sicherere Cloud-Spielstände";
 "Hinoki now asks before it replaces a save it isn't sure about, for example on a new iPhone. Replaced saves are kept, and you can have them back in Settings › Cloud saves." = "Hinoki fragt jetzt, bevor es einen Spielstand ersetzt, bei dem es nicht sicher ist, zum Beispiel auf einem neuen iPhone. Ersetzte Spielstände werden aufbewahrt und lassen sich in Einstellungen › Cloud-Spielstände zurückholen.";
+"Checkpoint" = "Checkpoint";
+"Checkpoint saved" = "Checkpoint gespeichert";
+"%@ didn't close normally last time (iOS may have closed Hinoki while it was in the background, or it crashed). Resume from the checkpoint saved %@?" = "%@ wurde letztes Mal nicht normal beendet (vielleicht hat iOS Hinoki im Hintergrund geschlossen, oder es ist abgestürzt). Vom Checkpoint fortsetzen, der am %@ gespeichert wurde?";
+"Resume where you left off?" = "Dort weitermachen, wo du warst?";
+"Not now" = "Nicht jetzt";
+"Automatic checkpoints" = "Automatische Checkpoints";
+"Like the PS Vita's sleep: if iOS closes Hinoki while it's in the background, or it crashes, you can resume from where you were." = "Wie der Standby der PS Vita: Wenn iOS Hinoki im Hintergrund schließt oder es abstürzt, kannst du dort weitermachen, wo du warst.";
+"Every" = "Alle";
+"%lld minutes of play" = "%lld Minuten Spielzeit";
+"Save states (PS Vita)" = "Save States (PS Vita)";
+"A checkpoint is also written when you pause after a minute or more of play. Saving holds the game for about a second. Checkpoints use the two Save & Quit slots, so the newest two are kept. Like every save state, a checkpoint can stop working after an update, so keep saving in the game too." = "Ein Checkpoint wird auch geschrieben, wenn du nach mindestens einer Minute Spielzeit pausierst. Das Speichern hält das Spiel etwa eine Sekunde an. Checkpoints nutzen die zwei Plätze von „Speichern & Beenden“, es bleiben also die neuesten zwei. Wie jeder Save State kann ein Checkpoint nach einem Update nicht mehr funktionieren, speichere also auch im Spiel.";
+"Free memory in the background" = "Speicher im Hintergrund freigeben";
+"When you leave a PS Vita game, Hinoki gives back the memory of textures the game isn't showing and of its own unused heap, so iOS is less likely to close it while you're away. Returning can briefly hitch while textures load again." = "Wenn du ein PS-Vita-Spiel verlässt, gibt Hinoki den Speicher von Texturen frei, die das Spiel gerade nicht zeigt, und seinen eigenen ungenutzten Speicher. So schließt iOS es seltener, während du weg bist. Bei der Rückkehr kann es kurz ruckeln, bis die Texturen wieder geladen sind.";
+"PS Vita games save a checkpoint every few minutes of play. If iOS closes Hinoki or it crashes, you can resume from there. Change it in Settings under Save states." = "PS-Vita-Spiele speichern alle paar Minuten Spielzeit einen Checkpoint. Schließt iOS Hinoki oder stürzt es ab, kannst du dort weitermachen. Ändern kannst du das in den Einstellungen unter Save States.";

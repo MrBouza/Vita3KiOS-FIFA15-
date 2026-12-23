@@ -9,7 +9,7 @@
 //   - A save is only replaced without asking when its new version is known to follow from it: this device has
 //     synced the game before and only one side has changed since.
 //   - Everything else is the player's choice. A first sync with different saves on both sides (a new phone where
-//     the game was already opened), changes on both sides, or a save that would be replaced by a much smaller one.
+//     the game was already opened), changes on both sides, or a save that would be replaced by one with less in it.
 //   - Whatever is replaced is kept: "Older saves" in the cloud folder, "Save Backups" on the device.
 //   - A cloud save that can't be read, or whose files haven't all arrived, is never written over.
 
@@ -33,6 +33,7 @@ struct SaveInfo: Codable, Equatable, Sendable {
     // (not in the files of Hinoki 2)
     var bytes: Int64?
     var digest: String?
+    var sizes: [String: Int64]?
 }
 
 /// How a sync left this device: the state both sides had in common then
@@ -50,7 +51,7 @@ enum CloudCopy: Equatable, Sendable {
 
 /// Why the player has to say which save to keep
 enum CloudChoiceReason: Equatable, Sendable {
-    case firstSync, bothChanged, muchSmaller, deletedHere
+    case firstSync, bothChanged, holdsLess, deletedHere
 }
 
 struct CloudQuestion: Identifiable, Sendable {
@@ -129,19 +130,22 @@ enum CloudRules {
             return same() ? .remember : .ask(.bothChanged)
         case (true, false):
             if same() { return .remember }
-            return record.local != 0 && muchSmaller(here, than: there) ? .ask(.muchSmaller) : .upload
+            return record.local != 0 && holdsLess(here, than: there) ? .ask(.holdsLess) : .upload
         case (false, true):
             if same() { return .remember }
-            return muchSmaller(there, than: here) ? .ask(.muchSmaller) : .download
+            return holdsLess(there, than: here) ? .ask(.holdsLess) : .download
         case (false, false):
             return .nothing
         }
     }
 
-    /// A save that lost most of what it held: a new game, or a broken file
-    static func muchSmaller(_ a: SaveInfo, than b: SaveInfo) -> Bool {
-        if let small = a.bytes, let large = b.bytes, large > 0, small * 4 < large { return true }
-        return a.files * 2 < b.files
+    /// Would the first save, in the place of the second, lose something? Fewer files, less than half the data, or a
+    /// file cut to less than half: a new game, or a broken save. (From MrBouza's pull request 23)
+    static func holdsLess(_ a: SaveInfo, than b: SaveInfo) -> Bool {
+        if a.files < b.files { return true }
+        if let small = a.bytes, let large = b.bytes, small * 2 < large { return true }
+        guard let now = a.sizes, let before = b.sizes else { return false }
+        return before.contains { name, size in size >= 4096 && (now[name].map { $0 * 2 < size } ?? false) }
     }
 
     /// The older saves that can go: all but the ten newest, the largest and those the player decided against
@@ -414,7 +418,10 @@ struct CloudSync {
         let manifest = manifestURL(item)
         if var info = Self.readInfo(manifest) {
             // (Hinoki 2 didn't note the size)
-            if info.bytes == nil, let found = Self.info(of: folder(item), device: "", title: ""), found.files == info.files, let bytes = found.bytes, bytes > 0 { info.bytes = bytes }
+            if info.bytes == nil, let found = Self.info(of: folder(item), device: "", title: ""), found.files == info.files, let bytes = found.bytes, bytes > 0 {
+                info.bytes = bytes
+                info.sizes = found.sizes
+            }
             return .ready(info)
         }
         let names = Self.names(in: manifest.deletingLastPathComponent())
@@ -481,11 +488,12 @@ struct CloudSync {
     /// nil when there is no save
     static func info(of folder: URL, device: String, title: String) -> SaveInfo? {
         guard let files = counted(in: folder), !files.isEmpty else { return nil }
-        var info = SaveInfo(modified: 0, device: device, title: title, files: files.count, bytes: 0)
-        for (_, file) in files {
+        var info = SaveInfo(modified: 0, device: device, title: title, files: files.count, bytes: 0, sizes: [:])
+        for (path, file) in files {
             let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             info.modified = max(info.modified, values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
             info.bytes = (info.bytes ?? 0) + Int64(values?.fileSize ?? 0)
+            info.sizes?[path] = values?.fileSize.map { Int64($0) }
         }
         return info
     }

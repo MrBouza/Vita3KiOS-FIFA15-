@@ -1414,7 +1414,7 @@
 "Cloud" = "クラウド";
 "This device and the cloud each have a save of this game. If you just moved to this device, you probably want the cloud save." = "このゲームのセーブデータが、このデバイスとクラウドの両方にあります。このデバイスに移行したばかりなら、クラウドの方が必要なはずです。";
 "This game was saved on this device and on another one since the last sync." = "前回の同期のあと、このデバイスと別のデバイスの両方でこのゲームがセーブされました。";
-"One of the two saves holds much less than the other. It may be a new game." = "一方のセーブデータは、もう一方より内容がずっと少なくなっています。新しく始めたゲームかもしれません。";
+"One of the two saves holds less than the other. It may be a new game." = "一方のセーブデータは、もう一方より内容が少なくなっています。新しく始めたゲームかもしれません。";
 "There is no save of this game on this device any more, but there is one in the cloud." = "このデバイスにはこのゲームのセーブデータがもうありませんが、クラウドにはあります。";
 "Which save do you want to use?" = "どちらのセーブデータを使いますか？";
 "The other one is kept." = "もう一方も保存されます。";
@@ -1430,3 +1430,17 @@
 "Experimental: play your own Nintendo Switch games in Hinoki, with the HOME Menu, mods, frame generation and MetalFX. It needs an iPhone XS, XR or newer, and works best on phones with more memory." = "実験的機能：お持ちの Nintendo Switch のゲームを Hinoki で遊べます。HOME メニュー、MOD、フレーム生成、MetalFX に対応しています。iPhone XS、XR 以降が必要で、メモリの多い機種ほど快適です。";
 "Safer cloud saves" = "より安全なクラウドセーブ";
 "Hinoki now asks before it replaces a save it isn't sure about, for example on a new iPhone. Replaced saves are kept, and you can have them back in Settings › Cloud saves." = "新しい iPhone など、確かでない場合は、セーブデータを置き換える前に Hinoki が確認するようになりました。置き換えられたセーブデータは保存され、「設定 › クラウドセーブ」で元に戻せます。";
+"Checkpoint" = "チェックポイント";
+"Checkpoint saved" = "チェックポイントを保存しました";
+"%@ didn't close normally last time (iOS may have closed Hinoki while it was in the background, or it crashed). Resume from the checkpoint saved %@?" = "%@ は前回、正常に終了しませんでした（バックグラウンドで iOS が Hinoki を終了したか、クラッシュした可能性があります）。%@ に保存されたチェックポイントから再開しますか？";
+"Resume where you left off?" = "続きから再開しますか？";
+"Not now" = "今はしない";
+"Automatic checkpoints" = "自動チェックポイント";
+"Like the PS Vita's sleep: if iOS closes Hinoki while it's in the background, or it crashes, you can resume from where you were." = "PS Vita のスリープのように、バックグラウンドで iOS が Hinoki を終了したり、クラッシュしたりしても、続きから再開できます。";
+"Every" = "間隔";
+"%lld minutes of play" = "プレイ %lld 分ごと";
+"Save states (PS Vita)" = "ステートセーブ（PS Vita）";
+"A checkpoint is also written when you pause after a minute or more of play. Saving holds the game for about a second. Checkpoints use the two Save & Quit slots, so the newest two are kept. Like every save state, a checkpoint can stop working after an update, so keep saving in the game too." = "1 分以上プレイしたあとに一時停止したときも、チェックポイントが保存されます。保存中はゲームが 1 秒ほど止まります。チェックポイントは「セーブして終了」の 2 つのスロットを使うため、新しい 2 つが残ります。ほかのステートセーブと同様、アップデート後に使えなくなることがあるので、ゲーム内でもセーブしてください。";
+"Free memory in the background" = "バックグラウンドでメモリを解放";
+"When you leave a PS Vita game, Hinoki gives back the memory of textures the game isn't showing and of its own unused heap, so iOS is less likely to close it while you're away. Returning can briefly hitch while textures load again." = "PS Vita のゲームから離れると、Hinoki はゲームが表示していないテクスチャと未使用のメモリを解放し、離れている間に iOS に終了されにくくします。戻ったときは、テクスチャを読み込み直す間、少し引っかかることがあります。";
+"PS Vita games save a checkpoint every few minutes of play. If iOS closes Hinoki or it crashes, you can resume from there. Change it in Settings under Save states." = "PS Vita のゲームは、数分プレイするごとにチェックポイントを保存します。iOS が Hinoki を終了したりクラッシュしたりしても、そこから再開できます。設定のステートセーブで変更できます。";

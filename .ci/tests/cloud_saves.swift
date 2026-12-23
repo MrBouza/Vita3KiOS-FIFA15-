@@ -100,7 +100,7 @@ func scene(_ name: String, _ body: (Device, Device, URL) -> Void) {
             try! fm.copyItem(at: new.save, to: folder.appendingPathComponent("PCSE00120"))
             try! JSONSerialization.data(withJSONObject: ["modified": 2000.0, "device": "New", "title": "A Game", "files": 2]).write(to: folder.appendingPathComponent("PCSE00120.hinoki.json"))
             let q = question(old.sync())
-            check(q?.reason == .muchSmaller && old.text == "REAL", "the old phone asks and keeps its save")
+            check(q?.reason == .holdsLess && old.text == "REAL", "the old phone asks and keeps its save")
             check(isDown(old.engine.answer(q!, .cloud, gate: CloudGate())) && everywhere("REAL", old.backups), "a wrong answer leaves it in Save Backups")
             let back = old.engine.olderSaves(old.item).first { read($0.folder) == "REAL" }
             check(back != nil && isUp(old.engine.restore(back!, for: old.item)) && old.text == "REAL", "and it can be had back")
@@ -108,7 +108,13 @@ func scene(_ name: String, _ body: (Device, Device, URL) -> Void) {
         scene("The same on a phone that knows the sizes") { old, new, _ in
             old.play("REAL", at: 1000, size: 50000); old.sync()
             new.sync(); new.play("empty", at: 2000, size: 10)
-            check(question(new.sync())?.reason == .muchSmaller, "a save that lost most of itself asks")
+            check(question(new.sync())?.reason == .holdsLess, "a save that lost most of itself asks")
+        }
+        scene("Only one file was emptied") { old, new, _ in
+            for device in [old] { device.play("REAL", at: 1000, size: 5000); try! Data(count: 90000).write(to: device.save.appendingPathComponent("photos.bin")) }
+            old.sync(); new.sync()
+            new.play("", at: 5_000_000_000, size: 10)
+            check(question(new.sync())?.reason == .holdsLess, "it asks, although most of the data is still there")
         }
         scene("The info file can't be read yet") { old, new, _ in
             old.play("REAL", at: 1000); old.sync()

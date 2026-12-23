@@ -317,7 +317,7 @@ final class CloudSaves: ObservableObject {
         switch question.reason {
         case .firstSync: why = L("This device and the cloud each have a save of this game. If you just moved to this device, you probably want the cloud save.")
         case .bothChanged: why = L("This game was saved on this device and on another one since the last sync.")
-        case .muchSmaller: why = L("One of the two saves holds much less than the other. It may be a new game.")
+        case .holdsLess: why = L("One of the two saves holds less than the other. It may be a new game.")
         case .deletedHere: why = L("There is no save of this game on this device any more, but there is one in the cloud.")
         }
         let alert = UIAlertController(title: L("Which save do you want to use?"), message: "\(question.item.title)\n\n\(why)\n\n\(Self.describe(question))\n\n\(L("The other one is kept."))", preferredStyle: .alert)

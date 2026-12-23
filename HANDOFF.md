@@ -809,6 +809,18 @@ HOME at 42. **What each fix does on a phone is not known yet**; the causes are f
 - **Not changed**: the long wait when a scene needs many new shaders for the first time (5 s with 55 shaders in Mario Kart 8, stored
   afterwards). Those were small or one-time targets, and leaving out their draws can leave reflections or shadows broken for a race.
 
+### 2.33 Everything in `main` (23 December 2026)
+
+- `hinoki-home` (with `hinoki-switch` and the Eden and audio branches in it) and MrBouza's pull requests 22 to 26 are merged. Work goes
+  on from `main`. 3.0.0 is **not published** by that: only a `v*` tag or the workflow with a version does it.
+- **#23** solved the same problem as 2.32. The engine is `CloudSync.swift`; its stricter rule for "holds less" (fewer files, under half
+  the data, or one file cut to under half) comes from the pull request.
+- **#25** sets `CADisableMinimumFrameDurationOnPhone` for the whole app. 3DS (`N3DSLauncher.screenHz`) and Switch
+  (`Presenter.m`, Automatic) asked for the screen's full rate and only got 60 because of the old flag: they ask for 60 on iPhones now.
+- **#26** adds a trim to the Vulkan renderer's idle loop (only in the background, only while paused).
+- Not merged, on purpose: `mac`, `mac-nx` (the Mac app), `metal-renderer`, `codex/metal-cadence-preview`, `codex/hinoki-scale-metal-dec17`
+  (experiments that were replaced), `docs-2.0`, `ui-previews`, `switch-core-test` (scratch).
+
 ## 3. New lessons (do not repeat)
 
 - **nx-hbmenu does not use the GPU.** The rounds of 2.24 and 2.25 tested starting, closing and the display, not one

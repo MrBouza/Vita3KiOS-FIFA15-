@@ -1278,8 +1278,10 @@ struct CreditsSection: View {
         Section {
             CreditRow(name: "Vita3K", detail: "The PS Vita emulator this app is built on, by the Vita3K team and contributors.", url: "https://github.com/Vita3K/Vita3K")
             CreditRow(name: "Azahar", detail: "The Nintendo 3DS emulator behind Hinoki's 3DS side, by the Azahar and Citra teams and contributors.", url: "https://github.com/azahar-emu/azahar")
+            CreditRow(name: "Eden", detail: "The Nintendo Switch emulator behind Hinoki's Switch side, by the Eden and yuzu teams and contributors.", url: "https://git.eden-emu.dev/eden-emu/eden")
+            CreditRow(name: "eden-ios by kiddreads", detail: "The iOS version of Eden that the Switch side starts from.", url: "https://github.com/kiddreads/eden-ios")
             CreditRow(name: "Tsubomi by 125hz", detail: "iOS 26 JIT (dynarmic/oaknut patch and region pool), guest memory pre-reservation, audio session and display fixes.", url: "https://github.com/125hz/Tsubomi")
-            CreditRow(name: "MrBouza", detail: "Fixed FSR on iOS, added the on-screen keyboard for game text input, and fixed the 16 MB JIT cache limit.", url: "https://github.com/MrBouza")
+            CreditRow(name: "MrBouza", detail: "Automatic checkpoints, 120 Hz output, safer cloud saves, the on-screen keyboard for game text input, and fixes for FSR, sound, JIT and imports.", url: "https://github.com/MrBouza")
             CreditRow(name: "Vita3K-Plus by nckstwrt", detail: "Many game compatibility fixes (graphics, audio, saves, timing) ported from this Vita3K fork.", url: "https://github.com/nckstwrt/Vita3K-Plus")
             CreditRow(name: "Vita3K Enhanced (Unofficial) by mohawku-bit", detail: "The experimental quick states PS Vita save states build on.", url: "https://github.com/mohawku-bit/Vita3K-Enhanced-Unofficial")
             CreditRow(name: "Neroli by JMillz269", detail: "The native Metal renderer of the 3DS core.", url: "https://github.com/JMillz269/Neroli")
@@ -1294,6 +1296,7 @@ struct CreditsSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Hinoki is free software under the GNU GPL v2 or later.")
                 Text("The 3DS core's Metal renderer, from Neroli, is under the GNU GPL v3 or later.")
+                Text("The Switch core, from Eden, is under the GNU GPL v3 or later.")
             }
         }
     }

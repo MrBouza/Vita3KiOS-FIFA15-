@@ -38,6 +38,8 @@ enum WhatsNew {
                  detail: "Experimental: a new renderer that talks to your GPU directly, without MoltenVK in between. Frame generation and MetalFX work on it too. Choose it in Settings › Graphics or for each game; Vulkan stays available."),
             Item(symbol: "icloud.fill", title: "Safer cloud saves",
                  detail: "Hinoki now asks before it replaces a save it isn't sure about, for example on a new iPhone. Replaced saves are kept, and you can have them back in Settings › Cloud saves."),
+            Item(symbol: "clock.arrow.circlepath", title: "Automatic checkpoints",
+                 detail: "PS Vita games save a checkpoint every few minutes of play. If iOS closes Hinoki or it crashes, you can resume from there. Change it in Settings under Save states."),
             Item(symbol: "shield.lefthalf.filled", title: "Crash Guard",
                  detail: "When a game crashed last time, Hinoki offers a safe start: Vulkan, no frame generation or mods, and a fresh shader cache if it crashed while starting."),
             Item(symbol: "bolt.fill", title: "Shaders ready before you need them",
