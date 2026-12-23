@@ -25,11 +25,19 @@ using u8 = std::uint8_t; using u32 = std::uint32_t; using u64 = std::uint64_t;
 // The engine asks for memory in the middle of the programs, also when those are inside the allocator: one that does not mind
 static std::atomic<std::size_t> pool_used{0};
 static std::uint8_t* const pool = static_cast<std::uint8_t*>(mmap(nullptr, std::size_t{4} << 30, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0));
-void* operator new(std::size_t n) { return pool + pool_used.fetch_add((n + 31) & ~std::size_t{15}); }
+constexpr std::uint64_t Low = 0x2100000000; constexpr std::size_t Size = 64 << 20; // the memory of the programs, seen by the engine at Low
+static bool InProgram() { std::uint64_t sp; asm("mov %0, sp" : "=r"(sp)); return sp - Low < Size; } // (what it gives back is simply left)
+static thread_local void* unused[40];
+void* operator new(std::size_t n) {
+    const int kind = 64 - __builtin_clzll(n + 31);
+    if (!InProgram() && unused[kind]) { void* const p = unused[kind]; memcpy(&unused[kind], p, 8); return p; }
+    std::uint8_t* const p = pool + pool_used.fetch_add(std::size_t{16} + (std::size_t{1} << kind)); if (p > pool + (std::size_t{4} << 30) - (1 << 20)) { (void)!write(2, "pool full\n", 10); _exit(3); }
+    memcpy(p, &kind, 4); return p + 16;
+}
 void* operator new(std::size_t n, const std::nothrow_t&) noexcept { return operator new(n); }
 void operator delete(void*, const std::nothrow_t&) noexcept {}
-void operator delete(void*) noexcept {}
-void operator delete(void*, std::size_t) noexcept {}
+void operator delete(void* p) noexcept { if (!p || InProgram()) return; int kind; memcpy(&kind, static_cast<std::uint8_t*>(p) - 16, 4); memcpy(p, &unused[kind], 8); unused[kind] = p; }
+void operator delete(void* p, std::size_t) noexcept { operator delete(p); }
 #ifdef __APPLE__ // (the ones in Apple's library use instructions the Switch does not have)
 extern "C" __attribute__((no_builtin)) void* memmove(void* to, const void* from, std::size_t n) {
     auto* d = static_cast<std::uint8_t*>(to); auto* s = static_cast<const std::uint8_t*>(from);
@@ -40,7 +48,6 @@ extern "C" void* memcpy(void* to, const void* from, std::size_t n) { return memm
 #endif
 #define GUEST __attribute__((noinline)) static
 
-constexpr u64 Low = 0x2100000000; constexpr size_t Size = 64 << 20; // the memory of the programs, seen by the engine at Low
 static u8* memory;
 
 GUEST u64 Integers(u8* m, u64 n) { u64 a = n, b = 7; for (u64 k = 0; k < n * 1000; k++) { a = a * 6364136223846793005ULL + b; b ^= a >> 13; if (a & 64) b += k; } return a ^ b; }
@@ -122,7 +129,7 @@ struct Before final : Dynarmic::A64::UserCallbacks {
 #endif
 struct Machine {
     Callbacks cb; DirectJit* jit; u8* mem;
-    explicit Machine(unsigned core) {
+    explicit Machine(unsigned core, size_t size = 32 << 20) {
 #ifdef __APPLE__
         constexpr int more = MAP_JIT;
 #else
@@ -130,7 +137,7 @@ struct Machine {
 #endif
         mem = (u8*)mmap(nullptr, 32 << 20, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | more, -1, 0);
         if (mem == MAP_FAILED) { puts("no memory for code"); exit(2); }
-        jit = new DirectJit({&cb, tables, 27, false, core, mem, mem, 32 << 20});
+        jit = new DirectJit({&cb, tables, 27, false, core, mem, mem, size});
     }
     u64 Call(u64 (*f)(u8*, u64), u64 at, u64 n) {
         auto& s = jit->state; for (auto& x : s.x) x = 0x1111111111111111;
@@ -187,14 +194,17 @@ int main(int argc, char** argv) {
 #endif
         bad += want != got;
     }
+    { // hardly any room for code, so that all of it is dropped again and again
+        Machine small{3, 300 << 10}; int wrong = 0; for (int k = 0; k < 3; k++) for (auto& t : all) wrong += small.Call(t.f, 0, std::min<u64>(t.n, 200)) != t.f(memory, std::min<u64>(t.n, t.f == Recursion ? 22 : 200)) && t.f != Recursion;
+        printf("little room    %s  dropped %llu times, %llu pieces made again\n", wrong ? "BAD" : "ok ", (unsigned long long)small.jit->statistics.clears, (unsigned long long)small.jit->statistics.again); bad += wrong; }
     // two cores on one lock, with somebody who keeps stopping them
     { std::atomic<bool> done{false}; *(std::atomic<u32>*)memory = 0; std::vector<std::thread> t; Machine* m[2]{nullptr, nullptr}; std::atomic<int> ready{0};
       auto body = +[](u8* p, u64 n) __attribute__((noinline)) -> u64 { for (u64 k = 0; k < n; k++) { u32 a, b; asm volatile("1: ldaxr %w0, %2\n add %w0, %w0, #1\n stlxr %w1, %w0, %2\n cbnz %w1, 1b" : "=&r"(a), "=&r"(b), "+Q"(*(u32*)p)); } return 0; };
       for (unsigned c = 0; c < 2; c++) t.emplace_back([&, c] { auto* x = new Machine(1 + c); m[c] = x; ready++; auto& s = x->jit->state;
           for (auto& r : s.x) r = 0; s.x[0] = Low; s.x[1] = 100000 * f; s.x[30] = Low + Size - 4096; s.sp = Low + Size - 65536 * (c + 1); s.pc = (u64)body;
           for (;;) { const auto why = x->jit->Run(); if (why == DirectStop::Halted) { x->halts++; continue; } if (why == DirectStop::Svc) break; puts("stop"); exit(1); } });
-      while (ready < 2) std::this_thread::yield(); std::thread stopper([&] { while (!done) { for (auto* x : m) x->jit->state.halt.fetch_or(1); std::this_thread::sleep_for(std::chrono::microseconds(200)); } });
-      for (auto& x : t) x.join(); done = true; stopper.join(); const u32 sum = *(u32*)memory; const bool ok = sum == 200000 * f && m[0]->halts; printf("two cores      %s  %u of %llu, stopped %llu and %llu times\n", ok ? "ok " : "BAD", sum, (unsigned long long)(200000 * f), (unsigned long long)m[0]->halts, (unsigned long long)m[1]->halts); bad += !ok; }
+      while (ready < 2) std::this_thread::yield(); std::thread stopper([&] { while (!done) { for (auto* x : m) { x->jit->state.halt.fetch_or(1); x->jit->Invalidate((u64)body, 64); } std::this_thread::sleep_for(std::chrono::microseconds(200)); } });
+      for (auto& x : t) x.join(); done = true; stopper.join(); const u32 sum = *(u32*)memory; const bool ok = sum == 200000 * f && m[0]->halts; printf("two cores      %s  %u of %llu, stopped %llu and %llu times\n", ok ? "ok " : "BAD", sum, (unsigned long long)(200000 * f), (unsigned long long)m[0]->halts, (unsigned long long)m[1]->halts); printf("               code changed %llu times\n", (unsigned long long)m[0]->jit->statistics.clears); bad += !ok; }
     const auto& s = a.jit->statistics; printf("%llu instructions became %.1f bytes each\n", (unsigned long long)s.instructions, (double)s.bytes / (double)s.instructions);
     printf("%s: %llu pieces of code, %llu table misses, %llu unknown\n", bad ? "BAD" : "all ok", (unsigned long long)s.compiled, (unsigned long long)s.misses, (unsigned long long)s.unknown);
     return bad;

@@ -233,6 +233,11 @@ constexpr u64 NoPc = ~0ULL;
 // ---- One stretch of the game's code ----
 struct DirectJit::Unit {
     enum Range : u8 { B26, B19, B14 };
+#ifdef HINOKI_TEST_SHORT // (as if TBZ did not reach far: tries out what happens then)
+    static constexpr int Near14 = 1 << 8;
+#else
+    static constexpr int Near14 = 1 << 13;
+#endif
     struct Jump {
         u32 at;
         Range range;
@@ -281,6 +286,8 @@ struct DirectJit::Unit {
     std::vector<Call> calls;
     std::vector<Miss> misses;
 
+    bool too_long = false;
+
     explicit Unit(DirectJit& jit) : j{jit} {}
 
     u32 Here() const { return static_cast<u32>(j.used); }
@@ -294,8 +301,11 @@ struct DirectJit::Unit {
         u32 insn;
         std::memcpy(&insn, j.conf.write + at, 4);
         const std::int32_t words = (static_cast<std::int32_t>(to) - static_cast<std::int32_t>(at)) / 4;
-        const std::int32_t limit = range == B26 ? 1 << 25 : range == B19 ? 1 << 18 : 1 << 13;
-        if (words >= limit || words < -limit) std::abort();
+        const std::int32_t limit = range == B26 ? 1 << 25 : range == B19 ? 1 << 18 : Near14;
+        if (words >= limit || words < -limit) {
+            too_long = true; // (Compile starts again with a shorter piece)
+            return;
+        }
         if (range == B26) insn = (insn & ~0x3FFFFFFu) | (static_cast<u32>(words) & 0x3FFFFFF);
         else if (range == B19) insn = (insn & ~(0x7FFFFu << 5)) | (static_cast<u32>(words) & 0x7FFFF) << 5;
         else insn = (insn & ~(0x3FFFu << 5)) | (static_cast<u32>(words) & 0x3FFF) << 5;
@@ -303,7 +313,7 @@ struct DirectJit::Unit {
     }
     static bool Reaches(u32 at, Range range, u32 to) {
         const s64 words = (static_cast<s64>(to) - static_cast<s64>(at)) / 4;
-        const s64 limit = range == B26 ? 1 << 25 : range == B19 ? 1 << 18 : 1 << 13;
+        const s64 limit = range == B26 ? 1 << 25 : range == B19 ? 1 << 18 : Near14;
         return words < limit && words >= -limit;
     }
     void BranchTo(u32 to) { Patch(Emit(0x14000000), B26, to); }
@@ -1362,6 +1372,20 @@ const u8* DirectJit::Find(u64 pc) const {
 const u8* DirectJit::Compile(u64 pc) {
     if (conf.size - used < 256 * 1024) Reset();
     ++statistics.compiled;
+    const std::size_t start = used;
+    for (std::size_t limit = 24 * 1024;; limit /= 2) {
+        std::vector<std::uint32_t*> made;
+        bool too_long = false;
+        const u8* const code = Piece(pc, limit, made, too_long);
+        if (!too_long) return code;
+        for (std::uint32_t* const place : made) *place = 0;
+        used = start;
+        ++statistics.again;
+        if (limit < 256) std::abort(); // (one instruction and what belongs to it always fit)
+    }
+}
+
+const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*>& made, bool& too_long) {
     const u32 begin = static_cast<u32>(used);
     Unit c{*this};
     u64 furthest = pc, at = pc;
@@ -1373,7 +1397,7 @@ const u8* DirectJit::Compile(u64 pc) {
             break;
         }
         // (TBZ reaches 32 KiB, and what follows the code has to be within that)
-        if (used - begin + c.cold_size + c.slows.size() * 24 + c.lights.size() * 36 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > 28 * 1024) {
+        if (used - begin + c.cold_size + c.slows.size() * 24 + c.lights.size() * 36 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > limit && at != pc) {
             c.jumps.push_back({c.Emit(0x14000000), Unit::B26, at});
             break;
         }
@@ -1390,11 +1414,12 @@ const u8* DirectJit::Compile(u64 pc) {
             page = owner.get();
         }
         page[at >> 2 & 1023] = static_cast<u32>(used);
+        made.push_back(&page[at >> 2 & 1023]);
         ++statistics.instructions;
         // Several accesses near each other? Only as far as nothing is known to jump to
         if (at >= next_run && (Bits(*insn, 28, 25) & 0b0101) == 0b0100) {
             std::vector<u32> run;
-            for (u64 next = at; run.size() < 48; next += 4) {
+            for (u64 next = at; run.size() < std::min<std::size_t>(48, limit / 128); next += 4) {
                 if (next != at && (Find(next) || std::any_of(c.jumps.begin(), c.jumps.end(), [&](const auto& jump) { return jump.target == next; }))) break;
                 const std::optional<u32> i = next == at ? insn : conf.callbacks->ReadCode(next);
                 if (!i || !c.Plain(*i, next)) break;
@@ -1466,6 +1491,10 @@ const u8* DirectJit::Compile(u64 pc) {
             }
         }
         c.Patch(jump.at, jump.range, stub->second);
+    }
+    if (c.too_long) {
+        too_long = true;
+        return nullptr;
     }
     statistics.bytes += used - begin;
     Flush(begin, used);

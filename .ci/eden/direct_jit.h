@@ -108,7 +108,7 @@ public:
 
     struct Statistics {
         std::uint64_t instructions = 0, bytes = 0; ///< of the game, and what they became
-        std::uint64_t compiled = 0, clears = 0, misses = 0, slow = 0, unknown = 0;
+        std::uint64_t compiled = 0, clears = 0, misses = 0, slow = 0, unknown = 0, again = 0;
         std::uint64_t marked = 0, clock = 0; ///< of the slow ones: memory the GPU has a copy of, and the time
     } statistics;
 
@@ -124,6 +124,7 @@ private:
 
     const std::uint8_t* Find(std::uint64_t pc) const;
     const std::uint8_t* Compile(std::uint64_t pc);
+    const std::uint8_t* Piece(std::uint64_t pc, std::size_t limit, std::vector<std::uint32_t*>& made, bool& too_long);
     void Prepare();
     void Reset();
     bool ApplyChanges();

@@ -85,7 +85,7 @@ static int Random(long rounds, unsigned long seed) {
         auto& j = *m->jit; for (int k = 0; k < 13; k++) j.Regs()[k] = rng() % 3 ? (u32)rng() : (u32)(rng() % 40);
         j.Regs()[base] = Data + 0x400 + (rng() % 3 ? (u32)(rng() % 0x6000) & ~3u : (u32)(rng() % 7) * 0x1000 + 0xC00 - (u32)(rng() % 64)); j.Regs()[other] = Data + 0x400 + ((u32)(rng() % 0x6000) & ~7u);
         j.Regs()[13] = Data + 0x4000; j.Regs()[14] = 0; j.Regs()[15] = at; j.SetCpsr(0x1D0 | (u32)(rng() % 16) << 28); j.SetFpscr(rng() % 4 ? 0 : (u32)(rng() % 8) << 22);
-        for (int k = 0; k < 64; k++) { const float f = (float)(int)(rng() % 4000) / 7 - 200; const u32 raw = (u32)rng(); memcpy(&j.ExtRegs()[k], rng() % 4 ? (const void*)&f : &raw, 4); }
+        for (int k = 0; k < 64; k++) { const float f = (float)(int)(rng() % 4000) / 7 - 200; const u32 raw = (u32)rng(); const bool plain = rng() % 4 || ((raw >> 23 & 255) == 255 || !(raw >> 23 & 255) ) && getenv("PLAIN"); memcpy(&j.ExtRegs()[k], plain ? (const void*)&f : &raw, 4); }
         for (u32 k = 0; k < 0x8000; k += 8) { const u64 v = rng(); memcpy(memory + (Data - Base) + k, &v, 8); }
         m->svc = 0; m->unknown = false; j.ClearExclusiveState(); while (m->svc != 7 && !m->unknown) j.Run();
         at += (u32)body.size() * 4 + 4;
