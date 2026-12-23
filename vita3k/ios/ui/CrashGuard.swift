@@ -3,7 +3,8 @@ import Foundation
 // Crash Guard: when a PS Vita game crashed in its last session, the next time it is started the player
 // can start it safely: on Vulkan, without frame generation, mods or a save state, and (when it crashed
 // while starting) with its shader cache rebuilt, the usual cause of a game that crashes at boot after
-// an update. Asked once per crash; a session that ends normally clears it.
+// an update. Asked once per crash; a session that ends normally clears it. A Switch game starts in
+// Compatibility mode instead, without MetalFX, frame generation or mods.
 enum CrashGuard {
     private static let runningKey = "hinoki.crashGuard.running"
     private static let startedKey = "hinoki.crashGuard.started"
@@ -27,7 +28,7 @@ enum CrashGuard {
 
     private static var heartbeat: Timer?
 
-    /// A PS Vita game starts
+    /// A PS Vita or Switch game starts
     static func gameStarted(_ titleId: String) {
         let defaults = UserDefaults.standard
         let now = Date().timeIntervalSince1970
@@ -85,8 +86,10 @@ enum CrashGuard {
         UserDefaults.standard.removeObject(forKey: crashKey(titleId))
     }
 
-    static func message(for crash: Crash) -> String {
-        var text = crash.early
+    static func message(for crash: Crash, isSwitch: Bool = false) -> String {
+        var text = isSwitch
+            ? L("A safe start uses Compatibility mode, which is slower, and turns off MetalFX, frame generation and mods for this launch. Your settings stay as they are.")
+            : crash.early
             ? L("It crashed while starting. A safe start uses Vulkan, turns off frame generation and mods for this launch, and rebuilds its shader cache.")
             : L("A safe start uses Vulkan and turns off frame generation and mods for this launch. Your settings stay as they are.")
         if crash.count > 1 {

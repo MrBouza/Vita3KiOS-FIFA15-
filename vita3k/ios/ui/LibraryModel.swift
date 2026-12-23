@@ -425,7 +425,7 @@ final class LibraryModel: ObservableObject {
 
     /// safe: nil asks first when the game crashed last time (Crash Guard), true starts it safely
     func launch(_ app: GameApp, stateSlot: Int? = nil, skipMods: Bool = false, safe: Bool? = nil, storageChecked: Bool = false) {
-        if safe == nil, !app.is3DS, !app.isSwitch, let crash = CrashGuard.pending(app.titleId) {
+        if safe == nil, !app.is3DS, let crash = CrashGuard.pending(app.titleId) {
             crashGuardPrompt = CrashGuard.Prompt(app: app, stateSlot: stateSlot, skipMods: skipMods, crash: crash)
             return
         }
@@ -450,7 +450,11 @@ final class LibraryModel: ObservableObject {
                 lastMessage = L("The last Switch game didn't close completely. Close Hinoki in the app switcher and open it again to play another one. PS Vita and 3DS games still start.")
                 return
             }
-            setenv("HINOKI_SWITCH_SKIP_MODS", skipMods ? "1" : "0", 1)
+            if safe != nil { CrashGuard.answered(app.titleId) }
+            if safe == true { v3k_log_ui("Crash Guard: safe start of \(app.title)") }
+            setenv("HINOKI_SWITCH_SAFE", safe == true ? "1" : "0", 1)
+            setenv("HINOKI_SWITCH_SKIP_MODS", skipMods || safe == true ? "1" : "0", 1)
+            CrashGuard.gameStarted(app.titleId)
             MenuMusic.shared.switchPlayback(true)
             switchLaunch = app
             return

@@ -45,7 +45,7 @@ struct Machine final : Dynarmic::A32::UserCallbacks {
         c.page_table = reinterpret_cast<std::array<std::uint8_t*, 1 << 20>*>(table.data());
         c.page_table_marked_bit = 63; c.page_table_marked_reads_direct = true; c.absolute_offset_page_table = true;
         c.detect_misaligned_access_via_page_table = 16 | 32 | 64 | 128; c.only_detect_misalignment_via_page_table_on_page_boundary = true;
-        c.wall_clock_cntpct = true; c.enable_cycle_counting = false; c.code_cache_size = 32 << 20; c.unsafe_optimizations = true;
+        c.wall_clock_cntpct = true; c.enable_cycle_counting = false; c.code_cache_size = 32 << 20; c.unsafe_optimizations = !getenv("ACCURATE"); // (that is Compatibility mode)
         using F = Dynarmic::OptimizationFlag; c.optimizations |= F::Unsafe_UnfuseFMA | F::Unsafe_IgnoreStandardFPCRValue | F::Unsafe_InaccurateNaN | F::Unsafe_IgnoreGlobalMonitor;
         jit.emplace(c);
     }

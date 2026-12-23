@@ -1787,10 +1787,15 @@ struct SwitchGameSettings: View {
                     if UIScreen.main.maximumFramesPerSecond >= 90 { option("Frame generation target", "eden_target") }
                     Text("MetalFX scales the game to the output height. Frame generation draws pictures between the game’s own: motion looks smoother, the game itself doesn’t get faster.").font(.caption)
                     option("Frame limiter", "eden_speed_limit")
-                    option("Fast processor (64-bit games)", "eden_direct")
                     option("Multicore CPU", "eden_multi_core")
                     option("Asynchronous GPU", "eden_async_gpu")
                     Button("Use global settings") { values = [:] }
+                }
+                Section {
+                    Toggle(L("Compatibility mode"), isOn: Binding(get: { values["eden_compat"] == "1" },
+                                                                  set: { values["eden_compat"] = $0 ? "1" : nil }))
+                } footer: {
+                    Text(L("Slower. Only for a game that crashes or behaves strangely without it."))
                 }
                 Section {
                     NavigationLink { SwitchModsView(game: game) } label: {

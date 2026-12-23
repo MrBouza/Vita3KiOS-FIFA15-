@@ -685,7 +685,7 @@ thread 5 to 8 %. Dynarmic translates every short run of code and loads and store
 The Switch and the phone have the same instruction set, so `.ci/eden/direct_jit.{h,cpp}` copies instructions and
 writes only memory accesses, jumps and system instructions anew. `arm_direct_64.cpp` is its Eden side; adapt.py
 puts it into `KProcess::InitializeInterfaces`. Dynarmic stays for 32-bit games (Mario Kart 8), the debugger, single
-core mode, when there is no code memory, and when "Fast processor (64-bit games)" is off (`eden_direct`, also per game).
+core mode, when there is no code memory, and in Compatibility mode (2.28).
 
 - **Registers**: the game's own in the processor's own. x16, x17 are scratch, x18 is Apple's, x26 the host address of a
   group, x27 the page table, x28 the game's SP; the game's values of those wait in the frame on the stack.
@@ -709,6 +709,30 @@ core mode, when there is no code memory, and when "Fast processor (64-bit games)
   registers, flags and memory; `direct_programs.cpp` does that with compiled C++ and takes the time, also beside
   Dynarmic. Both run under `qemu-aarch64 -cpu max` / `-cpu neoverse-n1` here and in the quick "processor" job of the
   "Switch core" workflow on an Apple chip. No commercial game has been tried with it by us.
+
+### 2.28 Switch: 32-bit games without the stalls, and one Compatibility mode (23 December 2026)
+
+The owner asked for what a 32-bit engine would bring without writing one. Dynarmic on Apple chips stood still in four
+places, all in `adapt.py` under "The processor of 32-bit games". The chip can't run 32-bit code, so 2.27 is no help there.
+
+- **FPSR** was set to zero before float instructions and read back before every memory access and at the end of blocks.
+  The processor collects the flags now; they are cleared on entry and added to the game's when it is left or asks.
+- **Vector instructions** set FPCR to the ASIMD standard value and back, each one. Eden sets
+  `Unsafe_IgnoreStandardFPCRValue`, which only the x64 backend knew.
+- **Jumps through a register** went through `GetOrEmit` in C++ in 32-bit games. The table of 64-bit games is there now.
+- **NZCV** was taken out and put back around every memory access, because the page check used the flags.
+
+Apple chip, small programs (shortest of five, two different CI machines): moving bodies about 123 -> 20 ms, vectors 47 -> 5,
+chained pointers 70 -> 25, interpreter 39 -> 19, virtual calls 23 -> 12. Sorting, whole numbers, locks: unchanged.
+No commercial game tried by us. 40,000 random programs give the same results before and after the first three and NZCV
+changes; the vector change differs only in tiny numbers and NaN, as on PCs.
+
+- **For the player** there are no engines: each game gets the fastest one. "Compatibility mode" (per game, `eden_compat`)
+  uses Dynarmic with exact settings for both kinds. After a Switch game crashed, Crash Guard offers the same as a safe start
+  (`HINOKI_SWITCH_SAFE`), without MetalFX, frame generation and mods.
+- `DirectJit::Compile` makes a piece again with half the size if a short branch would not reach (it aborted the app).
+- Tests: `.ci/eden-test/guest32.cpp` (built by `guest32.sh` into `guest32.inc`, results from qemu-arm) and `arm32_programs.cpp`.
+- **Vita and 3DS use the same recompiler** (their own copies) and have the FPSR stalls too, as far as reading says. Not touched.
 
 ## 3. New lessons (do not repeat)
 

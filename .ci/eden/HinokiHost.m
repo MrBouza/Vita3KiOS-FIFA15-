@@ -13,7 +13,10 @@ void HKConfigure(void *value, const char *gameID) {
     host = value;
     HKLoadProfile(gameID);
 }
+static BOOL safeStart;
 void HKLoadProfile(const char *gameID) {
+    const char *safe = getenv("HINOKI_SWITCH_SAFE");
+    safeStart = gameID && safe && safe[0] == '1';
     HKNowPlaying(gameID);
     NSProcessInfo *process = NSProcessInfo.processInfo;
     NSInteger mode = [NSUserDefaults.standardUserDefaults integerForKey:@"switch.memory.mode"];
@@ -24,6 +27,10 @@ void HKLoadProfile(const char *gameID) {
         [@"eden.game." stringByAppendingString:[NSString stringWithUTF8String:gameID]]] : nil;
 }
 id HKOption(NSString *key) {
+    if (safeStart) { // (the game crashed last time, and the player chose to be careful)
+        if ([key isEqual:@"eden_compat"]) return @YES;
+        if ([key isEqual:@"eden_fg"] || [key isEqual:@"eden_fx"]) return @NO;
+    }
     id value = profile[key] ?: [NSUserDefaults.standardUserDefaults objectForKey:key];
     if (atomic_load(&compact)) {
         if ([key isEqual:@"eden_output"] && (!value || [value integerValue] <= 0 || [value integerValue] > 720)) return @720;

@@ -307,6 +307,7 @@ struct LibraryView: View {
             }
             .fullScreenCover(item: $model.switchLaunch, onDismiss: {
                 MenuMusic.shared.switchPlayback(false)
+                CrashGuard.gameEnded()
                 model.reload()
             }) { game in
                 EdenHost(game: game)
@@ -318,6 +319,7 @@ struct LibraryView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                             guard model.switchLaunch == nil else { return }
                             MenuMusic.shared.switchPlayback(false)
+                            CrashGuard.gameEnded()
                         }
                     }
             }
@@ -372,7 +374,7 @@ struct LibraryView: View {
                 }
                 Button(L("Cancel"), role: .cancel) {}
             } message: { prompt in
-                Text(CrashGuard.message(for: prompt.crash))
+                Text(CrashGuard.message(for: prompt.crash, isSwitch: prompt.app.isSwitch))
             }
             .alert(L("Your phone is almost full"), isPresented: Binding(get: { model.lowStorageApp != nil }, set: { if !$0 { model.lowStorageApp = nil } })) {
                 Button(L("Play anyway")) {

@@ -3605,8 +3605,14 @@ edit(process, """        for (size_t i = 0; i < Core::Hardware::NUM_CPU_CORES; i
             if (m_arm_interfaces[i]) continue;
             m_arm_interfaces[i] = std::make_unique<Core::ArmDynarmic64>(""")
 edit(core, '    Settings::values.async_presentation.SetValue(ReadBoolOption("eden_present", true));', '''    Settings::values.async_presentation.SetValue(ReadBoolOption("eden_present", true));
-    Common::hk_direct_cpu = ReadBoolOption("eden_direct", true) && !std::getenv("HK_OLD_CPU");''')
-edit(bridge, '''        if (!strcmp(key, "eden_speed_limit") || ''', '''        if (!strcmp(key, "eden_direct") || !strcmp(key, "eden_speed_limit") || ''')
+    // One switch for the player (Compatibility mode, also the safe start after a crash): the processor cores that have
+    // been around the longest, with exact float settings. Without it each game gets the fastest one for it.
+    const bool compatible = ReadBoolOption("eden_compat", false) || std::getenv("HK_OLD_CPU");
+    Common::hk_direct_cpu = !compatible;
+    Settings::values.cpu_accuracy.SetValue(compatible ? Settings::CpuAccuracy::Accurate : Settings::CpuAccuracy::Auto);
+    if (compatible) LOG_WARNING(Frontend, "Hinoki cpu: Compatibility mode");''')
+edit(bridge, '''        if (!strcmp(key, "eden_speed_limit") || ''', '''        if (!strcmp(key, "eden_compat")) return [HKOption(@"eden_compat") boolValue] ? "Enabled" : "Disabled";
+        if (!strcmp(key, "eden_speed_limit") || ''')
 
 # An entry of the page table is now the plain distance between the host's address and the game's, with the kind of
 # page in the top byte, which the processor ignores in addresses. Compiled code uses entries as they are.

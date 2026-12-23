@@ -1383,3 +1383,6 @@
 "The game ran into a graphics error and was closed. It is often a lack of memory: try a lower resolution." = "游戏发生图形错误，已关闭。通常是内存不足：请尝试降低分辨率。";
 "Frame generation target" = "帧生成目标";
 "MetalFX scales the game to the output height. Frame generation draws pictures between the game’s own: motion looks smoother, the game itself doesn’t get faster." = "MetalFX 将游戏缩放到输出高度。帧生成会在游戏画面之间绘制新的画面：动作更流畅，但游戏本身不会变快。";
+"Compatibility mode" = "兼容模式";
+"Slower. Only for a game that crashes or behaves strangely without it." = "速度较慢。仅用于不开启时会崩溃或表现异常的游戏。";
+"A safe start uses Compatibility mode, which is slower, and turns off MetalFX, frame generation and mods for this launch. Your settings stay as they are." = "安全启动会使用较慢的兼容模式，并在本次启动时关闭 MetalFX、帧生成和模组。你的设置保持不变。";

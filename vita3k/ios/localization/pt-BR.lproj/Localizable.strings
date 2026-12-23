@@ -1383,3 +1383,6 @@
 "The game ran into a graphics error and was closed. It is often a lack of memory: try a lower resolution." = "O jogo teve um erro gráfico e foi fechado. Costuma ser falta de memória: tente uma resolução menor.";
 "Frame generation target" = "Meta da geração de quadros";
 "MetalFX scales the game to the output height. Frame generation draws pictures between the game’s own: motion looks smoother, the game itself doesn’t get faster." = "O MetalFX escala o jogo para a altura de saída. A geração de quadros desenha imagens entre as do jogo: o movimento fica mais suave, o jogo em si não fica mais rápido.";
+"Compatibility mode" = "Modo de compatibilidade";
+"Slower. Only for a game that crashes or behaves strangely without it." = "Mais lento. Só para um jogo que fecha ou se comporta de forma estranha sem ele.";
+"A safe start uses Compatibility mode, which is slower, and turns off MetalFX, frame generation and mods for this launch. Your settings stay as they are." = "O início seguro usa o modo de compatibilidade, que é mais lento, e desativa o MetalFX, a geração de quadros e os mods nesta inicialização. Suas configurações não mudam.";
