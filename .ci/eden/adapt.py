@@ -3362,3 +3362,56 @@ text = base.read_text()
 at = text.index('#include "common/')
 base.write_text(text[:at] + '#include "common/hinoki_stats.h"\n' + text[at:])
 
+# ---- The controllers are set up by one thread at a time ----
+# At the start of a game the app and the Switch's own controller service both do it, each on a thread of its
+# own, and freed each other's devices now and then: a crash while a game starts. The service's thread can go
+# on on another core, so this is a flag and not a mutex, which only its own thread may unlock.
+hid_core = Path("src/hid_core/hid_core.cpp")
+edit(hid_core, "void HIDCore::ReloadInputDevices() {\n", """namespace {
+std::atomic_flag setting_up;
+struct OneAtATime {
+    OneAtATime() {
+        while (setting_up.test_and_set(std::memory_order_acquire)) {
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+    }
+    ~OneAtATime() {
+        setting_up.clear(std::memory_order_release);
+    }
+};
+} // namespace
+
+void HIDCore::ReloadInputDevices() {
+    const OneAtATime turn;
+""")
+edit(hid_core, "void HIDCore::UnloadInputDevices() {\n", "void HIDCore::UnloadInputDevices() {\n    const OneAtATime turn;\n")
+text = hid_core.read_text()
+at = text.index("#include ")
+hid_core.write_text(text[:at] + "#include <atomic>\n#include <chrono>\n#include <thread>\n" + text[at:])
+
+# ---- Pictures that never come back ----
+# If the app's display kept every picture for good, the game went on behind a still picture. The core shows
+# the pictures itself then.
+vk_renderer = Path("src/video_core/renderer_vulkan/renderer_vulkan.cpp")
+edit(vk_renderer, """        // Every picture is still on its way to the screen: this one is not needed
+        scheduler.Flush();
+        return true;
+    }
+""", """        // Every picture is still on its way to the screen: this one is not needed
+        const auto now = std::chrono::steady_clock::now();
+        if (bridge_missed++ == 0) bridge_missed_since = now;
+        if (bridge_missed > 60 && now - bridge_missed_since > std::chrono::seconds(3)) {
+            LOG_ERROR(Render_Vulkan, "The app's display gives no picture back: the core shows the pictures");
+            bridge_failed = true;
+            HKGiveUp();
+        }
+        scheduler.Flush();
+        return true;
+    }
+    bridge_missed = 0;
+""")
+edit(vk_renderer.with_suffix(".h"), "    Frame bridge_frames[6]{};", "    Frame bridge_frames[6]{};\n    unsigned bridge_missed = 0;\n    std::chrono::steady_clock::time_point bridge_missed_since{};")
+text = vk_renderer.with_suffix(".h").read_text()
+at = text.index("#include <")
+vk_renderer.with_suffix(".h").write_text(text[:at] + "#include <chrono>\n" + text[at:])
+

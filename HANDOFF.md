@@ -585,7 +585,7 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   walks all windows of the app and removes interactions from their views: UIKit from the emulation
   thread, while the player was being dismissed. Older builds hung before they got there (2.22). The core
   is built without SDL on iOS now (`input_common` and `audio_core` CMake edits in `adapt.py`). Hinoki
-  reads the pads and plays the sound itself. Found by reading, not from a crash report; confirm on a phone.
+  reads the pads and plays the sound itself. **Not the cause of the crash after all**: see 2.24. It stays out anyway.
 - **The Switch display** is `renderer/src/metal/switch_display.mm` in the app, called through the host table
   (`HinokiHost.h`, `display*`). `RendererVulkan::CompositeForApp` draws into one of 4 images, exports its
   `MTLTexture` (`VK_EXT_metal_objects`), waits for the GPU on a worker, hands it over. No copies through
@@ -609,8 +609,41 @@ or a freeze. **Rayman Legends**: washed-out levels, missing sprites ("missing te
   core, not the Swift and Objective-C side. (`HostPageSize` must be a constant there: with a precompiled
   header clang 18 left it at zero.)
 
+### 2.24 Switch: the real crash on leaving, new frame generation, quicker handoffs (22 December 2026)
+
+- **The crash on leaving** ("mutex lock failed: Invalid argument" after "Closing: system gone"): `hk_library`
+  (the game's update and DLC, or HOME's games) was let go after `g_system.reset()`. Each open file told a
+  `RealVfsFilesystem` that was gone already. It goes first now, and a file keeps its file system alive.
+- **Two crashes nobody had named**, found by the same test: without MetalFX and frame generation the present
+  thread submitted the graphics thread's half-written commands (`Target_Auto`); and at the start of a game the
+  app and the Switch's HID service set up the controllers at the same time (`HIDCore::ReloadInputDevices`).
+- **Frame generation** (`switch_display.mm`, `picture_clock.h`, `fg_select.comp`, `fg_blend.comp`): it used to
+  show pictures when they arrived and to switch itself off on a hot phone. Now every refresh of the display
+  shows the moment it stands for, `interval + lateness + 1 ms` behind the game. It works at any rate below the
+  display's and stops only at thermal state "critical". Each patch picks among several motions by comparing
+  both pictures, and falls back to the nearer picture where none fits. Against true in-between pictures of
+  drawn test scenes: about 3 dB better on average than before. `picture_clock` test: 20 to 52 FPS at 60 and
+  120 Hz, uneven steps down by 85 to 98 %, 11 to 38 ms of extra delay.
+- **MetalFX rests** when the display's own GPU work takes over a quarter of a refresh, and at thermal state
+  "serious" or above. It tries again after 300 to 7200 pictures.
+- **Handoffs** (`hk_wait.h`): wakers held the lock the woken thread needed (queue to the graphics thread, twice
+  for each command; `PhysicalCore::Interrupt`). Nobody is woken who is not asleep, never under the lock, and
+  waiting threads look for up to 25 us (6 on a hot phone) before they sleep. On Linux: 518 to 249 ns for a
+  queue item. The gain in a game on a phone is **not measured**.
+- **HostTiming** runs under `THREAD_TIME_CONSTRAINT_POLICY`: iOS may wake ordinary threads 1 ms late.
+- **Cache limits** grow into free memory above a 1.5 GiB reserve. Over 384 MiB of buffers, every picture could
+  wait for the whole GPU up to 32 times (`DownloadBufferMemory` in the garbage collector); it does so once at
+  most now, unless memory is short. Suspected cause of stalls in long sessions, not proven.
+- The log line **"Hinoki stalls"** gives the longest picture and how much of it was shaders or the GPU.
+- If the app's display gives no picture back for 3 seconds, the core presents by itself.
+- Tested with AddressSanitizer on Linux: 250+ rounds of open, play with random buttons, close, half of them with
+  a library attached.
+
 ## 3. New lessons (do not repeat)
 
+- **Test closing with what a real game has**: the first test loop had no library attached and passed 20 rounds
+  over a crash every player hit. libstdc++ also hides locking a destroyed mutex; libc++ on iOS throws.
+- **"Found by reading" is a guess** until something reproduces it. Say so to the owner.
 - **A second SDL in the process is not harmless.** It touches the app's views and controllers when it starts
   and stops. Anything linked into the Switch core that has an iOS backend deserves a look.
 - **A diagnostic can cause the stutter it looks for**: no `vm_region` walks while a game runs.

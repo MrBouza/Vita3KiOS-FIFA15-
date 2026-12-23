@@ -429,18 +429,22 @@ id<MTLTexture> make_between(Display &display, id<MTLCommandBuffer> commands, con
 // MetalFX only while it costs the game nothing: not on a hot phone, and not when the display's own work
 // takes the GPU more than a quarter of a refresh. It tries again after a while.
 bool room_for_metalfx(Display &display) {
-    if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious)
+    if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious) {
+        display.judged = 0;
         return false;
+    }
     if (display.rest) {
         display.rest--;
         return false;
     }
-    if (++display.judged < 60)
-        return true;
     const uint64_t now = display.counters.gpu_total_us.load(std::memory_order_relaxed);
-    const double each_ms = (now - display.judged_gpu_us) / 1000.0 / display.judged;
+    // (what was done while MetalFX rested does not count)
+    if (display.judged == 0)
+        display.judged_gpu_us = now;
+    if (++display.judged <= 60)
+        return true;
+    const double each_ms = (now - display.judged_gpu_us) / 1000.0 / 60;
     display.judged = 0;
-    display.judged_gpu_us = now;
     const double allowed_ms = display.refresh.load(std::memory_order_relaxed) * 1000.0 * 0.25;
     if (each_ms <= allowed_ms) {
         display.rest_length = std::max(300u, display.rest_length / 2);
