@@ -4310,3 +4310,16 @@ edit(space, """    GenerateIR(ir_block, descriptor);
 """)
 edit(space, "#include <bit>\n", "#include <bit>\n#include <chrono>\n\n#include \"common/hinoki_stats.h\"\n")
 edit(arm/"address_space.h", "    std::size_t clear_count = 0;\n", "    std::size_t clear_count = 0;\n    u64 hk_ns = 0; // spent on new code and not in the log's count yet\n")
+# 5. New code. Before the first run of any code the recompiler decodes it, and the tables of instructions are written as
+#    text ("cccc0001000S..."). Turning that into numbers is meant to happen when the emulator is built, but clang did
+#    it while the game ran, for some 600 entries for each instruction: three quarters of the time that new code took, and
+#    menus that come up for the first time stood still for it.
+front = Path("src/dynarmic/src/dynarmic/frontend")
+for name, matcher, bits in [("A32/decoder/arm.h", "ArmMatcher", 32), ("A32/decoder/vfp.h", "VFPMatcher", 32), ("A32/decoder/asimd.h", "ASIMDMatcher", 32),
+                            ("A32/decoder/thumb16.h", "Thumb16Matcher", 16), ("A32/decoder/thumb32.h", "Thumb32Matcher", 32), ("A64/decoder/a64.h", "Matcher", 32)]:
+    edit(front / name, f"        auto const [mask, expect] = DYNARMIC_DECODER_GET_MATCHER({matcher}, fn, name, Decoder::detail::StringToArray<{bits}>(bitstring)); \\\n",
+         f"        constexpr auto matched = DYNARMIC_DECODER_GET_MATCHER({matcher}, fn, name, Decoder::detail::StringToArray<{bits}>(bitstring)); \\\n"
+         "        constexpr auto mask = std::get<0>(matched); \\\n        constexpr auto expect = std::get<1>(matched); \\\n")
+# (what no entry of these two tables can be)
+edit(front / "A32/decoder/vfp.h", "    bool const i_uncond = (instruction & 0xF0000000) == 0xF0000000;\n", "    if ((instruction & 0x0C000E00) != 0x0C000A00) return std::nullopt;\n    bool const i_uncond = (instruction & 0xF0000000) == 0xF0000000;\n")
+edit(front / "A32/decoder/asimd.h", "static std::optional<ReturnType> DecodeASIMD(V& visitor, u32 instruction) noexcept {\n", "static std::optional<ReturnType> DecodeASIMD(V& visitor, u32 instruction) noexcept {\n    if ((instruction & 0xF8000000) != 0xF0000000) return std::nullopt;\n")
