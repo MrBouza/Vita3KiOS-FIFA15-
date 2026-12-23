@@ -3760,3 +3760,165 @@ edit(tex, """        const double frames = static_cast<double>(frame_tick - hk_l
                         static_cast<double>(Common::hk_cpu_clock.exchange(0)) / frames);
         }
 """)
+
+# ---- The processor of 32-bit games (Dynarmic) ----
+# 1. The sticky flags of float instructions (FPSR). They were set to zero before the first float instruction and
+#    read back before every access to memory and at the end of every block. Both wait until the processor has
+#    finished everything before them: a loop with floats and memory took 20 times as long as the same code itself.
+#    The processor collects them by itself: they are set to zero when the game's code is entered, and added to
+#    what the game has when it is left or asks for them.
+arm = Path("src/dynarmic/src/dynarmic/backend/arm64")
+edit(arm/"fpsr_manager.cpp", """    if (!fpsr_loaded)
+        return;
+
+    code.LDR(Wscratch0, Xstate, state_fpsr_offset);
+    code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+    code.ORR(Wscratch0, Wscratch0, Wscratch1);
+    code.STR(Wscratch0, Xstate, state_fpsr_offset);
+
+    fpsr_loaded = false;
+""", "")
+edit(arm/"fpsr_manager.cpp", """    if (fpsr_loaded)
+        return;
+
+    code.MSR(oaknut::SystemReg::FPSR, XZR);
+
+    fpsr_loaded = true;
+""", "")
+edit(arm/"fpsr_manager.cpp", """    if (fpsr_loaded) {
+        code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+        code.ORR(dest, dest, Wscratch1);
+    }
+}
+""", """    code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+    code.ORR(dest, dest, Wscratch1);
+}
+
+void FpsrManager::Overwrite() {
+    code.MSR(oaknut::SystemReg::FPSR, XZR);
+}
+""")
+edit(arm/"fpsr_manager.h", "    void Overwrite() { fpsr_loaded = false; }\n", "    void Overwrite();\n")
+edit(arm/"fpsr_manager.h", "    bool fpsr_loaded = false;\n", "")
+edit(arm/"emit_arm64_a32.cpp", """    code.ORR(Wscratch0, Wscratch0, Wscratch1);
+    code.ORR(Wfpscr, Wfpscr, Wscratch0);
+""", """    code.ORR(Wscratch0, Wscratch0, Wscratch1);
+    code.ORR(Wfpscr, Wfpscr, Wscratch0);
+    code.MRS(Xscratch0, oaknut::SystemReg::FPSR);
+    code.ORR(Wfpscr, Wfpscr, Wscratch0);
+""")
+for bits in ["32", "64"]:
+    space = arm/f"a{bits}_address_space.cpp"
+    text = space.read_text()
+    enter = "        code.MSR(oaknut::SystemReg::FPCR, Xscratch0);\n\n        code.LDAR(Wscratch0, Xhalt);\n"
+    if text.count(enter) != 1:
+        enter = enter.replace("LDAR", "LDR")
+    assert text.count(enter) == 1
+    text = text.replace(enter, enter.replace("Xscratch0);\n", "Xscratch0);\n        code.MSR(oaknut::SystemReg::FPSR, XZR);\n", 1))
+    step = "        code.MSR(oaknut::SystemReg::FPCR, Xscratch0);\n\n        oaknut::Label step_hr_loop;\n"
+    assert text.count(step) == 1
+    text = text.replace(step, step.replace("Xscratch0);\n", "Xscratch0);\n        code.MSR(oaknut::SystemReg::FPSR, XZR);\n", 1))
+    leave = "        code.LDR(Wscratch0, SP, offsetof(StackLayout, save_host_fpcr));\n"
+    assert text.count(leave) == 1
+    text = text.replace(leave, f"""        code.LDR(Wscratch0, Xstate, offsetof(A{bits}JitState, fpsr));
+        code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+        code.ORR(Wscratch0, Wscratch0, Wscratch1);
+        code.STR(Wscratch0, Xstate, offsetof(A{bits}JitState, fpsr));
+
+""" + leave)
+    # 2. The check for the end of a page used the flags, so the game's flags were taken out of the processor before every
+    #    access and put back after it. It does not need them; only the way through C++ has to keep them.
+    push, pop = "    ABI_PushRegisters(code, save_regs, 0);\n", "    ABI_PopRegisters(code, save_regs, 0);\n"
+    assert text.count(push) == text.count(pop) == (2 if bits == "32" else 4)
+    text = text.replace(push, "    ABI_PushRegisters(code, save_regs, 16);\n    code.MRS(X3, oaknut::SystemReg::NZCV);\n    code.STR(X3, SP);\n")
+    text = text.replace(pop, "    code.LDR(X3, SP);\n    code.MSR(oaknut::SystemReg::NZCV, X3);\n    ABI_PopRegisters(code, save_regs, 16);\n")
+    space.write_text(text)
+mem64 = arm/"emit_arm64_memory.cpp"
+edit(mem64, """        // If (addr & page_table_const_mask) > page_table_const_size - byte_size, use fallback.
+        code.AND(Xscratch0, Xaddr, page_table_const_mask);
+        code.CMP(Xscratch0, page_table_const_size - bitsize / 8);
+        code.B(HI, *fallback);
+""", """        // Does the last byte lie in another page than the first? (without the flags: they are the game's)
+        oaknut::Label within;
+        code.ADD(Xscratch0, Xaddr, bitsize / 8 - 1);
+        code.EOR(Xscratch0, Xscratch0, Xaddr);
+        code.TBZ(Xscratch0, page_table_const_bits, within);
+        code.B(*fallback);
+        code.l(within);
+""")
+text = mem64.read_text()
+spill = "    ctx.fpsr.Spill();\n    ctx.reg_alloc.SpillFlags();\n"
+a = text.index("void InlinePageTableEmitReadMemory("); b = text.index("ShouldFastmem(EmitContext& ctx", a)
+assert text[a:b].count(spill) == 2
+text = text[:a] + text[a:b].replace(spill, """    ctx.fpsr.Spill();
+    if (!ctx.conf.only_detect_misalignment_via_page_table_on_page_boundary || !ctx.conf.silently_mirror_page_table ||
+        ctx.conf.check_halt_on_memory_access) {
+        ctx.reg_alloc.SpillFlags();
+    }
+""") + text[b:]
+mem64.write_text(text)
+# 3. Jumps through a register (virtual calls, function pointers, returns the return stack does not know): the table
+#    64-bit games have had for a while. These went through a search in C++, each one.
+space = arm/"a32_address_space.cpp"
+edit(space, """        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.MOV(X2, SP);
+        code.LDR(Xscratch0, l_addr);
+""", """        // The same value as A32JitState::GetLocationDescriptor, then FastIndex of it
+        oaknut::Label l_slow, l_table;
+        static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
+        code.LDUR(X0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
+        code.UBFX(X2, X0, 2, FastBits);
+        code.UBFX(X3, X0, 16, FastBits);
+        code.EOR(X2, X2, X3);
+        code.LDR(X3, l_table);
+        code.ADD(X2, X3, X2, LSL, 4);
+        code.LDP(X4, X5, X2);
+        code.CMP(X4, X0);
+        code.B(NE, l_slow);
+        code.BR(X5);
+        code.l(l_slow);
+        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.MOV(X2, SP);
+        code.LDR(Xscratch0, l_addr);
+""")
+edit(space, """        code.l(l_addr);
+        code.dx(std::bit_cast<u64>(Common::FptrCast(fn)));
+    }
+
+    prelude_info.return_from_run_code""", """        code.l(l_addr);
+        code.dx(std::bit_cast<u64>(Common::FptrCast(fn)));
+        code.l(l_table);
+        code.dx(std::bit_cast<u64>(fast_table.get()));
+    }
+
+    prelude_info.return_from_run_code""")
+edit(space, """    using namespace oaknut::util;
+
+    UnprotectCodeMemory();
+""", """    using namespace oaknut::util;
+
+    fast_table = std::make_unique<FastEntry[]>(std::size_t{1} << FastBits);
+    std::fill_n(fast_table.get(), std::size_t{1} << FastBits, FastEntry{~u64{0}, nullptr});
+
+    UnprotectCodeMemory();
+""")
+# (making new code uses floats itself: what they leave behind is not the game's)
+for bits in ["32", "64"]:
+    edit(arm/f"a{bits}_address_space.cpp", """        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.MOV(X2, SP);
+        code.LDR(Xscratch0, l_addr);
+        code.BLR(Xscratch0);
+""", f"""        code.LDR(W0, Xstate, offsetof(A{bits}JitState, fpsr));
+        code.MRS(X1, oaknut::SystemReg::FPSR);
+        code.ORR(W0, W0, W1);
+        code.STR(W0, Xstate, offsetof(A{bits}JitState, fpsr));
+        code.LDR(X0, l_this);
+        code.MOV(X1, Xstate);
+        code.MOV(X2, SP);
+        code.LDR(Xscratch0, l_addr);
+        code.BLR(Xscratch0);
+        code.MSR(oaknut::SystemReg::FPSR, XZR);
+""")

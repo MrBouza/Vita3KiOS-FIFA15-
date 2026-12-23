@@ -39,7 +39,7 @@ extern "C" P u32 Locks(u8* m, u32 n) { u32* v = (u32*)m; *v = 0; for (u32 k = 0;
 P static void Sort(u32* v, s32 a, s32 b) { while (a < b) { s32 i = a, j = b; const u32 p = v[(a + b) / 2]; while (i <= j) { while (v[i] < p) i++; while (v[j] > p) j--; if (i <= j) { const u32 t = v[i]; v[i] = v[j]; v[j] = t; i++; j--; } } if (j - a < b - i) { Sort(v, a, j); a = i; } else { Sort(v, i, b); b = j; } } }
 extern "C" P u32 Sorting(u8* m, u32 n) { u32* v = (u32*)m; u32 x = 2463534242u; for (u32 k = 0; k < n * 100; k++) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; v[k] = x; } Sort(v, 0, (s32)(n * 100) - 1); u32 s = 0; for (u32 k = 0; k < n * 100; k++) s = s * 31 + v[k]; return s; }
 extern "C" P u32 Script(u8* m, u32 n) { // an interpreter: a jump table and little work for each step
-    u8* c = m; for (u32 k = 0; k < 1024; k++) c[k] = (u8)((k * 73 + (k >> 3)) % 11); u32 a = 1, b = 2, pc = 0;
+    u8* c = m; for (u32 k = 0; k < 1024; k++) c[k] = (u8)((k * 73 + (k >> 3)) % 11); u32 a = 1, b = 2, pc = 0; *(u32*)(m + 2048) = 0;
     for (u32 k = 0; k < n * 1000; k++) { switch (c[pc++ & 1023]) { case 0: a += b; break; case 1: b ^= a; break; case 2: a = a << 3 | a >> 29; break; case 3: if (a & 1) pc += 3; break; case 4: b -= 7; break; case 5: a *= 5; break; case 6: *(u32*)(m + 2048) = a; break; case 7: b += *(u32*)(m + 2048); break; case 8: a -= b >> 2; break; case 9: b = __builtin_clz(b | 1) + b; break; default: a++; } } return a ^ b; }
 extern "C" __attribute__((section(".first"), used)) u32 (*const table[])(u8*, u32) = {Integers, Memory, Pointers, Vectors, Physics, Virtual, Recursion, Locks, Sorting, Script};
 #ifdef PRINT // under qemu-arm: what the results have to be
