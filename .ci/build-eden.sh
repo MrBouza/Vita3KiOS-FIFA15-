@@ -42,6 +42,7 @@ ln -s ../src/libretro_core include-ios/libretro_core
 for file in src/ios/Bridge/*.m; do
     xcrun clang -target "$target" -isysroot "$sdk" -fobjc-arc -fmodules -O2 -Iinclude-ios -Isrc/ios/App -c "$file"
 done
+xcrun clang++ -target "$target" -isysroot "$sdk" -std=c++20 -O2 -c "$here/eden/hk_new.cpp"
 xcrun swiftc -emit-object -whole-module-optimization -module-name HinokiEden -swift-version 5 -O \
     -sdk "$sdk" -target "$target" -I include-ios -I src/ios/App \
     -import-objc-header src/ios/Bridge/Eden-Bridging-Header.h src/ios/App/*.swift -o frontend.o

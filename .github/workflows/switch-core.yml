@@ -1,0 +1,34 @@
+name: Switch core
+
+# Opens and closes the Switch core on a Mac, with the same C++ library, processor type and MoltenVK as on an iPhone
+on:
+  push:
+    branches: ['**']
+    paths:
+      - '.ci/eden/**'
+      - '.ci/eden-test/**'
+      - 'vita3k/renderer/src/metal/switch_display.mm'
+      - 'vita3k/renderer/include/renderer/metal/**'
+      - 'vita3k/shaders-builtin/vulkan/fg_*.comp'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/Library/Caches/ccache
+          key: switch-core-${{ github.run_id }}
+          restore-keys: switch-core-
+      - run: .ci/eden-test/run.sh
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: ~/Library/Caches/ccache
+          key: switch-core-${{ github.run_id }}

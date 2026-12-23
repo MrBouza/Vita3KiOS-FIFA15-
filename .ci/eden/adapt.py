@@ -3209,39 +3209,29 @@ edit(core, "    HKPumpPrompt();\n", """    HKPumpPrompt();
 """)
 edit(core, 'extern "C" void HKProblem(const char*);', '#include "common/hk_wait.h"\nextern "C" int HKHeat();\nextern "C" void HKProblem(const char*);')
 
-# ---- The timer thread ----
-# iOS may wake an ordinary thread up to an eighth of its wait late (at most 1 ms), to save power. Every
-# sleep and timeout of a game ends on this one thread, and so does the vertical blank. It does very little and
-# asks for exact timing, the way audio threads do.
-edit(thread, "namespace Common {\n", """namespace Common {
-
-#ifdef __APPLE__
-void HKExactTiming() {
-    mach_timebase_info_data_t base{};
-    mach_timebase_info(&base);
-    const auto ticks = [&](double ms) { return static_cast<uint32_t>(ms * 1e6 * base.denom / base.numer); };
-    thread_time_constraint_policy_data_t policy{};
-    policy.period = 0;
-    policy.computation = ticks(0.5);
-    policy.constraint = ticks(1.5);
-    policy.preemptible = 1;
-    const thread_port_t self = mach_thread_self();
-    if (thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, reinterpret_cast<thread_policy_t>(&policy),
-                          THREAD_TIME_CONSTRAINT_POLICY_COUNT) != KERN_SUCCESS) {
-        LOG_WARNING(Common, "No exact timing for the timer thread");
+# ---- The timer thread stops when it is told to ----
+# It was woken first and told to stop after that: a thread that woke up quickly went back to sleep in between,
+# and closing the game waited for it for ever.
+edit(Path("src/core/core_timing.cpp"), """    paused = true;
+    pause_event.Set();
+    event.Set();
+    if (timer_thread.joinable()) {
+        timer_thread.request_stop();
+        timer_thread.join();
     }
-    mach_port_deallocate(mach_task_self(), self);
-}
-#else
-void HKExactTiming() {}
-#endif
+""", """    paused = true;
+    if (timer_thread.joinable()) {
+        timer_thread.request_stop();
+        pause_event.Set();
+        event.Set();
+        timer_thread.join();
+    }
 """)
-edit(thread, "#include <mach/mach.h>\n", "#include <mach/mach.h>\n#include <mach/mach_time.h>\n#include <mach/thread_policy.h>\n")
-timing = Path("src/core/core_timing.cpp")
-edit(timing, "            Common::SetCurrentThreadToPerformanceCores();\n            on_thread_init();", """            Common::SetCurrentThreadToPerformanceCores();
-            Common::HKExactTiming();
-            on_thread_init();""")
-edit(Path("src/common/thread.h"), "void SetCurrentThreadPriority(ThreadPriority new_priority);", "void SetCurrentThreadPriority(ThreadPriority new_priority);\nvoid HKExactTiming();")
+
+# ---- A picture before the game has a graphics channel ----
+# This pointer had no first value. The first picture came before the first channel now and then, and the
+# buffer cache followed whatever the memory held before: a crash while a game starts.
+edit(Path("src/video_core/control/channel_state_cache.h"), "    P* channel_state;\n", "    P* channel_state{};\n")
 
 # ---- The caches use the memory there is ----
 # Over 384 MiB of buffers, every frame threw out up to 32 that had rested for two seconds, with a full wait
