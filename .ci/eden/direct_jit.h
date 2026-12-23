@@ -113,6 +113,7 @@ public:
 
     // For the code itself
     std::uint64_t Slow(const std::uint32_t* data);
+    void Light(std::uint64_t address, std::uint32_t access, std::uint64_t* frame);
     const std::uint8_t* Resolve(std::uint64_t pc, std::uint64_t site);
 
 private:
@@ -136,7 +137,7 @@ private:
     std::uint32_t svc_number = 0;
     std::uint64_t* jumps = nullptr; ///< this core's jump table: the game's address and the code's, by JumpIndex
 
-    std::uint32_t enter = 0, leave = 0, slow_call = 0, link_call = 0, miss_call = 0;
+    std::uint32_t enter = 0, leave = 0, slow_call = 0, light_call = 0, link_call = 0, miss_call = 0;
 };
 
 } // namespace Hinoki

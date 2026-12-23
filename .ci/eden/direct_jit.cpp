@@ -36,7 +36,10 @@ enum Frame : u32 {
     F_FPCR = 136, // C++'s own
     F_BORROWED = 144, // two of the game's registers that hold the base of a group for a moment
     F_NEAR = 160,
-    F_SIZE = 176,
+    F_LR = 168, // the game's x30 during a Light call
+    F_GUEST_FPCR = 176,
+    F_NZCV = 184,
+    F_SIZE = 192,
 };
 constexpr u32 SavedSize = 160;
 constexpr u32 Tables = 27, GuestSp = 28, Near = 26;
@@ -243,6 +246,15 @@ struct DirectJit::Unit {
         std::array<Range, 3> range;
         u32 count;
     };
+    // An ordinary load or store that needs C++: its own small call, which only does the access itself
+    struct LightPath {
+        u32 insn;
+        u64 pc;
+        u32 resume;
+        std::array<u32, 3> at;
+        std::array<Range, 3> range;
+        u32 count;
+    };
     struct Stop {
         u32 at;
         u64 pc;
@@ -264,6 +276,7 @@ struct DirectJit::Unit {
     DirectJit& j;
     std::vector<Jump> jumps;
     std::vector<SlowPath> slows;
+    std::vector<LightPath> lights;
     std::vector<Stop> stops;
     std::vector<Call> calls;
     std::vector<Miss> misses;
@@ -455,6 +468,49 @@ struct DirectJit::Unit {
         if (Spilled(a.n)) Emit(StrX(16, 31, Slot(a.n)));
     }
 
+    // Where an ordinary access goes: in the base register itself or in x16
+    u32 Address(const Access& a, u64 pc) {
+        if (a.kind == Access::Literal) {
+            Constant(16, pc + static_cast<u64>(a.offset));
+            return 16;
+        }
+        const u32 v = Base(a.n);
+        if (a.mode == Access::Register) {
+            u32 m = a.m;
+            if (Spilled(m)) {
+                Emit(LdrX(17, 31, Slot(m)));
+                m = 17;
+            }
+            Emit(AddExt(16, v, m, a.option, a.shift));
+            return 16;
+        }
+        if (a.mode != Access::Post && a.offset != 0) {
+            AddOffset(16, v, a.offset);
+            return 16;
+        }
+        return v;
+    }
+    static bool IsLight(const Access& a) {
+        return a.kind == Access::Single || a.kind == Access::Pair || a.kind == Access::Literal;
+    }
+    static u32 Describe(const Access& a) {
+        return a.t | a.t2 << 5 | static_cast<u32>(a.size) << 10 | static_cast<u32>(a.sign) << 13 | static_cast<u32>(a.load) << 15 |
+               static_cast<u32>(a.vector) << 16 | static_cast<u32>(a.pair) << 17;
+    }
+    void EmitLights() {
+        for (const LightPath& light : lights) {
+            for (u32 k = 0; k < light.count; k++) Patch(light.at[k], light.range[k], Here());
+            const Access a = Decode(light.insn);
+            const u32 v = Address(a, light.pc);
+            if (v != 16) Emit(MovR(16, v));
+            Emit(StrX(30, 31, F_LR));
+            Patch(Emit(0x94000000), B26, j.light_call);
+            Emit(LdrX(30, 31, F_LR));
+            BranchTo(light.resume);
+            Emit(Describe(a));
+        }
+    }
+
     bool Memory(u32 insn, u64 pc) {
         const Access a = Decode(insn);
         if (a.kind == Access::None) return false;
@@ -499,25 +555,7 @@ struct DirectJit::Unit {
             Emit(MovN(17, 0));
             Emit(StrX(17, 31, F_EXCLUSIVE));
         } else {
-            u32 v;
-            if (a.kind == Access::Literal) {
-                Constant(16, pc + static_cast<u64>(a.offset));
-                v = 16;
-            } else {
-                v = Base(a.n);
-                if (a.mode == Access::Register) {
-                    u32 m = a.m;
-                    if (Spilled(m)) {
-                        Emit(LdrX(17, 31, Slot(m)));
-                        m = 17;
-                    }
-                    Emit(AddExt(16, v, m, a.option, a.shift));
-                    v = 16;
-                } else if (a.mode != Access::Post && a.offset != 0) {
-                    AddOffset(16, v, a.offset);
-                    v = 16;
-                }
-            }
+            const u32 v = Address(a, pc);
             const bool aligned = a.n == 31 && a.kind != Access::Literal && a.mode != Access::Register && a.bytes <= 16 &&
                                  (a.mode == Access::Post || a.offset % a.bytes == 0);
             Translate(v, !a.load, aligned ? 1 : a.bytes, slow);
@@ -555,7 +593,12 @@ struct DirectJit::Unit {
                 }
                 if (borrowed >= 0) Emit(LdrX(0, 31, F_T2));
             }
-            if (a.kind != Access::Literal && a.kind != Access::Ordered) WriteBack(a);
+            if (IsLight(a)) {
+                lights.push_back({insn, pc, Here(), slow.at, slow.range, slow.count});
+                WriteBack(a);
+                return true;
+            }
+            if (a.kind != Access::Ordered) WriteBack(a);
         }
         slow.resume = Here();
         slows.push_back(slow);
@@ -800,7 +843,7 @@ struct DirectJit::Unit {
             }
         }
         cold.end = Here();
-        cold_size += cold.code.size() * 72 + cold.starts.size() * 12;
+        cold_size += cold.code.size() * 80 + cold.starts.size() * 12;
         colds.push_back(std::move(cold));
         return last + 1;
     }
@@ -1093,6 +1136,9 @@ struct DirectJit::Unit {
 // ---- The parts every stretch uses ----
 extern "C" {
 static std::uint64_t HinokiDirectSlow(DirectJit* jit, const std::uint32_t* data) { return jit->Slow(data); }
+static void HinokiDirectLight(DirectJit* jit, std::uint64_t address, std::uint32_t access, std::uint64_t* frame) {
+    jit->Light(address, access, frame);
+}
 static std::uint64_t HinokiDirectResolve(DirectJit* jit, std::uint64_t pc, std::uint64_t site) {
     return reinterpret_cast<std::uint64_t>(jit->Resolve(pc, site));
 }
@@ -1234,6 +1280,47 @@ void DirectJit::Prepare() {
     c.Emit(LdpX(1, 2, 31, F_T0));
     call(reinterpret_cast<u64>(&HinokiDirectResolve));
 
+    // X16: the address, X30: 8 bytes before what to do. The game's x30 is in the frame
+    light_call = c.Here();
+    c.Emit(StpX(16, 30, 31, F_T0));
+    c.Emit(LdrX(16, 31, F_STATE));
+    for (u32 r = 0; r < 16; r += 2) c.Emit(StpX(r, r + 1, 16, X + r * 8));
+    for (u32 r = 19; r < 25; r += 2) c.Emit(StpX(r, r + 1, 16, X + r * 8));
+    c.Emit(StrX(25, 16, X + 25 * 8));
+    c.Emit(StrX(29, 16, X + 29 * 8));
+    c.Emit(AddI(17, 16, V));
+    for (u32 r = 0; r < 32; r += 2) c.Emit(StpQ(r, r + 1, 17, r * 16));
+    c.Emit(0xD53B4200 | 5); // MRS X5, NZCV
+    c.Emit(0xD53B4400 | 6); // MRS X6, FPCR (setting it is slow, and it is almost always the same as C++'s)
+    c.Emit(StpX(6, 5, 31, F_GUEST_FPCR));
+    c.Emit(LdrX(7, 31, F_FPCR));
+    c.Emit(EorR(6, 6, 7));
+    const u32 same = c.Emit(0xB4000000 | 6);
+    c.Emit(0xD51B4400 | 7);
+    c.Patch(same, Unit::B19, c.Here());
+    c.Emit(LdrX(0, 31, F_JIT));
+    c.Emit(LdrX(1, 31, F_T0));
+    c.Emit(0xB9400000 | 2 << 10 | 30 << 5 | 2); // LDR W2, [X30, #8]
+    c.Emit(AddI(3, 31, 0));
+    c.Constant(9, reinterpret_cast<u64>(&HinokiDirectLight));
+    c.Emit(Blr(9));
+    c.Emit(LdpX(6, 5, 31, F_GUEST_FPCR));
+    c.Emit(0xD51B4200 | 5);
+    c.Emit(LdrX(7, 31, F_FPCR));
+    c.Emit(EorR(7, 6, 7));
+    const u32 same2 = c.Emit(0xB4000000 | 7);
+    c.Emit(0xD51B4400 | 6);
+    c.Patch(same2, Unit::B19, c.Here());
+    c.Emit(LdrX(16, 31, F_STATE));
+    c.Emit(AddI(17, 16, V));
+    for (u32 r = 0; r < 32; r += 2) c.Emit(LdpQ(r, r + 1, 17, r * 16));
+    for (u32 r = 0; r < 16; r += 2) c.Emit(LdpX(r, r + 1, 16, X + r * 8));
+    for (u32 r = 19; r < 25; r += 2) c.Emit(LdpX(r, r + 1, 16, X + r * 8));
+    c.Emit(LdrX(25, 16, X + 25 * 8));
+    c.Emit(LdrX(29, 16, X + 29 * 8));
+    c.Emit(LdrX(30, 31, F_T1));
+    c.Emit(Ret(30));
+
     Flush(0, used);
     fixed = used;
 }
@@ -1286,7 +1373,7 @@ const u8* DirectJit::Compile(u64 pc) {
             break;
         }
         // (TBZ reaches 32 KiB, and what follows the code has to be within that)
-        if (used - begin + c.cold_size + c.slows.size() * 24 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > 28 * 1024) {
+        if (used - begin + c.cold_size + c.slows.size() * 24 + c.lights.size() * 36 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > 28 * 1024) {
             c.jumps.push_back({c.Emit(0x14000000), Unit::B26, at});
             break;
         }
@@ -1327,6 +1414,7 @@ const u8* DirectJit::Compile(u64 pc) {
     c.EmitCold();
 
     // Loads and stores that need C++
+    c.EmitLights();
     for (const Unit::SlowPath& slow : c.slows) {
         for (u32 k = 0; k < slow.count; k++) c.Patch(slow.at[k], slow.range[k], c.Here());
         c.Emit(0x10000000 | 2 << 5 | 17); // ADR X17, the data
@@ -1473,6 +1561,53 @@ DirectStop DirectJit::Run() {
         if (why == DirectStop::Halted) continue; // (which of the two it was)
         if (why == DirectStop::Unknown) ++statistics.unknown;
         return why;
+    }
+}
+
+// ---- An ordinary load or store in C++ ----
+void DirectJit::Light(u64 address, u32 access, u64* frame) {
+    ++statistics.slow;
+    const u32 size = access >> 10 & 7, sign = access >> 13 & 3;
+    const bool load = access >> 15 & 1, vector = access >> 16 & 1, pair = access >> 17 & 1;
+    const std::size_t each = std::size_t{1} << size, bytes = each << pair;
+    alignas(16) u8 buffer[32];
+    const auto place = [&](u32 r) -> u64& {
+        if (r == 30) return frame[F_LR / 8];
+        return Spilled(r) ? frame[Slot(r) / 8] : state.x[r];
+    };
+    const bool whole = (address & 4095) + bytes <= 4096;
+    statistics.marked += whole;
+    const auto go = [&](auto&& each_piece) {
+        if (whole && bytes <= 16) return each_piece(address, std::size_t{0}, bytes);
+        for (std::size_t done = 0; done < bytes;) {
+            const std::size_t part = std::min({bytes - done, static_cast<std::size_t>(4096 - ((address + done) & 4095)), std::size_t{16}});
+            each_piece(address + done, done, part);
+            done += part;
+        }
+    };
+    if (load) {
+        go([&](u64 a, std::size_t done, std::size_t part) { conf.callbacks->Read(a, buffer + done, part); });
+        for (u32 k = 0; k <= u32{pair}; k++) {
+            const u32 r = access >> (k * 5) & 31;
+            const u8* const from = buffer + k * each;
+            if (vector) {
+                state.v[r][0] = state.v[r][1] = 0;
+                std::memcpy(state.v[r], from, each);
+            } else if (r != 31) {
+                u64 value = 0;
+                std::memcpy(&value, from, each);
+                if (sign) value = static_cast<u64>(Signed(value, static_cast<u32>(each * 8)));
+                if (sign == 2) value = static_cast<u32>(value);
+                place(r) = value;
+            }
+        }
+    } else {
+        for (u32 k = 0; k <= u32{pair}; k++) {
+            const u32 r = access >> (k * 5) & 31;
+            const u64 value = vector || r == 31 ? 0 : place(r);
+            std::memcpy(buffer + k * each, vector ? static_cast<const void*>(state.v[r]) : &value, each);
+        }
+        go([&](u64 a, std::size_t done, std::size_t part) { conf.callbacks->Write(a, buffer + done, part); });
     }
 }
 
