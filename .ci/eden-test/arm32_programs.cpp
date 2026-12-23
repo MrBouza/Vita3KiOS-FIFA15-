@@ -15,6 +15,7 @@
 #include <dynarmic/interface/A32/config.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include "guest32.inc"
+#include "common/hinoki_stats.h"
 using u8 = std::uint8_t; using u16 = std::uint16_t; using u32 = std::uint32_t; using u64 = std::uint64_t;
 extern "C" bool HKPoolMode() { return false; }
 extern "C" bool HKTake(std::size_t, void**, void**) { return false; }
@@ -54,6 +55,15 @@ struct Machine final : Dynarmic::A32::UserCallbacks {
         do { jit->ClearExclusiveState(); jit->Run(); if (unknown) { printf("unknown instruction at %x\n", jit->Regs()[15]); exit(1); } } while (svc != 7); svc = 0; return jit->Regs()[0];
     }
 };
+
+// How long it takes to make new code: the programs again and again at other places
+static int Making(u32 copies) {
+    Machine m; for (u32 c = 0; c < copies; c++) memcpy(memory + 0x400000 + c * 0x2000, guest32_code, sizeof(guest32_code));
+    const auto a = std::chrono::steady_clock::now(); u32 sum = 0;
+    for (u32 c = 0; c < copies; c++) for (u32 k = 0; k < 10; k++) if (k != 1 && k != 3) sum += m.Call(guest32_code[k] + 0x400000 + c * 0x2000, Base + 0x100000, k == 6 ? 3 : 1);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count(); const unsigned long long blocks = Common::hk_cpu_compiled;
+    printf("making code: %llu blocks in %.1f ms of %.1f ms, %.1f us each (%x)\n", blocks, Common::hk_cpu_us / 1000.0, ms, (double)Common::hk_cpu_us / (double)blocks, sum); return 0;
+}
 
 static int Random(long rounds, unsigned long seed) {
     std::mt19937_64 rng(seed); auto m = std::make_unique<Machine>(); u64 all = 0; long unknown = 0, ran = 0;
@@ -102,6 +112,7 @@ int main(int argc, char** argv) {
     memory = (u8*)mmap(nullptr, Size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     for (u32 p = 0; p < Size >> 12; p++) table[(Base >> 12) + p] = ((u64)memory - Base) & ((u64{1} << 56) - 1);
     memcpy(memory, guest32_code, sizeof(guest32_code)); const u32 svc = 0xEF000007; memcpy(memory + Size - 4096, &svc, 4);
+    if (argc > 2 && !strcmp(argv[1], "making")) return Making((u32)atoi(argv[2]));
     if (argc > 2 && !strcmp(argv[1], "random")) return Random(atol(argv[2]), argc > 3 ? atol(argv[3]) : 1);
     static const char* names[] = {"whole numbers", "memory", "pointers", "vectors", "physics", "virtual calls", "recursion", "locks", "sorting", "script"};
     static const u32 numbers[] = {

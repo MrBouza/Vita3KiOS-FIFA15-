@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 
@@ -1372,12 +1373,16 @@ const u8* DirectJit::Find(u64 pc) const {
 const u8* DirectJit::Compile(u64 pc) {
     if (conf.size - used < 256 * 1024) Reset();
     ++statistics.compiled;
+    const auto since = std::chrono::steady_clock::now();
     const std::size_t start = used;
     for (std::size_t limit = 24 * 1024;; limit /= 2) {
         std::vector<std::uint32_t*> made;
         bool too_long = false;
         const u8* const code = Piece(pc, limit, made, too_long);
-        if (!too_long) return code;
+        if (!too_long) {
+            statistics.ns += static_cast<u64>(std::chrono::nanoseconds(std::chrono::steady_clock::now() - since).count());
+            return code;
+        }
         for (std::uint32_t* const place : made) *place = 0;
         used = start;
         ++statistics.again;

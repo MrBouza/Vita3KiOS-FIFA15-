@@ -219,6 +219,7 @@ private:
         const auto& now = jit.statistics;
         if (now.slow - counted.slow < 4096 && now.compiled - counted.compiled < 64 && now.clears == counted.clears) return;
         Common::hk_cpu_compiled += now.compiled - counted.compiled;
+        Common::hk_cpu_us += now.ns / 1000 - counted.ns / 1000;
         Common::hk_cpu_clears += now.clears - counted.clears;
         Common::hk_cpu_slow += now.slow - counted.slow;
         Common::hk_cpu_gpu_pages += now.marked - counted.marked;

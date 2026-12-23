@@ -61,6 +61,8 @@ void HKArtwork(const char*, const void*, size_t) {}
 void HKReleaseLibrary() {}
 void HKProblem(const char* t) { printf("PROBLEM %s\n", t); }
 bool HKInBackground() { return hidden; }
+int HKSoundWanted(unsigned*) { return -1; }
+unsigned HKSoundGaps() { return 0; }
 void* vaGetDisplay(void*) { return nullptr; }
 int vaMapBuffer2(void*, unsigned, void**, unsigned) { return -1; }
 void HKRememberProgram(unsigned long long) {}

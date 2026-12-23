@@ -3936,3 +3936,377 @@ edit(arm/"emit_context.h", "        return fpcr_controlled ? fpcr : fpcr.ASIMDSt
         }
         return fpcr_controlled ? fpcr : fpcr.ASIMDStandardValue();
 """)
+
+# ---- Errors on background threads close the game, not the app ----
+# Mario Kart 8 (crash report of 23 December, build e51bea6): an uncaught Vulkan exception on a thread of the core, and
+# no error from MoltenVK. It counts visible pixels (occlusion queries). MoltenVK answers VK_NOT_READY for a counter
+# that was never started, also when told to wait; the ranges asked for can contain such counters. That was thrown as
+# an error, on the fence thread, where nobody catches it. Such a counter has seen nothing: its result stays 0.
+query_cpp = Path("src/video_core/renderer_vulkan/vk_query_cache.cpp")
+edit(query_cpp, """        case VK_SUCCESS:
+            return;
+        case VK_ERROR_DEVICE_LOST:
+            device.ReportLoss();
+""", """        case VK_SUCCESS:
+        case VK_NOT_READY: // (the others in the range have been written)
+            return;
+        case VK_ERROR_DEVICE_LOST:
+            device.ReportLoss();
+""")
+# Every Vulkan error says its name in the log before it is thrown: the app's crash report can't read it
+wrapper_h = Path("src/video_core/vulkan_common/vulkan_wrapper.h")
+edit(wrapper_h, "    explicit Exception(VkResult result_) : result{result_} {}\n", """    explicit Exception(VkResult result_) : result{result_} {
+        LOG_ERROR(Render_Vulkan, "Vulkan error: {} ({})", what(), static_cast<int>(result_));
+    }
+""")
+edit(stats, "// Before work goes to the GPU: not while the app is in the background\n", """// Runs something of the graphics on a thread that has no other way to report an error. False: the game closes
+template <typename F>
+bool HKGuard(const char* where, F&& work) {
+    try {
+        work();
+        return true;
+    } catch (const std::exception& e) {
+        LOG_CRITICAL(Render_Vulkan, "{} failed, the game closes: {}", where, e.what());
+    } catch (...) {
+        LOG_CRITICAL(Render_Vulkan, "{} failed, the game closes", where);
+    }
+    hk_failed = true;
+    return false;
+}
+// Before work goes to the GPU: not while the app is in the background
+""")
+edit(stats, "#include <thread>\n", "#include <exception>\n#include <thread>\n#include \"common/logging.h\"\n")
+# The fence thread: whoever waits for a fence has to hear of it all the same, or the game could not even be closed
+fence = Path("src/video_core/fence_manager.h")
+edit(fence, """            if (!current_fence->IsStubbed()) {
+                WaitFence(current_fence);
+            }
+            PopAsyncFlushes();
+            for (auto& operation : current_operations) {
+                operation();
+            }
+            {
+                std::unique_lock lock(ring_guard);""", """            if (!Common::hk_failed) {
+                Common::HKGuard("Waiting for the GPU", [&] {
+                    if (!current_fence->IsStubbed()) {
+                        WaitFence(current_fence);
+                    }
+                    PopAsyncFlushes();
+                });
+            }
+            for (auto& operation : current_operations) {
+                Common::HKGuard("What follows a fence", operation);
+            }
+            {
+                std::unique_lock lock(ring_guard);""")
+text = fence.read_text(); first = text.index("#include"); fence.write_text(text[:first] + '#include "common/hinoki_stats.h"\n' + text[first:])
+worker_h = Path("src/common/thread_worker.h")
+edit(worker_h, """                    if constexpr (with_state) {
+                        task(&state);
+                    } else {
+                        task();
+                    }
+""", """                    HKGuard(thread_name.c_str(), [&] {
+                        if constexpr (with_state) {
+                            task(&state);
+                        } else {
+                            task();
+                        }
+                    });
+""")
+edit(worker_h, '#include "common/polyfill_thread.h"\n', '#include "common/hinoki_stats.h"\n#include "common/polyfill_thread.h"\n')
+# (a shader whose building failed never gets ready: not to be waited for once the game closes)
+for name in ["vk_graphics_pipeline.cpp", "vk_compute_pipeline.cpp"]:
+    edit(Path("src/video_core/renderer_vulkan") / name, "            build_condvar.wait(lock, [this] { return is_built.load(std::memory_order::relaxed); });\n",
+         """            while (!build_condvar.wait_for(lock, std::chrono::milliseconds(100),
+                                           [this] { return is_built.load(std::memory_order::relaxed); })) {
+                if (Common::hk_failed) throw vk::Exception(VK_ERROR_UNKNOWN);
+            }
+""")
+compute_cpp = Path("src/video_core/renderer_vulkan/vk_compute_pipeline.cpp")
+if "common/hinoki_stats.h" not in compute_cpp.read_text():
+    text = compute_cpp.read_text(); first = text.index("#include")
+    compute_cpp.write_text(text[:first] + '#include <chrono>\n#include "common/hinoki_stats.h"\n' + text[first:])
+edit(Path("src/video_core/renderer_vulkan/vk_present_manager.cpp"), "            CopyToSwapchain(frame);\n\n            // Free the frame for reuse",
+     '            if (!Common::hk_failed) Common::HKGuard("Showing the picture", [&] { CopyToSwapchain(frame); });\n\n            // Free the frame for reuse')
+text = Path("src/video_core/renderer_vulkan/vk_present_manager.cpp").read_text()
+if "common/hinoki_stats.h" not in text:
+    first = text.index("#include"); Path("src/video_core/renderer_vulkan/vk_present_manager.cpp").write_text(text[:first] + '#include "common/hinoki_stats.h"\n' + text[first:])
+# What the game's own threads ask of the graphics (memory they change or free): an error there went through the
+# compiled code of the game, which nothing can be thrown through
+text = rasterizer_cpp.read_text()
+for name in ["FlushRegion", "InvalidateRegion", "InnerInvalidation", "OnCacheInvalidation", "UnmapMemory", "ModifyGPUMemory", "FlushAndInvalidateRegion"]:
+    a = text.index(f"\nvoid RasterizerVulkan::{name}(") + 1
+    b = text.index("{\n", a); c = text.index("\n}\n", b)
+    text = text[:b] + "{\n    if (Common::hk_failed) return;\n    Common::HKGuard(\"" + name + "\", [&] {" + text[b + 1:c] + "\n    });\n}\n" + text[c + 3:]
+rasterizer_cpp.write_text(text)
+
+# ---- Sound: its own thread, at the pace of the loudspeaker ----
+# Sound left the core with the pictures: 800 frames at once (17 ms), out of queues that hold 4 times 240 (20 ms), and
+# not at all while a picture was late. Every small delay was a gap. It is fetched 240 frames at a time now, when the
+# loudspeaker needs them and when they are there.
+sink_h = Path("src/audio_core/sink/sink_stream.h")
+edit(sink_h, """    u32 GetQueueSize() const {
+        return queued_buffers.load();
+    }
+""", """    u32 GetQueueSize() const {
+        return queued_buffers.load();
+    }
+
+    /// Frames that could be played now
+    std::size_t HKReadyFrames() const {
+        return samples_buffer.Size() / (device_channels ? device_channels : 2);
+    }
+    /// For the thread that fetches the sound: since when there has been nothing, and whether it is left out
+    std::chrono::steady_clock::time_point hk_empty_since{};
+    bool hk_idle{true};
+""")
+sink_cpp = Path("src/audio_core/sink/sink_stream.cpp")
+# (a gap held the last value and then jumped to the next one: two clicks)
+edit(sink_cpp, """                for (size_t i = frames_written; i < num_frames; i++)
+                    std::memcpy(&output_buffer[i * frame_size], last_frame.data(), frame_size_bytes);
+                frames_written = num_frames;
+""", """                for (size_t i = frames_written; i < num_frames; i++) {
+                    for (size_t channel = 0; channel < frame_size; channel++) {
+                        last_frame[channel] = static_cast<s16>(last_frame[channel] * 15 / 16);
+                        output_buffer[i * frame_size + channel] = last_frame[channel];
+                    }
+                }
+                frames_written = num_frames;
+                hk_fade_in = 0;
+""")
+edit(sink_cpp, """        samples_buffer.Pop(&output_buffer[frames_written * frame_size], frames_available * frame_size);
+""", """        samples_buffer.Pop(&output_buffer[frames_written * frame_size], frames_available * frame_size);
+        for (size_t i = 0; i < frames_available && hk_fade_in < 96; i++, hk_fade_in++) {
+            for (size_t channel = 0; channel < frame_size; channel++) {
+                s16& sample = output_buffer[(frames_written + i) * frame_size + channel];
+                sample = static_cast<s16>(sample * static_cast<s32>(hk_fade_in) / 96);
+            }
+        }
+""")
+edit(sink_h, "    std::array<s16, MaxChannels> last_frame{};\n", "    std::array<s16, MaxChannels> last_frame{};\n    std::size_t hk_fade_in{96};\n")
+audio_cpp = Path("src/libretro_core/retro_audio.cpp")
+edit(audio_cpp, """    /// Hand `frames` of silence to every running capture stream.""", """    /// Whether `frames` can be fetched without a gap: every stream that plays has them. `some`: at least one has
+    bool Ready(std::size_t frames, bool& some);
+
+    /// Hand `frames` of silence to every running capture stream.""")
+edit(audio_cpp, """bool LibretroSink::MixInto(""", """bool LibretroSink::Ready(std::size_t frames, bool& some) {
+    bool all = true;
+    const auto now = std::chrono::steady_clock::now();
+    std::scoped_lock lk{streams_mutex};
+    for (StreamEntry& entry : streams) {
+        if (entry.type == StreamType::In || entry.stream->IsPaused()) {
+            continue;
+        }
+        SinkStream& stream = *entry.stream;
+        const std::size_t ready = stream.HKReadyFrames();
+        if (ready >= frames) {
+            some = true;
+            stream.hk_idle = false;
+            stream.hk_empty_since = now;
+        } else if (!stream.hk_idle) {
+            // (one that got nothing for a while has ended: the others don't wait for it)
+            if (now - stream.hk_empty_since > std::chrono::milliseconds(120)) {
+                stream.hk_idle = true;
+            } else {
+                all = false;
+            }
+        }
+    }
+    return all && some;
+}
+
+bool LibretroSink::MixInto(""")
+edit(audio_cpp, """void Pump(retro_audio_sample_batch_t cb) {
+""", """static std::jthread hk_sound;
+
+void StartThread(retro_audio_sample_batch_t cb) {
+    hk_sound = std::jthread([cb](std::stop_token stop) {
+        Common::SetCurrentThreadName("Sound");
+        Common::SetCurrentThreadPriority(Common::ThreadPriority::Critical);
+        Common::SetCurrentThreadToPerformanceCores();
+        constexpr std::size_t piece = 240; // what the game's mixer makes at a time
+        using Clock = std::chrono::steady_clock;
+        auto alone = Clock::now();
+        while (!stop.stop_requested()) {
+            unsigned buffered = 0;
+            const int wanted = HKSoundWanted(&buffered);
+            if (wanted < 0) {
+                // No loudspeaker: the sound still has to go somewhere at its usual pace
+                PullFrames(piece);
+                g_staging.clear();
+                alone = std::max(alone + std::chrono::milliseconds(5), Clock::now() - std::chrono::milliseconds(20));
+                std::this_thread::sleep_until(alone);
+                continue;
+            }
+            alone = Clock::now();
+            bool some = false, all = true;
+            if (wanted >= static_cast<int>(piece)) {
+                std::scoped_lock lk{g_sink_mutex};
+                for (LibretroSink* const sink : g_sinks) {
+                    bool here = false;
+                    all &= sink->Ready(piece, here) || !here;
+                    some |= here;
+                }
+            }
+            // One stream is late: the others wait for it until it gets tight
+            if (some && (all || buffered < 2 * piece)) {
+                PullFrames(piece);
+                cb(g_staging.data(), piece);
+                g_staging.clear();
+                continue;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+}
+
+void StopThread() {
+    hk_sound = {};
+    g_staging.clear();
+}
+
+void Pump(retro_audio_sample_batch_t cb) {
+""")
+edit(audio_cpp, '#include "common/logging.h"\n', '#include "common/logging.h"\n#include "common/polyfill_thread.h"\n#include "common/thread.h"\n')
+edit(audio_cpp, "#include <algorithm>\n", "#include <algorithm>\n#include <chrono>\n#include <thread>\n")
+edit(audio_cpp, "namespace AudioCore::Sink {\n// Defined in", '/// Frames the loudspeaker has room for (what it has: buffered), -1: there is none\nextern "C" int HKSoundWanted(unsigned* buffered);\n\nnamespace AudioCore::Sink {\n// Defined in')
+edit(audio_cpp.with_suffix(".h"), "void Pump(retro_audio_sample_batch_t cb);", "void Pump(retro_audio_sample_batch_t cb);\n\n/// While a game runs a thread of its own does that, at the pace of the loudspeaker\nvoid StartThread(retro_audio_sample_batch_t cb);\nvoid StopThread();")
+edit(core, """    using AudioClock = std::chrono::steady_clock;
+    constexpr auto tick = std::chrono::nanoseconds{16666667};
+    const auto now = AudioClock::now();
+    static thread_local auto next_audio = now;
+    if (now - next_audio > tick * 4) next_audio = now;
+    for (int i = 0; i < 4 && next_audio <= now; ++i) {
+        LibretroCore::Audio::Pump(g_audio_batch_cb);
+        next_audio += tick;
+    }
+""", "")
+edit(core, """    g_game_loaded.store(true, std::memory_order_release);
+    LOG_INFO(Frontend, "libretro: running");
+""", """    g_game_loaded.store(true, std::memory_order_release);
+    if (g_audio_batch_cb) LibretroCore::Audio::StartThread(g_audio_batch_cb);
+    LOG_INFO(Frontend, "libretro: running");
+""")
+edit(core, """    LibretroCore::GetRetroInput().OnGameUnloaded();
+    StopEmulation();
+""", """    LibretroCore::GetRetroInput().OnGameUnloaded();
+    LibretroCore::Audio::StopThread();
+    StopEmulation();
+""")
+# The phone's side. The first gap makes it keep a little more in reserve, up to 50 ms more.
+text = bridge.read_text()
+a = text.index("static void CloseOutput(void) {"); b = text.index("static void OpenOutput(void) {", a)
+text = text[:b].replace("static void CloseOutput(void) {\n", "static void CloseQueue(void) {\n", 1) + text[b:]
+for before, after, count in [
+    ("static void OpenOutput(void) {\n    CloseOutput();\n    lastCallbacks = stalledRuns = 0;\n    dry = false;\n", "static void OpenQueue(void) {\n    CloseQueue();\n    lastCallbacks = 0;\n    lastCallbackAt = CACurrentMediaTime();\n    dry = true;\n", 1),
+    ("            CloseOutput();\n        }\n    }\n}\n", "            CloseQueue();\n        }\n    }\n}\n", 1),
+    ("static uint32_t lastCallbacks, stalledRuns, audioLimit;\n", "static uint32_t lastCallbacks, audioLimit;\nstatic double lastCallbackAt;\nstatic _Atomic uint32_t cushion, soundGaps;\nstatic pthread_mutex_t outputLock = PTHREAD_MUTEX_INITIALIZER; // (not for the queue's callback)\nstatic bool outputWanted;\n", 1),
+    ("    const bool resuming = dry && available >= 2 * HKChunk;\n", "    const bool resuming = dry && available + HKChunk / 2 >= atomic_load(&cushion);\n    dryFor = dry && !resuming ? dryFor + 1 : dryFor;\n", 1),
+    ("    dry = n < HKChunk;\n", "    if (resuming && dryFor < 40 && atomic_load(&consumed)) { // (longer: the game was silent)\n        atomic_fetch_add(&soundGaps, 1);\n        const uint32_t more = atomic_load(&cushion) + HKChunk;\n        atomic_store(&cushion, more < audioLimit ? more : audioLimit);\n    }\n    if (!dry) dryFor = 0;\n    dry = n < HKChunk;\n", 1),
+    ("static bool dry;\n", "static bool dry;\nstatic unsigned dryFor;\n", 1),
+    ("        audioLimit = delay == 40 ? 1920 : delay == 100 ? 4800 : 2880;\n", "        const uint32_t start = delay == 40 ? 960 : delay == 100 ? 3360 : 1440;\n        audioLimit = start + 2400;\n        atomic_store(&cushion, start);\n", 1),
+    ("""    uint32_t count = atomic_load(&callbacks);
+    if (count != lastCallbacks) stalledRuns = 0;
+    lastCallbacks = count;
+    if (++stalledRuns >= 90 || atomic_load(&audioFault)) OpenOutput();
+    if (!data || !frames || !atomic_load(&audioActive)) return frames;
+""", """    if (!data || !frames) return frames;
+    pthread_mutex_lock(&outputLock);
+    if (!atomic_load(&audioActive)) {
+        pthread_mutex_unlock(&outputLock);
+        return frames;
+    }
+""", 1),
+    ("    if (used >= audioLimit) return frames;\n    uint32_t room = audioLimit - used;\n", "    uint32_t room = used < audioLimit ? audioLimit - used : 0;\n", 1),
+    ("    atomic_store(&produced, tail + n);\n    return frames;\n}\n", """    atomic_store(&produced, tail + n);
+    pthread_mutex_unlock(&outputLock);
+    return frames;
+}
+static void OpenOutput(void) {
+    pthread_mutex_lock(&outputLock);
+    outputWanted = true;
+    OpenQueue();
+    pthread_mutex_unlock(&outputLock);
+}
+static void CloseOutput(void) {
+    pthread_mutex_lock(&outputLock);
+    outputWanted = false;
+    CloseQueue();
+    pthread_mutex_unlock(&outputLock);
+}
+// Called by the sound thread, every millisecond or so
+int HKSoundWanted(unsigned *buffered) {
+    extern bool HKInBackground(void);
+    int wanted = -1;
+    pthread_mutex_lock(&outputLock);
+    if (outputWanted) {
+        const uint32_t count = atomic_load(&callbacks);
+        const double now = CACurrentMediaTime();
+        if (count != lastCallbacks) {
+            lastCallbacks = count;
+            lastCallbackAt = now;
+        } else if (!HKInBackground() && (now - lastCallbackAt > 1.5 || atomic_load(&audioFault))) {
+            OpenQueue(); // (a call or another app took it, or it did not open)
+        }
+        if (atomic_load(&audioActive)) {
+            const uint32_t used = atomic_load(&produced) - atomic_load(&consumed), aim = atomic_load(&cushion);
+            *buffered = used;
+            wanted = used < aim ? (int)(aim - used) : 0;
+        }
+    }
+    pthread_mutex_unlock(&outputLock);
+    return wanted;
+}
+unsigned HKSoundGaps(void) { return atomic_exchange(&soundGaps, 0); }
+""", 1),
+]:
+    assert text.count(before) == count, (text.count(before), before)
+    text = text.replace(before, after)
+text = text.replace("#import <AVFoundation/AVFoundation.h>\n", "#import <AVFoundation/AVFoundation.h>\n#import <QuartzCore/CABase.h>\n", 1)
+bridge.write_text(text)
+
+# (a stored shader that can't be made any more is left out: it is made again when the game needs it)
+edit(cache_c, "            auto pipeline{CreateComputePipeline(pools, key, env_, state.statistics.get(), false)};\n", """            std::unique_ptr<ComputePipeline> pipeline;
+            try {
+                pipeline = CreateComputePipeline(pools, key, env_, state.statistics.get(), false);
+            } catch (const std::exception& e) {
+                LOG_WARNING(Render_Vulkan, "A stored shader was left out: {}", e.what());
+            }
+""")
+edit(cache_c, """            auto pipeline{CreateGraphicsPipeline(pools, key, MakeSpan(env_ptrs),
+                                                 state.statistics.get(), false)};
+""", """            std::unique_ptr<GraphicsPipeline> pipeline;
+            try {
+                pipeline = CreateGraphicsPipeline(pools, key, MakeSpan(env_ptrs), state.statistics.get(), false);
+            } catch (const std::exception& e) {
+                LOG_WARNING(Render_Vulkan, "A stored shader was left out: {}", e.what());
+            }
+""")
+# In the log: gaps in the sound, and how long the game's processor stood still for new code
+edit(stats, "hk_cpu_compiled{0}, ", "hk_cpu_compiled{0}, hk_cpu_us{0}, ")
+edit(stats, 'extern "C" bool HKInBackground();\n', 'extern "C" bool HKInBackground();\nextern "C" unsigned HKSoundGaps();\n')
+edit(tex, """                        "Hinoki cpu: {} pieces of code made, all dropped {} times; per picture {:.0f} slow accesses, of "
+                        "them {:.0f} to memory the GPU uses and {:.0f} to the clock",
+                        made, Common::hk_cpu_clears.exchange(0),""", """                        "Hinoki cpu: {} pieces of code made in {} ms, all dropped {} times; per picture {:.0f} slow accesses, "
+                        "of them {:.0f} to memory the GPU uses and {:.0f} to the clock; sound: {} gaps",
+                        made, Common::hk_cpu_us.exchange(0) / 1000, Common::hk_cpu_clears.exchange(0),""")
+edit(tex, "slow = Common::hk_cpu_slow.exchange(0); made || slow) {", "slow = Common::hk_cpu_slow.exchange(0); true) {")
+edit(tex, "static_cast<double>(Common::hk_cpu_clock.exchange(0)) / frames);", "static_cast<double>(Common::hk_cpu_clock.exchange(0)) / frames, HKSoundGaps());")
+space = arm/"address_space.cpp"
+edit(space, """    GenerateIR(ir_block, descriptor);
+    const EmittedBlockInfo block_info = Emit(std::move(ir_block));
+    return block_info.entry_point;
+""", """    const auto since = std::chrono::steady_clock::now();
+    GenerateIR(ir_block, descriptor);
+    const CodePtr entry_point = Emit(std::move(ir_block)).entry_point;
+    ::Common::hk_cpu_compiled.fetch_add(1, std::memory_order_relaxed);
+    hk_ns += static_cast<u64>((std::chrono::steady_clock::now() - since).count());
+    if (hk_ns >= 100'000) {
+        ::Common::hk_cpu_us.fetch_add(hk_ns / 1000, std::memory_order_relaxed);
+        hk_ns %= 1000;
+    }
+    return entry_point;
+""")
+edit(space, "#include <bit>\n", "#include <bit>\n#include <chrono>\n\n#include \"common/hinoki_stats.h\"\n")
+edit(arm/"address_space.h", "    std::size_t clear_count = 0;\n", "    std::size_t clear_count = 0;\n    u64 hk_ns = 0; // spent on new code and not in the log's count yet\n")

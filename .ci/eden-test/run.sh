@@ -50,6 +50,14 @@ size_t TextureCache<P>::HKTestFree() {
 template <class P>
 void TextureCache<P>::UnmapMemory(""")
 edit("src/video_core/texture_cache/texture_cache_base.h", "    void UnmapMemory(DAddr cpu_addr, size_t size);", "    void UnmapMemory(DAddr cpu_addr, size_t size);\n    size_t HKTestFree();")
+# An error on the fence thread in the middle of a game (HK_THROW)
+edit("src/video_core/fence_manager.h", """                Common::HKGuard("Waiting for the GPU", [&] {
+""", """                Common::HKGuard("Waiting for the GPU", [&] {
+                    static const bool broken = std::getenv("HK_THROW") != nullptr;
+                    static std::atomic<int> count{0};
+                    if (broken && ++count % 60 == 0) throw std::runtime_error("a test");
+""")
+edit("src/video_core/fence_manager.h", "#include <algorithm>\n", "#include <algorithm>\n#include <atomic>\n#include <cstdlib>\n#include <stdexcept>\n")
 edit("src/video_core/renderer_vulkan/vk_rasterizer.h", "    void HKBeforeCommands() override;\n", """    void HKBeforeCommands() override;
     void HKTestFree() {
         std::scoped_lock lock{texture_cache.mutex};
@@ -86,6 +94,7 @@ if [ -n "${HK_SPEED:-}" ]; then
     dynarmic="$(find b -name 'libdynarmic.a' -o -name 'libmcl.a') -L/opt/homebrew/lib -lfmt -Wl,-dead_strip -Wl,-undefined,dynamic_lookup"
     # The one of 32-bit games
     xcrun clang++ -std=c++20 -O2 -Isrc/dynarmic/src $boost "$here/arm32_programs.cpp" $dynarmic -o arm32 && ./arm32 5 && ACCURATE=1 ./arm32 1 && ./arm32 random 20000 7 | tee random.txt
+    ./arm32 making 400 && ./arm32 making 1500 & sleep 1; sample arm32 3 1 -mayDie -file sample.txt >/dev/null 2>&1 || true; wait; sed -n '/Sort by top of stack/,/Binary Images/p' sample.txt | head -45
     grep -q 5f3d253fd37a4dc9 random.txt # (what the same version gives under qemu)
     xcrun clang++ -std=c++20 -O2 -mcpu=cortex-a57 -DHK_DYNARMIC -Isrc/dynarmic/src $boost "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" $dynarmic -o bench
     ./bench 40
@@ -135,6 +144,25 @@ else
 fi
 export LIBVULKAN_PATH="$PWD/libMoltenVK.dylib" HK_TEST=1
 program="$(find hb -name hbmenu.nro | head -1)"
+# What MoltenVK says about a counter that was never started (that ended the app in Mario Kart 8)
+cat > query.c <<'C'
+#include <dlfcn.h>
+#include <stdio.h>
+#include <string.h>
+#include <vulkan/vulkan.h>
+#define F(n) PFN_##n n = (PFN_##n)get(i, #n)
+int main(void) {
+    void *h = dlopen("./libMoltenVK.dylib", RTLD_NOW); PFN_vkGetInstanceProcAddr get = (PFN_vkGetInstanceProcAddr)dlsym(h, "vkGetInstanceProcAddr"); VkInstance i = 0;
+    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_2}; VkInstanceCreateInfo ic = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app};
+    PFN_vkCreateInstance make = (PFN_vkCreateInstance)get(0, "vkCreateInstance"); if (make(&ic, 0, &i)) return 1;
+    F(vkEnumeratePhysicalDevices); F(vkCreateDevice); F(vkCreateQueryPool); F(vkGetQueryPoolResults); F(vkResetQueryPool);
+    uint32_t n = 1; VkPhysicalDevice p; vkEnumeratePhysicalDevices(i, &n, &p); float one = 1; VkDeviceQueueCreateInfo q = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueCount = 1, .pQueuePriorities = &one};
+    VkPhysicalDeviceVulkan12Features f = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .hostQueryReset = 1}; VkDeviceCreateInfo dc = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = &f, .queueCreateInfoCount = 1, .pQueueCreateInfos = &q}; VkDevice d;
+    if (vkCreateDevice(p, &dc, 0, &d)) return 2; VkQueryPoolCreateInfo pc = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_OCCLUSION, .queryCount = 256}; VkQueryPool pool; vkCreateQueryPool(d, &pc, 0, &pool); vkResetQueryPool(d, pool, 0, 256);
+    unsigned long long r[8] = {0}; printf("a counter that was never started: %d (VK_NOT_READY is 1)\n", vkGetQueryPoolResults(d, pool, 0, 8, sizeof(r), r, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT)); return 0;
+}
+C
+xcrun clang -I"$(ls -d .cache/cpm/vulkanheaders/*/include | head -1)" query.c -o query && ./query || echo "query test did not run"
 failed=0
 try() {
     name="$1"; shift
@@ -155,6 +183,8 @@ program="$games/ftpd.nro"
 ROUNDS=30 try deko HK_X=1
 try deko-junk MallocPreScribble=1 MallocScribble=1
 PROGRAM=ht-zero try deko-zero HK_X=1
+ROUNDS=6 try deko-error HK_THROW=1
+grep -c "the game closes\|PROBLEM" deko-error.log || failed=1
 try deko-dynarmic HK_OLD_CPU=1
 try deko-own HK_OWN=1
 ROUNDS=24 SECONDS_EACH=6 try deko-free HK_FREE=1
