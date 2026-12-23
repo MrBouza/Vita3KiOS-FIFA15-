@@ -1145,7 +1145,7 @@ u64 DirectJit::Slow(const u32* data) {
     const auto base = [&](u32 r) -> u64& { return r == 31 ? s.sp : s.x[r]; };
     const auto pieces = [](u64 address, std::size_t size, auto&& each) {
         for (std::size_t done = 0; done < size;) {
-            const std::size_t part = std::min({size - done, std::size_t{4096} - ((address + done) & 4095), std::size_t{16}});
+            const std::size_t part = std::min({size - done, static_cast<std::size_t>(4096 - ((address + done) & 4095)), std::size_t{16}});
             each(address + done, done, part);
             done += part;
         }
