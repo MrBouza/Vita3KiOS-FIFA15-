@@ -3095,3 +3095,44 @@ edit(core, "    // The guest asked to quit (System::Exit -> exit_requested", """
     // The guest asked to quit (System::Exit -> exit_requested""")
 edit(core, 'extern "C" bool HKHighRequired() {', '#include "common/hinoki_stats.h"\nextern "C" void HKProblem(const char*);\nextern "C" bool HKHighRequired() {')
 edit(core, "    g_system = std::make_unique<Core::System>();\n", "    Common::hk_failed = false;\n    Common::hk_closing = false;\n    g_system = std::make_unique<Core::System>();\n")
+
+# ---- The crash on leaving a game ----
+# The library (the game's own update or icon file, and for HOME every installed game) was let go after the
+# system. Its files give themselves back to the file system they came from, which had gone with the system:
+# "mutex lock failed: Invalid argument", on the way out of every game that had one. The library goes first
+# now, and every file keeps its file system alive, so one that is let go late never finds it missing.
+vfs_real = Path("src/core/file_sys/vfs/vfs_real.cpp")
+edit(vfs_real.with_suffix(".h"), "class RealVfsFilesystem : public VfsFilesystem {",
+     "class RealVfsFilesystem : public VfsFilesystem, public std::enable_shared_from_this<RealVfsFilesystem> {")
+edit(vfs_real.with_suffix(".h"), "    std::unique_ptr<FileReference> reference;\n",
+     "    std::shared_ptr<RealVfsFilesystem> keep; // (empty when nobody shares the file system)\n"
+     "    std::unique_ptr<FileReference> reference;\n")
+edit(vfs_real, "    : base(base_), reference(std::move(reference_)), path(path_),",
+     "    : base(base_), keep(base_.weak_from_this().lock()), reference(std::move(reference_)), path(path_),")
+edit(core, """    g_system.reset();
+    LOG_WARNING(Frontend, "Closing: system gone");
+    hk_library.reset();
+    HKReleaseLibrary();
+""", """    if (hk_library) {
+        g_system->RegisterContentProvider(FileSys::ContentProviderUnionSlot::FrontendManual, nullptr);
+        hk_library.reset();
+    }
+    LOG_WARNING(Frontend, "Closing: library gone");
+    g_system.reset();
+    HKReleaseLibrary();
+    LOG_WARNING(Frontend, "Closing: system gone");
+""")
+
+# ---- The thread that shows pictures handed in the graphics thread's work ----
+# AcquireNextImage waits for the tick of the image's last use. When nothing had been handed in since, that
+# tick was still open, and Wait() flushed: from the present thread, in the middle of whatever the
+# graphics thread was recording (a crash in CommandChunk::Record under AddressSanitizer). The image itself is
+# guarded by its semaphores, so an open tick needs no waiting at all.
+swapchain = Path("src/video_core/renderer_vulkan/vk_swapchain.cpp")
+edit(swapchain, """    case Settings::FramePacingMode::Target_Auto:
+        scheduler.Wait(resource_ticks[image_index]);
+        break;""", """    case Settings::FramePacingMode::Target_Auto:
+        if (resource_ticks[image_index] < scheduler.CurrentTick()) {
+            scheduler.GetMasterSemaphore().Wait(resource_ticks[image_index]);
+        }
+        break;""")
