@@ -1428,7 +1428,7 @@
 "Hinoki now asks before it replaces a save it isn't sure about, for example on a new iPhone. Replaced saves are kept, and you can have them back in Settings › Cloud saves." = "Hinoki fragt jetzt, bevor es einen Spielstand ersetzt, bei dem es nicht sicher ist, zum Beispiel auf einem neuen iPhone. Ersetzte Spielstände werden aufbewahrt und lassen sich in Einstellungen › Cloud-Spielstände zurückholen.";
 "Checkpoint" = "Checkpoint";
 "Checkpoint saved" = "Checkpoint gespeichert";
-"%@ didn't close normally last time (iOS may have closed Hinoki while it was in the background, or it crashed). Resume from the checkpoint saved %@?" = "%@ wurde letztes Mal nicht normal beendet (vielleicht hat iOS Hinoki im Hintergrund geschlossen, oder es ist abgestürzt). Vom Checkpoint fortsetzen, der am %@ gespeichert wurde?";
+"%@ didn't close normally last time. Resume from the checkpoint saved %@?" = "%@ wurde letztes Mal nicht normal beendet. Vom Checkpoint fortsetzen, der am %@ gespeichert wurde?";
 "Resume where you left off?" = "Dort weitermachen, wo du warst?";
 "Not now" = "Nicht jetzt";
 "Automatic checkpoints" = "Automatische Checkpoints";

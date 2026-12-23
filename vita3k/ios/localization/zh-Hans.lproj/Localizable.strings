@@ -1432,7 +1432,7 @@
 "Hinoki now asks before it replaces a save it isn't sure about, for example on a new iPhone. Replaced saves are kept, and you can have them back in Settings › Cloud saves." = "现在，如果 Hinoki 不确定（例如在新 iPhone 上），会先询问再替换存档。被替换的存档会保留，你可以在“设置 › 云存档”中找回。";
 "Checkpoint" = "检查点";
 "Checkpoint saved" = "检查点已保存";
-"%@ didn't close normally last time (iOS may have closed Hinoki while it was in the background, or it crashed). Resume from the checkpoint saved %@?" = "%@ 上次没有正常关闭（可能是 iOS 在后台关闭了 Hinoki，或者它崩溃了）。要从 %@ 保存的检查点继续吗？";
+"%@ didn't close normally last time. Resume from the checkpoint saved %@?" = "%@ 上次没有正常关闭。要从 %@ 保存的检查点继续吗？";
 "Resume where you left off?" = "从上次的位置继续？";
 "Not now" = "暂不";
 "Automatic checkpoints" = "自动检查点";

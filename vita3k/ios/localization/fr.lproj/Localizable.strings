@@ -1429,7 +1429,7 @@
 "Hinoki now asks before it replaces a save it isn't sure about, for example on a new iPhone. Replaced saves are kept, and you can have them back in Settings › Cloud saves." = "Hinoki demande désormais avant de remplacer une sauvegarde dont il n'est pas sûr, par exemple sur un nouvel iPhone. Les sauvegardes remplacées sont conservées et se récupèrent dans Réglages › Sauvegardes dans le cloud.";
 "Checkpoint" = "Point de contrôle";
 "Checkpoint saved" = "Point de contrôle enregistré";
-"%@ didn't close normally last time (iOS may have closed Hinoki while it was in the background, or it crashed). Resume from the checkpoint saved %@?" = "%@ ne s'est pas fermé normalement la dernière fois (iOS a peut-être fermé Hinoki en arrière-plan, ou l'app a planté). Reprendre au point de contrôle enregistré le %@ ?";
+"%@ didn't close normally last time. Resume from the checkpoint saved %@?" = "%@ ne s'est pas fermé normalement la dernière fois. Reprendre au point de contrôle enregistré le %@ ?";
 "Resume where you left off?" = "Reprendre là où vous en étiez ?";
 "Not now" = "Pas maintenant";
 "Automatic checkpoints" = "Points de contrôle automatiques";
