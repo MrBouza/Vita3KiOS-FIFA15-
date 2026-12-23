@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SwitchOptions: View {
     @AppStorage("eden_cache") private var cache = true
+    @AppStorage("eden_direct") private var direct = true
     @AppStorage("eden_present") private var asyncPresent = true
     @AppStorage("eden_async_shaders") private var asyncShaders = true
     @AppStorage("eden_accurate") private var accurate = false
@@ -31,6 +32,10 @@ struct SwitchOptions: View {
             Toggle("Hinoki RAM helpers", isOn: $helpers)
             Text("Separate processes that hold the game's memory, so that iOS doesn't close Hinoki for using too much. As much as they can take is moved to them. The overlay shows the amount mapped. Turning this off also turns it off for Vita.").font(.caption)
             Text("Automatic uses Compact below 7 GB, in Low Power Mode or when hot. Compact limits games to handheld, 0.5× and 720p, keeps the frame limiter on and pauses MetalFX and interpolation. Applies on launch.").font(.caption)
+        }
+        Section("Processor") {
+            Toggle("Fast processor (64-bit games)", isOn: $direct)
+            Text("The Switch and this device speak the same language, so games run their own code almost directly. Turn it off only if a game crashes or misbehaves with it. 32-bit games such as Mario Kart 8 Deluxe always use the older way. Applies when a game starts.").font(.caption)
         }
         Section("Rendering") {
             Toggle("Frame limiter", isOn: $limiter)

@@ -3577,3 +3577,186 @@ void RasterizerVulkan::TickFrame() {
 edit(Path("src/video_core/gpu_thread.cpp"), "                scheduler.Push(system.GPU(), submit_list->channel, std::move(submit_list->entries));", """                rasterizer->HKBeforeCommands();
                 scheduler.Push(system.GPU(), submit_list->channel, std::move(submit_list->entries));""")
 
+
+# ---- The processor of 64-bit games (direct_jit.h) ----
+# Dynarmic translates each short run of the game's code and loads and stores the game's registers around it. The
+# Switch and the phone have the same instruction set: this core copies the instructions and only writes memory
+# accesses, jumps and system instructions anew.
+direct = Path("src/core/arm/direct")
+direct.mkdir(exist_ok=True)
+for name in ["direct_jit.h", "direct_jit.cpp", "arm_direct_64.h", "arm_direct_64.cpp"]:
+    (direct / name).write_bytes((Path(__file__).parent / name).read_bytes())
+edit(Path("src/core/CMakeLists.txt"), "        arm/dynarmic/arm_dynarmic.h\n", """        arm/direct/arm_direct_64.cpp
+        arm/direct/arm_direct_64.h
+        arm/direct/direct_jit.cpp
+        arm/direct/direct_jit.h
+        arm/dynarmic/arm_dynarmic.h
+""")
+edit(stats, "// Microseconds since the last line in the log\n", """// The game's 64-bit code runs almost as it is (the setting), and what that did since the last line in the log
+inline std::atomic<bool> hk_direct_cpu{true};
+inline std::atomic<std::uint64_t> hk_cpu_compiled{0}, hk_cpu_clears{0}, hk_cpu_slow{0}, hk_cpu_gpu_pages{0}, hk_cpu_clock{0};
+// Microseconds since the last line in the log
+""")
+process = Path("src/core/hle/kernel/k_process.cpp")
+edit(process, '#include "core/arm/dynarmic/arm_dynarmic_64.h"\n', '#include "core/arm/direct/arm_direct_64.h"\n#include "core/arm/dynarmic/arm_dynarmic_64.h"\n')
+edit(process, """        for (size_t i = 0; i < Core::Hardware::NUM_CPU_CORES; i++) {
+            m_arm_interfaces[i] = std::make_unique<Core::ArmDynarmic64>(""", """        for (size_t i = 0; i < Core::Hardware::NUM_CPU_CORES; i++) {
+            m_arm_interfaces[i] = Core::MakeArmDirect64(kernel.System(), this, i);
+            if (m_arm_interfaces[i]) continue;
+            m_arm_interfaces[i] = std::make_unique<Core::ArmDynarmic64>(""")
+edit(core, '    Settings::values.async_presentation.SetValue(ReadBoolOption("eden_present", true));', '''    Settings::values.async_presentation.SetValue(ReadBoolOption("eden_present", true));
+    Common::hk_direct_cpu = ReadBoolOption("eden_direct", true) && !std::getenv("HK_OLD_CPU");''')
+edit(bridge, '''        if (!strcmp(key, "eden_speed_limit") || ''', '''        if (!strcmp(key, "eden_direct") || !strcmp(key, "eden_speed_limit") || ''')
+
+# An entry of the page table is now the plain distance between the host's address and the game's, with the kind of
+# page in the top byte, which the processor ignores in addresses. Compiled code uses entries as they are.
+table = Path("src/common/page_table.h")
+edit(table, """            Data(bool marked_, PageType type_, u16 block_, u64 page_)
+                : marked(static_cast<u64>(marked_)       & 0b1)
+                , type(static_cast<u64>(type_)           & ((1ULL << 2) - 1))
+                , block(static_cast<u64>(block_)         & ((1ULL << 9) - 1))
+                , page((page_ >> 12)                     & ((1ULL << 45) - 1))
+                , block2((static_cast<u64>(block_) >> 9) & ((1ULL << 7) - 1)) {}
+            u64 marked : 1;
+            u64 type   : 2;
+            u64 block  : 9;
+            u64 page   : 45; // 44 bits of actual data (64 - page offset (12) - reserved (8)) + a sign bit
+            u64 block2 : 7;
+""", """            Data(bool marked_, PageType type_, u64 page_)
+                : page(page_ & ((1ULL << 56) - 1))
+                , type(static_cast<u64>(type_) & 0b11)
+                , unused(0)
+                , marked(marked_ ? 1 : 0) {}
+            u64 page   : 56;
+            u64 type   : 2;
+            u64 unused : 5;
+            u64 marked : 1;
+""")
+edit(table, "    static constexpr u64 SIGN_BIT = 45 + 12; // 44 bits of data + page offset", "    static constexpr u64 SIGN_BIT = 55;\n    static constexpr u8 MARKED_BIT = 63;\n    /// Entries before the first one, for the jump tables of the processor cores\n    static constexpr std::size_t FRONT = 4 << 17;")
+edit(table, """        /// Returns the block identifier.
+        [[nodiscard]] u16 Block() const noexcept {
+            return ExtractBlock(std::bit_cast<Data>(data_raw.load(std::memory_order_relaxed)));
+        }
+
+""", "")
+edit(table, """        [[nodiscard]] std::tuple<uintptr_t, PageType, u16> PointerTypeBlock(bool ignore_marked = false) const noexcept {
+            const auto non_atomic_raw = std::bit_cast<Data>(data_raw.load(std::memory_order_relaxed));
+            return {ExtractPointer(non_atomic_raw, ignore_marked), static_cast<PageType>(non_atomic_raw.type), ExtractBlock(non_atomic_raw)};""",
+"""        [[nodiscard]] std::tuple<uintptr_t, PageType> PointerType(bool ignore_marked = false) const noexcept {
+            const auto non_atomic_raw = std::bit_cast<Data>(data_raw.load(std::memory_order_relaxed));
+            return {ExtractPointer(non_atomic_raw, ignore_marked), static_cast<PageType>(non_atomic_raw.type)};""")
+edit(table, """        constexpr void Store(bool marked, PageType type, u16 block, uintptr_t pointer) noexcept {
+            data_raw.store(std::bit_cast<u64>(Data{marked, type, block, pointer}));""", """        constexpr void Store(bool marked, PageType type, uintptr_t pointer) noexcept {
+            data_raw.store(std::bit_cast<u64>(Data{marked, type, pointer}));""")
+edit(table, "            data_raw.fetch_or(0b111);", "            data_raw.fetch_or(1ULL << MARKED_BIT | 0b11ULL << 56);")
+edit(table, """        constexpr void MarkDebug(u64 ptr, u16 block) noexcept {
+            Store(true, PageType::DebugMemory, block, ptr);""", """        constexpr void MarkDebug(u64 ptr) noexcept {
+            Store(true, PageType::DebugMemory, ptr);""")
+edit(table, """                // shift raw.page's fake sign bit to the actual sign bit, then sign extend
+                : ((s64)(raw.page << (64 - 44))) >> (64 - 44 - 12);
+        }
+
+        [[nodiscard]] static u16 ExtractBlock(Data raw) noexcept {
+            return static_cast<u16>(raw.block | (raw.block2 << 9));
+        }""", """                : static_cast<uintptr_t>(static_cast<s64>(u64{raw.page} << 8) >> 8);
+        }""")
+edit(Path("src/common/page_table.cpp"), "    entries.ResizeAndClear(num_page_table_entries);", "    entries.ResizeAndClear(num_page_table_entries, FRONT);")
+large = Path("src/common/sparse_large_vector.h")
+edit(large, """    ~SparseLargeVector() noexcept {
+        FreeMemoryPages(base_ptr, alloc_size);
+    }""", """    ~SparseLargeVector() noexcept {
+        Free();
+    }""")
+edit(large, """    void ResizeAndClear(std::size_t count) noexcept {
+        if (auto const new_size = count * sizeof(T); new_size != alloc_size) {
+            FreeMemoryPages(base_ptr, alloc_size);
+            alloc_size = new_size;
+            base_ptr = static_cast<T*>(AllocateMemoryPages(alloc_size));
+""", """    /// front_: more elements before the first one, which can always be written
+    void ResizeAndClear(std::size_t count, std::size_t front_ = 0) noexcept {
+        if (auto const new_size = count * sizeof(T); new_size != alloc_size || front_ != front) {
+            Free();
+            alloc_size = new_size;
+            front = front_;
+            void* const memory = AllocateMemoryPages(alloc_size + front * sizeof(T));
+#ifndef _WIN32
+            if (front) mprotect(memory, front * sizeof(T), PROT_READ | PROT_WRITE);
+#endif
+            base_ptr = static_cast<T*>(memory) + front;
+""")
+edit(large, "    std::size_t alloc_size{};\n", """    void Free() noexcept {
+        if (base_ptr) FreeMemoryPages(base_ptr - front, alloc_size + front * sizeof(T));
+        base_ptr = nullptr;
+    }
+
+    std::size_t alloc_size{};
+    std::size_t front{};
+""")
+# (the index was divided once more: pages at the start of a region could keep what they had)
+edit(large, "        if (IsCommittedPage(start / sizeof(T))) {", "        if (IsCommittedPage(start)) {")
+memory_cpp = Path("src/core/memory.cpp")
+text = memory_cpp.read_text()
+for a, b, n in [
+    ("const auto [pointer, type, _] = current_page_table->entries.GetUnchecked(page_index).PointerTypeBlock();",
+     "const auto [pointer, type] = current_page_table->entries.GetUnchecked(page_index).PointerType();", 1),
+    ("const auto [pointer, type, block] = entry.PointerTypeBlock(true);", "const auto [pointer, type] = entry.PointerType(true);", 1),
+    ("entry.MarkDebug(pointer, block);", "entry.MarkDebug(pointer);", 1),
+    ("entry.Store(false, Common::PageType::Memory, block, pointer);", "entry.Store(false, Common::PageType::Memory, pointer);", 1),
+    ("auto [ptr, _, block] = entry.PointerTypeBlock(true); ptr == 0", "auto [ptr, _] = entry.PointerType(true); ptr == 0", 1),
+    ("entry.Store(false, Common::PageType::Unmapped, block, 0);", "entry.Store(false, Common::PageType::Unmapped, 0);", 1),
+    ("entry.Store(false, Common::PageType::Memory, block, ptr);", "entry.Store(false, Common::PageType::Memory, ptr);", 1),
+    ("entry.Store(false, type, current_block, host_ptr);", "entry.Store(false, type, host_ptr);", 1),
+    ("            auto current_block = block_count.fetch_add(1, std::memory_order_relaxed);\n            ASSERT(current_block != 65535);\n\n", "", 1),
+    ("    std::atomic<u16> block_count = 0;\n", "", 1),
+    ("const auto [pointer, type, _] = page_table.entries[page].PointerTypeBlock();", "const auto [pointer, type] = page_table.entries[page].PointerType();", 1),
+    ("        return (current_page_table->entries[addr >> YUZU_PAGEBITS].Block() == current_page_table->entries[(addr + size) >> YUZU_PAGEBITS].Block()) ? GetPointerSilent(addr) : nullptr;",
+     "        return HKContiguous(addr, size) ? GetPointerSilent(addr) : nullptr;", 2),
+    ("    [[nodiscard]] inline const u8* GetSpan(const VAddr addr", """    /// Every page of the range lies at the same distance from the host's memory, so the range is one piece there too
+    [[nodiscard]] bool HKContiguous(const VAddr addr, const std::size_t size) const noexcept {
+        if (!AddressSpaceContains(*current_page_table, addr, size)) return false;
+        const u64 first = addr >> YUZU_PAGEBITS, last = (addr + (size ? size - 1 : 0)) >> YUZU_PAGEBITS;
+        const auto distance = current_page_table->entries[first].Pointer(true);
+        for (u64 page = first + 1; page <= last; page++) {
+            if (current_page_table->entries[page].Pointer(true) != distance) return false;
+        }
+        return true;
+    }
+    [[nodiscard]] inline const u8* GetSpan(const VAddr addr""", 1),
+]:
+    assert text.count(a) == n, (n, a)
+    text = text.replace(a, b)
+memory_cpp.write_text(text)
+for bits in [32, 64]:
+    arm = Path(f"src/core/arm/dynarmic/arm_dynarmic_{bits}.cpp")
+    edit(arm, "        config.page_table_pointer_mask = Common::PageTable::ATTRIBUTE_MASK;\n        config.page_table_marked_bit = 0;", """#if defined(__aarch64__)
+        config.page_table_pointer_mask = 0; // (the top byte is ignored)
+#else
+        config.page_table_pointer_mask = Common::PageTable::ATTRIBUTE_MASK;
+#endif
+        config.page_table_marked_bit = Common::PageTable::MARKED_BIT;""")
+    text = arm.read_text()
+    a = text.index("        if (reinterpret_cast<u64>(m_system.DeviceMemory().buffer.BackingBasePointer()")
+    b = text.index("    // Multi-process state", a)
+    assert "page_table_sign_extension = Common::PageTable::SIGN_BIT;" in text[a:b]
+    text = text[:a] + "#if !defined(__aarch64__)\n" + text[a:b].rstrip().removesuffix("}").rstrip() + "\n#endif\n    }\n\n" + text[b:]
+    arm.write_text(text)
+# Cheats write the same code again many times a second: only a change makes it be read again
+edit(Path("src/core/memory/cheat_engine.cpp"), "    if (process->GetMemory().WriteBlock(address, data, size)) {", """    std::array<u8, 16> before{};
+    if (size <= before.size() && process->GetMemory().ReadBlockUnsafe(address, before.data(), size) &&
+        std::memcmp(before.data(), data, size) == 0) {
+        return;
+    }
+    if (process->GetMemory().WriteBlock(address, data, size)) {""")
+edit(tex, """        const double frames = static_cast<double>(frame_tick - hk_last_line);
+        hk_last_line = frame_tick;
+""", """        const double frames = static_cast<double>(frame_tick - hk_last_line);
+        hk_last_line = frame_tick;
+        if (const u64 made = Common::hk_cpu_compiled.exchange(0), slow = Common::hk_cpu_slow.exchange(0); made || slow) {
+            LOG_WARNING(Render_Vulkan,
+                        "Hinoki cpu: {} pieces of code made, all dropped {} times; per picture {:.0f} slow accesses, of "
+                        "them {:.0f} to memory the GPU uses and {:.0f} to the clock",
+                        made, Common::hk_cpu_clears.exchange(0), static_cast<double>(slow) / frames,
+                        static_cast<double>(Common::hk_cpu_gpu_pages.exchange(0)) / frames,
+                        static_cast<double>(Common::hk_cpu_clock.exchange(0)) / frames);
+        }
+""")

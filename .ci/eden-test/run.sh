@@ -10,6 +10,10 @@ if [ ! -d .git ]; then
     git checkout -q --detach FETCH_HEAD
 fi
 python3 "$here/../eden/adapt.py"
+# The processor of 64-bit games on its own: random instructions, and ordinary programs
+xcrun clang++ -std=c++20 -O2 -mcpu=apple-a12 "$here/direct_fuzz.cpp" "$here/../eden/direct_jit.cpp" -o fuzz
+xcrun clang++ -std=c++20 -O2 -march=armv8-a "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" -o programs
+./fuzz 400000 $RANDOM && ./programs 40
 python3 - <<'P'
 from pathlib import Path
 def edit(path, a, b, count=1):
@@ -82,6 +86,9 @@ cmake -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=14.
 cmake --build b --target eden_libretro -- -k 0 > build.log 2>&1 || { grep -E "error:|FAILED|ld: |Undefined" build.log | head -60; tail -5 build.log; exit 1; }
 tail -1 build.log
 find b .cache -name '*.a' | grep -v "ios\|openssl-build/\(apps\|providers\)\|MoltenVK\|xcframework\|libtemplate" > libs.txt
+# How fast it is beside Dynarmic
+xcrun clang++ -std=c++20 -O2 -march=armv8-a -DHK_DYNARMIC -Isrc/dynarmic/src "$here/direct_programs.cpp" "$here/../eden/direct_jit.cpp" \
+  $(grep -E "dynarmic|fmt|mcl|boost" libs.txt) -Wl,-dead_strip -o bench > link.log 2>&1 && ./bench 40 || { grep -v "ld: warning" link.log | head -30; }
 # The app's own display: frame generation and MetalFX
 root="$here/../.."
 rm -rf display && mkdir -p display/shaders && cp -R "$here/shim/." display/
@@ -143,6 +150,7 @@ program="$games/ftpd.nro"
 ROUNDS=30 try deko HK_X=1
 try deko-junk MallocPreScribble=1 MallocScribble=1
 PROGRAM=ht-zero try deko-zero HK_X=1
+try deko-dynarmic HK_OLD_CPU=1
 try deko-own HK_OWN=1
 ROUNDS=24 SECONDS_EACH=6 try deko-free HK_FREE=1
 program="$games/nxshell.nro"
