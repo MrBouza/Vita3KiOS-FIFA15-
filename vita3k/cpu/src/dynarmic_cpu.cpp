@@ -375,9 +375,31 @@ std::size_t ios_jit_code_cache_pool_available(std::size_t cache_size) {
     return oaknut::detail::matching_region_count(cache_size);
 }
 
+// Two free caches of 64 MiB that lie side by side, as one: a Switch game keeps the code of all its cores together
+static bool take_ios_jit_neighbours(std::size_t size, void **rx, void **rw) {
+    const std::size_t half = size / 2, words = half / sizeof(std::uint32_t);
+    auto &pool = oaknut::detail::jit_region_pool();
+    const std::lock_guard lock(pool.mutex);
+    for (std::size_t a = 0; a < pool.regions.size(); a++) {
+        for (std::size_t b = 0; b < pool.regions.size(); b++) {
+            const auto first = pool.regions[a], second = pool.regions[b];
+            if (a == b || first.size != half || second.size != half || first.rx + words != second.rx || first.rw + words != second.rw)
+                continue;
+            pool.regions.erase(pool.regions.begin() + std::max(a, b));
+            pool.regions.erase(pool.regions.begin() + std::min(a, b));
+            *rx = first.rx;
+            *rw = first.rw;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool ios_jit_lend_region(std::size_t size, void **rx, void **rw) {
     if (!oaknut::detail::requires_universal_jit())
         return false;
+    if (size == 2 * IOS_BIG_CODE_CACHE_SIZE)
+        return take_ios_jit_neighbours(size, rx, rw);
     oaknut::detail::PreparedJitRegion region;
     if (!oaknut::detail::take_prepared_jit_region(size, region)) {
         if (!oaknut::detail::is_process_traced())
@@ -394,6 +416,11 @@ bool ios_jit_lend_region(std::size_t size, void **rx, void **rw) {
 }
 
 void ios_jit_take_back_region(void *rx, void *rw, std::size_t size) {
+    if (size == 2 * IOS_BIG_CODE_CACHE_SIZE) {
+        ios_jit_take_back_region(rx, rw, size / 2);
+        ios_jit_take_back_region(static_cast<char *>(rx) + size / 2, static_cast<char *>(rw) + size / 2, size / 2);
+        return;
+    }
     oaknut::detail::return_prepared_jit_region({ static_cast<std::uint32_t *>(rx), static_cast<std::uint32_t *>(rw), size });
 }
 

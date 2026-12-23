@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -128,8 +129,8 @@ struct Before final : Dynarmic::A64::UserCallbacks {
 };
 #endif
 struct Machine {
-    Callbacks cb; DirectJit* jit; u8* mem;
-    explicit Machine(unsigned core, size_t size = 32 << 20) {
+    Callbacks cb; DirectCode* code; DirectJit* jit; u8* mem;
+    explicit Machine(unsigned core, size_t size = 32 << 20, DirectCode* shared = nullptr) {
 #ifdef __APPLE__
         constexpr int more = MAP_JIT;
 #else
@@ -137,7 +138,8 @@ struct Machine {
 #endif
         mem = (u8*)mmap(nullptr, 32 << 20, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | more, -1, 0);
         if (mem == MAP_FAILED) { puts("no memory for code"); exit(2); }
-        jit = new DirectJit({&cb, tables, 27, false, core, mem, mem, size});
+        code = shared ? shared : new DirectCode(mem, mem, size);
+        jit = new DirectJit({&cb, tables, 27, false, core, code});
     }
     u64 Call(u64 (*f)(u8*, u64), u64 at, u64 n) {
         auto& s = jit->state; for (auto& x : s.x) x = 0x1111111111111111;
@@ -204,7 +206,16 @@ int main(int argc, char** argv) {
           for (auto& r : s.x) r = 0; s.x[0] = Low; s.x[1] = 100000 * f; s.x[30] = Low + Size - 4096; s.sp = Low + Size - 65536 * (c + 1); s.pc = (u64)body;
           for (;;) { const auto why = x->jit->Run(); if (why == DirectStop::Halted) { x->halts++; continue; } if (why == DirectStop::Svc) break; puts("stop"); exit(1); } });
       while (ready < 2) std::this_thread::yield(); std::thread stopper([&] { while (!done) { for (auto* x : m) { x->jit->state.halt.fetch_or(1); x->jit->Invalidate((u64)body, 64); } std::this_thread::sleep_for(std::chrono::microseconds(200)); } });
-      for (auto& x : t) x.join(); done = true; stopper.join(); const u32 sum = *(u32*)memory; const bool ok = sum == 200000 * f && m[0]->halts; printf("two cores      %s  %u of %llu, stopped %llu and %llu times\n", ok ? "ok " : "BAD", sum, (unsigned long long)(200000 * f), (unsigned long long)m[0]->halts, (unsigned long long)m[1]->halts); printf("               code changed %llu times\n", (unsigned long long)m[0]->jit->statistics.clears); bad += !ok; }
+      for (auto& x : t) x.join(); done = true; stopper.join(); const u32 sum = *(u32*)memory; const bool ok = sum == 200000 * f && m[0]->halts; printf("two cores      %s  %u of %llu, stopped %llu and %llu times\n", ok ? "ok " : "BAD", sum, (unsigned long long)(200000 * f), (unsigned long long)m[0]->halts, (unsigned long long)m[1]->halts); printf("               code changed %llu times\n", (unsigned long long)m[0]->jit->statistics.changes); bad += !ok; }
+    // four cores that share their code, while somebody stops them and says that code has changed; then with hardly any room
+    for (const size_t room : {size_t{32} << 20, size_t{400} << 10}) {
+        std::atomic<int> wrong{0}, running{4}; Machine first{0, room}; Machine* m[4]{&first}; for (unsigned c = 1; c < 4; c++) m[c] = new Machine(c, 0, first.code);
+        std::vector<std::thread> t; for (unsigned c = 0; c < 4; c++) t.emplace_back([&, c] {
+            for (int k = 0; k < 6; k++) for (auto& p : all) { if (p.f == Recursion || !strcmp(p.name, "library")) continue; const u64 n = std::min<u64>(p.n, 40 + k); static std::mutex one; u64 want; { const std::lock_guard l{one}; want = p.f(memory + (13 << 20) * 4, n); } wrong += m[c]->Call(p.f, c * (12 << 20), n) != want; }
+            running--; });
+        while (running) { first.jit->Invalidate((u64)Integers, 64); for (auto* x : m) x->jit->state.halt.fetch_or(1); std::this_thread::sleep_for(std::chrono::microseconds(300)); }
+        for (auto& x : t) x.join(); u64 full = 0, changes = 0, made = 0; for (auto* x : m) { full += x->jit->statistics.clears; changes += x->jit->statistics.changes; made += x->jit->statistics.compiled; }
+        printf("four cores     %s  room %zu KiB: %llu pieces, full %llu times, changed %llu times\n", wrong ? "BAD" : "ok ", room >> 10, (unsigned long long)made, (unsigned long long)full, (unsigned long long)changes); bad += wrong; }
     const auto& s = a.jit->statistics; printf("%llu instructions became %.1f bytes each\n", (unsigned long long)s.instructions, (double)s.bytes / (double)s.instructions);
     printf("%s: %llu pieces of code, %llu table misses, %llu unknown\n", bad ? "BAD" : "all ok", (unsigned long long)s.compiled, (unsigned long long)s.misses, (unsigned long long)s.unknown);
     return bad;

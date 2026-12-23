@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
         const bool c = p == 2 || p == 5; // reads direct, writes slow
         if (p != 6) tables[index] = (value & ((u64{1} << 56) - 1)) | (c ? u64{0xB} << 60 : 0);
     }
-    Callbacks cb; DirectJit jit({&cb, tables, 27, false, 0, mem, mem, 8 << 20});
+    Callbacks cb; DirectCode code(mem, mem, 8 << 20); DirectJit jit({&cb, tables, 27, false, 0, &code});
     setvbuf(stdout, nullptr, _IOLBF, 0); BuildFrame();
     stack_t ss{}; ss.ss_sp = malloc(65536); ss.ss_size = 65536; sigaltstack(&ss, nullptr);
     struct sigaction sa{}; sa.sa_sigaction = Handler; sa.sa_flags = SA_SIGINFO | SA_ONSTACK; for (int s : {SIGILL, SIGSEGV, SIGBUS, SIGTRAP}) sigaction(s, &sa, nullptr);

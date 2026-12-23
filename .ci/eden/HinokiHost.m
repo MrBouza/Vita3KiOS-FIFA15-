@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "HinokiHost.h"
+#import <pthread.h>
 
 static const HinokiEdenHost *host;
 const HinokiEdenHost *HKHost(void) { return host; }
@@ -69,6 +70,16 @@ void HKProblem(const char *text) {
         NSString *message = [NSString stringWithUTF8String:text];
         dispatch_async(dispatch_get_main_queue(), ^{
             [NSNotificationCenter.defaultCenter postNotificationName:@"HinokiSwitchProblem" object:message];
+        });
+    }
+}
+
+// A game was picked in the HOME Menu: the app closes the menu and starts it (DirectPlayer)
+void HKLaunchFile(const char *path) {
+    @autoreleasepool {
+        NSString *file = [NSFileManager.defaultManager stringWithFileSystemRepresentation:path length:strlen(path)];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:@"HinokiSwitchPicked" object:file];
         });
     }
 }
@@ -277,6 +288,11 @@ static void Measure(double fps) {
     const double now = CACurrentMediaTime();
     NSMutableDictionary<NSNumber *, NSNumber *> *times = [NSMutableDictionary dictionary];
     NSMutableDictionary<NSString *, NSNumber *> *busy = [NSMutableDictionary dictionary];
+    uint64_t mainThread = 0; // (it has no name either)
+    static pthread_t first;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ dispatch_async(dispatch_get_main_queue(), ^{ first = pthread_self(); }); });
+    if (first) pthread_threadid_np(first, &mainThread);
     thread_act_array_t threads = NULL;
     mach_msg_type_number_t count = 0;
     if (task_threads(mach_task_self(), &threads, &count) == KERN_SUCCESS) {
@@ -290,7 +306,8 @@ static void Measure(double fps) {
                 const double used = (info.pth_user_time + info.pth_system_time) / 1e9;
                 times[key] = @(used);
                 if (before[key]) {
-                    NSString *name = info.pth_name[0] ? [NSString stringWithFormat:@"%.32s", info.pth_name] : @"unnamed";
+                    NSString *name = info.pth_name[0] ? [NSString stringWithFormat:@"%.32s", info.pth_name]
+                        : identity.thread_id == mainThread ? @"app" : @"system and MoltenVK";
                     busy[name] = @(busy[name].doubleValue + used - before[key].doubleValue);
                 }
             }

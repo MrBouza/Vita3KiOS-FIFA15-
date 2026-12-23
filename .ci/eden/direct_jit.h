@@ -48,7 +48,7 @@ struct DirectState {
 /// Memory: the emulator's own page table, one entry for each 4 KiB page. An entry is (host address - guest address)
 /// in the low 56 bits and 0 where nothing is mapped. The top byte is for the emulator: the processor ignores it in
 /// addresses. Bit 63 marks pages whose stores have to go the slow way (the GPU has a copy).
-/// The jump tables of the cores lie right before the page table.
+/// The jump tables of the cores lie right before the page table: each core has its own.
 struct DirectTables {
     static constexpr unsigned MarkedBit = 63;
     static constexpr unsigned JumpBits = 17;
@@ -79,6 +79,46 @@ struct DirectCallbacks {
     virtual void Writing(bool) {}
 };
 
+class DirectJit;
+
+/// The memory for code, and what is in it. One for all cores of a game: what one of them has made, the others run
+/// too. (Each used to have its own. A core with a small one filled it several times a second, and made everything
+/// again each time.) Code never changes under a core that may be running it, but for jumps, which become other
+/// jumps; memory is only used again when every core has left it.
+class DirectCode {
+public:
+    /// The same memory, seen twice where the system wants that
+    DirectCode(std::uint8_t* write_, const std::uint8_t* execute_, std::size_t size_)
+        : write{write_}, execute{execute_}, size{size_} {}
+
+    /// The code in this range may have changed. From any thread, also while the game runs
+    void Invalidate(std::uint64_t address, std::size_t size);
+    std::size_t Used() const { return used.load(std::memory_order_relaxed); }
+
+private:
+    friend class DirectJit;
+    using Page = std::unique_ptr<std::uint32_t[]>;
+
+    std::uint8_t* const write;
+    const std::uint8_t* const execute;
+    const std::size_t size;
+
+    // Changed with the lock only
+    std::mutex lock;
+    std::atomic<std::size_t> used{0};
+    std::size_t fixed = 0;
+    std::unordered_map<std::uint64_t, Page> pages; ///< code offset of each compiled instruction
+    std::vector<DirectJit*> cores;
+    std::atomic<std::uint64_t> generation{1}; ///< counts up when all code so far is not to be used any more
+    std::atomic<bool> dropping{false};        ///< a core waits for the others to leave the memory
+
+    std::mutex changes_lock; // (also held to look at cores)
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> changes; ///< first and last page
+    std::atomic<bool> changed{false};
+
+    std::uint32_t enter = 0, leave = 0, slow_call = 0, light_call = 0, link_call = 0, miss_call = 0;
+};
+
 class DirectJit {
 public:
     struct Config {
@@ -87,10 +127,7 @@ public:
         unsigned page_bits = 27; ///< log2 of its entries
         bool slow_loads = false; ///< loads from marked pages go the slow way too
         unsigned core{};
-        // Memory for code, seen twice where the system wants that
-        std::uint8_t* write{};
-        const std::uint8_t* execute{};
-        std::size_t size{};
+        DirectCode* code{};
     };
 
     explicit DirectJit(const Config& config);
@@ -102,14 +139,14 @@ public:
     /// Safe from any thread for halt, everything else only while Run is not running
     DirectState state;
 
-    /// The code in this range may have changed. From any thread, also while the game runs
-    void Invalidate(std::uint64_t address, std::size_t size);
+    /// For all cores, see DirectCode
+    void Invalidate(std::uint64_t address, std::size_t size) { code.Invalidate(address, size); }
     void Clear() { Invalidate(0, ~std::size_t{0}); }
 
     struct Statistics {
         std::uint64_t instructions = 0, bytes = 0; ///< of the game, and what they became
         std::uint64_t ns = 0; ///< spent on making code
-        std::uint64_t compiled = 0, clears = 0, misses = 0, slow = 0, unknown = 0, again = 0;
+        std::uint64_t compiled = 0, clears = 0, changes = 0, misses = 0, slow = 0, unknown = 0, again = 0;
         std::uint64_t marked = 0, clock = 0; ///< of the slow ones: memory the GPU has a copy of, and the time
     } statistics;
 
@@ -121,26 +158,27 @@ public:
 private:
     struct Unit;
     friend struct Unit;
-    using Page = std::unique_ptr<std::uint32_t[]>;
+    friend class DirectCode;
+    using Lock = std::unique_lock<std::mutex>;
 
     const std::uint8_t* Find(std::uint64_t pc) const;
-    const std::uint8_t* Compile(std::uint64_t pc);
+    const std::uint8_t* Compile(std::uint64_t pc, Lock& lock);
     const std::uint8_t* Piece(std::uint64_t pc, std::size_t limit, std::vector<std::uint32_t*>& made, bool& too_long);
+    const std::uint8_t* Enter(std::uint64_t pc);
     void Prepare();
-    void Reset();
-    bool ApplyChanges();
+    void WaitForTurn(Lock& lock);
+    void CatchUp();
+    void Remember(std::uint64_t pc, const std::uint8_t* at);
+    void StartOver(Lock& lock);
+    void ApplyChanges();
     void Flush(std::size_t from, std::size_t to);
 
     Config conf;
-    std::size_t used = 0, fixed = 0;
-    std::unordered_map<std::uint64_t, Page> pages; ///< code offset of each compiled instruction
-    std::mutex changes_lock;
-    std::vector<std::pair<std::uint64_t, std::uint64_t>> changes; ///< first and last page
-    std::atomic<bool> changed{false};
+    DirectCode& code;
+    std::atomic<bool> inside{false}; ///< this core may be running code from the memory
+    std::uint64_t seen = 0;          ///< the generation that the jump table is from
     std::uint32_t svc_number = 0;
     std::uint64_t* jumps = nullptr; ///< this core's jump table: the game's address and the code's, by JumpIndex
-
-    std::uint32_t enter = 0, leave = 0, slow_call = 0, light_call = 0, link_call = 0, miss_call = 0;
 };
 
 } // namespace Hinoki

@@ -3,8 +3,11 @@
 
 #if defined(__aarch64__)
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <mutex>
 
 #include <sys/mman.h>
 #ifdef __APPLE__
@@ -57,9 +60,48 @@ struct CodeMemory {
     bool pool = false;
 };
 
+/// What the cores of one game share
+struct GameCode {
+    explicit GameCode(std::unique_ptr<CodeMemory> memory_)
+        : memory{std::move(memory_)},
+          code{static_cast<u8*>(memory->write), static_cast<const u8*>(memory->execute), memory->size} {}
+    std::unique_ptr<CodeMemory> memory;
+    Hinoki::DirectCode code;
+};
+
+/// Games get the largest piece there is, system software a small one: the HOME Menu used to take the large ones
+/// and left the game that was started from it with the small ones
+std::unique_ptr<CodeMemory> MemoryFor(u64 program) {
+    constexpr std::size_t MiB = 1 << 20;
+    const bool system_software = program < 0x0100000000010000ULL;
+    // (a jump reaches 128 MiB)
+    for (const std::size_t size : {system_software ? 16 * MiB : 128 * MiB, std::min(HKCacheSize(), 128 * MiB)}) {
+        if (auto memory = std::make_unique<CodeMemory>(size); memory->execute) return memory;
+    }
+    return nullptr;
+}
+
+std::shared_ptr<GameCode> CodeFor(Kernel::KProcess* process) {
+    static std::mutex lock;
+    static std::weak_ptr<GameCode> last;
+    static Kernel::KProcess* owner = nullptr;
+    const std::lock_guard guard{lock};
+    if (owner == process) {
+        if (auto known = last.lock()) return known;
+    }
+    auto memory = MemoryFor(process->GetProgramId());
+    if (!memory) return nullptr;
+    auto made = std::make_shared<GameCode>(std::move(memory));
+    owner = process;
+    last = made;
+    LOG_WARNING(Core_ARM, "Hinoki cpu: the cores run the game's own code from {} MiB for all of them, program {:016X}",
+                made->memory->size >> 20, process->GetProgramId());
+    return made;
+}
+
 class ArmDirect64 final : public ArmInterface, private Hinoki::DirectCallbacks {
 public:
-    ArmDirect64(System& system_, Kernel::KProcess* process_, std::size_t core, std::unique_ptr<CodeMemory> code_,
+    ArmDirect64(System& system_, Kernel::KProcess* process_, std::size_t core, std::shared_ptr<GameCode> code_,
                 Common::PageTable& table)
         : ArmInterface{true}, system{system_}, process{process_}, memory{process_->GetMemory()}, code{std::move(code_)},
           jit{{
@@ -68,9 +110,7 @@ public:
               .page_bits = static_cast<unsigned>(table.GetAddressSpaceBits() - Core::Memory::YUZU_PAGEBITS),
               .slow_loads = Settings::values.use_reactive_flushing.GetValue(),
               .core = static_cast<unsigned>(core),
-              .write = static_cast<u8*>(code->write),
-              .execute = static_cast<const u8*>(code->execute),
-              .size = code->size,
+              .code = &code->code,
           }} {}
 
     HaltReason RunThread(Kernel::KThread*) override {
@@ -101,6 +141,7 @@ public:
     }
     HaltReason StepThread(Kernel::KThread* thread) override { return RunThread(thread); } // (only with a debugger)
 
+    // (the game's process asks each core; the first time is enough, they share the code)
     void ClearInstructionCache() override { jit.Clear(); }
     void InvalidateCacheRange(u64 address, std::size_t size) override { jit.Invalidate(address, size); }
     Architecture GetArchitecture() const override { return Architecture::AArch64; }
@@ -217,10 +258,13 @@ private:
     // For the log, now and then
     void Count() {
         const auto& now = jit.statistics;
-        if (now.slow - counted.slow < 4096 && now.compiled - counted.compiled < 64 && now.clears == counted.clears) return;
+        if (now.slow - counted.slow < 4096 && now.compiled - counted.compiled < 64 && now.clears == counted.clears &&
+            now.changes == counted.changes) return;
         Common::hk_cpu_compiled += now.compiled - counted.compiled;
         Common::hk_cpu_us += now.ns / 1000 - counted.ns / 1000;
         Common::hk_cpu_clears += now.clears - counted.clears;
+        Common::hk_cpu_changes += now.changes - counted.changes;
+        Common::hk_code_used = code->code.Used();
         Common::hk_cpu_slow += now.slow - counted.slow;
         Common::hk_cpu_gpu_pages += now.marked - counted.marked;
         Common::hk_cpu_clock += now.clock - counted.clock;
@@ -230,7 +274,7 @@ private:
     System& system;
     Kernel::KProcess* process;
     Core::Memory::Memory& memory;
-    std::unique_ptr<CodeMemory> code;
+    std::shared_ptr<GameCode> code;
     Hinoki::DirectJit jit;
     Hinoki::DirectJit::Statistics counted;
     unsigned unknown = 0;
@@ -245,13 +289,11 @@ std::unique_ptr<ArmInterface> MakeArmDirect64(System& system, Kernel::KProcess* 
     }
     auto& table = process->GetPageTable().GetBasePageTable().GetImpl();
     if (!table.entries.data()) return nullptr;
-    auto code = std::make_unique<CodeMemory>(HKCacheSize());
-    if (!code->execute) {
+    auto code = CodeFor(process);
+    if (!code) {
         LOG_WARNING(Core_ARM, "Hinoki cpu: no code memory for core {}, the old way is used", core_index);
         return nullptr;
     }
-    LOG_WARNING(Core_ARM, "Hinoki cpu: core {} runs the game's own code ({} MiB, {}-bit addresses)", core_index,
-                code->size >> 20, table.GetAddressSpaceBits());
     return std::make_unique<ArmDirect64>(system, process, core_index, std::move(code), table);
 }
 

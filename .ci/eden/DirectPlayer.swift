@@ -51,6 +51,16 @@ struct DirectPlayer: View {
             session.start(game)
             if session.jitRefusal != nil { problem = "Enable JIT for Hinoki and reopen this game." }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HinokiSwitchPicked"))) { note in
+            // Picked in the HOME Menu: starts like any game of the library, with its own settings
+            guard session.phase == .running, session.pendingTitle == nil, let file = note.object as? String else { return }
+            guard let game = GameLibrary.resolveLaunch(URL(fileURLWithPath: file).standardizedFileURL.path) else {
+                problem = "Reconnect the drive and retry. If the game moved, select it again in Files."
+                return
+            }
+            session.pendingTitle = game
+            session.stop()
+        }
         .onChange(of: session.phase) { phase in
             guard attempted else { return }
             // Another title picked in the HOME Menu starts here once this one is gone. Otherwise back to

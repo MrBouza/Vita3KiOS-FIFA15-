@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 #ifdef __APPLE__
 #include <libkern/OSCacheControl.h>
@@ -40,7 +41,8 @@ enum Frame : u32 {
     F_LR = 168, // the game's x30 during a Light call
     F_GUEST_FPCR = 176,
     F_NZCV = 184,
-    F_SIZE = 192,
+    F_JUMPS = 192, // the core's jump table
+    F_SIZE = 208,
 };
 constexpr u32 SavedSize = 160;
 constexpr u32 Tables = 27, GuestSp = 28, Near = 26;
@@ -280,6 +282,7 @@ struct DirectJit::Unit {
     };
 
     DirectJit& j;
+    DirectCode& k;
     std::vector<Jump> jumps;
     std::vector<SlowPath> slows;
     std::vector<LightPath> lights;
@@ -289,18 +292,18 @@ struct DirectJit::Unit {
 
     bool too_long = false;
 
-    explicit Unit(DirectJit& jit) : j{jit} {}
+    explicit Unit(DirectJit& jit) : j{jit}, k{jit.code} {}
 
-    u32 Here() const { return static_cast<u32>(j.used); }
+    u32 Here() const { return static_cast<u32>(k.used); }
     u32 Emit(u32 insn) {
         const u32 at = Here();
-        std::memcpy(j.conf.write + j.used, &insn, 4);
-        j.used += 4;
+        std::memcpy(k.write + at, &insn, 4);
+        k.used.store(at + 4, std::memory_order_relaxed);
         return at;
     }
     void Patch(u32 at, Range range, u32 to) {
         u32 insn;
-        std::memcpy(&insn, j.conf.write + at, 4);
+        std::memcpy(&insn, k.write + at, 4);
         const std::int32_t words = (static_cast<std::int32_t>(to) - static_cast<std::int32_t>(at)) / 4;
         const std::int32_t limit = range == B26 ? 1 << 25 : range == B19 ? 1 << 18 : Near14;
         if (words >= limit || words < -limit) {
@@ -310,7 +313,7 @@ struct DirectJit::Unit {
         if (range == B26) insn = (insn & ~0x3FFFFFFu) | (static_cast<u32>(words) & 0x3FFFFFF);
         else if (range == B19) insn = (insn & ~(0x7FFFFu << 5)) | (static_cast<u32>(words) & 0x7FFFF) << 5;
         else insn = (insn & ~(0x3FFFu << 5)) | (static_cast<u32>(words) & 0x3FFF) << 5;
-        std::memcpy(j.conf.write + at, &insn, 4);
+        std::memcpy(k.write + at, &insn, 4);
     }
     static bool Reaches(u32 at, Range range, u32 to) {
         const s64 words = (static_cast<s64>(to) - static_cast<s64>(at)) / 4;
@@ -339,7 +342,7 @@ struct DirectJit::Unit {
         Constant(16, pc);
         Emit(MovZ(17, static_cast<u32>(why) | (extra & 0xFF) << 8, 0));
         if (extra >> 8) Emit(MovK(17, extra >> 8, 1));
-        BranchTo(j.leave);
+        BranchTo(k.leave);
     }
     void HaltCheck(u64 pc) {
         Emit(LdrX(17, 31, F_HALT));
@@ -515,7 +518,7 @@ struct DirectJit::Unit {
             const u32 v = Address(a, light.pc);
             if (v != 16) Emit(MovR(16, v));
             Emit(StrX(30, 31, F_LR));
-            Patch(Emit(0x94000000), B26, j.light_call);
+            Patch(Emit(0x94000000), B26, k.light_call);
             Emit(LdrX(30, 31, F_LR));
             BranchTo(light.resume);
             Emit(Describe(a));
@@ -883,10 +886,10 @@ struct DirectJit::Unit {
         if (op == 0b1010 || op == 0b1011) return false;
         if ((op & 0b0101) == 0b0100) return Decode(i).kind != Access::None;
         if ((op & 0b0111) == 0b0111) return true;
-        const std::size_t used = j.used;
+        const std::size_t used = k.used;
         u64 none = 0;
         const bool ends = Translate(i, pc, none);
-        j.used = used;
+        k.used = used;
         return !ends;
     }
 
@@ -897,17 +900,17 @@ struct DirectJit::Unit {
             Emit(StrX(0, 31, F_T2));
             Emit(LdrX(0, 31, Slot(n)));
         }
-        Place(16, r);
+        Place(16, r, 17);
         Emit(LdpX(16, 17, 16, 0));
         Emit(EorR(16, 16, r));
         if (Spilled(n)) Emit(LdrX(0, 31, F_T2));
         misses.push_back({Emit(0xB5000000 | 16), n, pc, link}); // CBNZ
     }
-    void Place(u32 d, u32 pc) { // of its entry in the jump table
+    void Place(u32 d, u32 pc, u32 t) { // of its entry in the jump table of the core that runs this
         Emit(EorLsr(d, pc, pc, DirectTables::JumpBits));
         Emit(Ubfx(d, d, 2, DirectTables::JumpBits));
-        Emit(SubI12(d, d, (j.conf.core + 1) << (DirectTables::JumpBits - 12)));
-        Emit(AddShifted(d, Tables, d, 4));
+        Emit(LdrX(t, 31, F_JUMPS));
+        Emit(AddShifted(d, t, d, 4));
     }
 
     // The instruction at pc. true: what follows is not reached from here
@@ -1225,8 +1228,8 @@ void DirectJit::Prepare() {
         c.Emit(LdpX(29, 30, 16, X + 29 * 8));
     };
 
-    // enter(state, jit, code, page table)
-    enter = c.Here();
+    // enter(state, jit, code, page table, jump table)
+    code.enter = c.Here();
     c.Emit(SubI(31, 31, SavedSize + F_SIZE));
     for (u32 k = 0; k < 6; k++) c.Emit(StpX(19 + k * 2, 20 + k * 2, 31, F_SIZE + k * 16));
     for (u32 k = 0; k < 4; k++) c.Emit(StpD(8 + k * 2, 9 + k * 2, 31, F_SIZE + 96 + k * 16));
@@ -1237,6 +1240,7 @@ void DirectJit::Prepare() {
     c.Emit(StrX(2, 31, F_T0));
     c.AddOffset(9, 0, At(&DirectState::halt));
     c.Emit(StrX(9, 31, F_HALT));
+    c.Emit(StrX(4, 31, F_JUMPS));
     c.Emit(MovR(Tables, 3));
     c.Emit(MovR(16, 0));
     load();
@@ -1244,7 +1248,7 @@ void DirectJit::Prepare() {
     c.Emit(Br(17));
 
     // X16: pc, X17: why
-    leave = c.Here();
+    code.leave = c.Here();
     save();
     c.Emit(LdpX(0, 1, 31, F_T0));
     c.Emit(StrX(0, 16, At(&DirectState::pc)));
@@ -1266,15 +1270,15 @@ void DirectJit::Prepare() {
         c.Emit(Br(17));
     };
     // X17: the four words of a slow path
-    slow_call = c.Here();
+    code.slow_call = c.Here();
     save();
     c.Emit(LdrX(0, 31, F_JIT));
     c.Emit(LdrX(1, 31, F_T1));
     call(reinterpret_cast<u64>(&HinokiDirectSlow));
     // X16: pc. Two addresses can share an entry: the one that was there before is in the entry beside it
-    miss_call = c.Here();
+    code.miss_call = c.Here();
     c.Emit(StrX(0, 31, F_T0));
-    c.Place(17, 16);
+    c.Place(17, 16, 0);
     c.Emit(0xD27C0000 | 17 << 5 | 17); // EOR X17, X17, #16
     c.Emit(LdpX(0, 17, 17, 0));
     c.Emit(EorR(0, 0, 16));
@@ -1285,14 +1289,14 @@ void DirectJit::Prepare() {
     c.Emit(LdrX(0, 31, F_T0));
     c.Emit(MovZ(17, 0, 0));
     // X16: pc, X17: the jump that led here
-    link_call = c.Here();
+    code.link_call = c.Here();
     save();
     c.Emit(LdrX(0, 31, F_JIT));
     c.Emit(LdpX(1, 2, 31, F_T0));
     call(reinterpret_cast<u64>(&HinokiDirectResolve));
 
     // X16: the address, X30: 8 bytes before what to do. The game's x30 is in the frame
-    light_call = c.Here();
+    code.light_call = c.Here();
     c.Emit(StpX(16, 30, 31, F_T0));
     c.Emit(LdrX(16, 31, F_STATE));
     for (u32 r = 0; r < 16; r += 2) c.Emit(StpX(r, r + 1, 16, X + r * 8));
@@ -1332,12 +1336,12 @@ void DirectJit::Prepare() {
     c.Emit(LdrX(30, 31, F_T1));
     c.Emit(Ret(30));
 
-    Flush(0, used);
-    fixed = used;
+    Flush(0, code.used);
+    code.fixed = code.used;
 }
 
 void DirectJit::Flush(std::size_t from, std::size_t to) {
-    u8* const start = const_cast<u8*>(conf.execute) + from;
+    u8* const start = const_cast<u8*>(code.execute) + from;
 #ifdef __APPLE__
     sys_icache_invalidate(start, to - from);
 #else
@@ -1345,64 +1349,103 @@ void DirectJit::Flush(std::size_t from, std::size_t to) {
 #endif
 }
 
-DirectJit::DirectJit(const Config& config) : conf{config} {
+DirectJit::DirectJit(const Config& config) : conf{config}, code{*config.code} {
     jumps = conf.pages - (std::size_t{conf.core} + 1) * DirectTables::Jumps * 2;
-    conf.callbacks->Writing(true);
-    Prepare();
-    conf.callbacks->Writing(false);
-    Reset();
-    statistics = {};
+    const std::lock_guard lock{code.lock};
+    if (code.fixed == 0) {
+        conf.callbacks->Writing(true);
+        Prepare();
+        conf.callbacks->Writing(false);
+        statistics = {};
+    }
+    CatchUp();
+    const std::lock_guard changes{code.changes_lock};
+    code.cores.push_back(this);
 }
 
-DirectJit::~DirectJit() = default;
+DirectJit::~DirectJit() {
+    const std::lock_guard lock{code.lock};
+    const std::lock_guard changes{code.changes_lock};
+    std::erase(code.cores, this);
+}
 
-void DirectJit::Reset() {
-    used = fixed;
-    pages.clear();
-    ++statistics.clears;
+// The code that this core knew is not to be used any more
+void DirectJit::CatchUp() {
+    seen = code.generation.load(std::memory_order_relaxed);
     std::fill_n(jumps, DirectTables::Jumps * 2, NoPc);
 }
 
-const u8* DirectJit::Find(u64 pc) const {
-    const auto page = pages.find(pc >> 12);
-    if (page == pages.end()) return nullptr;
-    const u32 offset = page->second[pc >> 2 & 1023];
-    return offset ? conf.execute + offset : nullptr;
+void DirectJit::WaitForTurn(Lock& lock) {
+    while (code.dropping.load(std::memory_order_relaxed)) {
+        lock.unlock();
+        std::this_thread::yield();
+        lock.lock();
+    }
 }
 
-const u8* DirectJit::Compile(u64 pc) {
-    if (conf.size - used < 256 * 1024) Reset();
+// The memory is full. This core is not inside; the others have to leave before it is used again
+void DirectJit::StartOver(Lock& lock) {
+    code.dropping.store(true, std::memory_order_seq_cst);
+    for (;;) {
+        bool somebody = false;
+        for (DirectJit* const core : code.cores) {
+            if (core == this || !core->inside.load(std::memory_order_seq_cst)) continue;
+            core->state.halt.fetch_or(2);
+            somebody = true;
+        }
+        if (!somebody) break;
+        lock.unlock();
+        std::this_thread::yield();
+        lock.lock();
+    }
+    code.used = code.fixed;
+    code.pages.clear();
+    code.generation.fetch_add(1, std::memory_order_seq_cst);
+    code.dropping.store(false, std::memory_order_seq_cst);
+    ++statistics.clears;
+    CatchUp();
+}
+
+const u8* DirectJit::Find(u64 pc) const {
+    const auto page = code.pages.find(pc >> 12);
+    if (page == code.pages.end()) return nullptr;
+    const u32 offset = page->second[pc >> 2 & 1023];
+    return offset ? code.execute + offset : nullptr;
+}
+
+const u8* DirectJit::Compile(u64 pc, Lock& lock) {
+    if (code.size - code.used < 256 * 1024) StartOver(lock);
     ++statistics.compiled;
     const auto since = std::chrono::steady_clock::now();
-    const std::size_t start = used;
+    const std::size_t start = code.used;
     for (std::size_t limit = 24 * 1024;; limit /= 2) {
         std::vector<std::uint32_t*> made;
         bool too_long = false;
-        const u8* const code = Piece(pc, limit, made, too_long);
+        const u8* const at = Piece(pc, limit, made, too_long);
         if (!too_long) {
             statistics.ns += static_cast<u64>(std::chrono::nanoseconds(std::chrono::steady_clock::now() - since).count());
-            return code;
+            return at;
         }
         for (std::uint32_t* const place : made) *place = 0;
-        used = start;
+        code.used = start;
         ++statistics.again;
         if (limit < 256) std::abort(); // (one instruction and what belongs to it always fit)
     }
 }
 
 const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*>& made, bool& too_long) {
-    const u32 begin = static_cast<u32>(used);
+    const u32 begin = static_cast<u32>(code.used);
     Unit c{*this};
     u64 furthest = pc, at = pc;
     std::uint32_t* page = nullptr;
     u64 page_number = ~0ULL, next_run = 0;
     for (;; at += 4) {
         if (const u8* const known = at == pc ? nullptr : Find(at)) {
-            c.BranchTo(static_cast<u32>(known - conf.execute));
+            c.BranchTo(static_cast<u32>(known - code.execute));
             break;
         }
         // (TBZ reaches 32 KiB, and what follows the code has to be within that)
-        if (used - begin + c.cold_size + c.slows.size() * 24 + c.lights.size() * 36 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > limit && at != pc) {
+        if (code.used - begin + c.cold_size + c.slows.size() * 24 + c.lights.size() * 36 + c.stops.size() * 24 + (c.jumps.size() + c.calls.size() * 2 + c.misses.size()) * 24 > limit && at != pc) {
             c.jumps.push_back({c.Emit(0x14000000), Unit::B26, at});
             break;
         }
@@ -1414,11 +1457,11 @@ const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*
         }
         if (at >> 12 != page_number) {
             page_number = at >> 12;
-            Page& owner = pages[page_number];
+            DirectCode::Page& owner = code.pages[page_number];
             if (!owner) owner = std::make_unique<std::uint32_t[]>(1024);
             page = owner.get();
         }
-        page[at >> 2 & 1023] = static_cast<u32>(used);
+        page[at >> 2 & 1023] = static_cast<u32>(code.used);
         made.push_back(&page[at >> 2 & 1023]);
         ++statistics.instructions;
         // Several accesses near each other? Only as far as nothing is known to jump to
@@ -1450,7 +1493,7 @@ const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*
     for (const Unit::SlowPath& slow : c.slows) {
         for (u32 k = 0; k < slow.count; k++) c.Patch(slow.at[k], slow.range[k], c.Here());
         c.Emit(0x10000000 | 2 << 5 | 17); // ADR X17, the data
-        c.BranchTo(slow_call);
+        c.BranchTo(code.slow_call);
         c.Emit(slow.insn);
         c.Emit(static_cast<u32>(slow.pc));
         c.Emit(static_cast<u32>(slow.pc >> 32));
@@ -1465,7 +1508,7 @@ const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*
         if (miss.n == 31) c.Emit(MovZ(16, 0, 0));
         else c.Emit(Spilled(miss.n) ? LdrX(16, 31, Slot(miss.n)) : MovR(16, miss.n));
         if (miss.link) c.Constant(30, miss.pc + 4);
-        c.BranchTo(miss_call);
+        c.BranchTo(code.miss_call);
     }
     for (const Unit::Call& call : c.calls) {
         c.Patch(call.at, Unit::B26, c.Here());
@@ -1477,7 +1520,7 @@ const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*
     std::vector<std::pair<u64, u32>> stubs;
     for (const Unit::Jump& jump : c.jumps) {
         if (const u8* const known = Find(jump.target)) {
-            const u32 to = static_cast<u32>(known - conf.execute);
+            const u32 to = static_cast<u32>(known - code.execute);
             if (Unit::Reaches(jump.at, jump.range, to)) {
                 c.Patch(jump.at, jump.range, to);
                 continue;
@@ -1488,11 +1531,14 @@ const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*
             stubs.emplace_back(jump.target, c.Here());
             stub = stubs.end() - 1;
             if (const u8* const known = Find(jump.target)) {
-                c.BranchTo(static_cast<u32>(known - conf.execute));
+                c.BranchTo(static_cast<u32>(known - code.execute));
             } else {
-                c.Emit(0x10000000 | 17); // ADR X17, here
+                // Later the first of them jumps there. (Another core may run it at that moment: a jump may become
+                // another jump then, but nothing else may)
+                c.Emit(0x14000001);
+                c.Emit(0x10000000 | 0x7FFFF << 5 | 17); // ADR X17, the instruction before
                 c.Constant(16, jump.target);
-                c.BranchTo(link_call);
+                c.BranchTo(code.link_call);
             }
         }
         c.Patch(jump.at, jump.range, stub->second);
@@ -1501,9 +1547,28 @@ const u8* DirectJit::Piece(u64 pc, std::size_t limit, std::vector<std::uint32_t*
         too_long = true;
         return nullptr;
     }
-    statistics.bytes += used - begin;
-    Flush(begin, used);
-    return conf.execute + begin;
+    statistics.bytes += code.used - begin;
+    Flush(begin, code.used);
+    return code.execute + begin;
+}
+
+// Into the jump table, and what was there goes to the place beside it
+void DirectJit::Remember(u64 pc, const u8* at) {
+    u64* const entry = jumps + JumpIndex(pc) * 2;
+    if (entry[0] != NoPc && entry[0] != pc) {
+        u64* const beside = jumps + (JumpIndex(pc) ^ 1) * 2;
+        beside[0] = entry[0];
+        beside[1] = entry[1];
+    }
+    entry[0] = pc;
+    entry[1] = reinterpret_cast<u64>(at);
+}
+
+// Code that another core has just made: nothing old may be left in this one's pipeline
+static void Synchronize() {
+#ifdef __aarch64__
+    __asm__ volatile("isb" ::: "memory");
+#endif
 }
 
 const u8* DirectJit::Resolve(u64 pc, u64 site) {
@@ -1512,59 +1577,58 @@ const u8* DirectJit::Resolve(u64 pc, u64 site) {
         explicit Write(DirectCallbacks& callbacks) : c{callbacks} { c.Writing(true); }
         ~Write() { c.Writing(false); }
     } writing{*conf.callbacks};
-    if (ApplyChanges()) site = 0;
-    const std::uint64_t clears = statistics.clears;
-    const u8* code = Find(pc);
-    if (!code) code = Compile(pc);
-    if (!code) {
+    inside.store(false, std::memory_order_seq_cst);
+    Lock lock{code.lock};
+    WaitForTurn(lock);
+    ApplyChanges();
+    const u64 before = seen;
+    if (seen != code.generation) CatchUp();
+    const u8* at = Find(pc);
+    if (!at) at = Compile(pc, lock);
+    if (!at) {
         state.pc = pc;
         state.stop = static_cast<u64>(DirectStop::NoCode);
         return nullptr;
     }
-    Unit c{*this};
-    const u32 to = static_cast<u32>(code - conf.execute);
     if (site) {
-        if (clears == statistics.clears) {
-            const u32 at = static_cast<u32>(reinterpret_cast<const u8*>(site) - conf.execute);
-            const u32 insn = 0x14000000 | ((to - at) / 4 & 0x3FFFFFF);
-            std::memcpy(conf.write + at, &insn, 4);
-            Flush(at, at + 4);
+        if (before == seen) { // (else the jump is in code that is not used any more)
+            const u32 from = static_cast<u32>(reinterpret_cast<const u8*>(site) - code.execute);
+            const u32 to = static_cast<u32>(at - code.execute);
+            const u32 insn = 0x14000000 | ((to - from) / 4 & 0x3FFFFFF);
+            __atomic_store_n(reinterpret_cast<u32*>(code.write + from), insn, __ATOMIC_RELEASE);
+            Flush(from, from + 4);
         }
-        return code;
+    } else {
+        ++statistics.misses;
+        Remember(pc, at);
     }
-    // Reached through a register: into the table, and what was there goes to the place beside it
-    ++statistics.misses;
-    u64* const entry = jumps + JumpIndex(pc) * 2;
-    if (entry[0] != NoPc && entry[0] != pc) {
-        u64* const beside = jumps + (JumpIndex(pc) ^ 1) * 2;
-        beside[0] = entry[0];
-        beside[1] = entry[1];
-    }
-    entry[0] = pc;
-    entry[1] = reinterpret_cast<u64>(code);
-    return code;
+    inside.store(true, std::memory_order_seq_cst);
+    lock.unlock();
+    Synchronize();
+    return at;
 }
 
-void DirectJit::Invalidate(u64 address, std::size_t size) {
-    if (!size) return;
-    const u64 last = size - 1 > ~address ? ~0ULL : address + size - 1;
-    {
-        const std::lock_guard lock{changes_lock};
-        changes.emplace_back(address >> 12, last >> 12);
-        changed.store(true, std::memory_order_release);
-    }
-    state.halt.fetch_or(2);
+void DirectCode::Invalidate(u64 address, std::size_t length) {
+    if (!length) return;
+    const u64 last = length - 1 > ~address ? ~0ULL : address + length - 1;
+    const std::pair<u64, u64> range{address >> 12, last >> 12};
+    const std::lock_guard guard{changes_lock};
+    if (changes.empty() || changes.back() != range) changes.push_back(range); // (asked for once for each core)
+    changed.store(true, std::memory_order_seq_cst);
+    for (DirectJit* const core : cores) core->state.halt.fetch_or(2);
 }
 
-// Drops all code if some of what is there was made from memory that changed
-bool DirectJit::ApplyChanges() {
-    if (!changed.load(std::memory_order_acquire)) return false;
+// All code so far is given up if some of it was made from memory that changed. It stays where it is: other cores
+// may be running it, until they notice
+void DirectJit::ApplyChanges() {
+    if (!code.changed.load(std::memory_order_acquire)) return;
     std::vector<std::pair<u64, u64>> ranges;
     {
-        const std::lock_guard lock{changes_lock};
-        ranges.swap(changes);
-        changed.store(false, std::memory_order_relaxed);
+        const std::lock_guard guard{code.changes_lock};
+        ranges.swap(code.changes);
+        code.changed.store(false, std::memory_order_relaxed);
     }
+    const auto& pages = code.pages;
     for (const auto& [first, last] : ranges) {
         bool touched = false;
         if (last - first >= pages.size()) {
@@ -1573,26 +1637,51 @@ bool DirectJit::ApplyChanges() {
             for (u64 number = first; number <= last; number++) touched |= pages.contains(number);
         }
         if (!touched) continue;
-        Reset();
-        return true;
+        code.pages.clear();
+        code.generation.fetch_add(1, std::memory_order_seq_cst);
+        ++statistics.changes;
+        return;
     }
-    return false;
+}
+
+// Where to go on. From here on the core counts as running code
+const u8* DirectJit::Enter(u64 pc) {
+    inside.store(true, std::memory_order_seq_cst);
+    if (!code.dropping.load(std::memory_order_seq_cst) && !code.changed.load(std::memory_order_acquire) &&
+        seen == code.generation.load(std::memory_order_seq_cst)) {
+        for (const u64 index : {JumpIndex(pc), JumpIndex(pc) ^ 1}) {
+            const u64* const entry = jumps + index * 2;
+            if (entry[0] == pc) return reinterpret_cast<const u8*>(entry[1]);
+        }
+    }
+    inside.store(false, std::memory_order_seq_cst);
+    Lock lock{code.lock};
+    WaitForTurn(lock);
+    ApplyChanges();
+    if (seen != code.generation) CatchUp();
+    const u8* at = Find(pc);
+    if (!at) {
+        conf.callbacks->Writing(true);
+        at = Compile(pc, lock);
+        conf.callbacks->Writing(false);
+    }
+    if (!at) return nullptr;
+    Remember(pc, at);
+    inside.store(true, std::memory_order_seq_cst);
+    lock.unlock();
+    Synchronize();
+    return at;
 }
 
 DirectStop DirectJit::Run() {
-    using Enter = void (*)(DirectState*, DirectJit*, const u8*, u64*);
-    const auto go = reinterpret_cast<Enter>(const_cast<u8*>(conf.execute) + enter);
+    using Go = void (*)(DirectState*, DirectJit*, const u8*, u64*, u64*);
+    const auto go = reinterpret_cast<Go>(const_cast<u8*>(code.execute) + code.enter);
     for (;;) {
         if (state.halt.exchange(0) & ~2u) return DirectStop::Halted;
-        ApplyChanges();
-        const u8* code = Find(state.pc);
-        if (!code) {
-            conf.callbacks->Writing(true);
-            code = Compile(state.pc);
-            conf.callbacks->Writing(false);
-        }
-        if (!code) return DirectStop::NoCode;
-        go(&state, this, code, conf.pages);
+        const u8* const at = Enter(state.pc);
+        if (!at) return DirectStop::NoCode;
+        go(&state, this, at, conf.pages, jumps);
+        inside.store(false, std::memory_order_seq_cst);
         const auto why = static_cast<DirectStop>(state.stop & 0xFF);
         svc_number = static_cast<u32>(state.stop >> 8);
         if (why == DirectStop::Halted) continue; // (which of the two it was)
@@ -1653,7 +1742,7 @@ u64 DirectJit::Slow(const u32* data) {
     ++statistics.slow;
     const u32 i = data[0];
     const u64 pc = data[1] | u64{data[2]} << 32;
-    const u64 resume = reinterpret_cast<u64>(conf.execute + data[3]);
+    const u64 resume = reinterpret_cast<u64>(code.execute + data[3]);
     DirectState& s = state;
     s.pc = pc;
     const auto get = [&](u32 r) { return r == 31 ? 0 : s.x[r]; };

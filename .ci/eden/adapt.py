@@ -4325,3 +4325,289 @@ edit(front / "A32/decoder/vfp.h", "    bool const i_uncond = (instruction & 0xF0
 edit(front / "A32/decoder/asimd.h", "static std::optional<ReturnType> DecodeASIMD(V& visitor, u32 instruction) noexcept {\n", "static std::optional<ReturnType> DecodeASIMD(V& visitor, u32 instruction) noexcept {\n    if ((instruction & 0xF8000000) != 0xF0000000) return std::nullopt;\n")
 # (a check of the recompiler itself, after each instruction it makes)
 edit(arm/"emit_arm64.cpp", "        reg_alloc.AssertAllUnlocked();\n", "")
+
+# ================ 23 December, second part: Wonder's stutter, screens that are late, the HOME Menu ================
+# ---- New shaders, several at a time ----
+# MoltenVK turns a shader into Metal's language and has it compiled while it holds the lock of the pipeline cache it is
+# for. All builders used the same cache, so they stood in line: a new level with 119 new pipelines took 8.7 s. Now the
+# shared cache is only asked whether it knows the shaders already. If not, they are made in a cache of their own, which
+# is added to the shared one afterwards.
+wrapper = Path("src/video_core/vulkan_common/vulkan_wrapper")
+edit(wrapper.with_suffix(".cpp"), "    X(vkGetPipelineCacheData);\n", "    X(vkGetPipelineCacheData);\n    X(vkMergePipelineCaches);\n")
+edit(wrapper.with_suffix(".h"), "    PFN_vkGetPipelineCacheData vkGetPipelineCacheData{};\n", "    PFN_vkGetPipelineCacheData vkGetPipelineCacheData{};\n    PFN_vkMergePipelineCaches vkMergePipelineCaches{};\n")
+device_h = Path("src/video_core/vulkan_common/vulkan_device.h")
+edit(device_h, "    FEATURE(EXT, ImageRobustness, IMAGE_ROBUSTNESS, robust_image_access)                           \\\n",
+     "    FEATURE(EXT, ImageRobustness, IMAGE_ROBUSTNESS, robust_image_access)                           \\\n"
+     "    FEATURE(EXT, PipelineCreationCacheControl, PIPELINE_CREATION_CACHE_CONTROL, pipeline_creation_cache_control) \\\n")
+edit(device_h, "    bool HasBrokenParallelShaderCompiling() const {\n", """    /// A pipeline can be asked for on the condition that nothing has to be compiled for it
+    bool HKCanLookUpShaders() const {
+        return features.pipeline_creation_cache_control.pipelineCreationCacheControl;
+    }
+
+    bool HasBrokenParallelShaderCompiling() const {
+""")
+Path("src/video_core/renderer_vulkan/hk_shader_lanes.h").write_text("""// SPDX-License-Identifier: GPL-3.0-or-later
+// Hinoki: pipelines are made in caches of their own, see adapt.py ("New shaders, several at a time")
+#pragma once
+
+#include <mutex>
+#include <shared_mutex>
+#include <type_traits>
+#include <vector>
+
+#include "common/hinoki_stats.h"
+#include "video_core/vulkan_common/vulkan_device.h"
+#include "video_core/vulkan_common/vulkan_wrapper.h"
+
+namespace Vulkan {
+
+/// The shared cache: any number may look something up, but nobody while something is added
+inline std::shared_mutex hk_shared_cache;
+
+/// What was made and is not in the shared cache yet
+struct HKNewShaders {
+    std::mutex lock;
+    std::vector<vk::PipelineCache> caches;
+};
+inline HKNewShaders hk_new_shaders;
+
+/// Goes away after the threads that make shaders, and before the device
+struct HKNewShadersEnd {
+    ~HKNewShadersEnd() {
+        const std::scoped_lock lock{hk_new_shaders.lock};
+        hk_new_shaders.caches.clear();
+    }
+};
+
+/// wait: also when somebody uses the shared cache right now. Else the next one adds it
+inline void HKAddNewShaders(const Device& device, const vk::PipelineCache& shared, bool wait) {
+    std::unique_lock lock{hk_shared_cache, std::defer_lock};
+    if (wait) {
+        lock.lock();
+    } else if (!lock.try_lock()) {
+        return;
+    }
+    std::vector<vk::PipelineCache> made;
+    {
+        const std::scoped_lock list{hk_new_shaders.lock};
+        made.swap(hk_new_shaders.caches);
+    }
+    if (made.empty() || !shared) {
+        return;
+    }
+    std::vector<VkPipelineCache> handles;
+    for (const auto& cache : made) {
+        handles.push_back(*cache);
+    }
+    device.GetDispatchLoader().vkMergePipelineCaches(*device.GetLogical(), *shared, static_cast<u32>(handles.size()), handles.data());
+}
+
+template <typename Info>
+vk::Pipeline HKMakePipeline(const Device& device, const vk::PipelineCache& shared, Info info) {
+    const auto& dld = device.GetDispatchLoader();
+    const VkDevice logical = *device.GetLogical();
+    const auto make = [&](VkPipelineCache cache, VkPipeline& out) {
+        if constexpr (std::is_same_v<Info, VkGraphicsPipelineCreateInfo>) {
+            return dld.vkCreateGraphicsPipelines(logical, cache, 1, &info, nullptr, &out);
+        } else {
+            return dld.vkCreateComputePipelines(logical, cache, 1, &info, nullptr, &out);
+        }
+    };
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    if (!shared || !device.HKCanLookUpShaders()) {
+        vk::Check(make(*shared, pipeline));
+        return vk::Pipeline(pipeline, logical, dld);
+    }
+    {
+        const std::shared_lock lock{hk_shared_cache};
+        const VkPipelineCreateFlags flags = info.flags;
+        info.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+        const VkResult known = make(*shared, pipeline);
+        info.flags = flags;
+        if (known == VK_SUCCESS && pipeline != VK_NULL_HANDLE) {
+            ++Common::hk_shaders_known;
+            return vk::Pipeline(pipeline, logical, dld);
+        }
+    }
+    auto own = device.GetLogical().CreatePipelineCache({
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+        .pNext = nullptr,
+        .flags = 0,
+        .initialDataSize = 0,
+        .pInitialData = nullptr,
+    });
+    pipeline = VK_NULL_HANDLE;
+    vk::Check(make(*own, pipeline));
+    ++Common::hk_shaders_made;
+    {
+        const std::scoped_lock list{hk_new_shaders.lock};
+        hk_new_shaders.caches.push_back(std::move(own));
+    }
+    HKAddNewShaders(device, shared, false);
+    return vk::Pipeline(pipeline, logical, dld);
+}
+
+} // namespace Vulkan
+""")
+edit(stats, "hk_cpu_clears{0}, ", "hk_cpu_clears{0}, hk_cpu_changes{0}, hk_code_used{0}, hk_shaders_known{0}, hk_shaders_made{0}, hk_pictures_skipped{0}, ")
+compute_c = Path("src/video_core/renderer_vulkan/vk_compute_pipeline.cpp")
+edit(pipe, "    pipeline = device.GetLogical().CreateGraphicsPipeline({\n", "    pipeline = HKMakePipeline(device, pipeline_cache, VkGraphicsPipelineCreateInfo{\n")
+edit(pipe, "        .basePipelineIndex = 0,\n    }, *pipeline_cache);\n", "        .basePipelineIndex = 0,\n    });\n")
+edit(compute_c, "device.GetLogical().CreateComputePipeline(compute_ci, *pipeline_cache);", "HKMakePipeline(device, pipeline_cache, compute_ci);")
+for source in (pipe, compute_c, cache_h):
+    text = source.read_text()
+    at = text.index("\nnamespace ") # (after all other headers)
+    source.write_text(text[:at] + '#include "video_core/renderer_vulkan/hk_shader_lanes.h"\n' + text[at:])
+edit(cache_h, "    Common::ThreadWorker serialization_thread;\n    Common::ThreadWorker workers;\n", "    HKNewShadersEnd hk_new_shaders_end;\n    Common::ThreadWorker serialization_thread;\n    Common::ThreadWorker workers;\n")
+edit(cache_c, "    if (pipeline_cache) {\n        pipeline_cache.Read(&cache_size, nullptr);\n", "    HKAddNewShaders(device, pipeline_cache, true);\n    if (pipeline_cache) {\n        const std::shared_lock reading{hk_shared_cache};\n        pipeline_cache.Read(&cache_size, nullptr);\n")
+edit(cache_c, "    if (use_vulkan_pipeline_cache) {\n        vulkan_pipeline_cache_filename = base_dir", "    if (use_vulkan_pipeline_cache) {\n        HKAddNewShaders(device, vulkan_pipeline_cache, true);\n        vulkan_pipeline_cache_filename = base_dir")
+edit(cache_c, "    return std::min<size_t>(max_core_threads, 3);", "    return std::min<size_t>(max_core_threads, HKCompact() ? 3 : 4);")
+# What a picture waits for is built in the order it is needed in. (The last one came first, so the one the picture
+# stood still for came last.)
+edit(worker, "    std::deque<Task> requests;", "    std::deque<Task> urgent; // before all requests\n    std::deque<Task> requests;")
+edit(worker, "            requests.emplace_front(std::move(work));", "            urgent.emplace_back(std::move(work));")
+edit(worker, "                        if (requests.empty()) {\n", "                        if (requests.empty() && urgent.empty()) {\n")
+edit(worker, "                                       [this] { return !requests.empty(); });", "                                       [this] { return !requests.empty() || !urgent.empty(); });")
+edit(worker, """                        task = std::move(requests.front());
+                        requests.pop_front();
+""", """                        auto& from = urgent.empty() ? requests : urgent;
+                        task = std::move(from.front());
+                        from.pop_front();
+""")
+# Draws that can be left out until their shader is there: also into shadow maps (they have no colours) and small
+# pictures, once the game has drawn them anew for half a second. What is drawn only once is still waited for.
+edit(cache_c, """    const auto& target{regs.rt[regs.rt_control.Map(0)]};
+    const GPUVAddr address = regs.rt_control.count != 0 ? target.Address() : 0;
+""", """    const auto& target{regs.rt[regs.rt_control.Map(0)]};
+    const GPUVAddr address = regs.rt_control.count != 0 && target.Address() != 0 ? target.Address()
+                             : regs.zeta_enable != 0                             ? regs.zeta.Address()
+                                                                                 : 0;
+""")
+edit(cache_c, """    const auto& target{regs.rt[regs.rt_control.Map(0)]};
+    if (target.width < 640 || target.height < 360) {
+        return false;
+    }
+""", """    const auto& target{regs.rt[regs.rt_control.Map(0)]};
+    const bool colours = regs.rt_control.count != 0 && target.Address() != 0;
+    if ((!colours || target.width < 640 || target.height < 360) && hk_streak < 30) {
+        return false;
+    }
+""")
+
+# ---- A screen that is late ----
+# When all pictures were still on their way to the screen, the graphics thread waited for one to come back. It did that
+# on every picture once the queue was full, 14 ms each, and the game ran at 45 instead of 60. That picture is left out
+# now and the game goes on.
+manager = Path("src/video_core/renderer_vulkan/vk_present_manager")
+edit(manager.with_suffix(".h"), "    Frame* GetRenderFrame();\n", "    Frame* GetRenderFrame();\n\n    /// The same, but nullptr if there is none within this time\n    Frame* TryGetRenderFrame(std::chrono::milliseconds patience);\n")
+text = manager.with_suffix(".h").read_text()
+at = text.index("#include <")
+manager.with_suffix(".h").write_text(text[:at] + "#include <chrono>\n" + text[at:])
+edit(manager.with_suffix(".cpp"), "void PresentManager::Present(Frame* frame) {\n", """Frame* PresentManager::TryGetRenderFrame(std::chrono::milliseconds patience) {
+    const auto until = std::chrono::steady_clock::now() + patience;
+    std::unique_lock lock{free_mutex};
+    if (!free_cv.wait_until(lock, until, [this] { return !free_queue.empty(); })) {
+        return nullptr;
+    }
+    Frame* const frame = free_queue.front();
+    const auto left = std::max<s64>(0, std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                           until - std::chrono::steady_clock::now()).count());
+    if (frame->present_done.Wait(static_cast<u64>(left)) != VK_SUCCESS) {
+        return nullptr;
+    }
+    free_queue.pop_front();
+    frame->present_done.Reset();
+    return frame;
+}
+
+void PresentManager::Present(Frame* frame) {
+""")
+edit(vk_renderer, "    Frame* frame = present_manager.GetRenderFrame();\n    Common::HKAddTime(Common::hk_present_wait, frame_start);\n", """    Frame* frame = present_manager.TryGetRenderFrame(std::chrono::milliseconds(4));
+    Common::HKAddTime(Common::hk_present_wait, frame_start);
+    if (!frame) {
+        ++Common::hk_pictures_skipped;
+        scheduler.Flush();
+        gpu.RendererFrameEndNotify();
+        rasterizer.TickFrame();
+        return;
+    }
+""")
+
+# ---- The HOME Menu ----
+# It ran with "high accuracy", out of caution: the processor waited for the phone's GPU whenever the menu read memory
+# that the GPU had used (1700 times a picture), and each step of a picture waited for the one before: 42 pictures a
+# second with an idle processor. Now it runs as games do. Its shaders are kept, too.
+edit(core, '    const bool accurate_gpu = system_applet || ReadBoolOption("eden_accurate", false);', '    const bool accurate_gpu = !system_applet && ReadBoolOption("eden_accurate", false);\n'
+     '    // (commands that the GPU wrote itself are waited for in system software: it costs nothing where there are none)\n'
+     '    Settings::values.dma_accuracy.SetValue(system_applet ? Settings::DmaAccuracy::Safe : Settings::DmaAccuracy::Default);')
+edit(core, """    if (params.applet_id == Service::AM::AppletId::Application &&
+        Settings::values.use_disk_shader_cache.GetValue()) {
+        const auto id = g_system->GetApplicationProcessProgramID();
+""", """    if ((home || params.applet_id == Service::AM::AppletId::Application) &&
+        Settings::values.use_disk_shader_cache.GetValue()) {
+        const auto id = home ? params.program_id : g_system->GetApplicationProcessProgramID();
+""")
+# A game that is started from the HOME Menu ran inside its session: with the menu's settings, without its own stored
+# shaders, mods and options, beside the menu in memory. Now the app closes the menu and starts the game as from the
+# library.
+edit(core, "static void HKAddContainer(const char* path) {\n", """// Which file each game of the HOME Menu is
+static std::map<u64, std::string> hk_home_games;
+extern "C" void HKLaunchFile(const char* path);
+extern "C" bool HKLaunchFromHome(unsigned long long program) {
+    const auto game = hk_home_games.find(program);
+    if (!hk_library || game == hk_home_games.end()) return false;
+    LOG_WARNING(Frontend, "HOME starts {:016X}: the app takes over", program);
+    HKLaunchFile(game->second.c_str());
+    return true;
+}
+
+static void HKAddContainer(const char* path) {
+""")
+edit(core, """                auto loader = Loader::GetLoader(*g_system, file);
+                std::vector<u8> icon;
+""", """                auto loader = Loader::GetLoader(*g_system, file);
+                u64 program{};
+                if (loader && loader->ReadProgramId(program) == Loader::ResultStatus::Success && program) hk_home_games[program] = path;
+                std::vector<u8> icon;
+""")
+edit(core, "                hk_library->AddEntry(FileSys::TitleType::Application, FileSys::ContentRecordType::Program, id, file);\n",
+     "            {\n                hk_library->AddEntry(FileSys::TitleType::Application, FileSys::ContentRecordType::Program, id, file);\n                hk_home_games[id] = path;\n            }\n")
+edit(core, "            if (!clean_home) HKVisitLibrary(HKAddContainer);", "            hk_home_games.clear();\n            if (!clean_home) HKVisitLibrary(HKAddContainer);")
+text = core.read_text()
+at = text.index("\n#include ") + 1
+core.write_text(text[:at] + "#include <map>\n" + text[at:])
+accessor = Path("src/core/hle/service/am/service/application_accessor.cpp")
+edit(accessor, """    LOG_INFO(Service_AM, "called");
+    m_applet->process->Run();
+""", """    LOG_INFO(Service_AM, "called");
+    if (HKLaunchFromHome(m_applet->program_id)) {
+        R_SUCCEED(); // (the menu shows its own way into the game until it is closed)
+    }
+    m_applet->process->Run();
+""")
+edit(accessor, "\nnamespace Service::AM {\n", '\nextern "C" bool HKLaunchFromHome(unsigned long long program);\n\nnamespace Service::AM {\n')
+
+# ---- The log ----
+edit(gpu_thread, "            state.queue.PopWait(next, stop_token);\n", """            {
+                const Common::HKWaiting idle{Common::hk_idle_us};
+                state.queue.PopWait(next, stop_token);
+            }
+""")
+# (nothing to do: the game's own processor was busy, or the game waited for something, such as its file)
+edit(stats, "hk_shader_us{0}, hk_gpu_us{0};\n", "hk_shader_us{0}, hk_gpu_us{0}, hk_idle_us{0};\n")
+edit(stats, "    std::uint64_t shader = 0, gpu = 0; // the sums", "    std::uint64_t shader = 0, gpu = 0, idle = 0; // the sums")
+edit(stats, "    double ms = 0, shader_ms = 0, gpu_ms = 0;\n", "    double ms = 0, shader_ms = 0, gpu_ms = 0, idle_ms = 0;\n")
+edit(stats, "        const std::uint64_t s = hk_shader_us, g = hk_gpu_us;\n", "        const std::uint64_t s = hk_shader_us, g = hk_gpu_us, i = hk_idle_us;\n")
+edit(stats, "                gpu_ms = static_cast<double>(g - gpu) / 1000.0;\n", "                gpu_ms = static_cast<double>(g - gpu) / 1000.0;\n                idle_ms = static_cast<double>(i - idle) / 1000.0;\n")
+edit(stats, "        gpu = g;\n", "        gpu = g;\n        idle = i;\n")
+edit(tex, """of it {:.0f} ms for shaders and {:.0f} ms for the GPU; "
+                    "{} pictures took over 50 ms",
+                    hk_longest.ms, hk_longest.shader_ms, hk_longest.gpu_ms, hk_longest.over_50);
+""", """of it {:.0f} ms for shaders, {:.0f} ms for the GPU and {:.0f} ms for the game; "
+                    "{} pictures took over 50 ms; shaders known {}, made {}; {} pictures left out for a late screen",
+                    hk_longest.ms, hk_longest.shader_ms, hk_longest.gpu_ms, hk_longest.idle_ms, hk_longest.over_50,
+                    Common::hk_shaders_known.exchange(0), Common::hk_shaders_made.exchange(0), Common::hk_pictures_skipped.exchange(0));
+""")
+edit(tex, "        hk_longest.gpu = Common::hk_gpu_us;\n", "        hk_longest.gpu = Common::hk_gpu_us;\n        hk_longest.idle = Common::hk_idle_us;\n")
+edit(tex, """made in {} ms, all dropped {} times; per picture""", """made in {} ms ({} MiB in use), full {} times, changed {} times; per picture""")
+edit(tex, "Common::hk_cpu_us.exchange(0) / 1000, Common::hk_cpu_clears.exchange(0),", "Common::hk_cpu_us.exchange(0) / 1000, Common::hk_code_used.load() >> 20, Common::hk_cpu_clears.exchange(0), Common::hk_cpu_changes.exchange(0),")

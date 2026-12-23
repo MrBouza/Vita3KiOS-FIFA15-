@@ -87,7 +87,17 @@ cmake -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=14.
   -DENABLE_WIFI_SCAN=OFF -DYUZU_TESTS=OFF -DBUILD_TESTING=OFF -DENABLE_LIBRETRO=ON -DUSE_CCACHE=ON -DYUZU_DISABLE_LLVM=ON \
   -DYUZU_USE_BUNDLED_FFMPEG=ON -DYUZU_USE_BUNDLED_SIRIT=ON -DYUZU_DOWNLOAD_TIME_ZONE_DATA=ON -DENABLE_OPENGL=OFF \
   -DYUZU_USE_CPM=ON > configure.log 2>&1 || { tail -40 configure.log; exit 1; }
+moltenvk() {
+if ! curl -fLsS -o mvk.tar https://github.com/V380-Ori/Ryujinx.MoltenVK/releases/download/v1.4.1-ryujinx/MoltenVK-macos.tar; then
+    brew install molten-vk >/dev/null; cp "$(brew --prefix molten-vk)/lib/libMoltenVK.dylib" .
+else
+    tar xf mvk.tar; cp "$(find . -name libMoltenVK.dylib -not -path './.cache/*' | head -1)" ./libMoltenVK.dylib || true
+fi
+}
+export MVK_CONFIG_SHOULD_MAXIMIZE_CONCURRENT_COMPILATION=1
 if [ -n "${HK_SPEED:-}" ]; then
+    moltenvk; headers="$(ls -d .cache/cpm/vulkanheaders/*/include | head -1)"
+    VULKAN_HEADERS="$headers" bash "$here/shaders.sh" 48
     # How fast it is beside Dynarmic
     cmake --build b --target dynarmic > build.log 2>&1 || { tail -40 build.log; exit 1; }
     boost="$(for d in .cache/cpm/boost/*/libs/*/include; do echo "-I$d"; done)"
@@ -137,11 +147,7 @@ link ht
 link ht-zero "$root/.ci/eden/hk_new.cpp" # objects start as zeros, as on the phone
 curl -fLsS -o hbmenu.zip https://github.com/switchbrew/nx-hbmenu/releases/download/v3.6.0/nx-hbmenu_v3.6.0.zip
 unzip -qo hbmenu.zip -d hb
-if ! curl -fLsS -o mvk.tar https://github.com/V380-Ori/Ryujinx.MoltenVK/releases/download/v1.4.1-ryujinx/MoltenVK-macos.tar; then
-    brew install molten-vk >/dev/null; cp "$(brew --prefix molten-vk)/lib/libMoltenVK.dylib" .
-else
-    tar xf mvk.tar; cp "$(find . -name libMoltenVK.dylib -not -path './.cache/*' | head -1)" ./libMoltenVK.dylib || true
-fi
+moltenvk
 export LIBVULKAN_PATH="$PWD/libMoltenVK.dylib" HK_TEST=1
 program="$(find hb -name hbmenu.nro | head -1)"
 # What MoltenVK says about a counter that was never started (that ended the app in Mario Kart 8)
