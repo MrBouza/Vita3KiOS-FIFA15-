@@ -455,6 +455,7 @@ final class LibraryModel: ObservableObject {
             setenv("HINOKI_SWITCH_SAFE", safe == true ? "1" : "0", 1)
             setenv("HINOKI_SWITCH_SKIP_MODS", skipMods || safe == true ? "1" : "0", 1)
             CrashGuard.gameStarted(app.titleId)
+            SwitchCatalog.played(app.titleId)
             MenuMusic.shared.switchPlayback(true)
             switchLaunch = app
             return
@@ -863,6 +864,12 @@ enum SwitchCatalog {
         return failed
     }
 
+    /// Now the most recent game, in every list. The player also notes this, but by a name it works out itself from
+    /// the file's path, and iOS writes the same path in more than one way
+    static func played(_ id: String) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "eden.recent." + id)
+    }
+
     static func games() -> [GameApp] {
         let fm = FileManager.default
         guard let root = fm.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("Eden") else { return [] }
@@ -928,7 +935,10 @@ final class SwitchTeardown: ObservableObject {
         turn += 1
         stuck = false
         closing = active
-        guard active else { return proceed() }
+        guard active else {
+            LibraryHost.model.reload() // the order of the games: this one was the last
+            return proceed()
+        }
         let mine = turn
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
             guard let self, self.turn == mine, self.closing else { return }

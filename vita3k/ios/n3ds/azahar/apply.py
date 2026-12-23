@@ -1594,6 +1594,12 @@ def flat_notes(base, exec_ptr):
 
 flat_notes("externals/dynarmic/", "mem.xptr()")
 
+# HINOKI: float instructions that don't make the processor wait (the same as PS Vita's patch 0011)
+sys.path.insert(0, str(here))
+import quick_floats
+quick_floats.apply(root / "externals/dynarmic")
+print("  dynarmic: quick floats")
+
 RFS = "src/core/file_sys/romfs_reader.cpp"
 edit(RFS, """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
 """, """std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {

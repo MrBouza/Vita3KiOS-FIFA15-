@@ -1386,3 +1386,8 @@
 "Compatibility mode" = "互換モード";
 "Slower. Only for a game that crashes or behaves strangely without it." = "動作は遅くなります。オフのままだとクラッシュしたり挙動がおかしくなるゲームにだけ使ってください。";
 "A safe start uses Compatibility mode, which is slower, and turns off MetalFX, frame generation and mods for this launch. Your settings stay as they are." = "セーフスタートでは低速な互換モードを使い、今回の起動に限り MetalFX、フレーム生成、Mod をオフにします。設定は変わりません。";
+"Nintendo Switch games can't start: iOS didn't accept a part of Hinoki. Sign Hinoki again in the app you installed it with, or install it again." = "Nintendo Switchのゲームを起動できません。iOSがHinokiの一部を受け付けませんでした。インストールに使ったアプリでHinokiに再署名するか、もう一度インストールしてください。";
+"Nintendo Switch games can't start: a part of Hinoki is missing on this phone. If you just updated, close Hinoki in the app switcher and open it again. If that doesn't help, install Hinoki again over this copy. Don't delete it first, your games and saves are in it." = "Nintendo Switchのゲームを起動できません。このiPhoneにHinokiの一部がありません。アップデート直後の場合は、アプリスイッチャーでHinokiを終了して開き直してください。直らない場合は、このHinokiの上からもう一度インストールしてください。ゲームとセーブデータが入っているため、先に削除しないでください。";
+"Nintendo Switch games need an iPhone XS, XR or newer (A12 chip)." = "Nintendo SwitchのゲームにはiPhone XS、XR以降（A12チップ）が必要です。";
+"Nintendo Switch games can't start: Hinoki's parts don't belong together. Install it again over this copy." = "Nintendo Switchのゲームを起動できません。Hinokiの構成が一致していません。上からもう一度インストールしてください。";
+"Back to the library" = "ライブラリに戻る";

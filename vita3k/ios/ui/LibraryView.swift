@@ -300,6 +300,14 @@ struct LibraryView: View {
             }
             .modifier(ImportPickers(model: model, showingImporter: $showingImporter, importerTypes: importerTypes,
                                     showingBuiltInPicker: $showingBuiltInPicker))
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HinokiSwitchPicked"))) { note in
+                // Picked in the Switch's HOME Menu: that is a start like any other
+                guard let path = note.object as? String else { return }
+                let file = URL(fileURLWithPath: path).standardizedFileURL.path
+                if let game = model.apps.first(where: { $0.isSwitch && URL(fileURLWithPath: $0.path).standardizedFileURL.path == file }) {
+                    SwitchCatalog.played(game.titleId)
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("HinokiSwitchProblem"))) { note in
                 // once the player is off the screen
                 guard let text = note.object as? String else { return }
@@ -320,6 +328,7 @@ struct LibraryView: View {
                             guard model.switchLaunch == nil else { return }
                             MenuMusic.shared.switchPlayback(false)
                             CrashGuard.gameEnded()
+                            model.reload()
                         }
                     }
             }

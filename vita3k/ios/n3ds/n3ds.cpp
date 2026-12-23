@@ -229,7 +229,7 @@ bool load_core() {
         const fs::path library = fs::path(info.dli_fname).parent_path() / "Frameworks" / "libazahar_hinoki.dylib";
         std::error_code ec;
         if (!fs::exists(library, ec)) {
-            g_core.error = "This build of Hinoki has no 3DS core.";
+            g_core.error = "A part of Hinoki is missing on this phone. If you just updated, close Hinoki in the app switcher and open it again. If that doesn't help, install Hinoki again over this copy, without deleting it.";
             LOG_WARN("3DS: {} is missing", library.string());
             return;
         }

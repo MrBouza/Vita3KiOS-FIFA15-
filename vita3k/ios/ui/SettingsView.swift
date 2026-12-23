@@ -1559,8 +1559,35 @@ struct TurboButtonsView: View {
 // Keep Eden out of normal Vita/3DS startup. Never unload a live Swift module.
 struct EdenHost: UIViewControllerRepresentable {
     var game: GameApp? = nil
-    private static let module = Bundle.main.privateFrameworksPath.flatMap {
-        dlopen($0 + "/libHinokiEden.dylib", RTLD_NOW | RTLD_LOCAL)
+    private static var module: UnsafeMutableRawPointer?
+
+    /// Loads the core, once. nil, or what the player can do about it. A failure isn't kept: the next try looks again.
+    private static func load() -> String? {
+        if module != nil { return nil }
+        let name = "libHinokiEden.dylib"
+        // Where the app says it is, and where its code was really loaded from: other apps that install Hinoki
+        // (LiveContainer) can put it in another folder
+        var folders = [Bundle.main.privateFrameworksPath, Bundle.main.bundlePath + "/Frameworks"].compactMap { $0 }
+        var info = Dl_info()
+        if dladdr(#dsohandle, &info) != 0, let file = info.dli_fname {
+            folders.append((String(cString: file) as NSString).deletingLastPathComponent + "/Frameworks")
+        }
+        var reasons: [String] = []
+        for folder in NSOrderedSet(array: folders).compactMap({ $0 as? String }) {
+            if let handle = dlopen(folder + "/" + name, RTLD_NOW | RTLD_LOCAL) {
+                module = handle
+                return nil
+            }
+            reasons.append(dlerror().map { String(cString: $0) } ?? "no reason given")
+        }
+        let files = FileManager.default
+        let there = folders.contains { files.fileExists(atPath: $0 + "/" + name) }
+        let listing = folders.map { "\($0): " + ((try? files.contentsOfDirectory(atPath: $0))?.sorted().joined(separator: " ") ?? "not there") }
+        v3k_log_ui("The Switch core could not be loaded. " + (reasons + listing).joined(separator: "; "))
+        if there {
+            return L("Nintendo Switch games can't start: iOS didn't accept a part of Hinoki. Sign Hinoki again in the app you installed it with, or install it again.")
+        }
+        return L("Nintendo Switch games can't start: a part of Hinoki is missing on this phone. If you just updated, close Hinoki in the app switcher and open it again. If that doesn't help, install Hinoki again over this copy. Don't delete it first, your games and saves are in it.")
     }
 
     // Swift types in the dynamically loaded core stay private. The paused
@@ -1664,17 +1691,18 @@ struct EdenHost: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         _ = Self.menuObserver
         _ = SwitchTeardown.shared
-        guard Self.supported, let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
-            let reason = !Self.supported ? "It needs an iPhone XS, XR or newer (A12 chip)."
-                : dlerror().map { String(cString: $0) } ?? "Missing Nintendo Switch module"
-            return UIHostingController(rootView: VStack {
-                Text("Nintendo Switch could not start. " + reason).padding()
+        let problem = Self.supported ? Self.load() : L("Nintendo Switch games need an iPhone XS, XR or newer (A12 chip).")
+        guard problem == nil, let handle = Self.module, let symbol = dlsym(handle, "hinoki_eden_controller") else {
+            return UIHostingController(rootView: VStack(spacing: 18) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundColor(.orange)
+                Text(problem ?? L("Nintendo Switch games can't start: Hinoki's parts don't belong together. Install it again over this copy."))
+                    .multilineTextAlignment(.center).frame(maxWidth: 480)
                 if game != nil {
-                    Button("Return to LiveArea") {
+                    Button(L("Back to the library")) {
                         NotificationCenter.default.post(name: Notification.Name("HinokiSwitchExit"), object: nil)
-                    }
+                    }.buttonStyle(.borderedProminent)
                 }
-            })
+            }.padding(24))
         }
         typealias Factory = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> UnsafeMutableRawPointer
         let factory = unsafeBitCast(symbol, to: Factory.self)

@@ -775,6 +775,19 @@ HOME at 42. **What each fix does on a phone is not known yet**; the causes are f
 - Log: "ms for the game" (the graphics had nothing to do), shaders known/made, pictures left out for a late screen, MiB of code,
   "app" (main thread) apart from "system and MoltenVK".
 
+### 2.31 "libHinokiEden.dylib (no such file)", recent games, quick floats for Vita and 3DS (23 December 2026)
+
+- **The report**: f6c8f06 in LiveContainer said that `libHinokiEden.dylib` is not there. `build-ios.sh` checks that file in every
+  IPA and it was in this one, so it was lost on the phone. How is **not known** (an update while Hinoki was open, or an
+  incomplete install). `EdenHost.load()` looks in three places, tries again each time (a failure used to stick until the app was
+  closed), lists the folders in the log and says what to do. The 3DS core's message says the same.
+- **Recent games**: the app notes the time itself when a Switch game starts (`SwitchCatalog.played`), and the library reloads when
+  a Switch game has closed. The player noted it under an id it worked out from the path. Whether those ids differed on the
+  owner's phone was not seen.
+- **FPSR** for Vita (`patches/0011`) and 3DS (`quick_floats.py`, also the source of 0011): see 2.28. Vita and 3DS already had
+  the jump table and never had the slow decoder tables. `arm32_programs.cpp` with `-DHK_PLAIN=1` (Vita) or `2` (3DS):
+  the ten programs right, 3 x 8000 random ones the same before and after. The gain on a phone is **not measured**.
+
 ## 3. New lessons (do not repeat)
 
 - **nx-hbmenu does not use the GPU.** The rounds of 2.24 and 2.25 tested starting, closing and the display, not one

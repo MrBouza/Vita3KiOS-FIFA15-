@@ -15,7 +15,12 @@
 #include <dynarmic/interface/A32/config.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include "guest32.inc"
+#ifdef HK_PLAIN // the ones of PS Vita (1) and the 3DS (2)
+#include <memory>
+namespace Common { static unsigned long long hk_cpu_compiled = 1, hk_cpu_us = 0; }
+#else
 #include "common/hinoki_stats.h"
+#endif
 using u8 = std::uint8_t; using u16 = std::uint16_t; using u32 = std::uint32_t; using u64 = std::uint64_t;
 extern "C" bool HKPoolMode() { return false; }
 extern "C" bool HKTake(std::size_t, void**, void**) { return false; }
@@ -40,14 +45,22 @@ struct Machine final : Dynarmic::A32::UserCallbacks {
     bool MemoryWriteExclusive32(u32 a, std::uint32_t v, std::uint32_t e) override { return X(a, v, e); } bool MemoryWriteExclusive64(u32 a, std::uint64_t v, std::uint64_t e) override { return X(a, v, e); }
     void ExceptionRaised(u32, Dynarmic::A32::Exception) override { unknown = true; jit->HaltExecution(Dynarmic::HaltReason::UserDefined2); }
     void CallSVC(std::uint32_t n) override { svc = n; jit->HaltExecution(Dynarmic::HaltReason::UserDefined1); }
+#ifdef HK_PLAIN
+    void InterpreterFallback(u32 pc, std::size_t) override { jit->Regs()[15] = pc; unknown = true; jit->HaltExecution(Dynarmic::HaltReason::UserDefined2); }
+#endif
     void AddTicks(u64) override {} u64 GetTicksRemaining() override { return 1 << 20; }
     Machine() {
         Dynarmic::A32::UserConfig c; c.callbacks = this; c.global_monitor = &monitor; c.define_unpredictable_behaviour = true;
         c.page_table = reinterpret_cast<std::array<std::uint8_t*, 1 << 20>*>(table.data());
+#ifdef HK_PLAIN
+        c.absolute_offset_page_table = HK_PLAIN == 1; c.enable_cycle_counting = HK_PLAIN == 2; c.code_cache_size = 32 << 20;
+        c.optimizations = Dynarmic::all_safe_optimizations;
+#else
         c.page_table_marked_bit = 63; c.page_table_marked_reads_direct = true; c.absolute_offset_page_table = true;
         c.detect_misaligned_access_via_page_table = 16 | 32 | 64 | 128; c.only_detect_misalignment_via_page_table_on_page_boundary = true;
         c.wall_clock_cntpct = true; c.enable_cycle_counting = false; c.code_cache_size = 32 << 20; c.unsafe_optimizations = !getenv("ACCURATE"); // (that is Compatibility mode)
         using F = Dynarmic::OptimizationFlag; c.optimizations |= F::Unsafe_UnfuseFMA | F::Unsafe_IgnoreStandardFPCRValue | F::Unsafe_InaccurateNaN | F::Unsafe_IgnoreGlobalMonitor;
+#endif
         jit.emplace(c);
     }
     u32 Call(u32 pc, u32 a, u32 b) {
@@ -65,10 +78,15 @@ static int Making(u32 copies) {
     printf("making code: %llu blocks in %.1f ms of %.1f ms, %.1f us each (%x)\n", blocks, Common::hk_cpu_us / 1000.0, ms, (double)Common::hk_cpu_us / (double)blocks, sum); return 0;
 }
 
+#ifdef HK_PLAIN
+#define MARK(entry) entry = 0
+#else
+#define MARK(entry) entry |= u64{1} << 63
+#endif
 static int Random(long rounds, unsigned long seed) {
     std::mt19937_64 rng(seed); auto m = std::make_unique<Machine>(); u64 all = 0; long unknown = 0, ran = 0;
     constexpr u32 Data = Base + 0x100000, Code = Base + 0x10000; u32 at = Code;
-    for (u32 p = 2; p < 8; p += 3) table[(Data >> 12) + p] |= u64{1} << 63; table[(Data >> 12) + 6] = 0;
+    for (u32 p = 2; p < 8; p += 3) MARK(table[(Data >> 12) + p]); table[(Data >> 12) + 6] = 0;
     for (long r = 0; r < rounds; r++) {
         if (at > Code + 0xE0000) { at = Code; m->jit->ClearCache(); }
         std::vector<u32> body; const int count = 2 + rng() % 14; const u32 base = 4 + rng() % 3, other = 7 + rng() % 2;
@@ -111,6 +129,9 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     memory = (u8*)mmap(nullptr, Size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     for (u32 p = 0; p < Size >> 12; p++) table[(Base >> 12) + p] = ((u64)memory - Base) & ((u64{1} << 56) - 1);
+#if defined(HK_PLAIN) && HK_PLAIN == 2
+    for (u32 p = 0; p < Size >> 12; p++) table[(Base >> 12) + p] = (u64)memory + p * 4096ull;
+#endif
     memcpy(memory, guest32_code, sizeof(guest32_code)); const u32 svc = 0xEF000007; memcpy(memory + Size - 4096, &svc, 4);
     if (argc > 2 && !strcmp(argv[1], "making")) return Making((u32)atoi(argv[2]));
     if (argc > 2 && !strcmp(argv[1], "random")) return Random(atol(argv[2]), argc > 3 ? atol(argv[3]) : 1);

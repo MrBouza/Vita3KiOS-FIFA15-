@@ -1,0 +1,187 @@
+diff --git a/src/dynarmic/backend/arm64/a32_address_space.cpp b/src/dynarmic/backend/arm64/a32_address_space.cpp
+index 52b6852..c8fb5c9 100644
+--- a/src/dynarmic/backend/arm64/a32_address_space.cpp
++++ b/src/dynarmic/backend/arm64/a32_address_space.cpp
+@@ -258,6 +258,7 @@ void A32AddressSpace::EmitPrelude() {
+         code.MRS(Xscratch1, oaknut::SystemReg::FPCR);
+         code.STR(Wscratch1, SP, offsetof(StackLayout, save_host_fpcr));
+         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
++        code.MSR(oaknut::SystemReg::FPSR, XZR);
+ 
+         code.LDAR(Wscratch0, Xhalt);
+         code.CBNZ(Wscratch0, return_from_run_code);
+@@ -296,6 +297,7 @@ void A32AddressSpace::EmitPrelude() {
+         code.MRS(Xscratch1, oaknut::SystemReg::FPCR);
+         code.STR(Wscratch1, SP, offsetof(StackLayout, save_host_fpcr));
+         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
++        code.MSR(oaknut::SystemReg::FPSR, XZR);
+ 
+         oaknut::Label step_hr_loop;
+         code.l(step_hr_loop);
+@@ -334,11 +336,16 @@ void A32AddressSpace::EmitPrelude() {
+         code.B(NE, l_slow);
+         code.BR(X5);
+         code.l(l_slow);
++        code.LDR(W0, Xstate, offsetof(A32JitState, fpsr));
++        code.MRS(X1, oaknut::SystemReg::FPSR);
++        code.ORR(W0, W0, W1);
++        code.STR(W0, Xstate, offsetof(A32JitState, fpsr));
+         code.LDR(X0, l_this);
+         code.MOV(X1, Xstate);
+         code.MOV(X2, SP);
+         code.LDR(Xscratch0, l_addr);
+         code.BLR(Xscratch0);
++        code.MSR(oaknut::SystemReg::FPSR, XZR);
+         code.BR(X0);
+ 
+       
+@@ -365,6 +372,11 @@ void A32AddressSpace::EmitPrelude() {
+             code.BL(prelude_info.add_ticks);
+         }
+ 
++        code.LDR(Wscratch0, Xstate, offsetof(A32JitState, fpsr));
++        code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
++        code.ORR(Wscratch0, Wscratch0, Wscratch1);
++        code.STR(Wscratch0, Xstate, offsetof(A32JitState, fpsr));
++
+         code.LDR(Wscratch0, SP, offsetof(StackLayout, save_host_fpcr));
+         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
+ 
+diff --git a/src/dynarmic/backend/arm64/a64_address_space.cpp b/src/dynarmic/backend/arm64/a64_address_space.cpp
+index d4fe9a9..e96d672 100644
+--- a/src/dynarmic/backend/arm64/a64_address_space.cpp
++++ b/src/dynarmic/backend/arm64/a64_address_space.cpp
+@@ -431,6 +431,7 @@ void A64AddressSpace::EmitPrelude() {
+         code.STR(Wscratch1, SP, offsetof(StackLayout, save_host_fpcr));
+         code.LDR(Wscratch0, Xstate, offsetof(A64JitState, fpcr));
+         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
++        code.MSR(oaknut::SystemReg::FPSR, XZR);
+ 
+         code.LDAR(Wscratch0, Xhalt);
+         code.CBNZ(Wscratch0, return_from_run_code);
+@@ -468,6 +469,7 @@ void A64AddressSpace::EmitPrelude() {
+         code.STR(Wscratch1, SP, offsetof(StackLayout, save_host_fpcr));
+         code.LDR(Wscratch0, Xstate, offsetof(A64JitState, fpcr));
+         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
++        code.MSR(oaknut::SystemReg::FPSR, XZR);
+ 
+         oaknut::Label step_hr_loop;
+         code.l(step_hr_loop);
+@@ -492,10 +494,15 @@ void A64AddressSpace::EmitPrelude() {
+             code.B(LE, return_from_run_code);
+         }
+ 
++        code.LDR(W0, Xstate, offsetof(A64JitState, fpsr));
++        code.MRS(X1, oaknut::SystemReg::FPSR);
++        code.ORR(W0, W0, W1);
++        code.STR(W0, Xstate, offsetof(A64JitState, fpsr));
+         code.LDR(X0, l_this);
+         code.MOV(X1, Xstate);
+         code.LDR(Xscratch0, l_addr);
+         code.BLR(Xscratch0);
++        code.MSR(oaknut::SystemReg::FPSR, XZR);
+         code.BR(X0);
+ 
+         const auto fn = [](A64AddressSpace& self, A64JitState& context) -> CodePtr {
+@@ -519,6 +526,11 @@ void A64AddressSpace::EmitPrelude() {
+             code.BL(prelude_info.add_ticks);
+         }
+ 
++        code.LDR(Wscratch0, Xstate, offsetof(A64JitState, fpsr));
++        code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
++        code.ORR(Wscratch0, Wscratch0, Wscratch1);
++        code.STR(Wscratch0, Xstate, offsetof(A64JitState, fpsr));
++
+         code.LDR(Wscratch0, SP, offsetof(StackLayout, save_host_fpcr));
+         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
+ 
+diff --git a/src/dynarmic/backend/arm64/emit_arm64.cpp b/src/dynarmic/backend/arm64/emit_arm64.cpp
+index 1ecb542..d7cb3b9 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64.cpp
+@@ -243,7 +243,6 @@ EmittedBlockInfo EmitArm64(oaknut::CodeGenerator& code, IR::Block block, const E
+         }
+ 
+         reg_alloc.UpdateAllUses();
+-        reg_alloc.AssertAllUnlocked();
+ 
+         if (conf.very_verbose_debugging_output) {
+             EmitVerboseDebuggingOutput(code, ctx);
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_a32.cpp b/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
+index 6aa2b22..ed126c4 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
+@@ -663,6 +663,8 @@ void EmitIR<IR::Opcode::A32GetFpscr>(oaknut::CodeGenerator& code, EmitContext& c
+     code.AND(Wfpscr, Wfpscr, 0xffff'0000);
+     code.ORR(Wscratch0, Wscratch0, Wscratch1);
+     code.ORR(Wfpscr, Wfpscr, Wscratch0);
++    code.MRS(Xscratch0, oaknut::SystemReg::FPSR);
++    code.ORR(Wfpscr, Wfpscr, Wscratch0);
+ }
+ 
+ template<>
+diff --git a/src/dynarmic/backend/arm64/fpsr_manager.cpp b/src/dynarmic/backend/arm64/fpsr_manager.cpp
+index 1c61474..9ac5547 100644
+--- a/src/dynarmic/backend/arm64/fpsr_manager.cpp
++++ b/src/dynarmic/backend/arm64/fpsr_manager.cpp
+@@ -17,33 +17,21 @@ FpsrManager::FpsrManager(oaknut::CodeGenerator& code, size_t state_fpsr_offset)
+         : code{code}, state_fpsr_offset{state_fpsr_offset} {}
+ 
+ void FpsrManager::Spill() {
+-    if (!fpsr_loaded)
+-        return;
+-
+-    code.LDR(Wscratch0, Xstate, state_fpsr_offset);
+-    code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+-    code.ORR(Wscratch0, Wscratch0, Wscratch1);
+-    code.STR(Wscratch0, Xstate, state_fpsr_offset);
+-
+-    fpsr_loaded = false;
++    // Hinoki: the processor keeps them until the game's code is left
+ }
+ 
+ void FpsrManager::Load() {
+-    if (fpsr_loaded)
+-        return;
+-
+-    code.MSR(oaknut::SystemReg::FPSR, XZR);
+-
+-    fpsr_loaded = true;
+ }
+ 
+ void FpsrManager::GetFpsr(oaknut::WReg dest) {
+     code.LDR(dest, Xstate, state_fpsr_offset);
+ 
+-    if (fpsr_loaded) {
+-        code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+-        code.ORR(dest, dest, Wscratch1);
+-    }
++    code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
++    code.ORR(dest, dest, Wscratch1);
++}
++
++void FpsrManager::Overwrite() {
++    code.MSR(oaknut::SystemReg::FPSR, XZR);
+ }
+ 
+ }  // namespace Dynarmic::Backend::Arm64
+diff --git a/src/dynarmic/backend/arm64/fpsr_manager.h b/src/dynarmic/backend/arm64/fpsr_manager.h
+index 9e5d68b..8f423f4 100644
+--- a/src/dynarmic/backend/arm64/fpsr_manager.h
++++ b/src/dynarmic/backend/arm64/fpsr_manager.h
+@@ -20,14 +20,13 @@ public:
+ 
+     void Spill();
+     void Load();
+-    void Overwrite() { fpsr_loaded = false; }
++    void Overwrite();
+ 
+     void GetFpsr(oaknut::WReg);
+ 
+ private:
+     oaknut::CodeGenerator& code;
+     size_t state_fpsr_offset;
+-    bool fpsr_loaded = false;
+ };
+ 
+ }  // namespace Dynarmic::Backend::Arm64

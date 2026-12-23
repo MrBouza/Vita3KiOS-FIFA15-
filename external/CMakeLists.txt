@@ -162,14 +162,15 @@ if(IOS)
 	# every compiled block (0008); the POSIX fault handler, so fastmem works on iOS (without it every guest
 	# load and store went through a callback), asking the emulator first about its own protected pages (0009); flat lists instead
 	# of trees for what is known about each compiled block, a table of recent targets for indirect jumps, and
-	# no memory ordering at every jump between blocks (0010).
+	# no memory ordering at every jump between blocks (0010); the sticky flags of float instructions stay in the
+	# processor until the game's code is left (0011, made by ios/n3ds/azahar/quick_floats.py).
 	# Applied in order, once: when the last one is there, all are.
-	execute_process(COMMAND git apply --reverse --check "${CMAKE_SOURCE_DIR}/vita3k/ios/patches/0010-dynarmic-lighter-block-tables.patch"
+	execute_process(COMMAND git apply --reverse --check "${CMAKE_SOURCE_DIR}/vita3k/ios/patches/0011-dynarmic-quick-floats.patch"
 		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/dynarmic"
 		RESULT_VARIABLE DYNARMIC_IOS_PATCHES_PRESENT OUTPUT_QUIET ERROR_QUIET)
 	set(DYNARMIC_IOS_PATCHES)
 	if(NOT DYNARMIC_IOS_PATCHES_PRESENT EQUAL 0)
-		set(DYNARMIC_IOS_PATCHES 0001-oaknut-ios-rwx-jit.patch 0002-dynarmic-code-cache-full-count.patch 0004-dynarmic-hints-are-nops.patch 0006-dynarmic-no-interpret-terminal.patch 0007-dynarmic-cache-clear-between-runs.patch 0008-dynarmic-no-ir-verification-in-release.patch 0009-dynarmic-ios-fastmem.patch 0010-dynarmic-lighter-block-tables.patch)
+		set(DYNARMIC_IOS_PATCHES 0001-oaknut-ios-rwx-jit.patch 0002-dynarmic-code-cache-full-count.patch 0004-dynarmic-hints-are-nops.patch 0006-dynarmic-no-interpret-terminal.patch 0007-dynarmic-cache-clear-between-runs.patch 0008-dynarmic-no-ir-verification-in-release.patch 0009-dynarmic-ios-fastmem.patch 0010-dynarmic-lighter-block-tables.patch 0011-dynarmic-quick-floats.patch)
 	endif()
 	foreach(DYNARMIC_IOS_PATCH_NAME ${DYNARMIC_IOS_PATCHES})
 		set(DYNARMIC_IOS_PATCH "${CMAKE_SOURCE_DIR}/vita3k/ios/patches/${DYNARMIC_IOS_PATCH_NAME}")
