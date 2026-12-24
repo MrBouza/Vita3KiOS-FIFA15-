@@ -92,8 +92,9 @@ if(IOS)
 endif()
 if(IOS)
 	# iOS: SDL's audio session never ducks other apps (0003) and never restarts audio while the app is
-	# off screen (0005)
-	foreach(SDL_IOS_PATCH_NAME 0003-sdl-no-duck-others.patch 0005-sdl-no-background-audio-restart.patch)
+	# off screen (0005). The game's view stays in landscape when a keyboard comes or goes (0012)
+	foreach(SDL_IOS_PATCH_NAME 0003-sdl-no-duck-others.patch 0005-sdl-no-background-audio-restart.patch
+			0012-sdl-view-keeps-orientation.patch)
 		set(SDL_IOS_PATCH "${CMAKE_SOURCE_DIR}/vita3k/ios/patches/${SDL_IOS_PATCH_NAME}")
 		execute_process(COMMAND git apply --reverse --check "${SDL_IOS_PATCH}"
 			WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/sdl"

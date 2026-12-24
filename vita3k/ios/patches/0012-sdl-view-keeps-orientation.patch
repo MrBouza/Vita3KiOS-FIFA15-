@@ -1,0 +1,25 @@
+diff --git a/src/video/uikit/SDL_uikitvideo.m b/src/video/uikit/SDL_uikitvideo.m
+index 97aeb94..664de65 100644
+--- a/src/video/uikit/SDL_uikitvideo.m
++++ b/src/video/uikit/SDL_uikitvideo.m
+@@ -238,6 +238,20 @@ CGRect UIKit_ComputeViewFrame(SDL_Window *window, UIScreen *screen)
+      * https://bugzilla.libsdl.org/show_bug.cgi?id=3465
+      * https://forums.developer.apple.com/thread/65337 */
+     UIInterfaceOrientation orient = [UIApplication sharedApplication].statusBarOrientation;
++    // Hinoki: in a scene-based app statusBarOrientation can say portrait while the game is in landscape.
++    // Then a keyboard coming or going (or a screenshot) turned the game's view upright and
++    // left it there. The window's own scene knows better.
++    if (data != nil && data.uiwindow != nil && data.uiwindow.windowScene != nil) {
++        UIWindowScene *scene = data.uiwindow.windowScene;
++        if (@available(iOS 16.0, *)) {
++            orient = scene.effectiveGeometry.interfaceOrientation;
++        } else {
++            orient = scene.interfaceOrientation;
++        }
++        if (orient == UIInterfaceOrientationUnknown) {
++            return frame; // a TV: its bounds are right as they are
++        }
++    }
+     BOOL landscape = UIInterfaceOrientationIsLandscape(orient) ||
+                     !(UIKit_GetSupportedOrientations(window) & (UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskPortraitUpsideDown));
+     BOOL fullscreen = CGRectEqualToRect(screen.bounds, frame);
